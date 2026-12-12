@@ -342,14 +342,10 @@ private:
         add(clutch);
         if (bound(in, clutch) != "-") {
             const float grip = in.clutch_grip(p), engaged = in.clutch_engaged(p);
-            rows_.slider("Clutch starts to grip at",
-                         "How far the pedal is pressed where the clutch starts to grip as you let it out. Between this and fully engaged, it slips.",
-                         grip, gt3r::InputManager::kClutchGapMin, 1, 0.01f,
+            rows_.slider("Clutch starts to grip at", grip, gt3r::InputManager::kClutchGapMin, 1, 0.01f,
                          [](float v) { return percent(v) + " pressed"; },
                          [&in, p](float v) { in.set_clutch_grip(p, v); });
-            rows_.slider("Clutch fully engaged at",
-                         "How far the pedal is pressed where the clutch is fully engaged. Set this below the grip point.",
-                         engaged, 0, 1 - gt3r::InputManager::kClutchGapMin, 0.01f,
+            rows_.slider("Clutch fully engaged at", engaged, 0, 1 - gt3r::InputManager::kClutchGapMin, 0.01f,
                          [](float v) { return percent(v) + " pressed"; },
                          [&in, p](float v) { in.set_clutch_engaged(p, v); });
         }
