@@ -165,6 +165,10 @@ public:
         float rgb[3] = {0, 0, 0};
         float alpha = 0.5f;
         float light_factor = 1;      // on the alpha of the shadow the light throws
+        // The night's lamps' shadows (CarLight::casts): each in its car-light record's color (Env0 +0xD0 + 0x80 i, +0x60, over
+        // the picture's scale as `rgb`), the thrown shape alone, at the lamp's own alpha. `lamps`: the course has lamps.
+        bool lamps = false;
+        std::array<std::array<float, 3>, 4> lamp_rgb{};
         float headlamps = 0;         // the strength of the headlamps' light on the road (0: none)
         render::Vec3 shear{0, 0, 0}; // course-space shift per metre of height: where the light throws it
         // How much lower the thrown shape lies per meter of the body's height (0: flat). With a depth-only pass first, the
@@ -349,6 +353,10 @@ private:
     std::array<gt3r::scene::Model, 3> shadow_src_;
     std::array<std::unique_ptr<render::GpuModel>, 3> shadow_;
     std::unique_ptr<render::GpuModel> shadow_depth_;
+    // The thrown shape in each lamp record's shadow color (Shadow::lamps): `lamp_shadow_of_[type]` indexes `lamp_shadows_`
+    // (-1: the course's own, shadow_[0]).
+    std::vector<std::unique_ptr<render::GpuModel>> lamp_shadows_;
+    std::array<int, 4> lamp_shadow_of_{-1, -1, -1, -1};
     gt3r::race::CarLampSet lamps_;
     // The lamps' own colors and powers as the file has them, per list (head, tail, brake).
     std::vector<std::array<float, 3>> lamp_colors_[3];
