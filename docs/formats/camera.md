@@ -612,6 +612,11 @@ up vector (unit length); the field of view in radians (Tsukuba 0.722 = 41 degree
   last second. Replay: the long clip while r >= 4, then one clip a second. A 10 s hold: the
   whole 7 s clip, B1, A1, and the camera ends 1 s before the start signal (the driver's view
   takes the last second). An 8 s hold shows only the first 5 s of the long clip.
+- **Its end** (vf10 0x37DAF8, vf26 0x37DB48): a race's camera ends with a 1 s dissolve (outside a replay, +0x1D0),
+  read by the camera manager at the change of camera (vf22 0x373210, through the camera's slot 26, kept at +0xAC0) and
+  handed to the race (`RacePS2Base::vf106` 0x33F93C, +0xCF40), whose fader takes the frame's time over those seconds
+  off the frozen last picture's weight (vf74 0x33C794): the start's shot fades into the driver's view as the count
+  shows 1. A replay's start camera ends without one.
 - **Where**: the race's long clip at the course's **start place 0** (0x3FCA08: its place and
   heading, the height from the road under it; on a race that runs on a road section, a license test away from the line,
   the section's own place 0: 0x3952C0 / 0x395228 read the section record's +0x18 when the course object has a section,
