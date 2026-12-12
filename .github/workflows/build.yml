@@ -19,10 +19,10 @@ on:
         default: false
         type: boolean
       platforms:
-        description: "Which platforms' jobs run (all, or one: macos (with iOS), linux, windows (with PC VR), android (with Meta Quest))"
+        description: "Which platforms' jobs run (all, or one: macos (with iOS), linux, windows (with PC VR), windows-novr, android (with Meta Quest))"
         default: all
         type: choice
-        options: [all, macos, linux, windows, android]
+        options: [all, macos, linux, windows, windows-novr, android]
       release_tag:
         description: "Make the draft release for this tag, as a v* tag push does (empty: no release; a test name like v0.1.0-citest)"
         default: ''
@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
+        os: ${{ fromJSON((inputs.platforms == 'windows' || inputs.platforms == 'windows-novr') && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -303,7 +303,7 @@ jobs:
         # macos-15 / macos-arm64, windows-2022 / windows-x64, ubuntu-22.04 / linux-x86_64 (older glibc: runs on more
         # distributions), and PC VR (docs/VR.md): windows-2022 / windows-x64-vr, the Windows build with GT3R_XR (SDL's
         # development branch, the OpenXR loader beside gt4r.exe); a manual run may take one platform.
-        include: ${{ fromJSON(!inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"}]') }}
+        include: ${{ fromJSON(!inputs.nightly && inputs.platforms == 'windows-novr' && '[{"os":"windows-2022","name":"windows-x64"}]' || !inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"}]') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write     # upload to the draft release
