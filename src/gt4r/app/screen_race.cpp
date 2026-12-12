@@ -7192,7 +7192,7 @@ private:
         if (float limit = 0, shift = 0; race_->rev_marks(limit, shift), limit > 0 && shift > 0) e.rev_limit = limit, e.shift_rpm = shift;
         e.onboard = race_->car_view() && !race_->opening() && !h.replay; // (Prologue: the car's own views)
         const race::CarState& me = race_->player();
-        e.accelerator = me.throttle, e.brake = me.brake, e.pedals = race_->viewing() && race_->view().pedals();
+        e.accelerator = me.throttle, e.brake = me.brake, e.clutch = h.clutch, e.pedals = race_->viewing() && race_->view().pedals();
         if (!h.replay) {
             e.wrong_way = race_->wrong_way();
             e.auto_drive = race_->handing_over();
