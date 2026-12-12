@@ -37,9 +37,11 @@ struct PadFrame {
     u16 back = 0;              // +0x0C the back axis (reverse)
     u16 third = 0;             // +0x0E the third axis (the handbrake)
     std::array<u8, 16> buttons{}; // +0x10: +0x10 .. +0x13 a pit stop's answer (0x35BFE8), +0x14 / +0x15 a B-spec command (0x3F19E0)
+    u8 clutch = 0;                // GT4R: clutch pedal, 0 released .. 255 pressed home
     static PadFrame from_bytes(const u8* b); // the 32 bytes, little-endian
     void to_bytes(u8* b) const;
 };
+constexpr u8 kPadClutch = 0x20;
 
 // The conductor's mailbox of a car (cond + 0xF910 + 4 i: a pit stop's answer, 4 bytes; cond + 0xF8F8 + 4 i: a B-spec
 // command, 2 bytes). The phase moves them into the request it gives the controller (0x3557E8 clears it first; +0x03

@@ -1351,6 +1351,7 @@ public:
         const std::span<const race::CarState> cars = world_->cars();
         ++shown_steps_;
         const bool hold = flow_.holding();
+        input::RaceInput active_player = cars.empty() ? player : shifter_.apply(player, cars[0].gear, world_->forward_gears(0), setup_.player.automatic);
         // A rolling start: the player's car is driven for him until it takes the line.
         auto_drive = auto_drive || flow_.player_finished() || handing_over();
         // The computer drivers (race_world.h) drive their cars; without them the simple driver follows
@@ -1361,7 +1362,7 @@ public:
                                                                                        : race::follow_line(world_->line(), cars[c], c & 1 ? 2.0f : -2.0f, 1.0f - 0.05f * float(c));
         // (What the pad asks during the hand-over: "GET READY TO DRIVE" once the throttle is held.)
         // (The request's part of the input phase: B-spec's commands and the pit menu's choice in the frame, taken as a recording's are.)
-        sim::rules::PadFrame pad = watched_ || live_demo_ ? sim::rules::PadFrame{} : player.frame;
+        sim::rules::PadFrame pad = watched_ || live_demo_ ? sim::rules::PadFrame{} : active_player.frame;
         if (setup_.line_pad > 0 && !watched_ && !auto_drive && !hold) {
             // `drive=line`: the simple driver's input as an analog pad's frame (steer, throttle, brake at 1 / 4096).
             const race::CarInput l = race::follow_line(world_->line(), cars[0], 0.0f, setup_.line_pad);
@@ -7265,6 +7266,7 @@ private:
     input::Controllers controllers_;
     input::WheelSettings wheel_;
     input::RaceInput player_input_;
+    input::HShifter shifter_;
     u32 last_special_ = 0;
     bool loading_ghost_ = false; // the race's menus' Load Best Lap Replay page is up
     u32 last_views_ = 0, last_menu_ = 0;

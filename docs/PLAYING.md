@@ -96,6 +96,12 @@ Triangle and Square go back). In races, unless you change it:
 | The driving line (the B and A license tests, Prologue's lessons 1 to 25) | direction buttons' Down (*Gran Turismo 4* controls: R3) | | R3; a touch screen's racing line button |
 | Pause | Start | Escape, P | Start |
 
+With a manual gearbox, Settings → Controls also lets you bind a **Clutch** pedal and **Gear R**, **Gear 1** through
+**Gear 7** gates. Gear gates step through the gearbox one shift at a time; selecting reverse uses the throttle to back up
+while Gear R is held. Gear controls are unbound by default. When a clutch is bound, the pedal controls the clutch's
+open, slipping and engaged states. The **Clutch starts to grip at** and **Clutch fully engaged at** sliders set the
+pedal's slipping range; without a clutch binding, GT4R operates the clutch for you.
+
 Menus on a keyboard: arrows move, Enter (or W) is Cross, Escape and Backspace Triangle, Space Circle, S Square,
 Q and E L1 and R1, Z and C L2 and R2, P Start, Tab Select. On the name entry a keyboard types: each letter presses the
 page's own key (the game's capital and small letters as its keyboard gives them), Backspace deletes, Enter is the page's

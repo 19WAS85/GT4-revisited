@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <algorithm>
 
 namespace gt4r::input {
 
@@ -63,12 +64,24 @@ enum class Mode : u8 { Drive, Watch, DriveNoDirections };
 // The controller's answer (the 0x24 bytes at RaceInput +0x170, its frame at +0x150).
 struct RaceInput {
     sim::rules::PadFrame frame;
+    u8 gear_gates = 0; // H-pattern gates: bit 0 reverse, bits 1..7 forward gears
+    bool has_clutch = false;
     u32 views = 0;   // +0x04: kBackView | kPlayView | kLeftView ..
     u32 menu = 0;    // +0x18: the menu's buttons (bits 0 .. 15); kPause
     u32 special = 0; // +0x20: kBestLine | kGhost
     static constexpr u32 kBackView = 1, kPlayView = 2, kLeftView = 0x4000, kRightView = 0x8000, kFrontView = 0x10000, kRearView = 0x20000;
     static constexpr u32 kPause = 0x40, kBestLine = 1, kGhost = 2;
     std::array<float, 4> stick{}; // +0x08: the left stick's x and y, the right's (right and up positive)
+};
+
+class HShifter {
+public:
+    RaceInput apply(RaceInput in, int gear, int max_gear, bool automatic);
+    void reset() { target_ = 0; release_ = false; }
+    int target() const { return target_; }
+private:
+    int target_ = 0;
+    bool release_ = false;
 };
 
 // 0x43CF90: the frame and the words cleared, then what the port and the settings give.

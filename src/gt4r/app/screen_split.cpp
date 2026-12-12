@@ -263,7 +263,8 @@ public:
                 if (!hold) inputs_[i] = race::follow_line(world_->line(), cars[i], i & 1 ? 2.0f : -2.0f, 1.0f - 0.05f * float(i));
                 continue;
             }
-            const sim::rules::PadFrame& pad = player[i].frame;
+            const input::RaceInput active = shifter_[i].apply(player[i], cars[i].gear, world_->forward_gears(i), setup_.choice[i].automatic);
+            const sim::rules::PadFrame& pad = active.frame;
             pad.to_bytes(frames_[i].bytes.data());
             race::CarInput& in = inputs_[i];
             in.pad = &frames_[i];
@@ -991,6 +992,7 @@ private:
     input::Controllers controllers_;
     input::WheelSettings wheel_;
     std::array<input::RaceInput, kPlayers> inputs_;
+    std::array<input::HShifter, kPlayers> shifter_;
     std::array<u32, kPlayers> last_views_{}, last_menu_{};
     std::array<input::RaceFeedback, kPlayers> feedback_;
     bool keys_lent_ = false;

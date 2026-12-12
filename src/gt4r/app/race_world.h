@@ -553,6 +553,7 @@ public:
     void rev_marks(size_t i, float& limit, float& shift) const;
     // The suggested gear for a car the player drives (-1 none).
     int suggested_gear(size_t i) const;
+    int forward_gears(size_t i) const;
     // The car's driver brakes for the suggested gear's corner (D +0x41, modes 3 and 4): the suggested gear blinks.
     bool suggested_gear_blinks(size_t i) const;
     // The shift lamp's state (0x3F3758): the car's revolutions (F +0x490) past its gearbox's up-shift revolutions (P +0x262).

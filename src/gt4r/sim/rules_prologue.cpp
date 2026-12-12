@@ -991,6 +991,7 @@ void clutch_by_style(ex::Car& c, const ex::PadFrame& f, u8 style) {
     c.clutch_req = F();
     if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) return;
     if (style == 3) { // (the brake axis is the clutch pedal)
+        c.pedal.on = 0;
         const F b = kOne - c.brake_pedal;
         c.brake_pedal = F();
         c.clutch_req = b;
@@ -998,6 +999,13 @@ void clutch_by_style(ex::Car& c, const ex::PadFrame& f, u8 style) {
         c.reverse_req = 0, c.shift_req = 0;
         return;
     }
+    if (style == 1 && (f.flags & gt3r::sim::exact::kPadClutch)) {
+        c.pedal.on = 1;
+        c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
+        c.clutch_req = c.pedal.engage;
+        return;
+    }
+    c.pedal.on = 0;
     if (style == 6 && (f.shift != 0 || s16(f.back) != 0)) return;
     if (c.p.d.driven_axle == 1 && held < c.handbrake) return;
     if (stepless(c.p.d) && held < c.handbrake && gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed) < walk) return;

@@ -111,6 +111,7 @@ PadFrame PadFrame::from_bytes(const u8* b) {
     f.steer = gt3r::s16(w16(4)), f.b6 = b[6], f.nitrous = b[7];
     f.throttle = w16(8), f.brake = w16(0xA), f.back = w16(0xC), f.third = w16(0xE);
     std::memcpy(f.buttons.data(), b + 0x10, 16);
+    f.clutch = b[0x1F];
     return f;
 }
 
@@ -120,6 +121,7 @@ void PadFrame::to_bytes(u8* b) const {
     w16(4, u16(steer)), b[6] = b6, b[7] = nitrous;
     w16(8, throttle), w16(0xA, brake), w16(0xC, back), w16(0xE, third);
     std::memcpy(b + 0x10, buttons.data(), 16);
+    b[0x1F] = clutch;
 }
 
 void post_mail(PadFrame& frame, PadMail& mail, s8 control, bool player) {
@@ -597,6 +599,7 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
         return;
     }
     if (style == 3) { // the brake axis is the clutch pedal
+        c.pedal.on = 0;
         const F b = c.brake_pedal;
         c.brake_pedal = k0;
         c.clutch_req = kOne - b;
@@ -605,6 +608,13 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
         c.shift_req = 0;
         return;
     }
+    if (style == 1 && (f.flags & kPadClutch)) {
+        c.pedal.on = 1;
+        c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
+        c.clutch_req = c.pedal.engage;
+        return;
+    }
+    c.pedal.on = 0;
     if (style == 6 && (f.shift != 0 || h(f.back) != 0)) {
         c.clutch_req = k0;
         return;

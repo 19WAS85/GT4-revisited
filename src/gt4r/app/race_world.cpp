@@ -1230,6 +1230,10 @@ int RaceWorld::suggested_gear(size_t i) const {
     return sg.on ? session_->gear_for_speed(i, sg.speed) : -1;
 }
 
+int RaceWorld::forward_gears(size_t i) const {
+    return session_ && i < session_->cars().size() ? session_->record(i).p.d.gears : 7;
+}
+
 bool RaceWorld::suggested_gear_blinks(size_t i) const {
     return field_ && session_ && i < car_visuals_.size() && field_->suggestion(i).firm;
 }
