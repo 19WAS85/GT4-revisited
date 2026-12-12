@@ -1050,7 +1050,7 @@ void RaceHud::Impl::draw_chase_panel(const HudState& s) {
     const FontSpec meter = font("GT4meter", 100, 1);
     const DisplayPlace speed{0, R - 59, B - 26, 0, 0, right, 1};
     draw_text(meter, race::place_x(speed, true), float(speed.y), kEndsAtPen, kMeterBlue, o, speed_text(s));
-    const DisplayRect clutch_track = race::place_rect({0, R - 59, B - 12, 38, 3, right, 1}, 38, 3, true);
+    const DisplayRect clutch_track = race::place_rect({0, 320, B - 14, 38, 3, 2, 1}, 38, 3, true);
     fill({clutch_track.x, clutch_track.y, clutch_track.w, clutch_track.h}, 0x30, 0x30, 0x30, o);
     const float clutch = std::clamp(s.clutch, 0.0f, 1.0f);
     fill({clutch_track.x, clutch_track.y, clutch_track.w * clutch, clutch_track.h}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), o);
