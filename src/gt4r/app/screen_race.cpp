@@ -868,6 +868,7 @@ public:
         world_ = std::make_unique<RaceWorld>(app, ws);
         world_->check_steps(setup.check_replay);
         world_->set_player(setup.player);
+        world_->prepare_gap_pictures(RaceHud::canvas()); // (made here, not at their first showing: no pause in the race)
         inputs_.resize(size_t(setup.cars));
         if (const ByteSpan rep = world_->course().section(course::kSlotReplay); race::ReplayScript::is_script(rep)) {
             try {
