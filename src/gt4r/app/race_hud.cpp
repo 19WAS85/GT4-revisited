@@ -1050,6 +1050,10 @@ void RaceHud::Impl::draw_chase_panel(const HudState& s) {
     const FontSpec meter = font("GT4meter", 100, 1);
     const DisplayPlace speed{0, R - 59, B - 26, 0, 0, right, 1};
     draw_text(meter, race::place_x(speed, true), float(speed.y), kEndsAtPen, kMeterBlue, o, speed_text(s));
+    const DisplayRect clutch_track = race::place_rect({0, R - 59, B - 12, 38, 3, right, 1}, 38, 3, true);
+    fill({clutch_track.x, clutch_track.y, clutch_track.w, clutch_track.h}, 0x30, 0x30, 0x30, o);
+    const float clutch = std::clamp(s.clutch, 0.0f, 1.0f);
+    fill({clutch_track.x, clutch_track.y, clutch_track.w * clutch, clutch_track.h}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), o);
     draw_gear(race::place_rect({0, R - 114, B - 44, 24, 26, right, 0}, 24, 26, true), s);
     draw_suggested_gear(race::place_rect({0, R - 143, B - 45, 44, 32, right, 0}, 44, 32, true), s);
     // The rev bar: the unlit bar in black at half strength, the lit part over it, and a red line
@@ -1297,14 +1301,17 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
     // The tire diagram (the panel's member 0xB0C) left of the plate, in a race that wears its tires.
     draw_tires(s, {0, C - 294, B + 13, 40, 68, 0, 1});
     draw_at(mph ? "mph" : "kmph", {0, C, B - 24, 28, 9, 2, 1}, kNeutral, o);
+    // The clutch's horizontal bar below the digital speed and unit, growing left to right.
+    fill({float(C - 19), float(B - 14), 38, 3}, 0x30, 0x30, 0x30, o);
+    const float clutch = std::clamp(s.clutch, 0.0f, 1.0f);
+    fill({float(C - 19), float(B - 14), 38 * clutch, 3}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), o);
     draw_small_parts(s, true);
     draw_bars(s, float(C - 168), float(B - 100));
 }
 
 // The driver's panel's bars (0x3A8968, from the speedometer's corner x, y): the brake (red, 0x800000F0) at
 // x + 121 and the throttle (light blue, 0x80E3B896) at x + 195, `pedal_bar` 20 x 58 filled from y + 79.5 up by the
-// pedal; the clutch uses the same bar in blue in the clear space left of the speedometer and fuel arc. The throttle's picture is
-// mirrored (its quad's u runs from the picture's width to 0, 0x3A8C04); the fuel gauge `fuel_a0` 38 x 64 at x - 22, y + 19 and over it `fuel_a1` lit from the bottom in ten steps
+// pedal. The throttle's picture is mirrored (its quad's u runs from the picture's width to 0, 0x3A8C04); the fuel gauge `fuel_a0` 38 x 64 at x - 22, y + 19 and over it `fuel_a1` lit from the bottom in ten steps
 // of the fuel left (its top 60 - 5.2 n, 4 higher from the sixth), red under three steps, else light blue.
 void RaceHud::Impl::draw_bars(const HudState& s, float x, float y) {
     const float o = s.opacity;
@@ -1328,7 +1335,6 @@ void RaceHud::Impl::draw_bars(const HudState& s, float x, float y) {
     const float bottom = y + 23 - 1.5f + 58;
     lit(bar, x + 121, bottom - std::clamp(s.brake, 0.0f, 1.0f) * 58, bottom, 20, 0x800000F0u);
     lit(bar, x + 195, bottom - std::clamp(s.throttle, 0.0f, 1.0f) * 58, bottom, 20, 0x80E3B896u, true); // (its u from the picture's right edge to its left: the arc mirrored to the tachometer's side)
-    lit(bar, x - 57, bottom - std::clamp(s.clutch, 0.0f, 1.0f) * 58, bottom, 20, kMeterBlue);
     // The fuel gauge with the panel's flag +0x1B: the followed car's tank more than 0 (RaceDisplay::vf2 0x39E598, 0x354E38),
     // 0 when the race counts no fuel (0x354AF8): as the chase views' gauge (`fuel_on`). (✔ the original's Ice Arena: none.)
     auto draw_arc = [&](float x0, const char* empty, const char* filled, float level, u32 tint, u32 low_tint) {
