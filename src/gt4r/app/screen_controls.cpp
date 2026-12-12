@@ -335,6 +335,30 @@ private:
             bound_.push_back(b);
         };
         for (const Binding& b : bindings(in)) add(b);
+        rows_.heading("Clutch and H-pattern shifter (manual gearbox)");
+        Binding clutch;
+        clutch.label = "Clutch";
+        clutch.target = gt3r::clutch_target();
+        add(clutch);
+        if (bound(in, clutch) != "-") {
+            const float grip = in.clutch_grip(p), engaged = in.clutch_engaged(p);
+            rows_.slider("Clutch starts to grip at",
+                         "How far the pedal is pressed where the clutch starts to grip as you let it out. Between this and fully engaged, it slips.",
+                         grip, gt3r::InputManager::kClutchGapMin, 1, 0.01f,
+                         [](float v) { return percent(v) + " pressed"; },
+                         [&in, p](float v) { in.set_clutch_grip(p, v); });
+            rows_.slider("Clutch fully engaged at",
+                         "How far the pedal is pressed where the clutch is fully engaged. Set this below the grip point.",
+                         engaged, 0, 1 - gt3r::InputManager::kClutchGapMin, 0.01f,
+                         [](float v) { return percent(v) + " pressed"; },
+                         [&in, p](float v) { in.set_clutch_engaged(p, v); });
+        }
+        for (int gear = 0; gear < gt3r::kGearSlotCount; ++gear) {
+            Binding gate;
+            gate.label = gear == 0 ? "Gear R" : "Gear " + std::to_string(gear);
+            gate.target = gt3r::gear_slot(gear);
+            add(gate);
+        }
         rows_.action("Every race control", in.is_race_custom(p) ? "as bound here" : "as it comes", "as it comes", [&in, p] { in.set_race_layout(p, in.race_layout(p)); });
         rows_.heading("Songs (any buttons or keys, held together)");
         for (const gt3r::PadAction a : {gt3r::PadAction::NextSong, gt3r::PadAction::PreviousSong}) {
