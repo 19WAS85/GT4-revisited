@@ -16,6 +16,24 @@ This page has the platform details.
 | iOS arm64 (iPhone, iPad; and the Simulator) | Apple Clang (Xcode generator) | the app builds unsigned for devices and the Simulator (a signed build ❓ not made here); runs in the Simulator (2D only); see [iOS](#ios) |
 | Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | the APK builds, debug and signed release; not run on a headset; see [docs/VR.md](VR.md) |
 
+## Tests
+
+`gt4r_tests` runs the unit tests; with `GT4R_DISC` (disc images separated by `;`) also the ones that read a disc:
+
+```bash
+build/gt4r_tests -j auto                                          # no disc: every test that needs one skips
+GT4R_DISC="<gt4 iso>;<prologue iso>;<japan iso>" build/gt4r_tests -j auto   # with the discs, in parallel
+GT4R_DISC="..." build/gt4r_tests ai_pits race_entry               # tests whose name holds "ai_pits" or "race_entry"
+build/gt4r_tests --list ai_                                       # the names those would run
+```
+
+A name is a substring of the tests' names, and a run takes several. `-j N` (`-j auto`: one per processor) runs the
+tests in N processes at a time, each on a batch of them, and prints a batch's lines as it ends (so not in the usual
+order); the last line sums up the whole run (`N run, M skipped, K failed checks`). The whole suite with the three discs
+takes about 18 minutes in one process on the development Mac and about 3½ with `-j auto`. `--shard K/N` runs only
+every N-th of the chosen tests from the K-th, to split a run between machines. Each process works in a folder of its
+own under the system's temporary folder, so runs can go at once. `ctest --test-dir build` runs `gt4r_tests -j auto`.
+
 ## Linux
 
 ### What runs where
@@ -209,7 +227,8 @@ build above links SDL statically.
 
 ### On GitHub Actions
 
-The workflow (`.github/workflows/build.yml`) builds and runs the no-disc tests on `windows-2022`, and a
+The workflow (`.github/workflows/build.yml`) builds and runs the no-disc tests on `windows-2022` (with Ninja in the
+MSVC environment, `tools/ci/msvc-env.ps1`, through ccache: `tools/ci/windows-ccache.ps1`), and a
 manual run (`gh workflow run build.yml --ref <branch> -f platforms=windows`) builds the package too,
 lists its files with the archive's SHA256, and starts it once with no disc (job `package`, step
 "Smoke run (Windows)"): its log is printed, and on a manual run the picture is in the log as base64
@@ -263,7 +282,7 @@ names the functions.
 
 | Build | Compiler | State | Checked |
 |---|---|---|---|
-| iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here as CI's `ios` job builds it (build only, as GT3 Revisited's) |
+| iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here; CI's `ios` job builds it with Ninja (`-G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64`), and with the Xcode generator on master's push runs (build only, as GT3 Revisited's) |
 | iOS arm64, device (signed, installed) | Xcode, your own team | ❓ not run on a device | needs an iPhone or iPad and an Apple ID; the device draws with SDL_GPU on Metal |
 | iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 Revisited), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, GT4R menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
 

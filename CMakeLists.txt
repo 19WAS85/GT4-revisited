@@ -38,9 +38,12 @@ include(${GT3R_DIR}/cmake/Dependencies.cmake)
 include(cmake/Speex.cmake)
 
 if(MSVC)
-  # /MP: Visual Studio's MSBuild compiles a project's files one at a time without it (CI's Windows build
-  # took about 3 times as long as the others).
-  add_compile_options(/W4 /permissive- /utf-8 /MP)
+  add_compile_options(/W4 /permissive- /utf-8)
+  # /MP: Visual Studio's MSBuild compiles a project's files one at a time without it (CI's Windows build took about 3
+  # times as long as the others). (Ninja runs one compiler per file, and ccache caches no /MP compile.)
+  if(CMAKE_GENERATOR MATCHES "Visual Studio")
+    add_compile_options(/MP)
+  endif()
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
   add_compile_options(-Wall -Wextra -Wno-unused-parameter)
@@ -189,7 +192,7 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
   add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES})
   target_include_directories(gt4r_tests PRIVATE ${GT3R_DIR}/tools/diffharness ${CMAKE_SOURCE_DIR}/tools/gt4diff)
   target_link_libraries(gt4r_tests PRIVATE gt4r_engine ${CMAKE_DL_LIBS})
-  add_test(NAME unit COMMAND gt4r_tests)
+  add_test(NAME unit COMMAND gt4r_tests -j auto) # (in a process per processor: tests/test_main.cpp)
 endif()
 
 # Icon, app bundle and install rules for the release packages.

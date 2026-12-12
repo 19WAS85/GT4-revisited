@@ -37,7 +37,14 @@ concurrency:
 
 # Desktop: build the app, gt4tool and the unit tests on macOS, Linux and Windows and run the
 # tests that need no disc image (the tests that read game data skip without GT4R_DISC).
-# Android: build the debug APK (arm64-v8a + x86_64) with the pinned NDK.
+# Android: build the debug APK with the pinned NDK (a pull request's: arm64-v8a only; master's: arm64-v8a + x86_64).
+# iOS: build the app unsigned. A pull request that changes only documentation (Markdown files, docs/) runs none of
+# them (job `changes`).
+#
+# Compiler cache: those checks compile through ccache (Ninja, CMAKE_<LANG>_COMPILER_LAUNCHER), its files in .ccache in
+# the workspace, kept by actions/cache per job and platform. Master's push runs save it; every run restores master's
+# newest, so a pull request recompiles only what it changed. The release packages and the nightly build from scratch,
+# without it.
 # These checks (desktop, android, ios) run once per commit: in its pull request and in its push to
 # master. A version tag's run doesn't run them again; its job `checked` waits for the commit's run
 # that passed them (tools/release/checks-passed.sh), and job `release` needs it.
@@ -77,13 +84,50 @@ concurrency:
 # .../releases/latest, so released games are never told about a nightly.
 
 jobs:
+  # Whether the checks (desktop, android, ios) have anything to build: a pull request that changes only documentation
+  # (Markdown files anywhere, anything under docs/) doesn't; every other run does.
+  changes:
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read # the pull request's files
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - name: Files changed
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # (both names of a renamed file; any trouble reading the list: build)
+            if files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'); then
+              echo "$files"
+              if [ -n "$files" ] && ! echo "$files" | grep -Ev '^docs/|\.md$' > /dev/null; then
+                code=false
+                echo "::notice::only documentation changed: no builds"
+              fi
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   desktop:
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android')
+    needs: changes
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,14 +136,44 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev \
+          sudo apt-get install -y ninja-build ccache pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev \
             libudev-dev libdbus-1-dev zlib1g-dev
+      - name: Ninja and ccache (macOS)
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache
+      - name: ccache (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/ci/windows-ccache.ps1
+      # Windows: the compiler's environment for Ninja (the Visual Studio generator takes no compiler launcher).
+      - name: MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/ci/msvc-env.ps1
+      - name: Compiler cache (restore)
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-desktop-${{ matrix.os }}-${{ github.sha }}
+          restore-keys: ccache-desktop-${{ matrix.os }}-
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build app, tools and tests
-        run: cmake --build build --config Release --parallel 4 --target gt4r gt4tool gt4r_tests
+        run: |
+          ccache -z
+          cmake --build build --target gt4r gt4tool gt4r_tests
+          ccache -s
+      # Saved from master only: a pull request's cache would be visible to that pull request alone (and would push
+      # master's out of the repository's 10 GB).
+      - name: Compiler cache (save)
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Unit tests (no disc image)
         run: ctest --test-dir build -C Release --output-on-failure --verbose # (the tests run, skipped and failed, at the end)
 
@@ -107,10 +181,16 @@ jobs:
   # are kept in GRADLE_USER_HOME=.gradle-home in the workspace, cached from master (Maven Central answers busy CI addresses
   # with HTTP 429).
   android:
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android')
+    needs: changes
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,15 +208,36 @@ jobs:
             .gradle-home/wrapper/dists
           key: gradle-${{ hashFiles('android/build.gradle', 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
+      - name: ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+      - name: Compiler cache (restore)
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-android-${{ github.sha }}
+          restore-keys: ccache-android-
       - name: Install NDK and CMake
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install \
             "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
       - name: Fetch SDL
         run: android/fetch-sdl.sh
+      # A pull request's APK: arm64-v8a only (phones; x86_64 is for emulators, and compiles the same code again).
       - name: Build APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        env:
+          ABIS: ${{ github.event_name == 'pull_request' && 'arm64-v8a' || '' }}
+        run: |
+          ccache -z
+          ./gradlew --no-daemon assembleDebug -PcompilerLauncher=ccache ${ABIS:+-Pabis=$ABIS}
+          ccache -s
+      - name: Compiler cache (save)
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       # Saved from master only: a pull request's cache would be visible to that pull request alone.
       - name: Gradle cache (save)
         if: github.ref == 'refs/heads/master' && steps.gradle-cache.outputs.cache-hit != 'true'
@@ -152,19 +253,55 @@ jobs:
           name: gt4r-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
 
-  # iPhone and iPad (docs/BUILDING.md "iOS"): the app built unsigned with the Xcode generator, as a check that it builds. No
-  # artifact: an unsigned app installs nowhere, and each player builds and signs their own.
+  # iPhone and iPad (docs/BUILDING.md "iOS"): the app built unsigned, as a check that it builds. No artifact: an unsigned
+  # app installs nowhere, and each player builds and signs their own. Built with Ninja through the compiler cache
+  # (configuring with the Xcode generator alone takes about 8 minutes); master's push runs also build it with the Xcode
+  # generator, as the players do.
   ios:
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos')
+    needs: changes
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
     runs-on: macos-15
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Configure
-        run: cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
+      - name: Ninja and ccache
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache
+      - name: Compiler cache (restore)
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-ios-${{ github.sha }}
+          restore-keys: ccache-ios-
+      - name: Configure (Ninja)
+        run: |
+          cmake -S . -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build app (unsigned)
-        run: cmake --build build-ios --config Release --target gt4r -- -quiet
+        run: |
+          ccache -z
+          cmake --build build-ios --target gt4r
+          ccache -s
+      - name: Compiler cache (save)
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Configure (Xcode)
+        if: github.event_name != 'pull_request'
+        run: cmake -S . -B build-xcode -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
+      - name: Build app with Xcode (unsigned)
+        if: github.event_name != 'pull_request'
+        run: cmake --build build-xcode --config Release --target gt4r -- -quiet
 
   # ANGLE for the Windows package (packaging/angle.ps1, ~18 min), kept in the cache from master: a
   # tag's run restores only its own tag's caches and the default branch's. Built again when the
