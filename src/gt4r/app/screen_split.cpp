@@ -600,6 +600,7 @@ private:
 
     Setup setup_;
     std::unique_ptr<RaceWorld> world_;
+    std::array<input::HShifter, kPlayers> shifter_;
     race::RaceFlow flow_;
     race::ResultBoard board_;
     race::ArrivalBoard arrivals_;
@@ -992,7 +993,6 @@ private:
     input::Controllers controllers_;
     input::WheelSettings wheel_;
     std::array<input::RaceInput, kPlayers> inputs_;
-    std::array<input::HShifter, kPlayers> shifter_;
     std::array<u32, kPlayers> last_views_{}, last_menu_{};
     std::array<input::RaceFeedback, kPlayers> feedback_;
     bool keys_lent_ = false;
