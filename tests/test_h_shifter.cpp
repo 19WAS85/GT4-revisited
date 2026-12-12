@@ -29,7 +29,7 @@ TEST(h_pattern_caps_gate_and_holds_reverse_to_gate) {
     in.gear_gates = 1;
     in.frame.flags = 2;
     in.frame.throttle = 2048;
-    const sim::rules::PadFrame back = h.apply(in, 2, 6, false).frame;
+    const auto back = h.apply(in, 2, 6, false).frame;
     CHECK(back.throttle == 0 && back.back == 2048);
     CHECK((back.flags & 2) == 0 && (back.flags & 8) != 0);
 }
