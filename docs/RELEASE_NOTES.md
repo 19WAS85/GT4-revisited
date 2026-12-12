@@ -6,20 +6,38 @@ Your own Gran Turismo mode events and championships, an Event creator, sparks an
 
 ### New
 
-- Mod events: Gran Turismo mode events and championships from a mod's `events/*.ini`, in the Beginner, Professional and Extreme halls, with their own banner and ticket, entry rules (license, drivetrain, aspiration, class, a list of allowed cars), opponents, prizes, points and a prize car; wins and results are kept beside the save, and the Mods page lists each mod's events (thanks @MrGarapablo)
-- Event creator (home screen): make those events in the app, each change saved as you go, and export one as a mod .zip
+- Mod events: your own Gran Turismo mode events and championships, from a mod's `events/*.ini` (GT3 Revisited's event format) (thanks @MrGarapablo):
+  - In the Beginner, Professional and Extreme halls, with their own banner and ticket pictures, title and description
+  - Entry rules: license, drivetrain, aspiration, car class and a list of allowed cars (disc cars and mod cars)
+  - Opponents as sold, from the disc's races or tuned with the parts that fit; each race's course, laps, skill, start, tire wear, grid and your place
+  - Prizes, championship points and bonus, and a prize car given on the present page; no entry fee, as the disc's events
+  - Wins and results are kept beside the save; mod events stay out of the game's completion and the halls' locks
+  - The Mods page lists each mod's events with their hall, races and any warnings
+- Event creator (home screen): make those events in the app, without writing a file. Each change is saved as you go to `mods/my_events/` with its banner and ticket, and Export .zip writes an event as a mod of its own to share
 - Mod cars: `[dealer] list = new | legendary | both` puts a car on the Legendary Cars page too, and a maker with no dealer list gets one (a mod Plymouth can now be bought) (thanks @MrGarapablo)
 - Mod cars: lighting and reflection per material (`[material.<name>]`), and a body made in a 3D program (a plain glTF) is lit like Gran Turismo 4's own cars, in the colors it was made with
 - Mod cars: a `.glb` body's own `LOD 0` / `LOD 1` / `LOD 2` levels, or simpler levels made as it loads (Settings > Display > Generate LODs for mod cars, off by default); detailed mod cars load faster with far less memory (thanks @keylimesoda)
 - Texture compression (Settings > Display, off by default): large mod textures in a quarter of the memory (thanks @keylimesoda)
-- Join links: `gt4r://join/<code>` opens Online battle and joins that session, on computers and Android; a game already running takes the link (thanks @sxdot)
-- Races: sparks from a car's floor on a paved road, fallen leaves thrown up at Autumn Ring, tire smoke lit by the road's light and thinned by the course's fog; films keep the sparks and leaves (thanks @gtpdz)
-- Car detail in races (Settings > Display): Original (each game's own rule by the car's size on screen; the default), High (more cars at full detail while the game holds 60 fps) or Full; Prologue's cars now have all three levels (thanks @gtpdz)
-- Draw distance in races (Settings > Display): Unlimited shows the whole course without pop-in; Original by default (thanks @keylimesoda)
-- Sound (Settings > Audio): sample interpolation (PS2 Gaussian, Cubic or Sinc) and up to 256 voices (thanks @sxdot)
+- Join links: `gt4r://join/<code>` opens Online battle and joins that session, from a browser, a chat or a Discord bot's page, on computers and Android (thanks @sxdot):
+  - The game starts if it isn't running; a game already running takes the link (asking first if it is in another session)
+  - `?server=host:port` joins through that relay server for this session only, after asking
+- Races: particles as GT4 and Prologue make them (thanks @gtpdz):
+  - Sparks from under a car whose floor touches a paved road at 100 km/h or more (794 of GT4's 807 cars have spark points)
+  - Fallen leaves thrown up by a spinning or locked wheel at Autumn Ring and Autumn Ring Mini
+  - Tire smoke takes the road's light (darker in tunnels and shade), and the course's fog thins it with distance on the 49 courses that ask for it
+  - Replays and photos have them, and films keep them
+- Car detail in races (Settings > Display) (thanks @gtpdz):
+  - Original (the default): each game's own rule, by each car's size on screen against the course's limit; the followed car keeps each level twice as far; Prologue's cars now have all three levels
+  - High: more cars at full detail, and more copies for turning showroom rims, while the game holds 60 fps; slow frames give it back at once
+  - Full: every car at its nearest model
+- Draw distance in races (Settings > Display): Unlimited draws the whole course's scenery to the horizon, without pop-in, with stand-in models filtered out and hidden scenery culled; Original (the game's own lists and far plane) by default (thanks @keylimesoda)
+- Sound (Settings > Audio): sample interpolation, PS2 (Gaussian, the default), Cubic or Sinc (the clearest at high revs, about 4x the mixing work), and Sound voices from 46 (the console's) up to 256 (thanks @sxdot)
 - Race display: the Prius's own hybrid panel and energy monitor (thanks @gtpdz)
 - Wet roads: the cars' lamp streaks in the road's reflection, on the 13 courses that have them (thanks @gtpdz)
-- Photo Travel: touch and mouse on the photo page (round buttons, finder, map, a pinch to zoom the map), rumble with the focus and the shutter; menu sliders follow a drag (thanks @gtpdz)
+- Photo Travel on touch screens and with a mouse (thanks @gtpdz):
+  - Hold and slide the round buttons (Pan, Roll, Orbit, Move, Climb) and the finder; move the camera and the car on the map, and pinch to zoom it
+  - The shutter is held and let go like a button; a light rumble while focusing and a heavy one at the shutter
+  - On every menu page, a drag that starts on a slider sets it
 - Touch: a REAR button looks back, and looking around with a finger no longer accelerates or brakes
 - The GT4R menu button is drawn as the game's own button, and Select opens it on Gran Turismo mode's map (thanks @gtpdz)
 - Android: Settings > Disc & saves > Save folder picks any folder the system offers (for a sync app), and the save editor opens folders there too
