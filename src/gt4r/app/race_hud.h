@@ -70,7 +70,7 @@ struct HudState {
     float opacity = 1;                // of the whole display
     // The panels' smaller parts.
     float lateral_g = 0;              // the G meter's value in g: the sideways push felt (+ right: the point to the right)
-    float throttle = 0, brake = 0;    // the pedals, 0..1
+    float throttle = 0, brake = 0, clutch = 0; // the pedals, 0..1
     int suggested_gear = -1;          // the gear the car's driver would take for the corner ahead (-1 none)
     bool suggested_blink = false;     // the driver is braking for it (D +0x41): the suggested gear blinks
     bool shift_lamp = false;          // the engine past the gearbox's up-shift revolutions: the shift lamp blinks
