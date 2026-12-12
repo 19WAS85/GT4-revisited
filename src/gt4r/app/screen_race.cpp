@@ -3822,6 +3822,7 @@ private:
     App* app_ = nullptr;
     Setup setup_;
     std::unique_ptr<RaceWorld> world_;
+    input::HShifter shifter_;
     std::vector<race::CarInput> inputs_;
     Disc* disc_ = nullptr;
     db::SpecDb* db_ = nullptr;
@@ -7266,7 +7267,6 @@ private:
     input::Controllers controllers_;
     input::WheelSettings wheel_;
     input::RaceInput player_input_;
-    input::HShifter shifter_;
     u32 last_special_ = 0;
     bool loading_ghost_ = false; // the race's menus' Load Best Lap Replay page is up
     u32 last_views_ = 0, last_menu_ = 0;
