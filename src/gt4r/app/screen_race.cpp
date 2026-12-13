@@ -5024,6 +5024,7 @@ public:
             const double interval = double(now - last_frame_ns_) / 1e6;
             work_ms_.push_back(float(work));
             interval_ms_.push_back(float(interval));
+            if (const auto* d = app.dynamic_scale()) scale_.push_back(d->scale()); // (dynamic resolution's share of the 3D size)
             // GT4R_HITCH=<ms>: every frame longer than that in the log, with this screen's work in it.
             static const double hitch = [] { const char* e = SDL_getenv("GT4R_HITCH"); return e ? std::atof(e) : 0.0; }();
             if (hitch > 0 && interval > hitch)
@@ -7098,7 +7099,7 @@ private:
             const std::pair<std::string, int> mode = menus_ && !is_license(seq) ? race_mode() : std::pair<std::string, int>{"NOTHING", -1};
             race_->set_card(menus_ ? menus_->game().race.tire : 4, is_license(seq) ? "=" + license_title() : mode.first != "NOTHING" ? mode.first : "ARCADE_SINGLE_RACE",
                             seq == "mission" ? mode.second : -1);
-            work_ms_.clear(), interval_ms_.clear();
+            work_ms_.clear(), interval_ms_.clear(), scale_.clear();
             last_frame_ns_ = 0, clock_ = 0;
         } catch (const std::exception& e) {
             error_ = e.what();
@@ -7129,7 +7130,15 @@ private:
         const size_t skip = std::min<size_t>(30, interval_ms_.size() / 2);
         stats({work_ms_.begin() + ptrdiff_t(skip), work_ms_.end()}, "work per frame");
         stats({interval_ms_.begin() + ptrdiff_t(skip), interval_ms_.end()}, "frame interval");
-        interval_ms_.clear(), work_ms_.clear();
+        // With dynamic resolution: its share of the 3D size over the same frames, for the frame rate it bought.
+        if (scale_.size() > skip) {
+            double sum = 0;
+            float low = 1e9f;
+            for (size_t i = skip; i < scale_.size(); ++i) sum += scale_[i], low = std::min(low, scale_[i]);
+            LOG_INFO("Drive: dynamic resolution over %zu frames: mean %.0f%%, lowest %.0f%%", scale_.size() - skip,
+                     100.0 * sum / double(scale_.size() - skip), 100.0 * double(low));
+        }
+        interval_ms_.clear(), work_ms_.clear(), scale_.clear();
     }
 
     void draw_lists(Ui& ui) {
@@ -7356,7 +7365,7 @@ private:
     double clock_ = 0;
     gt3r::race::FramePacer pacer_;
     Uint64 step_ns_ = 0, last_frame_ns_ = 0, render_end_ns_ = 0, outside_ns_ = 0;
-    std::vector<float> work_ms_, interval_ms_;
+    std::vector<float> work_ms_, interval_ms_, scale_;
 };
 
 } // namespace
