@@ -1055,7 +1055,8 @@ private:
             if (s.mod != m.id) continue;
             const db::ModMakerDef* def = s.error.empty() ? sdb->mod_makers().by_key(s.key) : nullptr;
             const bool replaced = s.error.empty() && def && def->file != s.file; // (a later mod's file of the same key)
-            rows_.info(s.name.empty() ? s.key : s.name, !s.error.empty() ? s.error : replaced ? "replaced by " + def->mod + "'s" : s.warnings.empty() ? "in the game" : "in the game; " + s.warnings.front());
+            const std::string in_game = def && def->tuner_kind ? "in the game, a tuner" : "in the game";
+            rows_.info(s.name.empty() ? s.key : s.name, !s.error.empty() ? s.error : replaced ? "replaced by " + def->mod + "'s" : s.warnings.empty() ? in_game : in_game + "; " + s.warnings.front());
             if (s.error.empty())
                 for (size_t i = 1; i < s.warnings.size() && i < 4; ++i) rows_.info("", s.warnings[i]);
         }

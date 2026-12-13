@@ -15,6 +15,13 @@
 // (as `<nation>_hall`) and DealerData `<key>_subtuner` none; DealerRoot shows its logo (piece/tuner_logo/<key>.img), the
 // country page its button (image/piece/tuner_logo2/<key>.png): the mod's pictures (ModMakers::picture). Arcade's makers'
 // page (ArcadeProject::MakerRoot) lists MakerData `<nation>_makers` that have cars: the key goes on its country's.
+//
+// A mod tuner (`kind = tuner`) is a dealer of the Tuners hall: NationRoot's nation `tuners` lists NationData `tuners_dealers`
+// (the hall `tuner_hall`, TopRoot's TunerCar), so the key goes at the end of that list and `<key>` is that hall. NationRoot
+// lists a dealer that has a list of NewCarData, LegendCarData or CompleteCarData (`<dealer>_carnum` defined); a tuner without
+// cars gets an empty CompleteCarData list, so it is listed and its dealer page's Complete cars stay off (DealerRoot's
+// sensitive_completecar: a list above 0). Its Tune shop (TuningRoot) works under its key (no sub-tuner), and tunes the cars
+// of its brand (canTune). Arcade's makers' page takes no tuner.
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -93,6 +100,7 @@ void add_mod_makers_to_nations(GameNatives& n) {
     if (const std::shared_ptr<Module> makers = vm.lookup("ArcadeProject::MakerData").as<Module>())
         if (const std::shared_ptr<Module> page = vm.lookup("ArcadeProject::MakerRoot").as<Module>())
             for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
+                if (m.tuner_kind) continue; // (Arcade's page lists makers)
                 std::string nation;
                 for (const auto& [name, v] : page->members) {
                     if (!nation.empty() || name.size() < 13 || name.compare(name.size() - 13, 13, "_nation_list2") != 0 || !v) continue;
@@ -127,6 +135,18 @@ void add_mod_makers_to_nations(GameNatives& n) {
     if (!nations) return;
     for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
         if (nations->find(m.key)) continue;
+        if (m.tuner_kind) {
+            const std::shared_ptr<script::Variable> list = nations->find("tuners_dealers"), hall = nations->find("tuner_hall");
+            std::vector<Value>* items = list ? list->value.items() : nullptr;
+            if (!items || !hall) {
+                n.rt.note("mod tuner " + m.key + ": no Tuners hall");
+                continue;
+            }
+            items->push_back(Value::string(m.key));
+            nations->define(m.key, hall->value);
+            if (dealers && !dealers->find(m.key + "_subtuner")) dealers->define(m.key + "_subtuner", Value{});
+            continue;
+        }
         std::string nation;
         for (const auto& [name, v] : nations->members)
             if (name.size() > 1 && name.back() == '2' && v && v->value.kind == Kind::String && v->value.as_string() == m.country && nations->find(name.substr(0, name.size() - 1) + "_dealers"))
@@ -163,7 +183,8 @@ std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::
 void use_mod_makers(Database& d) {
     if (!d.db) return;
     for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
-        d.names.makers[m.maker] = m.key, d.names.tuners[m.tuner] = m.key;
+        if (m.maker >= 0) d.names.makers[m.maker] = m.key;
+        d.names.tuners[m.tuner] = m.key;
         if (d.rt) d.rt->add_text("TunerName", m.key, m.name), d.rt->add_text("TunerDoc", m.key, m.description.empty() ? m.name : m.description);
     }
 }
@@ -176,6 +197,13 @@ void add_mod_cars_to_lists(GameNatives& n, const std::shared_ptr<Module>& into) 
     for (const auto& [name, page] : {std::pair<const char*, Page>{"NewCarData", Page::New}, {"LegendCarData", Page::Legendary}, {"CarData", Page::All}})
         if (const std::shared_ptr<script::Variable> data = into->find(name))
             if (const std::shared_ptr<Module> lists = data->value.as<Module>()) add_to(n, lists, page);
+    // The mods' tuners: an empty list of complete cars each, so the Tuners hall lists them (NationRoot).
+    Database& d = n.db();
+    const std::shared_ptr<script::Variable> complete = d.db ? into->find("CompleteCarData") : nullptr;
+    if (const std::shared_ptr<Module> lists = complete ? complete->value.as<Module>() : nullptr)
+        for (const db::ModMakerDef& m : d.db->mod_makers().makers())
+            if (m.tuner_kind && !lists->find(m.key + "_carnum"))
+                lists->define(m.key + "_carlist", Value::array({})), lists->define(m.key + "_carnum", Value::integer(0));
 }
 
 void add_mod_makers_to_menus(GameNatives& n) { add_mod_makers_to_nations(n); }

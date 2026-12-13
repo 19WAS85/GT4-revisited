@@ -236,10 +236,20 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   `<nation>_dealers` of the nation whose `<nation>2` is its code (`<key>` = that nation's `_hall`, DealerData
   `<key>_subtuner` none). Its pictures by path: `image/piece/tuner_logo2/<key>.png` (the country page's button),
   `piece/tuner_logo/<key>.img` and `piece/tuneshop_logo/<key>.img` (the dealer page's logo, its tune shop's: DealerData
-  getSubTuner gives the dealer itself); `piece/tuner_screen/<key>.strb` (the page's top film) has none. Arcade's makers' page
+  getSubTuner gives the dealer itself), `piece/tuneshop_left/<key>.img` (the tune shop's left picture, 242 x 480: the mod's
+  `shop` at the size of the disc's `piece/tuneshop_left/dummy.img`, else that one, a tire's tread);
+  `piece/tuner_screen/<key>.strb` (the page's top film) has none. Arcade's makers' page
   (ArcadeProject::MakerRoot) lists MakerData `<nation>_makers` whose makers have cars: the key goes at the end of its
   nation's (the nation of its code by the page's own `<region>_nation_list` / `_nation_list2` pairs), its button
   `image/piece/tuner_logo2/<key>.png` sized from the mod's PNG (`mod_picture_size`: the page halves every button).
+- **Mod tuners** (`kind = tuner`): a tuner number only (the maker's -1; a car naming it keeps its donor's maker, +0x0F, and
+  takes the tuner as its brand, +0x10, which canTune matches). NationRoot's nation `tuners` (TopRoot's TunerCar) lists
+  NationData `tuners_dealers` (✔ US: hpa hks amemiya amuse opera spoon blitz toms trial mines), each of whose `<key>` is
+  `tuner_hall` ("TunerCar"); the key goes at the end of that list, `<key>` = `tuner_hall`, DealerData `<key>_subtuner` none.
+  NationRoot lists a dealer only where NewCarData, LegendCarData or CompleteCarData defines `<dealer>_carnum`: a tuner gets
+  an empty CompleteCarData `<key>_carlist` / `_carnum` (DealerRoot's sensitive_completecar leaves Complete cars off with
+  none). Choosing a dealer of the nation `tuners` opens TuningRoot at once (menuPush(dealer)), not DealerRoot. The disc's
+  hall buttons (`image/piece/tuner_logo2/<tuner>.png`, ✔ US) are 130 .. 241 x 35 .. 66.
 - A mod switched off or removed while the game runs (`SpecDb::remove_mod_cars`, `ModCars::remove`): the cars of the files no
   longer listed leave every table and label list (the rows each car added, its paint rows, its CARS/ file, its entries in
   the pools it joined), the menus' lists (`<maker>_carlist`, `_carnum`; a mod maker's emptied list goes) and the garage's

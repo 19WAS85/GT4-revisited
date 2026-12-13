@@ -79,6 +79,12 @@ std::optional<ModMakerDef> parse_mod_maker(std::string_view text, const std::str
             } else if (k == "region") region = to_lower(v);
             else if (k == "icon") m.icon = v;
             else if (k == "logo") m.logo = v;
+            else if (k == "shop") m.shop = v;
+            else if (k == "kind") {
+                const std::string kind = to_lower(v);
+                if (kind == "tuner") m.tuner_kind = true;
+                else if (kind != "maker") return fail("[maker] kind " + v + ": maker or tuner");
+            }
             else if (k == "description") m.description = v;
             else if (k == "background") {
                 if (warnings) warnings->push_back("[maker] background: not used (the dealer page's backdrop is its country's)");
@@ -89,7 +95,7 @@ std::optional<ModMakerDef> parse_mod_maker(std::string_view text, const std::str
         m.country = country_of_region(region);
         if (m.country.empty()) return fail("[maker] region " + region + ": not one of jp, us, gr, fr, it, uk, bel, aus");
     }
-    if (m.country.empty()) return fail("[maker] needs a country (JP, US, GB, DE, FR, IT, AU, KR, BE, NL, SE or ES)");
+    if (m.country.empty() && !m.tuner_kind) return fail("[maker] needs a country (JP, US, GB, DE, FR, IT, AU, KR, BE, NL, SE or ES)");
     return m;
 }
 
@@ -124,14 +130,17 @@ ModMakers ModMakers::read(std::string_view list, const std::map<int, std::string
             for (const auto& [n, code] : countries)
                 if (code == m->country) m->country_number = n;
             if (taken(makers) || taken(tuners)) st.error = "'" + m->key + "' is a maker of the game already: its cars name it in [car] maker";
-            else if (!countries.empty() && m->country_number < 0) st.error = "country " + m->country + " is not one of the game's";
+            else if (!countries.empty() && !m->country.empty() && m->country_number < 0) st.error = "country " + m->country + " is not one of the game's";
             else if (const auto it = std::find_if(out.makers_.begin(), out.makers_.end(), [&](const ModMakerDef& o) { return o.key == m->key; }); it != out.makers_.end()) {
                 if (before && before->by_key(m->key)) st.error = "a maker of that key is in the game already";
-                else m->maker = it->maker, m->tuner = it->tuner, *it = *m; // (a later mod's file of the same key)
+                else { // (a later mod's file of the same key: a maker's numbers kept, a tuner's maker number none)
+                    const int maker = it->maker >= 0 || m->tuner_kind ? it->maker : next_free(makers, out.makers_, &ModMakerDef::maker);
+                    m->maker = m->tuner_kind ? -1 : maker, m->tuner = it->tuner, *it = *m;
+                }
             } else {
-                m->maker = next_free(makers, out.makers_, &ModMakerDef::maker);
+                m->maker = m->tuner_kind ? -1 : next_free(makers, out.makers_, &ModMakerDef::maker); // (a tuner: a brand only)
                 m->tuner = next_free(tuners, out.makers_, &ModMakerDef::tuner);
-                if (m->maker < 0 || m->tuner < 0) st.error = "no number left for another maker";
+                if ((m->maker < 0 && !m->tuner_kind) || m->tuner < 0) st.error = "no number left for another maker";
                 else out.makers_.push_back(*m);
             }
         }
@@ -155,6 +164,7 @@ const ModMakerDef* ModMakers::by_key(std::string_view key) const {
 }
 
 const ModMakerDef* ModMakers::by_maker(int number) const {
+    if (number < 0) return nullptr;
     for (const ModMakerDef& m : makers_)
         if (m.maker == number) return &m;
     return nullptr;
@@ -175,6 +185,7 @@ std::optional<ModCars::Picture> ModMakers::picture(std::string_view path) const 
     ModCars::Picture out;
     if (folder == "tuner_logo2") out.png = own(m->icon);
     else if (folder == "tuner_logo" || folder == "tuneshop_logo") out.png = own(m->logo);
+    else if (folder == "tuneshop_left" && !pack) out.disc = kPlainShop, out.png = own(m->shop); // (the mod's at the disc's size)
     else return std::nullopt;
     return out;
 }

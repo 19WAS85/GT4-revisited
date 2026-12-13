@@ -894,8 +894,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
                 if (n > most) brand = b, most = n;
             put8(car, 0x10, brand);
         } else if (const ModMakerDef* mm = db.mod_makers().named(d.maker)) {
-            // A mod's maker (mod_makers.h): its own numbers and country.
-            put8(car, 0x0F, u32(mm->maker)), put8(car, 0x10, u32(mm->tuner));
+            // A mod's maker (mod_makers.h): its own numbers and country (a tuner: its brand; the maker the donor's).
+            if (mm->maker >= 0) put8(car, 0x0F, u32(mm->maker));
+            put8(car, 0x10, u32(mm->tuner));
             if (mm->country_number >= 0) put8(car, 0x0E, u32(mm->country_number));
         } else if (!makers.empty()) {
             st.warnings.push_back("[car] maker '" + d.maker + "' is not a maker of this game: the donor's is kept");
@@ -1120,7 +1121,8 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
                         put8(b, 0x0F, u32(n));
             if (!d.maker.empty())
                 if (const ModMakerDef* mm = db.mod_makers().named(d.maker)) {
-                    put8(b, 0x0F, u32(mm->maker)), put8(b, 0x10, u32(mm->tuner));
+                    if (mm->maker >= 0) put8(b, 0x0F, u32(mm->maker));
+                    put8(b, 0x10, u32(mm->tuner));
                     if (mm->country_number >= 0) put8(b, 0x0E, u32(mm->country_number));
                 }
         } else if (table == "DEFAULT_PARTS") {

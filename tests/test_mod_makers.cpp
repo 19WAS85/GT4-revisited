@@ -47,6 +47,16 @@ std::string the_list() {
     return write_file("makers", "voltra.ini", kMaker) + write_file("cars", "voltra_one_26.ini", kCar);
 }
 
+// A tuner of no country with no cars of its own, and a car of the disc's donor under its brand.
+const char* const kTuner = "[maker]\nname = Turbotek\nkind = tuner\nicon = images/turbotek_icon.png\nlogo = images/turbotek_logo.png\n"
+                           "shop = images/turbotek_shop.png\n";
+const char* const kTunerCar = "[car]\nlabel = turbotek_wrx_26\nname = Turbotek WRX `26\nmaker = Turbotek\nyear = 2026\nprice = 52000\n"
+                              "donor = impreza_wrx_sti_00\n";
+std::string tuner_list() {
+    write_png("turbotek_icon.png", 128, 84), write_png("turbotek_logo.png", 378, 135), write_png("turbotek_shop.png", 242, 480);
+    return the_list() + write_file("makers", "turbotek.ini", kTuner) + write_file("cars", "turbotek_wrx_26.ini", kTunerCar);
+}
+
 menu::Runtime::Config menus_config(Disc& d) {
     menu::Runtime::Config config;
     config.language = "US";
@@ -100,7 +110,21 @@ TEST(mod_maker_file) {
         const std::optional<db::ModCars::Picture> icon = mm.picture("image/piece/tuner_logo2/voltra.png"), logo = mm.picture("piece/tuner_logo/voltra.img");
         CHECK(icon && logo && icon->png.size() > 20 && icon->png.compare(icon->png.size() - 22, 22, "images/voltra_icon.png") == 0 && logo->png.find("voltra_logo") != std::string::npos);
         CHECK(!mm.picture("piece/tuner_logo/toyota.img"));
+        // The tune shop's left picture: no `shop`, the disc's plain one.
+        const std::optional<db::ModCars::Picture> shop = mm.picture("/piece/tuneshop_left/voltra.img");
+        CHECK(shop && shop->png.empty() && shop->disc == db::ModMakers::kPlainShop);
     }
+    // A tuner: no country needed, a brand number only, its `shop` at the plain picture's size.
+    m = db::parse_mod_maker(kTuner, "turbotek", &error);
+    CHECK(m && m->tuner_kind && m->country.empty() && m->shop == "images/turbotek_shop.png");
+    CHECK(!db::parse_mod_maker("[maker]\nname = X\nkind = garage\n", "x", &error) && error.find("kind") != std::string::npos);
+    const db::ModMakers mt = db::ModMakers::read(tuner_list(), makers, tuners, countries);
+    const db::ModMakerDef* t = mt.by_key("turbotek");
+    CHECK(mt.makers().size() == 2 && t && t->tuner_kind && t->maker == -1 && t->tuner == 98 && t->country_number == -1);
+    CHECK(mt.by_maker(-1) == nullptr && mt.by_key("voltra") && mt.by_key("voltra")->maker == 79);
+    const std::optional<db::ModCars::Picture> shop = mt.picture("/piece/tuneshop_left/turbotek.img");
+    CHECK(shop && shop->disc == db::ModMakers::kPlainShop && shop->png.find("turbotek_shop.png") != std::string::npos);
+    CHECK(!mt.picture("image/piece/tuneshop_left/turbotek.png"));
 }
 
 // Windows' mod files: the file layer lists them with backslashes ("<mods>\\<mod>\\makers\\<file>"), read alike.
@@ -239,6 +263,83 @@ TEST(disc_mod_maker_arcade) {
     const std::shared_ptr<menu::LiveWidget> car_page = rt->open_pages().back();
     const std::shared_ptr<menu::LiveWidget> face = car_page ? car_page->child("CarFace") : nullptr;
     CHECK(face && face->data.text("car_code") == "voltra_one_26");
+    bool clean = true;
+    for (const std::string& line : rt->log())
+        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
+    CHECK(clean);
+}
+
+// A mod tuner: its button in the Tuners hall (the mod's icon; listed with no cars of its own: an empty list of complete
+// cars), its tune shop straight from the hall (the mod's picture down its left side); a car under its brand: the donor's
+// maker, the tuner's brand.
+TEST(disc_mod_tuner_hall) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    std::unique_ptr<menu::Runtime> rt = menus_with(*disc, tuner_list());
+    auto press = [&](std::initializer_list<menu::Key> keys) {
+        for (menu::Key k : keys) rt->key(k), rt->settle();
+    };
+    auto page = [&] { return rt->current_page() ? rt->current_page()->name : std::string(); };
+    menu::GameState& game = rt->game();
+    game.card.has_game_data = true, game.username = "Player", game.money = 500000;
+    rt->boot();
+    rt->start_project(rt->first_project());
+    rt->settle();
+    if (page() == "MovieRoot") press({menu::Key::Start});
+    CHECK(rt->finished() && rt->advance());
+    rt->settle();
+    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
+    rt->settle();
+    menu::Database& d = menu::natives_of(*rt)->db();
+    const db::ModMakerDef* t = d.db ? d.db->mod_makers().by_key("turbotek") : nullptr;
+    CHECK(t != nullptr && t->tuner_kind);
+    if (!t) return;
+    // Its car: the donor's maker, the tuner's brand.
+    const ByteSpan row = d.car_row("turbotek_wrx_26"), donor = d.car_row("impreza_wrx_sti_00");
+    CHECK(row.size() > 0x10 && donor.size() > 0x10 && row[0x0F] == donor[0x0F] && row[0x10] == t->tuner);
+    CHECK(d.names.tuners[t->tuner] == "turbotek");
+    const script::Value hall = rt->vm().lookup("GTmodeProject::NationData::tuners_dealers");
+    CHECK(hall.items() && !hall.items()->empty() && hall.items()->back().as_string() == "turbotek");
+    CHECK(rt->vm().lookup("GTmodeProject::NationData::turbotek").to_string() == rt->vm().lookup("GTmodeProject::NationData::tuner_hall").to_string());
+    const script::Value complete = rt->vm().lookup("GTmodeProject::CompleteCarData::turbotek_carlist");
+    CHECK(complete.items() && complete.items()->empty());
+    // The Tuners hall from the map.
+    rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("TunerCar"));
+    press({menu::Key::Accept});
+    CHECK(page() == "NationRoot");
+    std::shared_ptr<menu::LiveWidget> item, disc_item;
+    std::function<void(menu::LiveWidget&)> find = [&](menu::LiveWidget& w) {
+        for (const auto& c : w.children) {
+            if (c->name == "turbotek" && !item) item = c;
+            else if (c->name == "hks" && !disc_item) disc_item = c;
+            else find(*c);
+        }
+    };
+    find(*rt->current_page());
+    CHECK(item != nullptr && disc_item != nullptr);
+    if (!item) return;
+    const std::shared_ptr<menu::LiveWidget> title = item->child("title");
+    CHECK(title && title->get("image_path").to_string() == "image/piece/tuner_logo2/turbotek.png");
+    if (disc_item && disc_item->child("title"))
+        std::printf("  the hall's buttons: hks %.0f x %.0f, turbotek %.0f x %.0f\n", disc_item->child("title")->get("w").as_float(),
+                    disc_item->child("title")->get("h").as_float(), title->get("w").as_float(), title->get("h").as_float());
+    // A tuner of the hall opens its tune shop (NationRoot: the nation `tuners`).
+    rt->set_focus(*rt->current_page(), item);
+    press({menu::Key::Accept});
+    CHECK(page() == "TuningRoot");
+    std::shared_ptr<menu::LiveWidget> left;
+    std::function<void(menu::LiveWidget&)> find_left = [&](menu::LiveWidget& w) {
+        for (const auto& c : w.children) {
+            if (left) return;
+            if (c->get("image_path").to_string().find("tuneshop_left/") != std::string::npos) left = c;
+            else find_left(*c);
+        }
+    };
+    if (rt->current_page()) find_left(*rt->current_page());
+    CHECK(left && left->get("image_path").to_string() == "/piece/tuneshop_left/turbotek.img");
+    const std::optional<db::ModPicture> p = d.db->mod_picture("/piece/tuneshop_left/turbotek.img");
+    CHECK(p && p->png.find("turbotek_shop.png") != std::string::npos);
     bool clean = true;
     for (const std::string& line : rt->log())
         if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
