@@ -393,12 +393,12 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's run doesn't
    run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master
    to pass them. If that run failed or was cancelled, `checked` fails and names it; re-run its failed
-   jobs (`gh run rerun <id> --failed`), then re-run `checked`. The four `package` jobs build
-   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-windows-x64.zip` and the PC VR
-   package `gt4r-windows-x64-vr.zip` to it, job `package-android` builds, signs and uploads
+   jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
+   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-windows-x64.zip`, the PC VR
+   package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
-3. On the Releases page, open the draft, check its seven files and the notes, then publish.
+3. On the Releases page, open the draft, check its eight files and the notes, then publish.
 
 The files keep the same names in every release, so
 `https://github.com/<owner>/<repository>/releases/latest/download/gt4r-macos-arm64.zip` (and the
@@ -458,7 +458,7 @@ Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at 
   (`tools/release/nightly-version.sh` sets it in the CI checkout; never committed). The app, its
   log and the APK's versionName show it. The APK's version code is that x.y.z's, so a nightly APK
   installs over the release before it, and the release of its x.y.z installs over it.
-- **Files.** The seven packages under the releases' stable names, `SHA256SUMS` and attestations,
+- **Files.** The packages under the releases' stable names, `SHA256SUMS` and attestations,
   replaced only when every package job passed (a failure keeps the previous nightly whole). The tag
   `nightly` moves to the nightly's commit. Direct links: `.../releases/download/nightly/<name>`. The
   package jobs pass their files on as artifacts kept two days. The notes list the commits since the

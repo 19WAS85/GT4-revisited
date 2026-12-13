@@ -30,7 +30,9 @@ std::string release_asset(RvPlatform platform, bool arm64, bool vr) {
         if (arm64) return "";
         return vr ? "gt4r-windows-x64-vr.zip" : "gt4r-windows-x64.zip";
     case RvPlatform::MacOS: return arm64 && !vr ? "gt4r-macos-arm64.zip" : "";
-    case RvPlatform::Linux: return arm64 || vr ? "" : "gt4r-linux-x86_64.tar.gz";
+    case RvPlatform::Linux: // x86_64: the flat build; arm64: the VR build, which also plays on a screen
+        if (arm64) return vr ? "gt4r-linux-arm64-vr.AppImage" : "";
+        return vr ? "" : "gt4r-linux-x86_64.tar.gz";
     case RvPlatform::Android: // one phone APK for arm64-v8a and x86_64; the Quest APK is arm64 only
         if (vr) return arm64 ? "gt4r-quest.apk" : "";
         return "gt4r-android.apk";
@@ -40,7 +42,7 @@ std::string release_asset(RvPlatform platform, bool arm64, bool vr) {
 
 std::string this_release_asset() {
 #if GT3R_XR
-    constexpr bool vr = true; // the VR builds' own packages: PC VR, Meta Quest
+    constexpr bool vr = true; // the VR builds' own packages: PC VR, Meta Quest, Linux arm64
 #else
     constexpr bool vr = false;
 #endif

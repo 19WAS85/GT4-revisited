@@ -20,7 +20,7 @@ Revisited's engine and includes the components below; their notices follow.
 | [dr_mp3, dr_flac, dr_wav](https://github.com/mackron/dr_libs) by David Reid | 0.7.4, 0.13.4, 0.14.6 | Public domain or MIT-0 | decoding the player's own music (and FLAC-compressed CHD hunks) |
 | [Khronos](https://github.com/KhronosGroup/OpenGL-Registry) OpenGL ES 3.0 headers | — | MIT and Apache 2.0 | building the OpenGL ES renderer (Windows, Linux) |
 | [ANGLE](https://chromium.googlesource.com/angle/angle) | vcpkg's port | BSD-3-Clause (`LICENSE-ANGLE.txt`) | OpenGL ES on Direct3D 11; Windows package only (`libEGL.dll`, `libGLESv2.dll`) |
-| [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) by The Khronos Group | 1.1.65 | Apache 2.0 | finding the VR headset's software; the Meta Quest APK (`libopenxr_loader.so`) and the PC VR package (`openxr_loader.dll`) only |
+| [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) by The Khronos Group | 1.1.65 | Apache 2.0 | finding the VR headset's software; the Meta Quest APK (`libopenxr_loader.so`), the PC VR package (`openxr_loader.dll`) and the Linux arm64 VR package (`lib/libopenxr_loader.so.1`) only |
 
 SDL, zlib, libchdr with its dependencies, Speex and the OpenXR loader are fetched at build time from pinned versions and
 are not part of this repository; the texts below are those of the pinned versions. The fonts'

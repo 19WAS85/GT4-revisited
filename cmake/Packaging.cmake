@@ -10,7 +10,8 @@
 # What a package holds: gt4r (gt4r.app on macOS), gt4tool (PLAYING.md: texture names, saves for
 # checks), README.md, docs/PLAYING.md and docs/SAVE_EDITOR.md, LICENSE, THIRD-PARTY-NOTICES.md and
 # the font licenses; on Windows SDL3.dll
-# and ANGLE's DLLs (the PC VR package also openxr_loader.dll); on Linux the .desktop file and the icon. Never the tests or gt4r_diff.
+# and ANGLE's DLLs (the PC VR package also openxr_loader.dll); on Linux the .desktop file and the icon (the VR
+# package also lib/libopenxr_loader.so.1). Never the tests or gt4r_diff.
 
 set(GT4R_PACKAGING_DIR ${CMAKE_SOURCE_DIR}/packaging)
 
@@ -166,6 +167,10 @@ elseif(WIN32)
 else()
   include(GNUInstallDirs)
   install(TARGETS gt4r ${_tools} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  if(GT3R_OPENXR_LOADER) # VR builds (the engine's Dependencies.cmake): bin/gt4r's run path is ../lib
+    install(FILES ${GT3R_OPENXR_LOADER} DESTINATION lib RENAME libopenxr_loader.so.1)
+    install(FILES ${GT3R_DIR}/third_party/openxr/LICENSE DESTINATION lib RENAME LICENSE-OpenXR.txt)
+  endif()
   install(FILES ${GT4R_PACKAGING_DIR}/gt4r.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
   install(FILES ${GT4R_PACKAGING_DIR}/icon.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/1024x1024/apps
           RENAME gt4r.png)

@@ -166,10 +166,14 @@ else()
 endif()
 target_link_libraries(gt4r PRIVATE gt4r_engine gt3r_ui_fonts gt4r_app_icon)
 target_include_directories(gt4r SYSTEM PRIVATE ${GT3R_DIR}/third_party/stb)
-# Windows VR builds: the OpenXR loader next to gt4r.exe (the engine's Dependencies.cmake downloads it).
-if(GT3R_OPENXR_LOADER)
+# VR builds' OpenXR loader (the engine's Dependencies.cmake). Windows: next to gt4r.exe. Linux: in the
+# package's lib/ (cmake/Packaging.cmake), found by the run path; a build runs with the one it built.
+if(GT3R_OPENXR_LOADER AND WIN32)
   add_custom_command(TARGET gt4r POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GT3R_OPENXR_LOADER} $<TARGET_FILE_DIR:gt4r>)
+elseif(GT3R_OPENXR_LOADER)
+  add_dependencies(gt4r openxr_loader_build)
+  set_target_properties(gt4r PROPERTIES BUILD_RPATH "${GT3R_OPENXR_LOADER_DIR}" INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
 if(GT4R_BUILD_TOOLS AND NOT IOS) # (no command-line tools or tests on a phone)
