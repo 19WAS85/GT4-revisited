@@ -21,6 +21,7 @@
 #include "input/input_manager.h"
 #include "render/detail_budget.h"
 #include "race/custom_cameras.h"
+#include "platform/file_window.h"
 #include "platform/display_insets.h"
 #include "platform/recent_discs.h"
 #include "render/dynamic_scale.h"
@@ -439,6 +440,8 @@ std::string user_data_dir();
 bool started_by_launcher();
 
 std::unique_ptr<Screen> make_setup_screen();
+// The game's own file browser (the engine's platform/file_window.h): a file to open, a folder, or a place to save a file.
+std::unique_ptr<Screen> make_file_browser_screen(gt3r::platform::FileWindowRequest request, gt3r::platform::FileWindowAnswer answer);
 std::unique_ptr<Screen> make_hub_screen(bool developer = false); // developer: its Developer tools
 // Quick race (screen_quick_race.cpp): any event of the game with any car, nothing saved. Throws FormatError without the disc's lists.
 std::unique_ptr<Screen> make_quick_race_screen(App& app);
