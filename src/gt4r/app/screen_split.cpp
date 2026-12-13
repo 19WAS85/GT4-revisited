@@ -415,6 +415,7 @@ public:
         h.shift_lamp = world_->shift_lamp(i);
         h.lateral_g = replaying_ ? 0 : me.lateral_g;
         h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
+        if (const float limit = world_->car_rev_limit(i); limit > 0) h.rev_limit = limit; // (the engine's own, as the dial's face takes it)
         h.cars.clear();
         h.cars.push_back({c.position.x, c.position.z});
         for (size_t k = 0; k < cars.size(); ++k)

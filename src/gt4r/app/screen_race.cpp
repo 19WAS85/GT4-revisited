@@ -2593,6 +2593,7 @@ public:
         h.odometer_m = world_->odometer(shown_car);
         h.lateral_g = replaying_ ? 0 : lateral_g_;
         h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
+        if (const float limit = world_->car_rev_limit(shown_car); limit > 0) h.rev_limit = limit; // (the engine's own, as the dial's face takes it)
         // The speedometer's face by the car's top speed as the program estimates it (P +0xFD8).
         if (const float top = world_->car_top_speed(shown_car); top > 0) h.top_speed = top;
         // The driver's panel in the car's own views (in-car, roof, bumper); the chase views and the TV view show the small panel.

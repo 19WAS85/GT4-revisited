@@ -4,6 +4,7 @@
 #include "test_framework.h"
 
 #include "gt4r/formats/course/course_file.h"
+#include "gt4r/race/race_display.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/rules_start.h"
 #include "gt4r/sim/session.h"
@@ -227,4 +228,24 @@ TEST(sim_disc_wall_contact) {
         }
     }
     CHECK(wall);
+}
+
+TEST(sim_disc_rev_counter_face_by_running_rev_limit) {
+    // The rev counter's face comes from the engine's running rev limit (P +0x200), at least the shift limit + 200 rpm: the
+    // Lister Storm's database gives 7,000 for both its red line and its rev limit, so it runs to 7,200 and shows the 8,000 face
+    // with its red zone from 7,000 (the 7,000 face would put the red line at the dial's end, where no red zone is drawn).
+    Disc* disc = full_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    db::SpecDb sdb = open_db(*disc);
+    const sim::Program program = sim::Program::load(*disc);
+    const std::shared_ptr<const course::Runway> road = open_road(*disc, "tsukuba");
+    CHECK(road != nullptr);
+    if (!road) return;
+    std::vector<sim::Entry> e(1);
+    CHECK(sim::stock_car(sdb, program, "storm_v12_race_99", e[0].equipment));
+    sim::Session s(sdb, program, road, e);
+    const float limit = float(s.record(0).p.e.rev_limit);
+    std::printf("  storm_v12_race_99: running rev limit %.0f rpm\n", limit);
+    CHECK(limit > 7000);
+    CHECK(race::rev_dial_maximum(limit) == 8000);
 }

@@ -1175,6 +1175,10 @@ float RaceWorld::car_top_speed(size_t i) const {
     return session_ && i < car_visuals_.size() ? session_->record(i).p.top_speed.host() : 0.0f;
 }
 
+float RaceWorld::car_rev_limit(size_t i) const {
+    return session_ && i < car_visuals_.size() ? float(session_->record(i).p.e.rev_limit) : 0.0f;
+}
+
 gt3r::ee::F RaceWorld::car_max_speed(size_t i) const {
     if (!session_ || i >= car_visuals_.size()) return gt3r::ee::F();
     const auto& c = session_->record(i);
