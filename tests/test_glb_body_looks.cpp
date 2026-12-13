@@ -6,6 +6,7 @@
 #include "test_framework.h"
 
 #include "formats/model/gltf.h"
+#include "formats/model/gltf_export.h"
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_visual.h"
 
@@ -19,6 +20,52 @@
 #include <tuple>
 
 using namespace gt4r;
+
+TEST(glb_speed_parts) {
+    gt3r::scene::Model body;
+    auto& mesh = body.meshes.emplace_back();
+    mesh.name = "body";
+    mesh.vertices.resize(3);
+    mesh.vertices[1].pos[0] = 1;
+    mesh.vertices[2].pos[1] = 1;
+    for (auto& v : mesh.vertices) v.normal[2] = 1;
+    mesh.indices = {0, 1, 2};
+    mesh.primitives.emplace_back().index_count = 3;
+    auto left = body, right = body;
+    left.meshes[0].vertices[0].pos[1] = 0.125f;
+    right.meshes[0].vertices[1].pos[1] = 0.25f;
+    const gt3r::GlbOptions opt;
+    const auto single = gt3r::export_glb(body);
+    CHECK(race::speed_poses(single, opt, gt3r::load_glb(single, opt)).empty());
+    // The slot comes from the name, not the order of the roots or the number of layers.
+    const auto layers = [&] {
+        std::vector<gt3r::GlbLayer> all(3);
+        all[0].model = &body, all[0].name = "scenery";
+        all[1].model = &right, all[1].name = "speed_part_3";
+        all[2].model = &left, all[2].name = "speed_part_1";
+        return gt3r::export_glb_layers(all);
+    };
+    const auto glb = layers();
+    const auto rest = gt3r::load_glb(glb, opt);
+    CHECK(rest.meshes[0].vertices.size() == 3);
+    const auto poses = race::speed_poses(glb, opt, rest);
+    CHECK(poses.size() == 2);
+    if (poses.size() != 2) return;
+    CHECK(poses[0].slot == 1 && poses[1].slot == 3);
+    CHECK(poses[0].model.meshes[0].vertices[0].pos[1] == 0.125f);
+    CHECK(poses[1].model.meshes[0].vertices[1].pos[1] == 0.25f);
+    // A mod package's image rewrite must keep the layer roots and their geometry.
+    const auto rewritten = gt3r::reencode_glb_images(glb, 2048);
+    CHECK(race::speed_poses(rewritten, opt, gt3r::load_glb(rewritten, opt)).size() == 2);
+    right.meshes[0].indices = {0, 2, 1};
+    bool rejected = false;
+    try {
+        race::speed_poses(layers(), opt, rest);
+    } catch (const FormatError&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
 
 namespace {
 

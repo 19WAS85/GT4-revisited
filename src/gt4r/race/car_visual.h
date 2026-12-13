@@ -64,6 +64,13 @@ gt3r::scene::Model race_body_and_rim(ByteSpan car_file, u32 paint, int lod);
 // are Gran Turismo 3's.
 gt3r::GlbRoleLooks own_body_looks();
 
+// A mod body's other poses, by CarState::speed_parts slot. Only their geometry is used.
+struct SpeedPose {
+    u16 slot;
+    gt3r::scene::Model model;
+};
+std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options, const gt3r::scene::Model& rest);
+
 // Showroom wheels for a car file in Gran Turismo 3's layout (Prologue's): each wheel's nearest rim and tire from its showroom
 // file (`menu_file`, car/menu/<model>), and the race rim they stand in for, in meters about the hub's center (a right
 // wheel's outer face towards +x). Empty models when `menu_file` is no such file. Throws FormatError.

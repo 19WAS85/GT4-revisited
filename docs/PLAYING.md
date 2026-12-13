@@ -397,6 +397,20 @@ that do not include authored LODs, players can opt into automatic LOD 1 and LOD 
 Display → Generate LODs for mod cars** (`[video] generate_mod_lods = on`, off by default; used when **Car detail in
 races** is `Original` or `High`), keeping LOD 0 untouched close up and in menus/photo mode.
 
+**Rising spoilers and air brakes.** A body can use the same four moving-part values as a disc car.
+The usual `.glb` roots show the car at rest. For each value used, add a root in the same scene with
+`"extras":{"gt3r":{"layer":"speed_part_0"}}` (slots `0` to `3`). Its children show the whole body with
+just that part fully out. Reuse the same meshes in the same order and change the moving nodes' transforms.
+The game blends the changed triangles, including their reflections, and uses the rest pose's materials.
+Supply matching LODs: if the mesh topology differs, the car stays at rest and the log says why.
+
+The donor supplies the controller unless overridden. For example, `[raw.RACINGMODIFY]` with `0x18 = 1`,
+`0x19 = 60`, `0x1A = 80`, `0x1B = 10` on separate lines raises slot 0 at 80 km/h and retracts it below
+60 km/h, taking one second each way. This moves the model; it does not set downforce.
+Type 6 uses slot 0 as an air brake (partly raised at speed, fully out under braking). Type 4 uses
+slots 0 and 1 for the two directions of lateral acceleration, and 2 and 3 for the same movements
+combined with braking. Give each slot its own moving vertices: the offsets from rest are added.
+
 `[material.<name>]` is the same section as GT3 Revisited's (its MODDING.md "Material settings"): the lighting
 (`ambient`, `diffuse`, `specular`, `emission`, `shininess`) and the reflection pass (`reflection`, its weight from 0 to
 1, 0 for none) of the body's materials whose names contain `<name>`, as the game's own car models set them per material.
