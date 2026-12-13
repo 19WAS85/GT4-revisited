@@ -148,6 +148,8 @@ public:
 
     bool empty() const { return statuses_.empty(); }
     const std::vector<ModCarStatus>& statuses() const { return statuses_; }
+    // A warning on a loaded car's status found after it is built (the menus' lists: its brand has no dealer), once.
+    void warn(const std::string& label, const std::string& warning);
     // The loaded cars' definitions by label.
     const ModCarDef* def(const std::string& label) const;
     std::vector<std::string> labels() const;

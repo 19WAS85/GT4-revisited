@@ -334,6 +334,10 @@ const ModCars& SpecDb::mod_cars() {
     return *mods_;
 }
 
+void SpecDb::warn_mod_car(const std::string& label, const std::string& warning) {
+    if (mods_) mods_->warn(label, warning);
+}
+
 std::vector<std::string> SpecDb::add_mod_cars() {
     prepare_mods();
     if (prologue_ || !mods_) return {};

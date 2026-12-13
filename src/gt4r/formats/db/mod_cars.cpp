@@ -406,7 +406,7 @@ u32 mod_row_id(std::string_view car_label, std::string_view table, u32 n) {
     return 0x40000000u | (h & 0x3FFFFFFFu);
 }
 
-// The program's tuner a car file's `maker` names (case, spaces, dashes, dots and underscores aside): "Nismo", "TRD", "Mugen".
+// The program's tuner (or maker, given the makers' list) a car file's `maker` names (case, spaces, dashes, dots and underscores aside): "Nismo", "TRD", "Mugen".
 static std::optional<int> tuner_named(const std::map<int, std::string>& tuners, std::string_view name) {
     const std::string want = maker_match_key(name);
     if (want.empty()) return std::nullopt;
@@ -1137,7 +1137,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
                             return a == w;
                         }())
                         put8(b, 0x0F, u32(n));
-            if (!d.maker.empty())
+            if (!d.maker.empty() && !tuner_named(makers, d.maker)) // (a maker's name keeps the record's brand)
                 if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) put8(b, 0x10, u32(*tuner));
             if (!d.maker.empty())
                 if (const ModMakerDef* mm = db.mod_makers().named(d.maker)) {
@@ -1392,6 +1392,14 @@ ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::
 const ModCarDef* ModCars::def(const std::string& label) const {
     const auto it = defs_.find(label);
     return it == defs_.end() ? nullptr : &it->second;
+}
+
+void ModCars::warn(const std::string& label, const std::string& warning) {
+    for (auto it = statuses_.rbegin(); it != statuses_.rend(); ++it)
+        if (it->loaded() && it->label == label) {
+            if (std::find(it->warnings.begin(), it->warnings.end(), warning) == it->warnings.end()) it->warnings.push_back(warning);
+            return;
+        }
 }
 
 std::vector<std::string> ModCars::labels() const {

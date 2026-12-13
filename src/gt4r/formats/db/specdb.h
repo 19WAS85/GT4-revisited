@@ -141,6 +141,8 @@ public:
     // A mod car's or a mod maker's picture the menus ask for by its path (ModCars::picture, ModMakers::picture).
     std::optional<ModPicture> mod_picture(std::string_view path);
     const ModCars& mod_cars();
+    // A warning on a mod car's status (ModCars::warn): what the mods' page shows for it.
+    void warn_mod_car(const std::string& label, const std::string& warning);
     // The mods' wheels (mod_wheels.h), worked out with the mods' cars: their rows and labels in WHEEL, their tiles.
     const ModWheels& mod_wheels();
     // The mods' events (mod_events.h): their RACE rows and labels and their pools of opponents.
