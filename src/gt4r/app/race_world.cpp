@@ -439,8 +439,15 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             if (env.has_shadow) {
                 race::CarVisual::Shadow sh;
                 sh.on = true;
-                for (int k = 0; k < 3; ++k) sh.rgb[k] = env.shadow_rgb[size_t(k)];
+                // Its color over the picture's scale where the engine multiplies the picture (0x38F240: Env0 +0xA60 / +0x38; the
+                // lamps' the same, 0x38F168), the alpha as it is.
+                const float over = course_->color_scale() / race::stored_color_scale(course_->color_scale());
+                const float div = over > 0 ? over : 1.0f;
+                for (int k = 0; k < 3; ++k) sh.rgb[k] = env.shadow_rgb[size_t(k)] / div;
                 sh.alpha = env.shadow_alpha;
+                sh.lamps = !course_->road().lamps.empty();
+                for (size_t t = 0; t < sh.lamp_rgb.size() && t < env.lamps.size(); ++t)
+                    for (size_t k = 0; k < 3; ++k) sh.lamp_rgb[t][k] = std::max(env.lamps[t].shadow_rgb[k], 0.0f) / div;
                 // The thrown shape's second factor in full light, as the course gives it (each car's light takes it down
                 // where the road is shaded: CarLight::shadow). Past 1 the blend holds at full.
                 sh.light_factor = env.shadow_f_lit;
@@ -1978,6 +1985,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     for (size_t i = 0; i < n; ++i) {
         const RVec at{cars[i].position.x, cars[i].position.y, cars[i].position.z};
         m.lights[i] = race::car_light(course_->road(), env, at, at.y + 1.0f);
+        if (i != focus) race::keep_two_casts(m.lights[i]);
         // A car's shadows go with its body: the in-car view's own car has none (docs/formats/camera.md "In-car view").
         if (int(i) == hidden) continue;
         const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
@@ -1986,6 +1994,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (ghost_state_ && !cars_hidden_ && !car_visuals_.empty()) {
         const RVec at{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z};
         m.ghost_light = race::car_light(course_->road(), env, at, at.y + 1.0f);
+        race::keep_two_casts(m.ghost_light);
         const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
         const size_t first = m.items.size();
         car_visuals_[0]->add_shadow_items(m.items, *ghost_state_, &m.ghost_light, &shadow_view);

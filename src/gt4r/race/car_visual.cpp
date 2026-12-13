@@ -1172,7 +1172,13 @@ void CarVisual::set_shadow(const Shadow& s) {
             }
         shadow_depth_ = std::make_unique<render::GpuModel>(*ctx_, m);
     }
-    const u32 rgb = u32(std::clamp(s.rgb[0], 0.0f, 1.0f) * 255) | u32(std::clamp(s.rgb[1], 0.0f, 1.0f) * 255) << 8 | u32(std::clamp(s.rgb[2], 0.0f, 1.0f) * 255) << 16;
+    const auto pack = [](const float* c) {
+        return u32(std::clamp(c[0], 0.0f, 1.0f) * 255) | u32(std::clamp(c[1], 0.0f, 1.0f) * 255) << 8 | u32(std::clamp(c[2], 0.0f, 1.0f) * 255) << 16;
+    };
+    const u32 rgb = pack(s.rgb);
+    lamp_shadows_.clear();
+    lamp_shadow_of_ = {-1, -1, -1, -1};
+    std::vector<u32> lamp_colors;
     for (size_t k = 0; k < 3; ++k) {
         shadow_[k].reset();
         if (!s.on || shadow_src_[k].meshes.empty()) continue;
@@ -1207,6 +1213,23 @@ void CarVisual::set_shadow(const Shadow& s) {
             }
         }
         shadow_[k] = std::make_unique<render::GpuModel>(*ctx_, m);
+        // The lamps' thrown shapes in their records' colors: the same alphas, one model a color other than the course's.
+        if (k != 0 || !s.lamps) continue;
+        for (size_t t = 0; t < s.lamp_rgb.size(); ++t) {
+            const u32 c = pack(s.lamp_rgb[t].data());
+            if (c == rgb) continue;
+            const auto have = std::find(lamp_colors.begin(), lamp_colors.end(), c);
+            if (have != lamp_colors.end()) {
+                lamp_shadow_of_[t] = int(have - lamp_colors.begin());
+                continue;
+            }
+            scene::Model lm = m;
+            for (scene::Mesh& mesh : lm.meshes)
+                for (scene::Vertex& v : mesh.vertices) v.color = c | (v.color & 0xFF000000u);
+            lamp_shadow_of_[t] = int(lamp_shadows_.size());
+            lamp_colors.push_back(c);
+            lamp_shadows_.push_back(std::make_unique<render::GpuModel>(*ctx_, lm));
+        }
     }
 }
 
@@ -1531,20 +1554,24 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
         // The body's shape flattened onto the road along the light: a point y above the road
         // lands `shear` x y away. (The model's y = 0 is the ride height above the road.)
         const float q = gt3_file_ ? 0.0f : (spec_.ride_height[0] + spec_.ride_height[1]) * 0.5f;
-        auto cast = [&](const render::Vec3& shear, float alpha) {
+        auto cast = [&](const render::Vec3& shear, float alpha, const render::GpuModel* model) {
             if (alpha < 0.01f) return;
             const float sx = render::dot(shear, side), sz = render::dot(shear, back);
             Mat4 flat;
             const float drop = shadow_look_.height_drop;
             flat.m = {1, 0, 0, 0, sx, -drop, sz, 0, 0, 0, 1, 0, sx * q, -drop * q, sz * q, 1};
-            render::DrawItem it{shadow_[0].get(), ground * flat, 0};
+            render::DrawItem it{model, ground * flat, 0};
             it.alpha = std::min(alpha, 1.0f);
             items.push_back(it);
         };
         if (light && light->lamps) {
             // The lamps' shadows, one away from each.
-            for (const CarLight::Cast& k : light->casts) cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha);
-        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f);
+            for (const CarLight::Cast& k : light->casts) {
+                const int own = k.type >= 0 && k.type < 4 ? lamp_shadow_of_[size_t(k.type)] : -1;
+                cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha,
+                     own >= 0 ? lamp_shadows_[size_t(own)].get() : shadow_[0].get());
+            }
+        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f, shadow_[0].get());
     }
     if (shadow_[1]) items.push_back({shadow_[1].get(), ground, 0});
     if (shadow_[2]) items.push_back({shadow_[2].get(), ground, 0});
