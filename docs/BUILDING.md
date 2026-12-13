@@ -287,7 +287,7 @@ names the functions.
 | iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 Revisited), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, GT4R menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
 
 The app is built from the same sources with CMake's Xcode generator (needed: it signs the app and compiles its icon
-catalog); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
+catalog; another generator, such as CI's Ninja check, builds it unsigned and without the icon); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
 build); the shaders are the MSL ones macOS uses. iOS 16 or later, iPhone and iPad, landscape. `gt4tool`, `gt4r_diff`
 and the tests are not built for iOS.
 

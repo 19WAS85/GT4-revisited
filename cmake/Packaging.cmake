@@ -25,8 +25,10 @@ if(IOS)
   # Simulator), never registered by accident.
   set(GT4R_IOS_TEAM "" CACHE STRING "Apple development team ID that signs the iOS app (empty: unsigned)")
   set(GT4R_IOS_BUNDLE_ID "" CACHE STRING "Bundle identifier of a signed iOS build, e.g. com.example.gt4r")
-  if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
-    message(FATAL_ERROR "iOS builds need the Xcode generator (-G Xcode): it signs the app and compiles its icon")
+  # Another generator (CI's Ninja check) compiles and links the app unsigned and without its icon: only Xcode signs it and
+  # compiles the asset catalog.
+  if(NOT CMAKE_GENERATOR STREQUAL "Xcode" AND NOT GT4R_IOS_TEAM STREQUAL "")
+    message(FATAL_ERROR "A signed iOS build needs the Xcode generator (-G Xcode)")
   endif()
   if(GT4R_IOS_TEAM STREQUAL "")
     set(_ios_bundle_id org.gt4revisited.gt4r)
@@ -39,17 +41,19 @@ if(IOS)
       XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
       XCODE_ATTRIBUTE_DEVELOPMENT_TEAM ${GT4R_IOS_TEAM})
   endif()
-  # An asset catalog with the single 1024 px icon, packaging/icon.png (Xcode makes every size from it). It is a directory
-  # source, so it is written at configure time; Xcode's actool compiles it.
-  set(_xcassets ${CMAKE_BINARY_DIR}/gt4r-ios.xcassets)
-  configure_file(${GT4R_PACKAGING_DIR}/icon.png ${_xcassets}/AppIcon.appiconset/icon.png COPYONLY)
-  file(WRITE ${_xcassets}/Contents.json "{\"info\": {\"author\": \"xcode\", \"version\": 1}}\n")
-  file(WRITE ${_xcassets}/AppIcon.appiconset/Contents.json
-    "{\"images\": [{\"filename\": \"icon.png\", \"idiom\": \"universal\", \"platform\": \"ios\",\n"
-    "  \"size\": \"1024x1024\"}],\n"
-    " \"info\": {\"author\": \"xcode\", \"version\": 1}}\n")
-  target_sources(gt4r PRIVATE ${_xcassets})
-  set_source_files_properties(${_xcassets} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  if(CMAKE_GENERATOR STREQUAL "Xcode")
+    # An asset catalog with the single 1024 px icon, packaging/icon.png (Xcode makes every size from it). It is a directory
+    # source, so it is written at configure time; Xcode's actool compiles it.
+    set(_xcassets ${CMAKE_BINARY_DIR}/gt4r-ios.xcassets)
+    configure_file(${GT4R_PACKAGING_DIR}/icon.png ${_xcassets}/AppIcon.appiconset/icon.png COPYONLY)
+    file(WRITE ${_xcassets}/Contents.json "{\"info\": {\"author\": \"xcode\", \"version\": 1}}\n")
+    file(WRITE ${_xcassets}/AppIcon.appiconset/Contents.json
+      "{\"images\": [{\"filename\": \"icon.png\", \"idiom\": \"universal\", \"platform\": \"ios\",\n"
+      "  \"size\": \"1024x1024\"}],\n"
+      " \"info\": {\"author\": \"xcode\", \"version\": 1}}\n")
+    target_sources(gt4r PRIVATE ${_xcassets})
+    set_source_files_properties(${_xcassets} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  endif()
   set_target_properties(gt4r PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST ${GT4R_PACKAGING_DIR}/Info-iOS.plist.in
