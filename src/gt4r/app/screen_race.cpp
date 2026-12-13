@@ -15,7 +15,8 @@
 // runs the replay unseen and checks every step's cars' places against the run's, with a log line); `bspec=1` a B-spec run, `pit=1` its car asked into the pits from the start (GT4R_HITCH=<ms>
 // logs every frame longer than that, with the race's work and the present before it); `menus=single_race` the race
 // sequence's own menus (quick-arcade) before and after the race (any sequence: solo_event,
-// championship, license, mission, time_trial, freerun, practice, machinetest), `race=<label>` its event.
+// championship, license, mission, time_trial, freerun, practice, machinetest), `race=<label>` its event; `language=<code>`
+// the race display's language (JP, US, GB, ...: as the game's options give it, with their speed unit).
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
@@ -290,7 +291,8 @@ Setup setup_from_env() {
             for (std::string_view n : gt3r::split(v, ':'))
                 if (i < p.size()) p[i++] = std::clamp(std::atoi(std::string(n).c_str()), -5, 5);
             picture_settings(false).v = picture_settings(true).v = p;
-        } else if (k == "bspec") s.bspec = v != "0";
+        } else if (k == "language") s.options["language"] = v; // (the race display's pack and words, as the game's options give them)
+        else if (k == "bspec") s.bspec = v != "0";
         else if (k == "pit") s.pit = v != "0";
         else if (k == "mt") s.player.automatic = v == "0";
         else if (k == "asm") s.player.asm_on = v != "0";
@@ -2592,8 +2594,8 @@ public:
         h.trip_m = replaying_ ? 0 : distance_;
         h.odometer_m = world_->odometer(shown_car);
         h.lateral_g = replaying_ ? 0 : lateral_g_;
-        h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
-        if (const float limit = world_->car_rev_limit(shown_car); limit > 0) h.rev_limit = limit; // (the engine's own, as the dial's face takes it)
+        h.red_line = spec.red_line, h.rev_dial = race::rev_dial_maximum(spec.rev_limit);
+        world_->car_rev_dial(shown_car, h.red_line, h.rev_dial); // (the car's own, as its set-up made them)
         // The speedometer's face by the car's top speed as the program estimates it (P +0xFD8).
         if (const float top = world_->car_top_speed(shown_car); top > 0) h.top_speed = top;
         // The driver's panel in the car's own views (in-car, roof, bumper); the chase views and the TV view show the small panel.

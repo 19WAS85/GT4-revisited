@@ -556,8 +556,11 @@ dial maximum:
 | any (the limit is 0x7FFFFFFF, which this processor compares as the largest number) | `rev_18000` | 2000 - 18000 |
 
 **Red zone**: a ring sector behind the face from the red line's angle to a1, between radii
-0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in steps of about 10 degrees (at least 2),
-drawn twice at alpha opacity / 3. No sector when the red line is at or past the dial's end.
+0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in (its sweep in degrees x 36 / 360, whole)
+equal steps, at least 2, drawn twice at alpha opacity / 3. No sector when the red line is at or
+past the dial's end. ✔ Seen: the Ford Ka '01's zone in the original's in-car view at Tsukuba
+averages (101, 19, 24) over the dark road, as two passes at a third make it (one pass at two
+thirds would be about 15 brighter); the needle's middle likewise matches copies at a sixth.
 
 **Speedometer face** (0x3EB860; tables 0x6A3C88 for km/h, four rows, and 0x6A3C50 for mph,
 three; rows of 12 bytes: `f32` limit, `f32` range maximum, `u32 ->` the picture's name): from the dial's top speed S, the first of `speed_80km`

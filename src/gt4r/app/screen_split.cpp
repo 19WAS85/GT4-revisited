@@ -414,8 +414,8 @@ public:
         h.suggested_blink = h.suggested_gear > 0 && world_->suggested_gear_blinks(i);
         h.shift_lamp = world_->shift_lamp(i);
         h.lateral_g = replaying_ ? 0 : me.lateral_g;
-        h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
-        if (const float limit = world_->car_rev_limit(i); limit > 0) h.rev_limit = limit; // (the engine's own, as the dial's face takes it)
+        h.red_line = spec.red_line, h.rev_dial = race::rev_dial_maximum(spec.rev_limit);
+        world_->car_rev_dial(i, h.red_line, h.rev_dial); // (the car's own, as its set-up made them)
         h.cars.clear();
         h.cars.push_back({c.position.x, c.position.z});
         for (size_t k = 0; k < cars.size(); ++k)
