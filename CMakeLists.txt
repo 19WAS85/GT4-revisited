@@ -27,9 +27,12 @@ endif()
 if(IOS)
   # iPhone and iPad (docs/BUILDING.md "iOS"), as GT3 Revisited builds them: the warnings are the flags below, not Xcode's iOS
   # defaults on top (-Wshorten-64-to-32); libtool's note on every file that compiles to nothing on iOS (src/xr without GT3R_XR,
-  # SDL's other platforms) is turned off for the static libraries (gt3r_engine, gt4r_engine, SDL3-static).
+  # SDL's other platforms) is turned off for the static libraries (gt3r_engine, gt4r_engine, SDL3-static, speexdec) with the
+  # Xcode generator (other generators archive with ar, which has no such option).
   set(CMAKE_XCODE_ATTRIBUTE_GCC_WARN_64_TO_32_BIT_CONVERSION NO)
-  set(GT3R_LIBTOOL_QUIET -no_warning_for_no_symbols)
+  if(CMAKE_GENERATOR STREQUAL "Xcode")
+    set(GT3R_LIBTOOL_QUIET -no_warning_for_no_symbols)
+  endif()
 endif()
 
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
