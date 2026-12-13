@@ -581,7 +581,9 @@ rings only (the "km" / "mph" in their names is not a unit); the unit is the sepa
   + 200 ([specs/physics.md](../specs/physics.md), Engine), after the tuning parts. So the Lister
   Storm V12 Race Car '99, 7000 for both in its `ENGINE` row, runs to 7200 and shows `rev_8000`
   with its red zone from 7000; the `ENGINE` rev limit alone would give it `rev_7000` with the red
-  line at the dial's end and no red zone. (`RaceWorld::car_rev_limit`)
+  line at the dial's end and no red zone. The program keeps both results in the car's run-time
+  state as bytes: +0x1074 the red line / 100, +0x1075 the dial maximum / 1000
+  (`RaceWorld::car_rev_dial`).
 - Dial top speed: N x 80 km/h, or N x 50 mph, with N = int(top speed x 1.1 / 22.2222) + 1
   kept within 2 .. 4, where the top speed (m/s) is a float of the car's run-time state
   (+0xFD8, 🔎 the estimate the program makes from the gearing). So the faces used are 160,
