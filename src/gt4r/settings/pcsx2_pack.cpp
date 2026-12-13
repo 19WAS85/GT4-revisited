@@ -4,8 +4,7 @@
 #include "base/log.h"
 #include "formats/pcsx2_textures.h"
 
-#include <SDL3/SDL_iostream.h>
-
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -99,27 +98,42 @@ Pcsx2Conversion convert_pcsx2_pack(const std::vector<std::string>& paths, const 
 }
 
 bool squeezed_for_16_9(const std::vector<std::pair<std::string, std::string>>& pictures) {
-    size_t sized = 0, squeezed = 0;
+    // "<texels>[-<palette>]-r<w>x<h>-<format>": the disc's texture size.
+    struct Sized {
+        const std::string* path;
+        unsigned w, h;
+    };
+    std::vector<Sized> named;
     for (const auto& [name, path] : pictures) {
-        // "<texels>[-<palette>]-r<w>x<h>-<format>": the disc's texture size.
         unsigned w = 0, h = 0;
         for (size_t at = name.find("-r"); at != std::string::npos; at = name.find("-r", at + 2))
             if (std::sscanf(name.c_str() + at, "-r%ux%u-", &w, &h) == 2) break;
-        if (!w || !h) continue;
+        if (w && h) named.push_back({&path, w, h});
+    }
+    // At most kRead of them, spread over the list: each is a file opened (a pack can hold tens of thousands, and a folder
+    // picked on Android opens each through its documents provider).
+    constexpr size_t kRead = 400;
+    const size_t step = std::max<size_t>(1, (named.size() + kRead - 1) / kRead);
+    size_t sized = 0, squeezed = 0;
+    for (size_t i = 0; i < named.size(); i += step) {
         u8 head[24];
-        SDL_IOStream* f = SDL_IOFromFile(path.c_str(), "rb");
-        if (!f) continue;
-        const bool read = SDL_ReadIO(f, head, sizeof head) == sizeof head;
-        SDL_CloseIO(f);
-        if (!read || std::memcmp(head + 12, "IHDR", 4) != 0) continue;
+        try {
+            const auto f = gt3r::File::open(*named[i].path);
+            if (!f || f->size() < sizeof head) continue;
+            f->read_at(0, head, sizeof head);
+        } catch (const std::exception&) {
+            continue;
+        }
+        if (std::memcmp(head + 12, "IHDR", 4) != 0) continue;
         const auto be = [&](int at) { return u32(head[at]) << 24 | u32(head[at + 1]) << 16 | u32(head[at + 2]) << 8 | u32(head[at + 3]); };
         const double pw = be(16), ph = be(20);
         if (pw <= 0 || ph <= 0) continue;
         ++sized;
-        const double r = (pw / w) / (ph / h);
+        const double r = (pw / named[i].w) / (ph / named[i].h);
         if (r > 1.2 && r < 1.45) ++squeezed;
     }
-    return squeezed >= 20 && squeezed * 10 >= sized;
+    // (20 of those read, scaled to the whole list when it was sampled)
+    return squeezed * step >= 20 && squeezed * 10 >= sized;
 }
 
 } // namespace gt4r::settings
