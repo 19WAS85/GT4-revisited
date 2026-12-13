@@ -27,9 +27,12 @@ endif()
 if(IOS)
   # iPhone and iPad (docs/BUILDING.md "iOS"), as GT3 Revisited builds them: the warnings are the flags below, not Xcode's iOS
   # defaults on top (-Wshorten-64-to-32); libtool's note on every file that compiles to nothing on iOS (src/xr without GT3R_XR,
-  # SDL's other platforms) is turned off for the static libraries (gt3r_engine, gt4r_engine, SDL3-static).
+  # SDL's other platforms) is turned off for the static libraries (gt3r_engine, gt4r_engine, SDL3-static, speexdec) with the
+  # Xcode generator (other generators archive with ar, which has no such option).
   set(CMAKE_XCODE_ATTRIBUTE_GCC_WARN_64_TO_32_BIT_CONVERSION NO)
-  set(GT3R_LIBTOOL_QUIET -no_warning_for_no_symbols)
+  if(CMAKE_GENERATOR STREQUAL "Xcode")
+    set(GT3R_LIBTOOL_QUIET -no_warning_for_no_symbols)
+  endif()
 endif()
 
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
@@ -38,9 +41,12 @@ include(${GT3R_DIR}/cmake/Dependencies.cmake)
 include(cmake/Speex.cmake)
 
 if(MSVC)
-  # /MP: Visual Studio's MSBuild compiles a project's files one at a time without it (CI's Windows build
-  # took about 3 times as long as the others).
-  add_compile_options(/W4 /permissive- /utf-8 /MP)
+  add_compile_options(/W4 /permissive- /utf-8)
+  # /MP: Visual Studio's MSBuild compiles a project's files one at a time without it (CI's Windows build took about 3
+  # times as long as the others). (Ninja runs one compiler per file, and ccache caches no /MP compile.)
+  if(CMAKE_GENERATOR MATCHES "Visual Studio")
+    add_compile_options(/MP)
+  endif()
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
   add_compile_options(-Wall -Wextra -Wno-unused-parameter)
@@ -58,7 +64,7 @@ if(APPLE)
 endif()
 if(IOS)
   target_link_libraries(gt3r_engine PUBLIC "-framework UniformTypeIdentifiers") # the engine's platform/ios_files.cpp (UTType)
-  set_target_properties(gt3r_engine PROPERTIES STATIC_LIBRARY_OPTIONS ${GT3R_LIBTOOL_QUIET})
+  set_target_properties(gt3r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()
 if(WIN32)
   target_link_libraries(gt3r_engine PUBLIC ws2_32)
@@ -147,7 +153,7 @@ add_library(gt4r_engine STATIC ${GT4R_ENGINE_SOURCES})
 target_include_directories(gt4r_engine PUBLIC src)
 target_link_libraries(gt4r_engine PUBLIC gt3r_engine PRIVATE speexdec)
 if(IOS)
-  set_target_properties(gt4r_engine PROPERTIES STATIC_LIBRARY_OPTIONS ${GT3R_LIBTOOL_QUIET})
+  set_target_properties(gt4r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()
 
 file(GLOB GT4R_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/gt4r/app/*.cpp)
@@ -189,7 +195,7 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
   add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES})
   target_include_directories(gt4r_tests PRIVATE ${GT3R_DIR}/tools/diffharness ${CMAKE_SOURCE_DIR}/tools/gt4diff)
   target_link_libraries(gt4r_tests PRIVATE gt4r_engine ${CMAKE_DL_LIBS})
-  add_test(NAME unit COMMAND gt4r_tests)
+  add_test(NAME unit COMMAND gt4r_tests -j auto) # (in a process per processor: tests/test_main.cpp)
 endif()
 
 # Icon, app bundle and install rules for the release packages.
