@@ -594,12 +594,12 @@ void lean_steer(ex::Car& c, sim::Extra& xx, const PadTables& t, const SteerTable
 }
 
 void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
+    c.pedal.on = 0;
     if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) {
         c.clutch_req = k0;
         return;
     }
     if (style == 3) { // the brake axis is the clutch pedal
-        c.pedal.on = 0;
         const F b = c.brake_pedal;
         c.brake_pedal = k0;
         c.clutch_req = kOne - b;
@@ -608,13 +608,16 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
         c.shift_req = 0;
         return;
     }
+    // Ours: a bound clutch pedal (PadFrame::clutch). Pressed at all, it sets the clutch; let all the way out, the clutch is
+    // worked as without one (it opens below idle and under the brake at a standstill).
     if (style == 1 && (f.flags & kPadClutch)) {
         c.pedal.on = 1;
         c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
-        c.clutch_req = c.pedal.engage;
-        return;
+        if (c.pedal.engage < kOne) {
+            c.clutch_req = c.pedal.engage;
+            return;
+        }
     }
-    c.pedal.on = 0;
     if (style == 6 && (f.shift != 0 || h(f.back) != 0)) {
         c.clutch_req = k0;
         return;

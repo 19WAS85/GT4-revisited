@@ -40,3 +40,13 @@ TEST(h_pattern_is_disabled_for_automatic_gearboxes) {
     in.gear_gates = 1u << 3;
     CHECK(h.apply(in, 1, 6, true).frame.shift == 0);
 }
+
+TEST(h_pattern_reverse_keeps_a_button_throttle_a_button) {
+    HShifter h;
+    RaceInput in;
+    in.gear_gates = 1;
+    in.frame.throttle = 1; // (a button: the throttle's analog flag clear)
+    const auto back = h.apply(in, 1, 6, false).frame;
+    CHECK(back.throttle == 0 && back.back == 1);
+    CHECK((back.flags & (2 | 8)) == 0);
+}

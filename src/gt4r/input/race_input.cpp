@@ -156,10 +156,11 @@ RaceInput HShifter::apply(RaceInput in, int gear, int max_gear, bool automatic) 
     if (target_ > 0 && gear == target_ && !selected) target_ = 0;
     if (!target_) { release_ = false; return in; }
     if (target_ == -1) {
+        // The throttle becomes the reverse input, analog or a button as it is.
         in.frame.shift = 0;
-        in.frame.back = std::max(in.frame.back, in.frame.throttle);
+        if (in.frame.throttle) in.frame.back = in.frame.throttle, in.frame.flags = u8((in.frame.flags & ~8u) | (in.frame.flags & 2u ? 8u : 0u));
         in.frame.throttle = 0;
-        in.frame.flags = u8((in.frame.flags & ~2u) | 8u);
+        in.frame.flags = u8(in.frame.flags & ~2u);
         release_ = false;
     } else if (gear == target_ || release_) { in.frame.shift = 0; release_ = false; }
     else {
