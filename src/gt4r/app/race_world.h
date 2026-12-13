@@ -741,7 +741,6 @@ private:
     race::ReplayEffects effects_;
     race::EffectView effect_view_;
     race::ReplayEffectSettings effect_settings_;
-    bool osp_auto_on_ = false; // the off-screen particles on (draw_view)
     std::optional<Lens> lens_;
     std::unique_ptr<Impl> impl_;
 };
