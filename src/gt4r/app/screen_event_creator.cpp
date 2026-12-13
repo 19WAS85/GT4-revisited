@@ -376,6 +376,16 @@ private:
         }
     }
 
+    // The maker a dealer's league names, as the disc names it ("dealer:ford": "Ford"); "" for other leagues or a key no car has.
+    std::string league_maker(const std::string& league) const {
+        const std::string key = db::mod_event_dealer(league);
+        if (key.empty()) return {};
+        for (const auto& car : cars_->cars())
+            if (car.maker_key == key && !car.maker.empty()) return car.maker;
+        return {};
+    }
+    std::string destination(const std::string& league) const { return db::mod_event_destination(league, league_maker(league)); }
+
     void build_event(PageRows& r) {
         r.action("Title", ed_.title, "type it", [this] { type(Typing::Title, "Title", ed_.title); });
         r.action("Description", ed_.description.empty() ? std::string("None") : ed_.description, "type it",
@@ -396,7 +406,7 @@ private:
             ed_.league = i == one_make ? first : db::mod_event_league(db::ModEventHall(i)), dirty_ = true;
         });
         if (hall == db::ModEventHall::Dealer) {
-            dealers.emplace(ed_.league, db::mod_event_destination(ed_.league));
+            dealers.emplace(ed_.league, destination(ed_.league));
             r.pick("Dealer", {dealers.begin(), dealers.end()}, ed_.league, [this](const std::string& key) { ed_.league = key, dirty_ = true; });
         }
         r.choice("Format", {"Single races", "Championship"}, ed_.championship ? 1 : 0, [this](size_t i) { ed_.championship = i == 1, dirty_ = true; });
@@ -747,7 +757,7 @@ private:
                 line(d.title, colors::kAccent);
                 if (!d.description.empty()) line(d.description, colors::kDim);
                 y += 6;
-                line(db::mod_event_destination(d.league), colors::kDim);
+                line(destination(d.league), colors::kDim);
                 std::string races;
                 for (const ModEventRace& r : d.races) races += (races.empty() ? "" : ", ") + course_name(r.course);
                 line(races, colors::kDim);
@@ -770,7 +780,7 @@ private:
             ticket_.draw(app.renderer(), ticket);
             if (!ticket_.tex) ui.text_center_in(ticket.x, ticket.w, ticket.y + ticket.h / 2 - 5, "No ticket", colors::kDim);
             y += ticket.h + 8;
-            line("In Gran Turismo mode: " + db::mod_event_destination(ed_.league), colors::kDim);
+            line("In Gran Turismo mode: " + destination(ed_.league), colors::kDim);
             if (ed_.field.empty()) line("No opponents yet.", colors::kBad);
         } else if (p.kind == Page::Race && p.race >= 0 && p.race < int(ed_.races.size())) {
             const ModEventRace& r = ed_.races[size_t(p.race)];

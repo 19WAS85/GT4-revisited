@@ -3,6 +3,7 @@
 // applied at once, except where a row says when.
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/car_picker.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -1023,13 +1024,22 @@ private:
             return;
         }
         const db::ModEvents& events = sdb->mod_events();
+        // A dealer's maker as the disc names it ("Ford"), for a one-make event's line.
+        std::map<std::string, std::string> makers;
+        try {
+            for (const auto& car : CarCatalog::of(app)->cars())
+                if (!car.maker_key.empty() && !car.maker.empty()) makers.emplace(car.maker_key, car.maker);
+        } catch (const std::exception&) {
+        }
         for (const db::ModEventStatus& e : events.statuses()) {
             if (e.mod != m.id) continue;
             const db::ModEventSeries* s = e.loaded() ? events.series_of(e.series + "_0000") : nullptr;
             std::string name = s ? s->title : e.file.substr(e.file.find_last_of("/\\") + 1);
             std::string where = e.error;
             if (s) {
-                where = db::mod_event_destination(s->league) + ", " + count_text(s->races.size(), "race", "races");
+                const auto maker = makers.find(db::mod_event_dealer(s->league));
+                where = db::mod_event_destination(s->league, maker != makers.end() ? maker->second : std::string()) + ", " +
+                        count_text(s->races.size(), "race", "races");
             }
             rows_.info(name, e.loaded() && !e.warnings.empty() ? where + "; " + e.warnings.front() : where);
             if (e.loaded())

@@ -78,9 +78,22 @@ std::optional<u32> fitting_part(const std::optional<Bytes>& fits, int type, int 
 constexpr u32 kDefaultPartsTable = 0x24;
 constexpr size_t kMaxPool = 32;
 
-// Use the Sunday Cup for destinations with no dedicated template.
+// The base race of an event that names none (or one this disc lacks): the Clubman Cup's first race in Professional, the GT All
+// Stars' in Extreme, the Sunday Cup's elsewhere.
 const char* hall_base(ModEventHall h) {
     return h == ModEventHall::Professional ? "pr_clubman_0001" : h == ModEventHall::Extreme ? "ex_gtallstar_1001" : "am_sunday_0001";
+}
+
+// Endurance's base: the disc's first Endurance race (the lowest RACE row of the hall's `en_` codes) that runs a number of laps
+// rather than a time (+0x18 `getLimitTime` 0, +0x43 laps), so a file's laps set the race's length; none: the Sunday Cup's.
+std::optional<u32> endurance_base(const Labels& races, const Table& table) {
+    std::optional<u32> best;
+    for (const auto& [label, id] : races.entries) {
+        if (label.rfind("en_", 0) != 0 || (best && id >= *best)) continue;
+        const ByteSpan row = table.row(id);
+        if (row.size() > 0x43 && (row[0x18] | row[0x19] << 8) == 0 && row[0x43] > 0) best = id;
+    }
+    return best;
 }
 
 std::string slug(std::string s) {
@@ -246,7 +259,8 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         std::optional<u32> base = races->id(def->base);
         if (!base) {
             if (!def->base.empty()) st.warnings.push_back("this disc has no race " + def->base + ": using the default base race");
-            base = races->id(hall_base(mod_event_hall(def->league)));
+            if (mod_event_hall(def->league) == ModEventHall::Endurance) base = endurance_base(*races, *race_table);
+            if (!base) base = races->id(hall_base(mod_event_hall(def->league)));
         }
         if (!base) base = races->id("am_sunday_0001");
         const ByteSpan base_row = base ? race_table->row(*base) : ByteSpan();
@@ -513,9 +527,13 @@ const char* mod_event_league(ModEventHall h) {
     return halls[size_t(h)].league;
 }
 
-std::string mod_event_destination(const std::string& league) {
+std::string mod_event_destination(const std::string& league, const std::string& maker) {
     const auto h = mod_event_hall(league);
-    return h == ModEventHall::Dealer ? "One-make: " + dealer_key(league) : halls[size_t(h)].title;
+    return h == ModEventHall::Dealer ? "One-make: " + (maker.empty() ? dealer_key(league) : maker) : halls[size_t(h)].title;
+}
+
+std::string mod_event_dealer(const std::string& league) {
+    return mod_event_hall(league) == ModEventHall::Dealer ? dealer_key(league) : std::string();
 }
 
 std::string mod_event_list(const std::string& league) {

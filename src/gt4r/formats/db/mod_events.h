@@ -5,7 +5,8 @@
 // them.
 //
 // What the database adds: a RACE row for each race, cloned from a base race of the disc (the file's `base` when the disc has
-// it, else a default race from the Sunday Cup, Clubman Cup or GT All Stars) with the
+// it, else a default race: the Clubman Cup's, the GT All Stars', the disc's first Endurance race run over laps, or the Sunday
+// Cup's) with the
 // course, laps, field size, prizes, entry rules and the drivers' pace, tire wear and catch-up written over it, labelled
 // `<series>_<count><round>` (`<series>_00NN` for single races, `<series>_<CC>NN` with its own `<series>_<CC>00` for a
 // championship of `CC` races, as `race_util.ad` and `series_race_count` read the count from those two digits), and the race's
@@ -26,8 +27,12 @@ namespace gt4r::db {
 
 enum class ModEventHall { Beginner, Professional, Extreme, Japanese, American, European, Endurance, Rally, Dealer };
 ModEventHall mod_event_hall(const std::string& league);
-std::string mod_event_destination(const std::string& league);
+// Where the event is listed, as the menus name it ("European Events"; a dealer's "One-make: Ford" with `maker`, the maker's name
+// as the disc gives it, else its key).
+std::string mod_event_destination(const std::string& league, const std::string& maker = {});
 std::string mod_event_list(const std::string& league);
+// A one-make league's dealer key, lower-case ("dealer:Ford": "ford"); "" for any other league.
+std::string mod_event_dealer(const std::string& league);
 
 struct ModEventStatus {
     std::string mod, file, series, error; // error empty: loaded

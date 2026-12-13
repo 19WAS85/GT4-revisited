@@ -260,7 +260,8 @@ why one is not in the game, and what of its file this game does otherwise.
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
   game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
-  one, the Clubman Cup in Professional, GT All Stars in Extreme and the Sunday Cup elsewhere). There is no
+  one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance the disc's first Endurance race run over a
+  number of laps (Grand Valley 300 km on the US disc), and the Sunday Cup elsewhere). There is no
   entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
   page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars).
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`

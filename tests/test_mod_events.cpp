@@ -119,6 +119,23 @@ TEST(disc_mod_event_destinations) {
         CHECK(flyer && disc->volume().find(flyer->disc));
         Flow& f = *m.f;
         if (dest.league == "endurance") {
+            // Its base is the disc's first Endurance race run by laps (no time limit): its drivers' pace, no time limit.
+            db::SpecDb& sdb = *menu::natives_of(*m.f->rt)->db().db;
+            const db::Labels* labels = sdb.labels("RACE");
+            const db::Table* table = sdb.table("RACE");
+            std::optional<u32> first;
+            for (const auto& [label, id] : labels->entries) {
+                const ByteSpan r = table->row(id);
+                if (label.rfind("en_", 0) == 0 && r.size() > 0x63 && (r[0x18] | r[0x19] << 8) == 0 && r[0x43] > 0 && (!first || id < *first))
+                    first = id;
+            }
+            const ByteSpan made = m.row(base + "01");
+            CHECK(first && made.size() > 0x63 && (made[0x18] | made[0x19] << 8) == 0);
+            if (first && made.size() > 0x63) {
+                const ByteSpan from = table->row(*first);
+                CHECK(std::equal(from.begin() + 0x57, from.begin() + 0x63, made.begin() + 0x57));
+                std::printf("    endurance base %s\n", labels->label(*first) ? labels->label(*first)->c_str() : "?");
+            }
             f.rt->game().race_units.fill(2); // first place in the disc events: unlock Endurance
             CHECK(menu::completion_permille(*f.rt) >= 250);
         }
