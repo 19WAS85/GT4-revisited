@@ -255,7 +255,7 @@ For example `league = dealer:ford` enables the Event button even if Ford has no 
 creator choose **Hall → One-make**, then **Dealer**. Placement does not restrict cars: set **Car rules** (`[entry] allowed`)
 and the opponents separately. Rally uses the game's A-Spec layout without a banner. The game's own rally events are one
 car against one rival on a dirt or snow course, with dirt or snow tires required: for one like them set `cars = 1` in
-each race, a dirt or snow course and `tires = dirt` or `snow`. Every destination supports a championship
+each race and choose a dirt or snow course (its tires are then required without a `tires` key). Every destination supports a championship
 (`championship = yes`) or single races. The Mods screen lists each mod's events with their hall and number of races, or
 why one is not in the game, and what of its file this game does otherwise.
 
@@ -265,11 +265,13 @@ why one is not in the game, and what of its file this game does otherwise.
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance the disc's first Endurance race run over a
   number of laps (Grand Valley 300 km on the US disc), and the Sunday Cup elsewhere). There is no
   entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
-  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars).
+  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars). It may be a
+  mod car of another mod, one sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
   (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`. This game's own
-  limits, which the event's page checks as it checks the game's events: `tires` (`standard`, `sports` for standard or
-  sports tires, `dirt`, `snow`), `years` (model years: `1970-1979`, `-1979`, `1990-`), `min_power` (PS, in steps of 10),
+  limits, which the event's page checks as it checks the game's events: `tires` (`any`, `standard`, `sports` for standard
+  or sports tires, `dirt`, `snow`; without the key a race on a dirt course asks for dirt tires and one on snow for snow
+  tires, as the game's rally races there do), `years` (model years: `1970-1979`, `-1979`, `1990-`), `min_power` (PS, in steps of 10),
   `max_weight` (kg, in steps of 10), `max_length` (mm, in steps of 100) and `country` (`japan`, `usa`, `uk`, `italy`,
   `france`, `germany`, `europe`). The file's limits replace the base race's.
 - **The opponents**: `[field] opponents` and a single race's own `opponents` (a championship's races all race the field).
@@ -297,7 +299,7 @@ results and prize cars given are saved with the game, in a file beside the save 
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
 race's room for opponents (at most five). An event's page has its title, description, banner and ticket (any PNG,
-cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires, country,
+cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you,
 the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is

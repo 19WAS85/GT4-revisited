@@ -27,7 +27,9 @@ namespace gt4r::db {
 
 // What a file sets in this game's RACE rows that GT3 Revisited's format has no key for (docs/formats/database.md "RACE"): the
 // entry limits the event page checks (`getViolatedRegulatoin`) and each race's time limit.
-//   [entry] tires = standard | sports | dirt | snow   (+0x4A: 1 standard tires, 2 standard or sports, 3 dirt, 4 snow)
+//   [entry] tires = any | standard | sports | dirt | snow  (+0x4A: 0 any, 1 standard tires, 2 standard or sports, 3 dirt,
+//           4 snow; without the key, each race's course's: dirt tires on a dirt course, snow tires on a snow course, as the
+//           disc's rally races there ask, else any)
 //           years = 1970-1979 | -1979 | 1990-       (+0x38 / +0x3A, the model years)
 //           min_power = <PS>                          (+0x92, in 10 PS)
 //           max_weight = <kg>                         (+0x94, in 10 kg)
@@ -35,10 +37,11 @@ namespace gt4r::db {
 //           country = japan | usa | uk | italy | france | germany | europe  (+0x96, 1 .. 7)
 //   [raceN] time_limit = <minutes>                    (+0x18; the race then has no laps, +0x43 0, as the disc's timed races)
 struct ModEventLimits {
-    int tires = 0, year_from = 0, year_to = 0, min_power = 0, max_weight = 0, max_length = 0, country = 0;
+    int tires = -1; // -1: the course's (no key)
+    int year_from = 0, year_to = 0, min_power = 0, max_weight = 0, max_length = 0, country = 0;
     std::vector<int> time_limits; // by race, minutes (0 or missing: the race runs its laps)
     int time_limit(size_t race) const { return race < time_limits.size() ? time_limits[race] : 0; }
-    bool any_entry() const { return tires || year_from || year_to || min_power || max_weight || max_length || country; }
+    bool any_entry() const { return tires >= 0 || year_from || year_to || min_power || max_weight || max_length || country; }
 };
 constexpr int kModMaxTimeLimit = 1440; // minutes: the disc's longest (its 24-hour races)
 extern const char* const kModEventTires[5];     // "", "standard", "sports", "dirt", "snow"

@@ -171,6 +171,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
     const Labels* cars = db.labels("GENERIC_CAR");
     const Labels* enemy_labels = db.labels("ENEMY_CARS");
     const Table* race_table = db.table("RACE");
+    const Table* course_table = db.table("COURSE");
     const Table* allow_table = db.table("ALLOW_ENTRY");
     const Table* enemies = db.table("ENEMY_CARS");
     const Table* car_table = db.table("GENERIC_CAR");
@@ -402,7 +403,14 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             // This game's own limits (ModEventLimits), in the row's units; the race's length: its minutes with no laps (as the
             // disc's timed races), else its laps.
             const ModEventLimits& l = def->limits;
-            row[0x4A] = u8(l.tires);
+            // The tires: the file's, else the course's (COURSE +0x10, the surface: 2 dirt, 3 snow).
+            int tires = l.tires;
+            if (tires < 0) {
+                const ByteSpan c = course_table ? course_table->row(*course) : ByteSpan();
+                const u8 surface = c.size() > 0x10 ? c[0x10] : 0;
+                tires = surface == 2 ? 3 : surface == 3 ? 4 : 0;
+            }
+            row[0x4A] = u8(tires);
             put16(row, 0x38, u32(u16(l.year_from))), put16(row, 0x3A, u32(u16(l.year_to)));
             if (row.size() > 0x96)
                 row[0x92] = u8(l.min_power / 10), row[0x94] = u8(l.max_weight / 10), row[0x95] = u8(l.max_length / 100), row[0x96] = u8(l.country);
@@ -609,7 +617,12 @@ std::optional<ModEventFile> parse_mod_event_file(std::string_view text, const st
         return 0;
     };
     ModEventLimits& l = f.limits;
-    l.tires = keyword("tires", kModEventTires, std::size(kModEventTires));
+    if (const std::string t = get("entry", "tires"); !t.empty()) {
+        std::string v = t;
+        for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
+        l.tires = v == "any" ? 0 : keyword("tires", kModEventTires, std::size(kModEventTires));
+        if (l.tires == 0 && v != "any") l.tires = -1; // (not a value it takes: the course's)
+    }
     l.country = keyword("country", kModEventCountries, std::size(kModEventCountries));
     l.min_power = number("entry", "min_power", 10, 2550, 10);
     l.max_weight = number("entry", "max_weight", 10, 2550, 10);
@@ -636,7 +649,7 @@ std::optional<ModEventFile> parse_mod_event_file(std::string_view text, const st
 std::string format_mod_event_file(const ModEventFile& file) {
     gt3r::IniDocument ini = gt3r::IniDocument::parse(gt3r::data::format_mod_event(file));
     const ModEventLimits& l = file.limits;
-    if (l.tires > 0 && l.tires < int(std::size(kModEventTires))) ini.set("entry", "tires", kModEventTires[l.tires]);
+    if (l.tires >= 0 && l.tires < int(std::size(kModEventTires))) ini.set("entry", "tires", l.tires ? kModEventTires[l.tires] : "any");
     if (l.year_from || l.year_to)
         ini.set("entry", "years", (l.year_from ? std::to_string(l.year_from) : std::string()) + "-" + (l.year_to ? std::to_string(l.year_to) : std::string()));
     if (l.min_power) ini.set("entry", "min_power", std::to_string(l.min_power));

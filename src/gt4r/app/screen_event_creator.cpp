@@ -728,7 +728,8 @@ private:
         r.choice("Drivetrain", {"Any", "FF", "FR", "4WD", "MR", "RR"}, size_t(std::clamp(ed_.drivetrain, 0, 5)), [this](size_t i) { ed_.drivetrain = int(i), dirty_ = true; });
         r.choice("Engine", {"Any", "NA", "Turbo"}, size_t(std::clamp(ed_.aspiration, 0, 2)), [this](size_t i) { ed_.aspiration = int(i), dirty_ = true; });
         db::ModEventLimits& l = ed_.limits;
-        r.choice("Tires", {"Any", "Standard", "Standard or sports", "Dirt", "Snow"}, size_t(std::clamp(l.tires, 0, 4)), [this](size_t i) { ed_.limits.tires = int(i), dirty_ = true; });
+        r.choice("Tires", {"The course's", "Any", "Standard", "Standard or sports", "Dirt", "Snow"}, size_t(std::clamp(l.tires, -1, 4) + 1),
+                 [this](size_t i) { ed_.limits.tires = int(i) - 1, dirty_ = true; });
         r.choice("Country", {"Any", "Japan", "USA", "UK", "Italy", "France", "Germany", "Europe"}, size_t(std::clamp(l.country, 0, 7)),
                  [this](size_t i) { ed_.limits.country = int(i), dirty_ = true; });
         // A limit chosen from steps of the row's unit, "Any" first.
