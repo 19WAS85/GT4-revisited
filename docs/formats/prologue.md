@@ -749,7 +749,9 @@ dials, gear, small panel, cups, logo and count in the same places and colors. Th
 the guide (RaceABMonitor 0x391110), the Prius's panel (0x3930D8) and energy monitor (0x393718, its arrows by palette), the cones'
 count (0x394028; ❓ its place is judged), the wrong-way sign (0x38A890: blinking at 0.2 s, lit 0.06), the seconds of a lead
 (KeepLeader), AUTO DRIVE's word. An event's times have no label. (The steering's monitor is in the program, but nothing puts it in
-the list of parts drawn.) **Square in a replay or a demonstration** (SCAJ-20066's 0x2A85A0: the pad's word 0x400, play modes 1 and 2) goes
+the list of parts drawn.) Ours, not the original's: with a clutch bound (Settings → Controls) and a manual gearbox, the
+pedals' monitor is also drawn while driving, where a replay's display places it (the live modes have no row for it), with a
+clutch box left of the brake: its bar light blue, its sign a "C" in `sw_20`. Replays and the guide keep the two boxes. **Square in a replay or a demonstration** (SCAJ-20066's 0x2A85A0: the pad's word 0x400, play modes 1 and 2) goes
 through three displays (RaceDisplay::vf38 0x2B4738, its mode + 0x7904, the parts shown + 0x7900 by vf39 0x2B4790): 0 none, 1
 the display (0xD: 0x1 the meters and the messages, 0x4 the times, 0x8 the rank and the laps), 2 the display with the
 pedals' monitor (0x40; 0x4D). The camera stays as it is: there is no Dive. A replay starts with none.
