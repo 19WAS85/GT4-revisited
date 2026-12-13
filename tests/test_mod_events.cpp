@@ -171,6 +171,73 @@ TEST(disc_mod_event_destinations) {
     }
 }
 
+// This game's own keys: the entry limits and the time limit as a file writes them, and what a value they do not take leaves.
+TEST(mod_event_limits_keys) {
+    std::vector<std::string> warnings;
+    std::string error;
+    const std::optional<db::ModEventFile> f = db::parse_mod_event_file(
+        "[event]\ntitle = T\n[entry]\ntires = Dirt\nyears = -1979 ; classics\nmin_power = 304\nmax_weight = 1000\nmax_length = 3400\n"
+        "country = europe\n[race1]\ncourse = tsukuba\nlaps = 2\n[race2]\ncourse = mini\ntime_limit = 240\n",
+        "t", &error, &warnings);
+    CHECK(f.has_value() && warnings.empty());
+    if (f) {
+        const db::ModEventLimits& l = f->limits;
+        CHECK(l.tires == 3 && l.year_from == 0 && l.year_to == 1979 && l.min_power == 300 && l.max_weight == 1000 && l.max_length == 3400);
+        CHECK(l.country == 7 && l.time_limit(0) == 0 && l.time_limit(1) == 240);
+        const std::optional<db::ModEventFile> again = db::parse_mod_event_file(db::format_mod_event_file(*f), "t", &error);
+        CHECK(again && again->limits.year_to == 1979 && again->limits.year_from == 0 && again->limits.time_limit(1) == 240 && again->limits.tires == 3);
+    }
+    warnings.clear();
+    const std::optional<db::ModEventFile> bad = db::parse_mod_event_file(
+        "[event]\ntitle = T\n[entry]\ntires = racing\nyears = 1990-1980\nmax_length = 99999\n[race1]\ncourse = tsukuba\ntime_limit = 2000\n",
+        "t", &error, &warnings);
+    CHECK(bad && warnings.size() == 4 && !bad->limits.any_entry() && bad->limits.time_limit(0) == 0);
+}
+
+// The entry limits and the time limit in the race's row, as the disc's own rows hold them; the event page refuses a car outside
+// a limit (the game's own check, `getViolatedRegulatoin`) and takes one inside them all.
+TEST(disc_mod_event_entry_limits_and_time_limit) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const std::string races = "[field]\nopponents = civic_sir2_92\n[race1]\ncourse = tsukuba\nlaps = 2\n";
+    {
+        ModEventFlow m(*disc, "lim", "[event]\ntitle = Lim\n[entry]\ntires = snow\nyears = 1970-1979\nmin_power = 500\nmax_weight = 1000\n"
+                                     "max_length = 3400\ncountry = uk\n" + races + "[race2]\ncourse = mini\ntime_limit = 240\n");
+        CHECK(m.f->gt_mode_with_a_car());
+        const ByteSpan r1 = m.row("am_x_m_lim_0001"), r2 = m.row("am_x_m_lim_0002");
+        CHECK(r1.size() > 0x96 && r2.size() > 0x96);
+        if (r1.size() > 0x96 && r2.size() > 0x96) {
+            CHECK(r1[0x4A] == 4 && (r1[0x38] | r1[0x39] << 8) == 1970 && (r1[0x3A] | r1[0x3B] << 8) == 1979);
+            CHECK(r1[0x92] == 50 && r1[0x94] == 100 && r1[0x95] == 34 && r1[0x96] == 3);
+            CHECK(r1[0x43] == 2 && (r1[0x18] | r1[0x19] << 8) == 0);
+            CHECK(r2[0x43] == 0 && (r2[0x18] | r2[0x19] << 8) == 240); // (as en_nur4h_0001: 240 minutes, no laps)
+        }
+    }
+    // The car of gt_mode_with_a_car (an Alfa Romeo as sold: Italian, on its standard tires) at a Beginner Hall event with one limit.
+    auto enters = [&](const std::string& name, const std::string& entry) {
+        ModEventFlow m(*disc, name, "[event]\ntitle = Lim\n[entry]\n" + entry + "\n" + races);
+        if (!m.f->gt_mode_with_a_car()) return std::string("no car");
+        Flow& f = *m.f;
+        f.map_focus("BeginnerHall");
+        f.press({menu::Key::Accept});
+        const Value page = f.rt->vm().lookup("GTmodeProject::EventData::BeginnerHallEvents");
+        if (f.page() != "EventHallRoot" || !page.items()) return "hall: " + f.page();
+        for (size_t j = 2; j < page.items()->size(); ++j) f.press({menu::Key::Down});
+        f.press({menu::Key::Accept});
+        if (f.page() != "EventInfoDialog") return "event: " + f.page();
+        for (int i = 0; i < 6 && !f.rt->race_request(); ++i) f.press({menu::Key::Accept});
+        const auto request = f.rt->race_request();
+        const std::string out = request ? std::string("entered") : "refused (" + f.page() + ")";
+        std::string shown = entry;
+        for (size_t at; (at = shown.find('\n')) != std::string::npos;) shown.replace(at, 1, ", ");
+        std::printf("  %s: %s\n", shown.c_str(), out.c_str());
+        return out;
+    };
+    CHECK(enters("lim_ok", "tires = sports\nyears = 1950-2010\nmin_power = 50\nmax_weight = 2500\nmax_length = 6000\ncountry = italy") == "entered");
+    for (const char* entry : {"tires = snow", "tires = dirt", "years = -1950", "min_power = 1000", "max_weight = 500", "max_length = 3000", "country = japan"})
+        CHECK(enters("lim_no", entry).rfind("refused", 0) == 0);
+}
+
 // The entry rules in this game's numbering (getNeedDrivetrain 1 FR, 2 FF; no R license), the league's hall, and a single
 // race's win kept (wonRace), as a championship's are.
 TEST(disc_mod_event_rules_and_single_race_record) {
@@ -404,7 +471,7 @@ TEST(mod_event_creator_files) {
     std::string why;
     CHECK(!db::mod_event_picture(Bytes{1, 2, 3}, 10, 10, &why) && !why.empty());
 
-    gt3r::data::ModEventDef d;
+    db::ModEventFile d;
     d.title = "Export Cup", d.description = "Two races", d.league = "professional", d.championship = true;
     d.prizes = {9000, 5000, 3000, 2000, 1000, 500}, d.bonus = 20000, d.points = {12, 9, 7, 5, 3, 1};
     d.prize_cars = {{"civic_sir2_92", 1}};
@@ -413,6 +480,8 @@ TEST(mod_event_creator_files) {
     gt3r::data::ModEventRace r;
     r.course = "tsukuba", r.laps = 4, r.skill = 1, r.start = 1, r.grid = 1, r.place = 1;
     d.races = {r, r};
+    d.limits.tires = 3, d.limits.year_from = 1970, d.limits.year_to = 1979, d.limits.min_power = 200, d.limits.max_weight = 1200;
+    d.limits.max_length = 4200, d.limits.country = 7, d.limits.time_limits = {0, 90};
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_event_creator_zip";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "mods");
@@ -427,7 +496,7 @@ TEST(mod_event_creator_files) {
         if (plan) CHECK(gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
     }
     std::vector<std::string> failed;
-    const std::vector<gt3r::data::ModEventDef> back = db::read_mod_event_folder((dir / "mods" / "export_cup").string(), &failed);
+    const std::vector<db::ModEventFile> back = db::read_mod_event_folder((dir / "mods" / "export_cup").string(), &failed);
     CHECK(failed.empty() && back.size() == 1);
     if (back.size() == 1) {
         const gt3r::data::ModEventDef& b = back[0];
@@ -436,6 +505,9 @@ TEST(mod_event_creator_files) {
         CHECK(b.field.size() == 2 && b.field[0].color == 2 && b.field[1].label == "tune:hot" && b.tunes.size() == 1 && b.tunes[0].parts == d.tunes[0].parts);
         CHECK(b.races.size() == 2 && b.races[1].laps == 4 && b.races[1].skill == 1 && b.races[1].start == 1 && b.races[1].grid == 1 && b.races[1].place == 1);
         CHECK(b.picture == "pictures/export_cup.png" && b.icon.empty());
+        const db::ModEventLimits& l = back[0].limits;
+        CHECK(l.tires == 3 && l.year_from == 1970 && l.year_to == 1979 && l.min_power == 200 && l.max_weight == 1200 && l.max_length == 4200 &&
+              l.country == 7 && l.time_limit(0) == 0 && l.time_limit(1) == 90);
         CHECK(std::filesystem::exists(dir / "mods" / "export_cup" / "pictures" / "export_cup.png"));
     }
     std::error_code ec;

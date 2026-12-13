@@ -25,6 +25,35 @@
 
 namespace gt4r::db {
 
+// What a file sets in this game's RACE rows that GT3 Revisited's format has no key for (docs/formats/database.md "RACE"): the
+// entry limits the event page checks (`getViolatedRegulatoin`) and each race's time limit.
+//   [entry] tires = standard | sports | dirt | snow   (+0x4A: 1 standard tires, 2 standard or sports, 3 dirt, 4 snow)
+//           years = 1970-1979 | -1979 | 1990-       (+0x38 / +0x3A, the model years)
+//           min_power = <PS>                          (+0x92, in 10 PS)
+//           max_weight = <kg>                         (+0x94, in 10 kg)
+//           max_length = <mm>                         (+0x95, in 100 mm)
+//           country = japan | usa | uk | italy | france | germany | europe  (+0x96, 1 .. 7)
+//   [raceN] time_limit = <minutes>                    (+0x18; the race then has no laps, +0x43 0, as the disc's timed races)
+struct ModEventLimits {
+    int tires = 0, year_from = 0, year_to = 0, min_power = 0, max_weight = 0, max_length = 0, country = 0;
+    std::vector<int> time_limits; // by race, minutes (0 or missing: the race runs its laps)
+    int time_limit(size_t race) const { return race < time_limits.size() ? time_limits[race] : 0; }
+    bool any_entry() const { return tires || year_from || year_to || min_power || max_weight || max_length || country; }
+};
+constexpr int kModMaxTimeLimit = 1440; // minutes: the disc's longest (its 24-hour races)
+extern const char* const kModEventTires[5];     // "", "standard", "sports", "dirt", "snow"
+extern const char* const kModEventCountries[8]; // "", "japan", "usa", "uk", "italy", "france", "germany", "europe"
+
+// A file of GT3 Revisited's format with this game's own keys.
+struct ModEventFile : gt3r::data::ModEventDef {
+    ModEventLimits limits;
+};
+// The file read (GT3 Revisited's reader, then the keys above; a value it does not take is left out with a warning).
+std::optional<ModEventFile> parse_mod_event_file(std::string_view text, const std::string& id, std::string* error,
+                                                 std::vector<std::string>* warnings = nullptr);
+// The file written: GT3 Revisited's keys, then the ones above that are set.
+std::string format_mod_event_file(const ModEventFile& file);
+
 enum class ModEventHall { Beginner, Professional, Extreme, Japanese, American, European, Endurance, Rally, Dealer };
 ModEventHall mod_event_hall(const std::string& league);
 // Where the event is listed, as the menus name it ("European Events"; a dealer's "One-make: Ford" with `maker`, the maker's name
@@ -110,10 +139,10 @@ constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, a
 
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
-Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+Bytes mod_event_zip(ModEventFile def, const std::string& id, const std::optional<Bytes>& picture,
                     const std::optional<Bytes>& icon);
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
+std::vector<ModEventFile> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
 
 } // namespace gt4r::db

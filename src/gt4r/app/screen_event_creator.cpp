@@ -192,7 +192,7 @@ private:
         int race = -1;  // Race, Pool (-1: the event's opponents), Courses
         int entry = -1; // Entry
         PageRows rows;
-        std::optional<ModEventDef> opened; // the event as an editing page found it (Put back)
+        std::optional<db::ModEventFile> opened; // the event as an editing page found it (Put back)
         explicit PageState(Page k = Page::List, int r = -1, int e = -1) : kind(k), race(r), entry(e) {}
     };
     struct Version {
@@ -370,7 +370,7 @@ private:
     void build_list(PageRows& r) {
         r.action("New event", "", "make a new event", [this] { go_ = [this] { new_event(); }; });
         for (size_t i = 0; i < events_.size(); ++i) {
-            const ModEventDef& d = events_[i];
+            const db::ModEventFile& d = events_[i];
             r.action(d.title.empty() ? d.id : d.title, (d.championship ? "Championship, " : "") + count_of(d.races.size(), "race", "races"),
                      "edit it", [this, i] { go_ = [this, i] { edit_event(i); }; });
         }
@@ -456,9 +456,23 @@ private:
             };
         });
         {
-            std::vector<std::string> laps;
-            for (int n = 1; n <= kMaxLaps; ++n) laps.push_back(std::to_string(n));
-            r.choice("Laps", laps, size_t(std::clamp(race.laps, 1, kMaxLaps) - 1), [&race, this](size_t i) { race.laps = int(i) + 1, dirty_ = true; });
+            // Its length: a number of laps, or a time limit (the race then runs until the time is over, as the disc's timed
+            // endurance races).
+            std::vector<int> minutes = {0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 540, 720, 1440};
+            const int now = ed_.limits.time_limit(size_t(k));
+            if (std::find(minutes.begin(), minutes.end(), now) == minutes.end()) minutes.insert(std::upper_bound(minutes.begin(), minutes.end(), now), now);
+            std::vector<std::string> names;
+            for (int m : minutes) names.push_back(m == 0 ? std::string("None (laps)") : m % 60 == 0 ? count_of(size_t(m / 60), "hour", "hours") : count_of(size_t(m), "minute", "minutes"));
+            r.choice("Time limit", names, size_t(std::find(minutes.begin(), minutes.end(), now) - minutes.begin()), [this, k, minutes](size_t i) {
+                std::vector<int>& t = ed_.limits.time_limits;
+                if (t.size() <= size_t(k)) t.resize(size_t(k) + 1);
+                t[size_t(k)] = minutes[i], dirty_ = true;
+            });
+            if (now == 0) {
+                std::vector<std::string> laps;
+                for (int n = 1; n <= kMaxLaps; ++n) laps.push_back(std::to_string(n));
+                r.choice("Laps", laps, size_t(std::clamp(race.laps, 1, kMaxLaps) - 1), [&race, this](size_t i) { race.laps = int(i) + 1, dirty_ = true; });
+            }
         }
         r.choice("Skill", {"The hall's", "Easy", "Normal", "Hard"}, size_t(std::clamp(race.skill, -1, 2) + 1),
                  [&race, this](size_t i) { race.skill = int(i) - 1, dirty_ = true; });
@@ -491,6 +505,7 @@ private:
             if (ed_.races.size() <= 1) return void(note_ = "An event needs a race: change this one instead.");
             go_ = [this, k] {
                 ed_.races.erase(ed_.races.begin() + k), dirty_ = true;
+                if (size_t(k) < ed_.limits.time_limits.size()) ed_.limits.time_limits.erase(ed_.limits.time_limits.begin() + k);
                 pages_.pop_back();
             };
         });
@@ -690,6 +705,18 @@ private:
         if (ed_.car_class == 3) add("production cars");
         if (ed_.drivetrain) add(kDrives[std::clamp(ed_.drivetrain, 0, 5)]);
         if (ed_.aspiration) add(ed_.aspiration == 1 ? "NA" : "turbo");
+        const db::ModEventLimits& l = ed_.limits;
+        static const char* const kTires[] = {"", "standard tires", "standard or sports tires", "dirt tires", "snow tires"};
+        static const char* const kCountries[] = {"", "Japan", "USA", "UK", "Italy", "France", "Germany", "Europe"};
+        if (l.tires > 0 && l.tires < 5) add(kTires[l.tires]);
+        if (l.country > 0 && l.country < 8) add(kCountries[l.country]);
+        if (l.min_power) add(std::to_string(l.min_power) + " PS or more");
+        if (l.max_weight) add(std::to_string(l.max_weight) + " kg or less");
+        if (l.max_length) add(std::to_string(l.max_length) + " mm or less");
+        if (l.year_from || l.year_to)
+            add(l.year_from && l.year_to ? std::to_string(l.year_from) + "-" + std::to_string(l.year_to)
+                : l.year_from               ? std::to_string(l.year_from) + " or later"
+                                            : "up to " + std::to_string(l.year_to));
         if (!ed_.allowed.empty()) add(count_of(ed_.allowed.size(), "car", "cars"));
         return out.empty() ? "Any car" : out;
     }
@@ -700,11 +727,39 @@ private:
                  [this](size_t i) { ed_.car_class = i == 1 ? 1 : i == 2 ? 3 : 0, dirty_ = true; });
         r.choice("Drivetrain", {"Any", "FF", "FR", "4WD", "MR", "RR"}, size_t(std::clamp(ed_.drivetrain, 0, 5)), [this](size_t i) { ed_.drivetrain = int(i), dirty_ = true; });
         r.choice("Engine", {"Any", "NA", "Turbo"}, size_t(std::clamp(ed_.aspiration, 0, 2)), [this](size_t i) { ed_.aspiration = int(i), dirty_ = true; });
+        db::ModEventLimits& l = ed_.limits;
+        r.choice("Tires", {"Any", "Standard", "Standard or sports", "Dirt", "Snow"}, size_t(std::clamp(l.tires, 0, 4)), [this](size_t i) { ed_.limits.tires = int(i), dirty_ = true; });
+        r.choice("Country", {"Any", "Japan", "USA", "UK", "Italy", "France", "Germany", "Europe"}, size_t(std::clamp(l.country, 0, 7)),
+                 [this](size_t i) { ed_.limits.country = int(i), dirty_ = true; });
+        // A limit chosen from steps of the row's unit, "Any" first.
+        auto steps = [&](const char* label, int& value, int from, int to, int step, const char* unit, const char* hint) {
+            std::vector<std::string> names{"Any"};
+            std::vector<int> values{0};
+            for (int v = from; v <= to; v += step) names.push_back(std::string(hint) + " " + std::to_string(v) + " " + unit), values.push_back(v);
+            if (value && std::find(values.begin(), values.end(), value) == values.end())
+                names.push_back(std::string(hint) + " " + std::to_string(value) + " " + unit), values.push_back(value);
+            r.choice(label, names, size_t(std::find(values.begin(), values.end(), value) - values.begin()), [this, &value, values](size_t i) { value = values[i], dirty_ = true; });
+        };
+        steps("Power", l.min_power, 100, 1000, 50, "PS", "at least");
+        steps("Weight", l.max_weight, 600, 2000, 50, "kg", "at most");
+        steps("Length", l.max_length, 3000, 5500, 100, "mm", "at most");
+        {
+            std::vector<std::string> names{"Any"};
+            std::vector<int> values{0};
+            for (int y = 1950; y <= 2010; y += 5) names.push_back(std::to_string(y)), values.push_back(y);
+            for (int* v : {&l.year_from, &l.year_to})
+                if (*v && std::find(values.begin(), values.end(), *v) == values.end()) names.push_back(std::to_string(*v)), values.push_back(*v);
+            auto at = [&](int v) { return size_t(std::find(values.begin(), values.end(), v) - values.begin()); };
+            r.choice("Model years from", names, at(l.year_from), [this, values](size_t i) { ed_.limits.year_from = values[i], dirty_ = true; });
+            r.choice("Model years to", names, at(l.year_to), [this, values](size_t i) { ed_.limits.year_to = values[i], dirty_ = true; });
+        }
         r.action("Cars allowed", ed_.allowed.empty() ? std::string("Any") : count_of(ed_.allowed.size(), "car", "cars"), "the list of the cars that may enter",
                  [this] { open(Page::Allowed); });
         r.heading("");
         r.action("Any car", "", "clear every rule above", [this] {
             ed_.license = ed_.car_class = ed_.drivetrain = ed_.aspiration = 0;
+            const std::vector<int> times = std::move(ed_.limits.time_limits);
+            ed_.limits = {}, ed_.limits.time_limits = times;
             ed_.allowed.clear(), dirty_ = true;
         });
         put_back_row(r);
@@ -753,7 +808,7 @@ private:
         if (p.kind == Page::List) {
             const int sel = p.rows.selected - 1;
             if (sel >= 0 && sel < int(events_.size())) {
-                const ModEventDef& d = events_[size_t(sel)];
+                const db::ModEventFile& d = events_[size_t(sel)];
                 line(d.title, colors::kAccent);
                 if (!d.description.empty()) line(d.description, colors::kDim);
                 y += 6;
@@ -838,7 +893,7 @@ private:
         return r;
     }
     void new_event() {
-        ed_ = ModEventDef{};
+        ed_ = db::ModEventFile{};
         ed_.title = "My event " + std::to_string(events_.size() + 1);
         ed_.league = db::mod_event_league(db::ModEventHall::Beginner);
         ed_.prizes = {5000, 3000, 2000, 1000, 500, 250};
@@ -893,7 +948,7 @@ private:
             return !named(ed_.field) && std::none_of(ed_.races.begin(), ed_.races.end(), [&](const ModEventRace& r) { return named(r.opponents); });
         });
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
-        const std::string text = gt3r::data::format_mod_event(ed_);
+        const std::string text = db::format_mod_event_file(ed_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))
             return void(note_ = "Could not save the event.");
         saved_ = true;
@@ -991,10 +1046,10 @@ private:
     size_t list_room_ = 0;
     bool wear_ = false;
 
-    std::vector<ModEventDef> events_;
+    std::vector<db::ModEventFile> events_;
     std::vector<PageState> pages_;
     std::function<void()> go_;
-    ModEventDef ed_;
+    db::ModEventFile ed_;
     std::string id_; // its file's name ("" not saved yet)
     bool dirty_ = false, saved_ = false, armed_ = false;
     std::string note_;
