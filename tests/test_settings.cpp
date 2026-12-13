@@ -70,6 +70,13 @@ TEST(settings_mod_squeezed_for_16_9) {
     for (int k = 0; k < 6; ++k) mixed.insert(mixed.end(), larger.begin(), larger.end());
     mixed.insert(mixed.end(), squeezed.begin(), squeezed.end());
     CHECK(!settings::squeezed_for_16_9(mixed)); // (20 of 230: under a tenth)
+    // A large pack is judged from 400 of its pictures spread over the list.
+    std::vector<std::pair<std::string, std::string>> big, big_mixed;
+    for (int k = 0; k < 60; ++k) big.insert(big.end(), squeezed.begin(), squeezed.end());
+    CHECK(settings::squeezed_for_16_9(big)); // (1200)
+    for (int k = 0; k < 40; ++k) big_mixed.insert(big_mixed.end(), larger.begin(), larger.end());
+    big_mixed.insert(big_mixed.end(), squeezed.begin(), squeezed.end());
+    CHECK(!settings::squeezed_for_16_9(big_mixed)); // (20 of 1220)
     std::filesystem::remove_all(dir);
 
     // Widening, a squeezed picture is drawn 4/3 wider about its middle (a text line's glyphs about the line's anchor); one a
