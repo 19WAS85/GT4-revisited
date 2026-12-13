@@ -1484,7 +1484,11 @@ public:
         }
         if (ev.start && demonstrating()) free_run_start();
         if (ev.clock_started) LOG_INFO("Drive: the rolling start's clock starts (the first car takes the line); the player %.1f m from it", double(to_line_raw()));
-        if (opening_was_ && !opening_tv()) LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
+        if (opening_was_ && !opening_tv()) {
+            LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
+            // The player's view takes over from the opening shots with the race's own dissolve (✔ the original's rolling starts).
+            if (!replaying_ && !menu_scene_ && !demonstrating() && mount_ != kTvView) begin_dissolve(int(std::lround(kRaceDissolveSeconds * 60)));
+        }
         opening_was_ = opening_tv();
         if (ev.start && flow_.setup().start == race::StartType::Rolling)
             LOG_INFO("Drive: the player's car takes the line at %.1f km/h, %.2f s on the clock", double(world_->cars()[0].speed * 3.6f), double(flow_.time_ms()) / 1000);
@@ -2947,8 +2951,11 @@ public:
         race::ViewPose pose = current_pose(posed, look_back);
         // (A cut is shown at once: two shots of one trackside camera stand too close together for blend_poses to tell.)
         if (blend && !view_cut_ && start_prev_.active() == start_camera_.active()) pose = race::blend_poses(previous_pose(look_back), pose, blend_);
-        // A cut's dissolve: the last picture frozen at the cut, over the new one as it fades.
-        world_->set_dissolve(snapshot_, dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || dissolve_total_ > 0);
+        // A cut's dissolve: the last picture frozen at the cut, over the new one as it fades. Its weight falls from 1 to 0 by the
+        // frame's time over the dissolve's seconds and the frozen picture is drawn at its square (RacePS2Base::vf108 0x342B28;
+        // Prologue's alike, 0x3810F8).
+        const float dissolve_weight = dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f;
+        world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0);
         snapshot_ = false;
         world_->set_cars_hidden(menu_scene_ && guide_ == 1);
         // The passes of the views the player does not drive in (the race's play mode 1 .. 4).
@@ -3288,6 +3295,9 @@ public:
                      double(tv_pose_.eye.y), double(tv_pose_.eye.z), double(car.position.x), double(car.position.z), double(tv_pose_.focus), double(tv_pose_.f_number),
                      tv_pose_.depth_of_field ? " dof" : "", tv_pose_.haze ? " haze" : "", replay_camera_.record() ? double(replay_camera_.record()->start) : -1.0);
     }
+    // The race's own dissolve, when a change of view brings no length of its own (+0xCF44, set by the race's constructors: 0.5 s;
+    // 1 s in the two players' race).
+    static constexpr float kRaceDissolveSeconds = 0.5f;
     void begin_dissolve(int steps) {
         if (steps <= 0) return;
         snapshot_ = true;
