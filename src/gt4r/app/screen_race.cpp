@@ -1250,7 +1250,8 @@ public:
     // simple driver, each on its own side of the line.
     // `player`: the controller's answer (input/player_controls.h).
     void step(const input::RaceInput& player, bool auto_drive) {
-        clutch_throw_ = !auto_drive && player.has_clutch ? float(player.frame.clutch) / 255.0f : 0.0f;
+        clutch_shown_ = player.has_clutch && !setup_.player.automatic;
+        clutch_throw_ = !auto_drive && clutch_shown_ ? float(player.frame.clutch) / 255.0f : 0.0f;
         step_narration();
         if (menu_scene_ && preview_ && guide_ == 1) {
             const size_t shot = scenic_.shot();
@@ -2574,7 +2575,8 @@ public:
         h.stepless = world_->stepless(shown_car);
         h.signs = replaying_ ? std::array<int, 3>{} : world_->signs(shown_car);
         h.throttle = me.throttle, h.brake = me.brake;
-        h.clutch = shown_car == 0 && !watched_ && !h.replay ? clutch_throw_ : 0.0f;
+        h.clutch_shown = clutch_shown_ && shown_car == 0 && !watched_ && !h.replay;
+        h.clutch = h.clutch_shown ? clutch_throw_ : 0.0f;
         h.fuel_on = world_->counts_fuel() && !world_->course().road().gtrw && shown_car == 0;
         h.fuel = replaying_ ? 1.0f : world_->fuel_share(shown_car);
         // The tire diagram: only in a race that wears its tires (the display's flag), each wheel in the color of its
@@ -3826,6 +3828,7 @@ private:
     std::unique_ptr<RaceWorld> world_;
     input::HShifter shifter_;
     float clutch_throw_ = 0;
+    bool clutch_shown_ = false; // the player's clutch is bound and his gearbox manual
     std::vector<race::CarInput> inputs_;
     Disc* disc_ = nullptr;
     db::SpecDb* db_ = nullptr;
@@ -7192,7 +7195,7 @@ private:
         if (float limit = 0, shift = 0; race_->rev_marks(limit, shift), limit > 0 && shift > 0) e.rev_limit = limit, e.shift_rpm = shift;
         e.onboard = race_->car_view() && !race_->opening() && !h.replay; // (Prologue: the car's own views)
         const race::CarState& me = race_->player();
-        e.accelerator = me.throttle, e.brake = me.brake, e.clutch = h.clutch, e.pedals = race_->viewing() && race_->view().pedals();
+        e.accelerator = me.throttle, e.brake = me.brake, e.pedals = race_->viewing() && race_->view().pedals();
         if (!h.replay) {
             e.wrong_way = race_->wrong_way();
             e.auto_drive = race_->handing_over();

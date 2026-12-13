@@ -140,7 +140,7 @@ struct PrologueHud::Impl {
     race::CourseMap map;
     SDL_Texture* map_texture = nullptr;
     Needle needles[3];
-    std::array<float, 3> pedals{}; // the replay monitor's last brake, clutch and throttle
+    std::array<float, 2> pedals{}; // the replay monitor's last brake and throttle
     float sign = 0;                // the wrong-way sign's fade
     float rank_shown = 0; // the rank's rolling digit (+0x2C)
     float lap_step = -1;  // the lap counter's step past its lap (+0x70): the first lap's width, kept
@@ -607,19 +607,20 @@ void PrologueHud::Impl::draw_flows(const Extra& e, float opacity) {
     draw_picture(flows, {left_of(26, flows.w, 4), 425 - flows.h, flows.w, flows.h}, 0x80FFFFFF, opacity);
 }
 
-// 0x391110: the pedal monitor: brake, clutch and throttle, each in a dark box with its pedal bar and sign.
+// 0x391110: the pedals of a replay's monitor, the brake left and the throttle right: a dark box each, a bar up it to the lesser of the
+// pedal's last two values, fading out to the greater, and the sign under it.
 void PrologueHud::Impl::draw_pedals(const hr::HudRow& row, const Extra& e, float opacity) {
-    const float w = row.w, h = row.h, x = left_of(row.x, 3 * w + 8, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
+    const float w = row.w, h = row.h, x = left_of(row.x, 2 * w + 4, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
     const float sign = float(int(w - 4) * 16 / 22), bar = h - sign - 8;
-    const std::array<float, 3> now{std::clamp(e.clutch, 0.0f, 1.0f), std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
-    for (int k = 0; k < 3; ++k) {
+    const std::array<float, 2> now{std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
+    for (int k = 0; k < 2; ++k) {
         const float left = x + float(k) * (w + 4);
         fill({left, y, w, h}, 0x80000000, opacity * 0.5f);
         fill({left + 2, y + 2, w - 4, bar}, 0x80202020, opacity);
-        const Picture& p = picture(k == 2 ? "replay_sign_accel" : "replay_sign_brake");
+        const Picture& p = picture(k ? "replay_sign_accel" : "replay_sign_brake");
         draw_picture(p, {left + 2, y + h - sign - 4, w - 4, sign}, 0x80FFFFFF, opacity);
         const float lo = std::min(now[size_t(k)], pedals[size_t(k)]), hi = std::max(now[size_t(k)], pedals[size_t(k)]);
-        const u32 color = k == 0 ? 0x80E3B896 : k == 1 ? 0x800000F0 : 0x802BCC49;
+        const u32 color = k ? 0x802BCC49 : 0x800000F0;
         const float bottom = y + 2 + bar, at_lo = bottom - bar * lo, at_hi = bottom - bar * hi;
         fill({left + 2, at_lo, w - 4, bottom - at_lo}, color, opacity);
         const Rgba8 c = gs(color, opacity), none = gs(color, 0);
@@ -869,7 +870,7 @@ void PrologueHud::draw(Ui& ui, const HudState& s, const Extra& e) {
             if (!s.event_gap.empty()) m.draw_message(row.x, row.y + 20, m.font("FC_16", 90), kEvent, opacity * s.event_gap_opacity, s.event_gap);
             break;
         case hr::HudPart::AccelBrake:
-            if (row.sub == 0 && (e.live || e.pedals)) m.draw_pedals(row, e, opacity);
+            if (row.sub == 0 && !e.live && e.pedals) m.draw_pedals(row, e, opacity);
             break;
         case hr::HudPart::CarName:
             // A replay's followed car's name (0x38D260: RaceDisplay + 0xF20, a message in `sw_20#1*75,75`, 0x80C0C0C0, its text the
