@@ -135,6 +135,10 @@ public:
     void set_names(std::map<int, std::string> makers, std::map<int, std::string> tuners, std::map<int, std::string> countries) {
         makers_ = std::move(makers), tuners_ = std::move(tuners), countries_ = std::move(countries);
     }
+    // Gran Turismo mode's dealers' lists (DealerLists, mod_cars.h: "projects/gtmode/US_carlist.adc", the game zone's): with
+    // them, the mods' cars sold at no dealer of their brand get the warning on their status as the cars are worked out, before
+    // the menus make their lists. Set it before anything is read.
+    void set_dealer_lists(std::string path) { dealer_lists_ = std::move(path); }
     // The mods' makers (mod_makers.h) of the files the reader lists, numbered after the program's lists (read once; a mod
     // installed since adds its makers when add_mod_cars() runs).
     const ModMakers& mod_makers();
@@ -181,6 +185,8 @@ private:
     std::unique_ptr<ModWheels> wheels_;
     std::unique_ptr<ModEvents> events_;
     void read_mod_makers(bool more);
+    std::string dealer_lists_;
+    void warn_dealers(); // the mods' cars' dealer warnings (set_dealer_lists)
     int mods_state_ = 0; // 0 not worked out, 1 being worked out (the tables read as the disc has them), 2 done
 };
 

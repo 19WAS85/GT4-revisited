@@ -284,7 +284,12 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   the car adds them under the car's label: a row whose label the disc has in that table is the disc's (a `RACE` row by its
   label, none when it lacks it), every other row new, the references (sets, tire rows, `CARS/` codes, texts, the paint
   group) made to the rows as added; the names and paints per language from the same language, else American; the paint
-  group's label the renamed model's.
+  group's label the renamed model's. The car file's `maker`: a maker's name sets +0x0F and keeps the record's brand; a
+  tuner's (Spoon) sets the brand, and the maker and country most of that brand's cars have, as for a car of a donor.
+- The dealers' warning: with Gran Turismo mode's dealers' lists file (`SpecDb::set_dealer_lists`,
+  `projects/gtmode/<zone>_carlist.adc`, read for its `<key>_carlist` names in NewCarData, LegendCarData and CompleteCarData,
+  not run), a car for sale whose brand has none of them gets "no dealer sells <brand>'s cars: sold at <maker>'s" on its
+  status when the cars are worked out; the menus choose its list by the same rule (`db::mod_car_dealer`).
 - A mod installed while the game runs: its cars are worked out on the tables as they are then (their ids kept clear of the
   cars in) and added to every table, list and pool already read (`SpecDb::add_mod_cars`); the menus add them to the makers'
   lists they have read (`menu::refresh_mod_cars`).

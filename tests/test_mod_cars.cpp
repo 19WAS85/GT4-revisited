@@ -8,13 +8,18 @@
 #include "gt4r/formats/db/car_export.h"
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/menu/game.h"
+#include "gt4r/menu/program_tables.h"
+#include "gt4r/script/adc.h"
 #include "gt4r/save/game_data.h"
 #include "gt4r/race/mod_car_body.h"
 #include "gt4r/sim/car_spec.h"
 
 #include "base/file.h"
 
+#include <algorithm>
 #include <cmath>
+#include <set>
 #include <filesystem>
 
 using namespace gt4r;
@@ -487,6 +492,29 @@ TEST(mod_car_tuner_dealer) {
         const Bytes b = rec->serialize();
         gt3r::write_host_file((dir / "gt4r_test_nismo_rec.records").string(), b);
     }
+    // An Impreza's records (a car exported whole from the Car database) for a car file naming a tuner, Spoon: the car is
+    // Spoon's, of the maker and country most of Spoon's cars have, as a car of a donor is.
+    const std::optional<db::CarRecords> impreza = db::collect_car_records(*d.db, "impreza_wrx_sti_00", &why);
+    CHECK(impreza.has_value());
+    if (impreza) {
+        const Bytes b = impreza->serialize();
+        gt3r::write_host_file((dir / "gt4r_test_spoon_rec.records").string(), b);
+    }
+    std::optional<gt3r::data::MakerIds> spoon_usual;
+    if (const db::Table* t = d.db->table("GENERIC_CAR"))
+        for (const auto& [n, key] : d.names.tuners)
+            if (key == "spoon") {
+                std::vector<gt3r::data::MakerIds> of;
+                for (size_t i = 0; i < t->size(); ++i)
+                    if (const ByteSpan r = t->row_at(i); r.size() >= 0x18 && r[0x10] == u32(n)) of.push_back({r[0x0F], r[0x10], r[0x0E]});
+                spoon_usual = gt3r::data::usual_ids(of);
+            }
+    CHECK(spoon_usual.has_value());
+    // The Nismo records' own maker and country (a file naming the car's own maker loads them as they are).
+    int rec_maker = -1, rec_country = -1;
+    if (rec)
+        for (const db::CarRecords::Row& r : rec->rows)
+            if (r.table == "GENERIC_CAR" && r.bytes.size() >= 0x18) rec_maker = r.bytes[0x0F], rec_country = r.bytes[0x0E];
     const std::string base = "\ndonor = impreza_wrx_sti_00\n";
     std::string list = write_car("gt4r_test_nismo.ini", "[car]\nlabel = gt4r_test_nismo\nname = Test Nismo\nmaker = Nismo" + base) +
                        write_car("gt4r_test_spoon.ini", "[car]\nlabel = gt4r_test_spoon\nname = Test Spoon\nmaker = Spoon" + base) +
@@ -497,14 +525,16 @@ TEST(mod_car_tuner_dealer) {
                        write_car("gt4r_test_trd.ini", "[car]\nlabel = gt4r_test_trd\nname = Test TRD\nmaker = TRD" + base) +
                        write_car("gt4r_test_plain_26.ini", "[car]\nlabel = gt4r_test_plain_26\nname = Plain\nmaker = Nissan" + base) +
                        write_car("gt4r_test_nismo_rec.ini", "[car]\nlabel = gt4r_test_nismo_rec\nname = Nismo Records\nmaker = Nissan\n"
-                                                            "donor = gt4r_no_such_car\nrecords = gt4r_test_nismo_rec.records\n");
+                                                            "donor = gt4r_no_such_car\nrecords = gt4r_test_nismo_rec.records\n") +
+                       write_car("gt4r_test_spoon_rec.ini", "[car]\nlabel = gt4r_test_spoon_rec\nname = Spoon Records\nmaker = Spoon\n"
+                                                            "donor = gt4r_no_such_car\nrecords = gt4r_test_spoon_rec.records\n");
     if (!no_dealer.empty())
         list += write_car("gt4r_test_nodealer.ini", "[car]\nlabel = gt4r_test_nodealer\nname = No Dealer\nmaker = " + no_dealer + base);
     *menus_list = list;
     const std::vector<std::string> added = menu::refresh_mod_cars(*rt);
     std::printf("  %zu cars added; a brand with no dealer: %s\n", added.size(), no_dealer.empty() ? "none" : no_dealer.c_str());
     for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer",
-                          "gt4r_test_mines", "gt4r_test_trd"})
+                          "gt4r_test_mines", "gt4r_test_trd", "gt4r_test_spoon_rec"})
         std::printf("  %s: brand %s, on %s\n", l, brand_of(l).c_str(), anywhere(l).c_str());
     // A tuner: its complete cars, no maker's New cars.
     CHECK(brand_of("gt4r_test_nismo") == "nismo" && has("CompleteCarData", "nismo", "gt4r_test_nismo") && !has("NewCarData", "nissan", "gt4r_test_nismo"));
@@ -524,6 +554,17 @@ TEST(mod_car_tuner_dealer) {
     CHECK(rec_status && rec_status->loaded());
     if (rec_status && !rec_status->loaded()) std::printf("  %s\n", rec_status->error.c_str());
     CHECK(brand_of("gt4r_test_nismo_rec") == "nismo" && has("CompleteCarData", "nismo", "gt4r_test_nismo_rec"));
+    const ByteSpan nismo_row = d.car_row("gt4r_test_nismo_rec");
+    CHECK(nismo_row.size() >= 0x18 && nismo_row[0x0F] == rec_maker && nismo_row[0x0E] == rec_country);
+    // A records car naming a tuner: the tuner's brand, maker and country, on the tuner's complete cars.
+    const db::ModCarStatus* spoon_status = status_of("gt4r_test_spoon_rec");
+    CHECK(spoon_status && spoon_status->loaded());
+    const ByteSpan spoon_row = d.car_row("gt4r_test_spoon_rec");
+    CHECK(brand_of("gt4r_test_spoon_rec") == "spoon" && has("CompleteCarData", "spoon", "gt4r_test_spoon_rec"));
+    CHECK(spoon_usual && spoon_row.size() >= 0x18 && spoon_row[0x0F] == spoon_usual->maker && spoon_row[0x0E] == spoon_usual->country);
+    if (spoon_usual && spoon_row.size() >= 0x18)
+        std::printf("  gt4r_test_spoon_rec: maker %d (Spoon's usual %d), country %d (%d); the Impreza's was %d\n", spoon_row[0x0F],
+                    spoon_usual->maker, spoon_row[0x0E], spoon_usual->country, d.car_row("impreza_wrx_sti_00").size() > 0x0F ? d.car_row("impreza_wrx_sti_00")[0x0F] : -1);
     // A brand with no dealer: its maker's (the donor's, Subaru) New cars, and a warning on the car's status.
     if (!no_dealer.empty()) {
         CHECK(brand_of("gt4r_test_nodealer") == no_dealer && has("NewCarData", "subaru", "gt4r_test_nodealer"));
@@ -534,9 +575,54 @@ TEST(mod_car_tuner_dealer) {
     *menus_list = "";
     menu::refresh_mod_cars(*rt);
     for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer",
-                          "gt4r_test_mines", "gt4r_test_trd"})
+                          "gt4r_test_mines", "gt4r_test_trd", "gt4r_test_spoon_rec"})
         CHECK(anywhere(l).empty());
     CHECK(list_of("CompleteCarData", "nismo") && !list_of("CompleteCarData", "nismo")->empty());
+}
+
+// The warning that no dealer sells a brand's cars is on the car's status as soon as the mods load (the Mods page shows it
+// from launch), worked out from the dealers' lists file alone: no menu made, no list built.
+TEST(mod_car_dealer_warning_at_load) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const menu::ProgramTables names = menu::ProgramTables::of(disc->program_image());
+    const std::string lists_file = menu::dealer_lists_file(disc->info().region);
+    const gt3r::Volume::Entry* e = disc->volume().find(lists_file);
+    CHECK(e != nullptr);
+    if (!e) return;
+    // Every list the file names, in any module: a brand none of them has, and that is no maker's, is sold at no dealer of its own.
+    std::set<std::string> listed;
+    for (const script::Instruction& in : script::Script::parse(disc->volume().read(*e)).code.instructions)
+        if (in.op == script::Op::StaticDefine && in.text.size() > 8 && in.text.compare(in.text.size() - 8, 8, "_carlist") == 0)
+            listed.insert(in.text.substr(0, in.text.size() - 8));
+    std::string no_dealer;
+    for (const auto& [n, key] : names.tuners) {
+        bool maker = false;
+        for (const auto& [m, name] : names.makers) maker = maker || name == key;
+        if (!maker && no_dealer.empty() && !listed.count(key)) no_dealer = key;
+    }
+    std::printf("  %s: a brand with no dealer: %s\n", lists_file.c_str(), no_dealer.empty() ? "none" : no_dealer.c_str());
+    if (no_dealer.empty()) SKIP("every brand of this disc has a dealer");
+    const std::string base = "\ndonor = impreza_wrx_sti_00\n";
+    const std::string list = write_car("gt4r_test_nodealer.ini", "[car]\nlabel = gt4r_test_nodealer\nname = No Dealer\nmaker = " + no_dealer + base) +
+                             write_car("gt4r_test_spoon.ini", "[car]\nlabel = gt4r_test_spoon\nname = Test Spoon\nmaker = Spoon" + base);
+    const auto warned = [&](db::SpecDb& sdb, const std::string& label) {
+        for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
+            if (st.label == label)
+                return std::any_of(st.warnings.begin(), st.warnings.end(), [](const std::string& w) { return w.find("no dealer sells") != std::string::npos; });
+        return false;
+    };
+    db::SpecDb sdb = open_db(*disc, list);
+    sdb.set_names(names.makers, names.tuners, names.countries);
+    sdb.set_dealer_lists(lists_file);
+    CHECK(warned(sdb, "gt4r_test_nodealer"));
+    CHECK(!warned(sdb, "gt4r_test_spoon")); // (Spoon's complete cars sell it)
+    for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
+        if (st.label == "gt4r_test_nodealer" && !st.warnings.empty()) std::printf("  %s: %s\n", st.label.c_str(), st.warnings.back().c_str());
+    // Without the lists file the database alone has no word on the dealers.
+    db::SpecDb plain = open_db(*disc, list);
+    plain.set_names(names.makers, names.tuners, names.countries);
+    CHECK(!warned(plain, "gt4r_test_nodealer"));
 }
 
 // A save with a mod car whose mod was removed: the place is kept as it was (vacant to the pages), the car driven too, and the

@@ -317,6 +317,41 @@ void SpecDb::prepare_mods() {
     for (auto& [name, l] : labels_)
         if (l) events_->extend(name, *l);
     mods_state_ = 2;
+    warn_dealers();
+}
+
+// Each mod car for sale whose brand no dealer's list has: the warning the menus give it as they put it on its maker's
+// (mod_car_dealer), from the dealers' lists file alone (one script file read, not run).
+void SpecDb::warn_dealers() {
+    if (dealer_lists_.empty() || !mods_ || mods_->empty()) return;
+    const std::optional<Bytes> file = read_(dealer_lists_);
+    if (!file) return;
+    DealerLists lists;
+    try {
+        lists = DealerLists::read(*file);
+    } catch (const std::exception& e) {
+        LOG_WARN("Mod cars' dealers: %s: %s", dealer_lists_.c_str(), e.what());
+        return;
+    }
+    std::map<int, std::string> makers = makers_, brands = tuners_;
+    for (const ModMakerDef& m : mod_makers().makers()) makers[m.maker] = m.key, brands[m.tuner] = m.key;
+    const Table* cars = table("GENERIC_CAR");
+    const Labels* labels = this->labels("GENERIC_CAR");
+    if (!cars || !labels) return;
+    for (const std::string& label : mods_->labels()) {
+        const ModCarDef* def = mods_->def(label);
+        const std::optional<u32> id = labels->id(label);
+        const ByteSpan row = id ? cars->row(*id) : ByteSpan();
+        if (!def || !def->for_sale || row.size() < 0x18) continue;
+        const auto m = makers.find(row[0x0F]);
+        const auto b = brands.find(row[0x10]);
+        const std::string maker = m != makers.end() ? m->second : std::string();
+        const std::string brand = b != brands.end() ? b->second : std::string();
+        const gt3r::data::DealerChoice c = mod_car_dealer(
+            brand, maker, [&](const std::string& key) { return lists.new_or_legend.count(key) > 0; },
+            [&](const std::string& key) { return lists.complete.count(key) > 0; });
+        if (!c.warning.empty()) mods_->warn(label, c.warning);
+    }
 }
 
 const ModEvents& SpecDb::mod_events() {
@@ -363,6 +398,7 @@ std::vector<std::string> SpecDb::add_mod_cars() {
     std::vector<std::string> added = more.labels();
     mods_->merge(std::move(more));
     mods_state_ = 2;
+    warn_dealers();
     return added;
 }
 

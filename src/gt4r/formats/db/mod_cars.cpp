@@ -3,6 +3,7 @@
 #include "gt4r/formats/db/car_export.h"
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/db/mod_makers.h"
+#include "gt4r/script/adc.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -416,6 +417,15 @@ static std::optional<int> tuner_named(const std::map<int, std::string>& tuners, 
     for (const auto& [n, key] : tuners)
         if (maker_match_key(key) == want) return n;
     return std::nullopt;
+}
+
+// The maker and country most of the disc's cars of a brand (`tuner`, GENERIC_CAR +0x10) have (+0x0F, +0x0E): Nismo's Nissan
+// and Japan, Spoon's Honda and Japan; none when no car has that brand.
+static std::optional<gt3r::data::MakerIds> usual_of_brand(const Table* cars, int tuner) {
+    std::vector<gt3r::data::MakerIds> of;
+    for (size_t i = 0; cars && i < cars->size(); ++i)
+        if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x10] == u32(tuner)) of.push_back({r[0x0F], r[0x10], r[0x0E]});
+    return gt3r::data::usual_ids(of);
 }
 
 // ---- building -----------------------------------------------------------------------------------------------------
@@ -908,10 +918,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         } else if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) {
             // A tuner of the game (Nismo, TRD, Mugen...): its dealer's page sells the car (the lists are by the brand, +0x10);
             // the maker and country are those most of the disc's cars of that brand have (Nismo's: Nissan, Japan).
-            std::vector<gt3r::data::MakerIds> of;
-            for (size_t i = 0; i < cars->size(); ++i)
-                if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x10] == u32(*tuner)) of.push_back({r[0x0F], r[0x10], r[0x0E]});
-            if (const std::optional<gt3r::data::MakerIds> usual = gt3r::data::usual_ids(of))
+            if (const std::optional<gt3r::data::MakerIds> usual = usual_of_brand(cars, *tuner))
                 put8(car, 0x0F, u32(usual->maker)), put8(car, 0x0E, u32(usual->country));
             put8(car, 0x10, u32(*tuner));
         } else if (!makers.empty()) {
@@ -1129,8 +1136,14 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
             if (!d.maker.empty()) // (the maker by its name: the programs' numbers may differ)
                 for (const auto& [n, name] : makers)
                     if (maker_match_key(name) == maker_match_key(d.maker)) put8(b, 0x0F, u32(n));
-            if (!d.maker.empty() && !tuner_named(makers, d.maker)) // (a maker's name keeps the record's brand)
-                if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) put8(b, 0x10, u32(*tuner));
+            // A tuner's name (not a maker's: that keeps the record's brand) gives the brand, and the maker and country most of
+            // the tuner's cars have, as for a car of a donor.
+            if (!d.maker.empty() && !tuner_named(makers, d.maker))
+                if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) {
+                    if (const std::optional<gt3r::data::MakerIds> usual = usual_of_brand(db.table("GENERIC_CAR"), *tuner))
+                        put8(b, 0x0F, u32(usual->maker)), put8(b, 0x0E, u32(usual->country));
+                    put8(b, 0x10, u32(*tuner));
+                }
             if (!d.maker.empty())
                 if (const ModMakerDef* mm = db.mod_makers().named(d.maker)) {
                     put8(b, 0x0F, u32(mm->maker)), put8(b, 0x10, u32(mm->tuner));
@@ -1481,6 +1494,39 @@ std::optional<Bytes> ModCars::car_file(u64 code) const {
     const auto it = car_files_.find(code);
     if (it == car_files_.end()) return std::nullopt;
     return it->second;
+}
+
+DealerLists DealerLists::read(ByteSpan adc) {
+    const script::Script sc = script::Script::parse(adc);
+    DealerLists out;
+    std::vector<std::string> scopes; // the modules and classes the file's top level is in (SetState 0 ends one)
+    for (const script::Instruction& in : sc.code.instructions) {
+        if (in.op == script::Op::ModuleDefine) scopes.push_back(in.symbols.empty() ? std::string() : in.symbols.back());
+        else if (in.op == script::Op::ClassDefine) scopes.push_back(in.text);
+        else if (in.op == script::Op::SetState && in.value == 0 && !scopes.empty()) scopes.pop_back();
+        else if (in.op == script::Op::StaticDefine && !scopes.empty() && in.text.size() > 8 &&
+                 in.text.compare(in.text.size() - 8, 8, "_carlist") == 0) {
+            const std::string key = in.text.substr(0, in.text.size() - 8);
+            if (scopes.back() == "NewCarData" || scopes.back() == "LegendCarData") out.new_or_legend.insert(key);
+            else if (scopes.back() == "CompleteCarData") out.complete.insert(key);
+        }
+    }
+    return out;
+}
+
+gt3r::data::DealerChoice mod_car_dealer(const std::string& brand, const std::string& maker,
+                                        const std::function<bool(const std::string&)>& new_or_legend,
+                                        const std::function<bool(const std::string&)>& complete) {
+    using gt3r::data::DealerShelf;
+    const std::string maker_key = maker.empty() ? brand : maker;
+    return gt3r::data::choose_dealer({brand, brand}, {maker_key, maker_key}, [&](DealerShelf shelf, const std::string& key) {
+        switch (shelf) {
+        case DealerShelf::Brand: return !key.empty() && new_or_legend(key);
+        case DealerShelf::BrandOther: return !key.empty() && complete(key);
+        case DealerShelf::Maker: return !key.empty(); // (its list made when the page has none)
+        default: return false;
+        }
+    });
 }
 
 } // namespace gt4r::db

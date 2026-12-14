@@ -88,16 +88,9 @@ void add_to(GameNatives& n, const std::shared_ptr<Module>& fresh, const std::sha
         }
         if (!def->for_sale || (!fresh && !legend && !complete)) continue;
         using gt3r::data::DealerShelf;
-        const std::string maker_key = maker.empty() ? brand : maker;
-        const gt3r::data::DealerChoice c =
-            gt3r::data::choose_dealer({brand, brand}, {maker_key, maker_key}, [&](DealerShelf shelf, const std::string& key) {
-                switch (shelf) {
-                case DealerShelf::Brand: return has_list(fresh, key) || has_list(legend, key); // New or Legendary cars
-                case DealerShelf::BrandOther: return has_list(complete, key);                // a tuner's complete cars
-                case DealerShelf::Maker: return !key.empty(); // (its list made when the page has none)
-                default: return false;
-                }
-            });
+        const gt3r::data::DealerChoice c = db::mod_car_dealer(
+            brand, maker, [&](const std::string& key) { return has_list(fresh, key) || has_list(legend, key); },
+            [&](const std::string& key) { return has_list(complete, key); });
         if (c.shelf == DealerShelf::None) {
             n.rt.note("mod car " + label + ": no maker's name for its cars' list");
             continue;
