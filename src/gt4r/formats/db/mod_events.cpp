@@ -1,6 +1,7 @@
 #include "gt4r/formats/db/mod_events.h"
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/mod_makers.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -242,8 +243,8 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             continue;
         }
         std::string error;
-        const std::optional<ModEventFile> def =
-            parse_mod_event_file(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
+        const std::optional<gt3r::data::ModEventDef> def =
+            gt3r::data::parse_mod_event(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
         if (!def) {
             fail(error);
             continue;
@@ -253,6 +254,16 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             if (key.empty() || key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {
                 fail("league = dealer:<key> needs a dealer key");
                 continue;
+            }
+            // A one-make event is listed on its maker's dealer page: a maker no car has has no page to list it on.
+            if (!db.makers().empty() && !db.mod_makers().by_key(key)) {
+                bool sold = false;
+                for (const auto& [number, name] : db.makers())
+                    if (gt3r::to_lower(name) == key && car_table)
+                        for (size_t i = 0; i < car_table->size() && !sold; ++i)
+                            sold = car_table->row_at(i).size() > 0x0F && car_table->row_at(i)[0x0F] == u32(number);
+                if (!sold)
+                    st.warnings.push_back("league = dealer:" + key + ": no car of this game is of that maker; no dealer lists the event");
             }
         }
         st.series = series_stem(def->league, mod, id);
@@ -402,7 +413,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             row[0x49] = def->car_class == 3 ? 1 : def->car_class == 1 ? 2 : 0;
             // This game's own limits (ModEventLimits), in the row's units; the race's length: its minutes with no laps (as the
             // disc's timed races), else its laps.
-            const ModEventLimits& l = def->limits;
+            const gt3r::data::ModEventLimits& l = def->limits;
             // The tires: the file's, else the course's (COURSE +0x10, the surface: 2 dirt, 3 snow).
             int tires = l.tires;
             if (tires < 0) {
@@ -560,107 +571,6 @@ std::string mod_event_list(const std::string& league) {
     return h == ModEventHall::Dealer ? dealer_key(league) + "Events" : halls[size_t(h)].list;
 }
 
-const char* const kModEventTires[5] = {"", "standard", "sports", "dirt", "snow"};
-const char* const kModEventCountries[8] = {"", "japan", "usa", "uk", "italy", "france", "germany", "europe"};
-
-namespace {
-
-// A value without its comment (" ; ..." or " # ...") and blanks.
-std::string ini_value(std::string_view v) {
-    for (size_t i = 1; i < v.size(); ++i)
-        if ((v[i] == ';' || v[i] == '#') && (v[i - 1] == ' ' || v[i - 1] == '\t')) {
-            v = v.substr(0, i);
-            break;
-        }
-    return std::string(gt3r::trim(v));
-}
-
-std::optional<int> whole(const std::string& v) {
-    if (v.empty()) return std::nullopt;
-    char* end = nullptr;
-    const long n = std::strtol(v.c_str(), &end, 10);
-    if (*end) return std::nullopt;
-    return int(std::clamp<long>(n, -100000, 100000));
-}
-
-} // namespace
-
-std::optional<ModEventFile> parse_mod_event_file(std::string_view text, const std::string& id, std::string* error,
-                                                 std::vector<std::string>* warnings) {
-    std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(text, id, error, warnings);
-    if (!def) return std::nullopt;
-    ModEventFile f;
-    static_cast<gt3r::data::ModEventDef&>(f) = std::move(*def);
-    const gt3r::IniDocument ini = gt3r::IniDocument::parse(text);
-    auto get = [&](const std::string& sec, const char* key) { return ini_value(ini.get(sec, key).value_or("")); };
-    auto warn = [&](const std::string& what) {
-        if (warnings) warnings->push_back(what);
-    };
-    // A number from `lo` to `hi`, in steps of `step` (the row's unit); 0 when the key is not there.
-    auto number = [&](const std::string& sec, const char* key, int lo, int hi, int step) {
-        const std::string v = get(sec, key);
-        if (v.empty()) return 0;
-        const std::optional<int> n = whole(v);
-        if (!n || *n < lo || *n > hi) {
-            warn("[" + sec + "] " + key + ": a number from " + std::to_string(lo) + " to " + std::to_string(hi) + ", not '" + v + "'");
-            return 0;
-        }
-        return step > 1 ? (*n + step / 2) / step * step : *n;
-    };
-    auto keyword = [&](const char* key, const char* const* names, size_t count) {
-        std::string v = get("entry", key);
-        for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
-        if (v.empty() || v == "any") return 0;
-        for (size_t i = 1; i < count; ++i)
-            if (v == names[i]) return int(i);
-        warn(std::string("[entry] ") + key + ": unknown '" + v + "'");
-        return 0;
-    };
-    ModEventLimits& l = f.limits;
-    if (const std::string t = get("entry", "tires"); !t.empty()) {
-        std::string v = t;
-        for (char& c : v) c = char(std::tolower(static_cast<unsigned char>(c)));
-        l.tires = v == "any" ? 0 : keyword("tires", kModEventTires, std::size(kModEventTires));
-        if (l.tires == 0 && v != "any") l.tires = -1; // (not a value it takes: the course's)
-    }
-    l.country = keyword("country", kModEventCountries, std::size(kModEventCountries));
-    l.min_power = number("entry", "min_power", 10, 2550, 10);
-    l.max_weight = number("entry", "max_weight", 10, 2550, 10);
-    l.max_length = number("entry", "max_length", 100, 25500, 100);
-    if (const std::string y = get("entry", "years"); !y.empty()) {
-        const size_t dash = y.find('-');
-        const std::optional<int> from = whole(ini_value(y.substr(0, dash))),
-                                 to = dash == std::string::npos ? from : whole(ini_value(y.substr(dash + 1)));
-        const bool open_from = dash == 0, open_to = dash != std::string::npos && dash + 1 == y.size();
-        auto year = [](const std::optional<int>& v) { return v && *v >= 1900 && *v <= 2100; };
-        if ((open_from || year(from)) && (open_to || year(to)) && !(open_from && open_to) &&
-            (open_from || open_to || *from <= *to))
-            l.year_from = open_from ? 0 : *from, l.year_to = open_to ? 0 : *to;
-        else
-            warn("[entry] years: a model year or a range such as 1970-1979, -1979 or 1990-, not '" + y + "'");
-    }
-    for (size_t k = 0; k < f.races.size(); ++k) {
-        const int minutes = number("race" + std::to_string(k + 1), "time_limit", 1, kModMaxTimeLimit, 1);
-        if (minutes) l.time_limits.resize(k + 1), l.time_limits[k] = minutes;
-    }
-    return f;
-}
-
-std::string format_mod_event_file(const ModEventFile& file) {
-    gt3r::IniDocument ini = gt3r::IniDocument::parse(gt3r::data::format_mod_event(file));
-    const ModEventLimits& l = file.limits;
-    if (l.tires >= 0 && l.tires < int(std::size(kModEventTires))) ini.set("entry", "tires", l.tires ? kModEventTires[l.tires] : "any");
-    if (l.year_from || l.year_to)
-        ini.set("entry", "years", (l.year_from ? std::to_string(l.year_from) : std::string()) + "-" + (l.year_to ? std::to_string(l.year_to) : std::string()));
-    if (l.min_power) ini.set("entry", "min_power", std::to_string(l.min_power));
-    if (l.max_weight) ini.set("entry", "max_weight", std::to_string(l.max_weight));
-    if (l.max_length) ini.set("entry", "max_length", std::to_string(l.max_length));
-    if (l.country > 0 && l.country < int(std::size(kModEventCountries))) ini.set("entry", "country", kModEventCountries[l.country]);
-    for (size_t k = 0; k < file.races.size(); ++k)
-        if (const int t = l.time_limit(k)) ini.set("race" + std::to_string(k + 1), "time_limit", std::to_string(t));
-    return ini.serialize();
-}
-
 std::string mod_event_id(const std::string& title) {
     std::string id;
     for (char c : title) {
@@ -767,7 +677,7 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
     return gt3r::encode_png(u32(w), u32(h), out);
 }
 
-Bytes mod_event_zip(ModEventFile def, const std::string& id, const std::optional<Bytes>& picture,
+Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
                     const std::optional<Bytes>& icon) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
@@ -779,12 +689,12 @@ Bytes mod_event_zip(ModEventFile def, const std::string& id, const std::optional
     std::string mod = "[mod]\nname = " + (def.title.empty() ? id : def.title) + "\n";
     if (!def.description.empty()) mod += "description = " + def.description + "\n";
     files.emplace_back(id + "/mod.ini", text(mod));
-    files.emplace_back(id + "/events/" + id + ".ini", text(format_mod_event_file(def)));
+    files.emplace_back(id + "/events/" + id + ".ini", text(gt3r::data::format_mod_event(def)));
     return gt3r::write_zip(files);
 }
 
-std::vector<ModEventFile> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
-    std::vector<ModEventFile> out;
+std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
+    std::vector<gt3r::data::ModEventDef> out;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/events")) {
         const std::string& name = e.name;
         if (e.dir || name.size() < 5) continue;
@@ -794,7 +704,7 @@ std::vector<ModEventFile> read_mod_event_folder(const std::string& dir, std::vec
         const std::optional<Bytes> b = gt3r::read_host_file(dir + "/events/" + name);
         if (!b) continue;
         std::string error;
-        std::optional<ModEventFile> def = parse_mod_event_file(
+        std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(
             std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
         if (def) out.push_back(std::move(*def));
         else if (failed) failed->push_back(name + ": " + error);
