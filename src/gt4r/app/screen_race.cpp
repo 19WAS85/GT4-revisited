@@ -1056,11 +1056,12 @@ public:
         ran_steps_ = 0, record_.reset(), rerun_ = false;
         demo_history_ = demo;
         if (!demo) page_demo_ = false;
+        world_->set_license_scene_shown(!demo && !shown);
         begin_ghost(watched || demo || shown);
         if (audio::RaceSound* sound = world_->sound()) {
             sound->forget_recording();
-            // (built for its menus, the run is not begun yet: its page comes first)
-            if (built_ || setup_.sequence.empty()) sound->begin_run(audio::race_music(setup_.sequence, setup_.race, last_race_), int(flow_.setup().start), demo && setup_.demo_run);
+            // (built for its menus, the run is not begun yet: its page comes first; quick-license's background demo runs muted)
+            if (!page_demo_ && (built_ || setup_.sequence.empty())) sound->begin_run(audio::race_music(setup_.sequence, setup_.race, last_race_), int(flow_.setup().start), demo);
             license_sounded_ = false;
         }
         split_prev_.clear(), split_first_.clear(), split_through_.clear(), split_steps_ = -1;
@@ -1073,9 +1074,9 @@ public:
         replaying_ = page_replay_ = false, over_ = false;
         event_steps_ = -1, license_line_ms_ = -1, machine_line_.clear(), machine_speed_ = gt3r::ee::F();
         release_past_line();
-        // (a recorded race of the disc's, the Replay Theater's or the title's: the replay's opening shots, as the program's
-        // load_replay plays it as a replay; a license test's best lap goes past its hold unseen)
-        begin_start_camera(demo && setup_.demo_run && !is_license(setup_.sequence));
+        // (mode 2 replays and demonstrations use the replay's opening shots, 0x374720 -> 0x375860; a Replay Theater
+        // license best-lap replay steps through its hold unseen via demo_lead_)
+        begin_start_camera(demo && !(setup_.demo_run && is_license(setup_.sequence)));
         heard_vel_.reset();
         if (net_) attach_online(net_); // (the world's session may be a new one)
     }
@@ -1098,8 +1099,8 @@ public:
                 start_replay(true);
                 return;
             }
-            if (!demo_label.empty() && begin_demo(*app_, demo_label)) {
-                page_demo_ = true, page_demo_label_ = demo_label;
+            if (!demo_label.empty() && begin_demo(*app_, demo_label, true)) {
+                page_demo_label_ = demo_label;
                 start_driving_line(false);
                 world_->quiet();
                 return;
@@ -1345,7 +1346,6 @@ public:
         // The demonstration behind a license test's page: again from its start when its recording runs out.
         if (page_demo_ && demo_over()) {
             enter_demo(false);
-            world_->quiet();
             return;
         }
         const std::span<const race::CarState> cars = world_->cars();
@@ -1472,7 +1472,7 @@ public:
             if (float program = 0; world_->meter_g(0, program)) lateral_g_ = program;
             last_v_ = c.velocity;
         }
-        if (audio::RaceSound* sound = world_->sound()) {
+        if (audio::RaceSound* sound = page_demo_ ? nullptr : world_->sound()) {
             if (hold && !demo_lead_) sound->count(flow_.hold_left());
             // A rolling start: the racing music with the run's beginning (begin_run), the start's sound when the player's
             // car takes the line; a moving one its music and the sound then.
@@ -2179,6 +2179,7 @@ public:
         }
         show_ghost(std::nullopt);
         start_driving_line(false);
+        world_->set_license_scene_shown(false);
         replaying_ = true, replay_done_ = false, page_replay_ = page, replay_sounded_ = false;
         begin_view();
         menu_scene_ = false; // (asked for from the race's menus: the scene behind them ends)
@@ -2455,10 +2456,13 @@ public:
     // step from the race's first (the start's hold included) until the recording runs out, then the
     // demonstration ends; shown as a replay is (the course's cameras, the opening card and the logo,
     // no race display). False without a recording for `label`.
-    bool begin_demo(App& app, const std::string& label) {
-        demo_run_.reset(), page_demo_ = false;
+    bool begin_demo(App& app, const std::string& label, bool page = false) {
+        demo_run_.reset(), page_demo_ = page;
         Disc* disc = app.disc();
-        if (!disc) return false;
+        if (!disc) {
+            page_demo_ = false;
+            return false;
+        }
         try {
             const sim::Program program = sim::Program::load(*disc);
             std::string error;
@@ -2468,10 +2472,12 @@ public:
             }
             if (!demo_run_) {
                 LOG_WARN("Demonstration %s: %s", label.c_str(), error.c_str());
+                page_demo_ = false;
                 return false;
             }
         } catch (const std::exception& e) {
             LOG_WARN("Demonstration %s: %s", label.c_str(), e.what());
+            page_demo_ = false;
             return false;
         }
         enter_demo(false);
@@ -2963,7 +2969,7 @@ public:
         }
         // A license test's end: the picture fades out and in round its staff coming out (race +0xCF54); its replay's fades out
         // with it and ends there.
-        if (const float b = (replaying_ && !rerun_) || menu_scene_ ? 1.0f : world_->license_brightness(); b < 1)
+        if (const float b = demonstrating() || (replaying_ && !rerun_) || menu_scene_ ? 1.0f : world_->license_brightness(); b < 1)
             ui.fill(rect.x, rect.y, rect.w, rect.h, Color{0, 0, 0, u8(std::lround((1 - b) * 255))});
         if (net_) label_cars(cars, pose, rect);
         // The in-car view's rear-view mirror at the top (❓ its place, (190, 18) 259 x 63 of the
@@ -3086,7 +3092,7 @@ public:
         cones_met_ = world_->gadget_contacts(0); // (the cones move after the race's step: what they met is judged in the next)
         // A cone's contact is heard (kind 2, clash4) only while the test counts cones knocked down (the
         // rule block's +0x46 not 0: 0x350328 asks 0x35DF00).
-        if (r.pylons > 0 && s.cones > 0)
+        if (!page_demo_ && r.pylons > 0 && s.cones > 0)
             if (audio::RaceSound* sound = world_->sound()) sound->contact(0, 2, world_->gadget_impulse(0));
         if (judge_.step(s) != race::LicenseFail::None) {
             LOG_INFO("Drive: the test failed (kind %d: wall %.2f, car %.2f, cones %d, wheels off %d, pit %d) at %.3f s", int(judge_.fail()), double(s.wall_hit),
@@ -3119,6 +3125,9 @@ public:
     void end_test() {
         if (gt3_road_ || !is_license(setup_.sequence) || !flow_.player_finished() || run_ended_) return;
         run_ended_ = true;
+        // Mode 2 license demonstration finish jingle (RaceLicenseDisplay::vf36 0x3BD330 posts 0x14 -> license_gold / coffee_goal).
+        if (demonstrating() && !page_demo_ && !license_failed_)
+            if (audio::RaceSound* sound = world_->sound()) sound->finish();
         const int mode = license_end_mode();
         LOG_INFO("Drive: the test's end: the car %s (mode %d)", mode == 1 ? "coasts down" : mode == 2 ? "brakes to a stop" : "drives on", mode);
         world_->finish_car(0, true, mode);
@@ -3332,7 +3341,7 @@ public:
         posed = posed || (start_camera_.active() && !(viewing() && view_.ride_on()) && start_camera_.pose(pose, &body, grid_place(f)));
         // A license test's staff at the stopping place: their own cameras (RaceLicense virtual 139, 0x4096F8); a test failed by
         // its rules: the camera circling the car.
-        if (!posed && !replaying_ && !menu_scene_) posed = world_->license_camera(pose, before_);
+        if (!posed && !replaying_ && !demonstrating() && !menu_scene_) posed = world_->license_camera(pose, before_);
         if (!posed && license_fail_view()) pose = fail_orbit_pose(me), posed = true;
         // The replay cameras' shot for the car; the chase view where the script has none.
         if (!posed && finish_view()) posed = finish_camera_.pose(RVec{me.position.x, me.position.y, me.position.z}, pose);
@@ -4538,8 +4547,8 @@ public:
             return finish_run(app);
         }
         // A license test's run ended with a time: its staff come out, passed or not (0x3BC6E0 → 0x409138; a run failed by the rules
-        // has no result and brings no one out).
-        if (is_license(sequence_) && !prologue_hud_ && !race_->replaying() && race_->flow().player_finished() && !race_->license_failed())
+        // has no result and brings no one out; mode 2 demonstrations have ResultLicense = NULL).
+        if (is_license(sequence_) && !prologue_hud_ && !race_->replaying() && !race_->demonstrating() && race_->flow().player_finished() && !race_->license_failed())
             race_->world().license_result(prize_level() < 3);
         // A replay: Start ends it; the title's time-out's any button, and the time-out with it (0x10BBB0's end code 2).
         if (race_->replaying()) {
@@ -6268,6 +6277,7 @@ private:
             // The test's recorded run (the event's label names its file), else the computer drives.
             const std::string code = license_code();
             quick_ = false, spectator_ = false, demo_ = true, reported_ = false, clock_ = 0;
+            if (menus_) race_->set_sound_options(menus_->game().options);
             if (!race_->begin_demo(app, code)) start_run(true, true);
         } else if (command == "COMMAND_REPLAY" && race_->has_run()) {
             quick_ = false;
