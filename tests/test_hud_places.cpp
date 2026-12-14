@@ -119,3 +119,51 @@ TEST(gt4_display_odometer_figure) {
     CHECK(race::odometer_figure(1'599, true) == 0 && race::odometer_figure(1'600, true) == 1);
     CHECK(race::odometer_figure(100'000'000, false) == 100'000 && race::odometer_figure(0xFFFFFFFFu, false) == 999'999);
 }
+
+TEST(gt4_display_wrong_way_detection_and_blinker) {
+    // Wrong-way detection (0x3C0878, 0x3C0038): triggers over 5 km/h backwards with no contact; clears going forward or under 3 km/h.
+    bool active = false;
+    float prev = -1;
+    const float lap = 1000.0f;
+    // Initial sample primes prev without triggering.
+    race::step_wrong_way(active, prev, 100.0f, lap, 10.0f, 0, false, false);
+    CHECK(!active);
+    // Moving forward keeps it off.
+    race::step_wrong_way(active, prev, 105.0f, lap, 10.0f, 0, false, false);
+    CHECK(!active);
+    // Moving backwards under 5 km/h does not trigger.
+    race::step_wrong_way(active, prev, 104.5f, lap, 1.0f, 0, false, false);
+    CHECK(!active);
+    // Moving backwards over 5 km/h during wall contact does not trigger.
+    race::step_wrong_way(active, prev, 103.5f, lap, 2.0f, 1, false, false);
+    CHECK(!active);
+    // Moving backwards over 5 km/h cleanly triggers.
+    race::step_wrong_way(active, prev, 102.0f, lap, 2.0f, 0, false, false);
+    CHECK(active);
+    // Hysteresis: stays on between 3 km/h and 5 km/h while still going backwards.
+    race::step_wrong_way(active, prev, 101.5f, lap, 1.0f, 0, false, false);
+    CHECK(active);
+    // Wraps backwards across the start/finish line (1 -> 999 m) and stays on.
+    prev = 1.0f;
+    race::step_wrong_way(active, prev, 999.0f, lap, 2.0f, 0, false, false);
+    CHECK(active);
+    // Slowing below 3 km/h clears it.
+    race::step_wrong_way(active, prev, 998.9f, lap, 0.5f, 0, false, false);
+    CHECK(!active);
+    // Trigger again, then moving forward clears it immediately.
+    race::step_wrong_way(active, prev, 997.0f, lap, 3.0f, 0, false, false);
+    CHECK(active);
+    race::step_wrong_way(active, prev, 999.0f, lap, 3.0f, 0, false, false);
+    CHECK(!active);
+
+    // Blinker timing (RaceDisplay::vf28 0x39D81C): 0.2 s period, 0.3 duty (0.06 s lit), 0.05 s rise, 0.1 s fall.
+    race::Blinker b = race::wrong_way_blinker();
+    b.set(-1, false);
+    b.step(0.05f); // lit for the full rise time -> reaches 1.0
+    CHECK(b.level > 0.99f);
+    b.step(0.05f); // now past 0.06 s duty -> falls toward 0
+    CHECK(b.level < 0.7f);
+    b.set(0, false); // stopped -> fades out cleanly
+    b.step(0.1f);
+    CHECK(b.level == 0.0f);
+}

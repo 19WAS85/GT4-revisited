@@ -52,6 +52,7 @@ struct HudState {
     std::string status;               // the status line over the panel ("FULL THROTTLE"); UTF-8
     float status_opacity = 0;
     bool status_red = false;          // (a penalty's seconds)
+    bool wrong_way = false;           // the wrong-way no-entry sign on status line 0x228C (RaceDisplay::vf28)
     std::string points_title, points_line; // the A-spec points' two lines (0x39C570, 0x39C6D0)
     float points_opacity = 0;
     bool fuel_on = true; // the race counts fuel (its gauge over the chase views)

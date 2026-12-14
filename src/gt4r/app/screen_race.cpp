@@ -2768,8 +2768,9 @@ public:
                 h.status = hud.word(kPit[code - 4]);
                 h.status_opacity = 1;
             }
+        h.wrong_way = !replaying_ && !demo && !watched_ && wrong_way_;
         // The hybrid's panel layout (4) gives the status line no place (0x3A1970: its entry names the text line alone): none shown.
-        if (h.hybrid) h.status.clear(), h.status_opacity = 0, h.status_red = false;
+        if (h.hybrid) h.status.clear(), h.status_opacity = 0, h.status_red = false, h.wrong_way = false;
         h.event.clear(), h.event_opacity = 0, h.event_gap.clear(), h.event_gap_opacity = 0, h.event_gap_car = -1, h.event_gap_lead = false, h.event_notice = false;
         if (split_steps_ >= 0 && split_steps_ < 200 && (event_steps_ < 0 || event_steps_ >= 200)) {
             // "T1   0'27.247" for three seconds; the gap to the first car through that split this lap under it.
@@ -3197,13 +3198,9 @@ public:
     // down when it goes on, or under 3 km/h.
     void step_wrong_way(bool driven) {
         const race::CarState& c = world_->cars()[0];
-        const float half = world_->lap_length() * 0.5f, was = wrong_prev_, now = c.course_v;
-        wrong_prev_ = now;
-        if (was < 0 || flow_.holding()) return;
-        const bool back = was <= now ? now - was > half : was - now < half;
         const float v = std::sqrt(c.velocity.x * c.velocity.x + c.velocity.y * c.velocity.y + c.velocity.z * c.velocity.z);
-        if (!back || v < 0.8333333f) wrong_way_ = false;
-        else if (v > 1.3888888f && c.contact_kind == 0 && !driven && !flow_.player_finished() && !handing_over()) wrong_way_ = true;
+        race::step_wrong_way(wrong_way_, wrong_prev_, c.course_v, world_->lap_length(), v, c.contact_kind, flow_.holding(),
+                             driven || flow_.player_finished() || handing_over());
     }
     bool wrong_way() const { return wrong_way_; }
 
