@@ -336,6 +336,7 @@ public:
     bool halves() const { return !replaying_ || setup_.replay_split; }
 
     void next_view(size_t i) {
+        if (half_[i].start_camera.active() || replaying_) return;
         std::vector<int> views(std::begin(race::DriveCamera::kViews), std::end(race::DriveCamera::kViews));
         for (const gt3r::race::CustomCamera& c : customs_) views.push_back(race::DriveCamera::kCustom + c.id);
         size_t at = 0;
@@ -589,7 +590,7 @@ private:
             // (the camera's own velocity; at a cut the car's it rides on, none beside the course)
             Half& h = half_[i];
             const bool opening = h.start_camera.active(), course = replaying_ && h.tv_valid;
-            const std::optional<race::Vec3> velocity = h.heard_vel.step(l.position, {opening, course, h.mount, h.look_back}, h.cut);
+            const std::optional<race::Vec3> velocity = h.heard_vel.step(l.position, {opening, course, opening || course ? race::DriveCamera::kChase : h.mount, h.look_back}, h.cut);
             l.velocity = velocity ? *velocity : opening || course ? race::Vec3{} : cars[i].velocity;
             l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
             at.push_back(l);
