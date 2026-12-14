@@ -382,6 +382,14 @@ void apply_course_start(App& app, Setup& setup, bool start) {
     }
 }
 
+// A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
+// the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
+void apply_mod_start(App& app, Setup& setup, const std::string& race_code) {
+    if (db::SpecDb* sdb = app.db())
+        if (const db::ModRaceRules* m = sdb->mod_events().rules(race_code); m && m->start >= 0)
+            setup.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
+}
+
 // The disc's region ("us", "uk", "jp"): the prefix of its license tests' and missions' labels.
 std::string region_of(App& app) { return app.disc() ? app.disc()->info().region : std::string("us"); }
 std::vector<std::string> race_movie(App& app, const char* name) {
@@ -4193,12 +4201,8 @@ public:
         // at the program's speed, else a standing start whose hold the event's row gives (start).
         if (!setup_.start_given && !setup_.sequence.empty()) setup_.course_start = true;
         apply_course_start(app, setup_, setup_.course_start);
-        // A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
-        // the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
         if (setup_.course_start && menus_)
-            if (db::SpecDb* sdb = app.db())
-                if (const db::ModRaceRules* m = sdb->mod_events().rules(sequence_ == "championship" ? championship_race() : setup_.race); m && m->start >= 0)
-                    setup_.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
+            apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
         // The photo drive's race has no number of laps: its display shows the lap alone (✔ the original's GT mode photo drive at
         // Tsukuba: "Lap 1", the position, the lap clock, the best and last lap), and no count ends it.
         if (setup_.sequence == "photo_drive") setup_.laps = 0;
@@ -6442,6 +6446,7 @@ private:
         // The next race's laps: its own row's. They stay out of the menus' request, whose laps are the scripts' (none in
         // Gran Turismo mode): a later event's race takes its own row's laps, not this race's.
         int laps = 0;
+        std::optional<db::RaceEvent> next_event;
         if (sequence_ == "championship") {
             if (g.series.race_count <= 0 || g.series.races_run >= g.series.race_count) return false;
             // The series' next race (the series' label with the race's number): its course and laps.
@@ -6449,10 +6454,10 @@ private:
             if (!sdb) return false;
             gt3r::Vfs* vfs = app.vfs();
             const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-            const std::optional<db::RaceEvent> e = events.event(championship_race());
-            if (!e || e->course.empty()) return false;
-            q.course = e->course;
-            laps = e->laps;
+            next_event = events.event(championship_race());
+            if (!next_event || next_event->course.empty()) return false;
+            q.course = next_event->course;
+            laps = next_event->laps;
         } else if (sequence_ == "license") {
             if (!menu::next_license_request(*menus_, q)) {
                 LOG_WARN("Drive: no test after %s: the sequence ends", q.race.c_str());
@@ -6490,9 +6495,14 @@ private:
         }
         if (sequence_ == "championship") { // the start places from the second race on (0x3EE9F8); the entries keep their numbers
             setup_.grid_slots = g.series.races_run >= 1 ? menu::championship_grid_places(*menus_, grid_entries()) : std::vector<int>{};
+            if (next_event) {
+                setup_.event_row = next_event->bytes;
+                setup_.pace = sim::ai::pace_for(*next_event);
+            }
         }
         if (!app.vfs()->exists("crs/" + setup_.course) && setup_.course.rfind("r_", 0) == 0) setup_.course = setup_.course.substr(2);
         apply_course_start(app, setup_, true);
+        if (sequence_ == "championship") apply_mod_start(app, setup_, championship_race());
         result_.reset(), result_tried_ = false, reported_ = false;
         hud_.reset(), race_.reset();
         start(app);
