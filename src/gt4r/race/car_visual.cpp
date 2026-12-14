@@ -540,6 +540,251 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             const int occluder_lod = (own && triangles[0] > 20000 && triangles[1] > 0) ? 1 : 0;
             occluder_.add(m, occluder_lod);
             occluder_.build();
+            // Build a single-draw-call, LOD-0-locked shadow caster mesh for Cinema Replay CSM:
+            //   - Keeps full solid car body, closed windows (kGlass), rear wing, fenders & diffusers
+            //   - Automatically strips razor-thin whip antennas, wires, mirror stalks & thin wing-stay needles
+            //     so race cars (e.g., Ford Falcon's 1.5 m roof whip antennas) NEVER cast spiky spears!
+            {
+                auto vpos = [](const scene::Mesh& mesh, u32 idx) -> render::Vec3 {
+                    const scene::Vertex& v = mesh.vertices[idx];
+                    const auto& t = mesh.transform;
+                    return {t[0] * v.pos[0] + t[4] * v.pos[1] + t[8] * v.pos[2] + t[12],
+                            t[1] * v.pos[0] + t[5] * v.pos[1] + t[9] * v.pos[2] + t[13],
+                            t[2] * v.pos[0] + t[6] * v.pos[1] + t[10] * v.pos[2] + t[14]};
+                };
+                // Sample texture alpha across 7 barycentric points (rejects transparent alpha-tested antenna/decal cards
+                // while keeping 100% of GT4's solid painted bodywork and tinted road-car glass!).
+                auto tri_alpha_avg = [&](const scene::Primitive& p, const scene::Mesh& mesh, u32 i0, u32 i1, u32 i2) -> float {
+                    if (p.texture < 0 || size_t(p.texture) >= m.textures.size()) return 1.0f;
+                    const scene::Texture& t = m.textures[size_t(p.texture)];
+                    if (!t.width || !t.height || t.rgba.size() < size_t(t.width) * t.height) return 1.0f;
+                    const scene::Vertex& v0 = mesh.vertices[i0];
+                    const scene::Vertex& v1 = mesh.vertices[i1];
+                    const scene::Vertex& v2 = mesh.vertices[i2];
+                    auto sample_a = [&](float u, float v) -> float {
+                        const float su = t.clamp_u ? std::clamp(u, 0.0f, 1.0f) : u - std::floor(u);
+                        const float sv = t.clamp_v ? std::clamp(v, 0.0f, 1.0f) : v - std::floor(v);
+                        const u32 tx = u32(std::clamp(su * float(t.width), 0.0f, float(t.width - 1)));
+                        const u32 ty = u32(std::clamp(sv * float(t.height), 0.0f, float(t.height - 1)));
+                        return float(t.rgba[size_t(ty) * t.width + tx] >> 24) * (1.0f / 255.0f);
+                    };
+                    static constexpr float kW[7][3] = {
+                        {1, 0, 0}, {0, 1, 0}, {0, 0, 1},
+                        {0.5f, 0.5f, 0}, {0, 0.5f, 0.5f}, {0.5f, 0, 0.5f},
+                        {1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f}};
+                    float sum = 0.0f;
+                    for (const auto& w : kW) {
+                        const float u = w[0] * v0.uv[0] + w[1] * v1.uv[0] + w[2] * v2.uv[0];
+                        const float v = w[0] * v0.uv[1] + w[1] * v1.uv[1] + w[2] * v2.uv[1];
+                        sum += sample_a(u, v);
+                    }
+                    return sum * (1.0f / 7.0f);
+                };
+                // Pass 1: find true solid roof/wing top height from substantial opaque triangles (width >= 6 cm, alpha >= 0.45)
+                float solid_roof_y = 0.0f;
+                for (const scene::Mesh& mesh : m.meshes) {
+                    if (mesh.lod != 0) continue;
+                    for (const scene::Primitive& p : mesh.primitives) {
+                        if (p.flags & (scene::kAdditive | scene::kAlphaOnly | scene::kMultiplyDest | scene::kDepthOnly)) continue;
+                        const bool is_opaque = !(p.flags & (scene::kAlphaBlend | scene::kNoDepthWrite));
+                        if (!is_opaque) continue;
+                        const u32 end = std::min(p.first_index + p.index_count, u32(mesh.indices.size()));
+                        for (u32 k = p.first_index; k + 2 < end; k += 3) {
+                            const u32 i0 = mesh.indices[k], i1 = mesh.indices[k + 1], i2 = mesh.indices[k + 2];
+                            const render::Vec3 a = vpos(mesh, i0), b = vpos(mesh, i1), c = vpos(mesh, i2);
+                            const float e0 = render::length(b - a), e1 = render::length(c - b), e2 = render::length(a - c);
+                            const float emax = std::max({e0, e1, e2});
+                            if (emax < 1e-4f) continue;
+                            const float h_perp = render::length(render::cross(b - a, c - a)) / emax;
+                            if (h_perp >= 0.06f) {
+                                if ((p.flags & scene::kAlphaTest) && tri_alpha_avg(p, mesh, i0, i1, i2) < 0.45f) continue;
+                                solid_roof_y = std::max({solid_roof_y, a.y, b.y, c.y});
+                            }
+                        }
+                    }
+                }
+                // Pass 2: collect candidate shadow-casting triangles (solid body + all car windows + wings,
+                // minus whip antennas, alpha-tested antenna cards, and razor-thin wires/stays!)
+                struct CandTri {
+                    render::Vec3 v[3];
+                    float h_perp;
+                };
+                std::vector<CandTri> cands;
+                cands.reserve(8192);
+                size_t stripped_wire = 0;
+                float body_min_z = 1e9f, body_max_z = -1e9f;
+                for (const scene::Mesh& mesh : m.meshes) {
+                    if (mesh.lod != 0) continue;
+                    for (const scene::Primitive& p : mesh.primitives) {
+                        if (p.flags & (scene::kAdditive | scene::kAlphaOnly | scene::kMultiplyDest | scene::kDepthOnly)) continue;
+                        const bool is_blend = (p.flags & (scene::kAlphaBlend | scene::kNoDepthWrite)) != 0;
+                        const bool is_glass = (p.flags & scene::kGlass) != 0;
+                        const u32 end = std::min(p.first_index + p.index_count, u32(mesh.indices.size()));
+                        for (u32 k = p.first_index; k + 2 < end; k += 3) {
+                            const u32 i0 = mesh.indices[k], i1 = mesh.indices[k + 1], i2 = mesh.indices[k + 2];
+                            const render::Vec3 a = vpos(mesh, i0), b = vpos(mesh, i1), c = vpos(mesh, i2);
+                            const float e0 = render::length(b - a), e1 = render::length(c - b), e2 = render::length(a - c);
+                            const float emax = std::max({e0, e1, e2});
+                            if (emax < 1e-4f) continue;
+                            const float h_perp = render::length(render::cross(b - a, c - a)) / emax;
+                            const float max_y = std::max({a.y, b.y, c.y});
+                            // Reject mostly-transparent alpha-tested cutout cards (e.g. Mira's diagonal roof antenna quad!)
+                            if (!is_blend && (p.flags & scene::kAlphaTest) && tri_alpha_avg(p, mesh, i0, i1, i2) < 0.40f) {
+                                ++stripped_wire;
+                                continue;
+                            }
+                            // For blended primitives (tinted windshields & side windows on road cars): keep substantial
+                            // upper-body glass panes so cabin shadows are 100% watertight, skip tiny/transparent decals!
+                            if (is_blend && !is_glass) {
+                                if (max_y < 0.35f || h_perp < 0.035f) continue;
+                                if (tri_alpha_avg(p, mesh, i0, i1, i2) < 0.12f) continue;
+                            }
+                            // Strip whip antennas sticking above solid roof/wing top, and razor-thin needles/wires/stays!
+                            const bool above_roof = (solid_roof_y > 0.5f) && (max_y > solid_roof_y + 0.05f);
+                            const bool needle = (max_y > 0.45f) && (h_perp < 0.028f) && (emax > 0.050f);
+                            const bool tiny_high_bit = (max_y > 0.85f) && (h_perp < 0.018f);
+                            if (above_roof || needle || tiny_high_bit) {
+                                ++stripped_wire;
+                                continue;
+                            }
+                            if (h_perp >= 0.04f && !is_blend) {
+                                body_min_z = std::min({body_min_z, a.z, b.z, c.z});
+                                body_max_z = std::max({body_max_z, a.z, b.z, c.z});
+                            }
+                            cands.push_back({{a, b, c}, h_perp});
+                        }
+                    }
+                }
+                // Pass 3a: Strip small detached appendages (side mirrors, door handles, wipers, antenna bases, tow hooks)
+                // via 1.5 cm grid-welded connected components. Real rear wings span > 0.85 m across X so are always kept!
+                std::vector<uint8_t> keep(cands.size(), 1);
+                size_t stripped_comp = 0, stripped_mirror = 0;
+                if (!cands.empty()) {
+                    struct Key {
+                        int x, y, z;
+                        bool operator==(const Key&) const = default;
+                    };
+                    struct KeyHash {
+                        size_t operator()(const Key& k) const noexcept {
+                            return size_t(k.x * 73856093) ^ size_t(k.y * 19349663) ^ size_t(k.z * 83492791);
+                        }
+                    };
+                    std::unordered_map<Key, uint32_t, KeyHash> vmap;
+                    vmap.reserve(cands.size() * 2);
+                    std::vector<uint32_t> parent(cands.size());
+                    for (uint32_t i = 0; i < cands.size(); ++i) parent[i] = i;
+                    auto find_r = [&](uint32_t x) {
+                        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+                        return x;
+                    };
+                    auto unite = [&](uint32_t a, uint32_t b) {
+                        a = find_r(a), b = find_r(b);
+                        if (a != b) parent[a] = b;
+                    };
+                    for (uint32_t i = 0; i < cands.size(); ++i) {
+                        for (int j = 0; j < 3; ++j) {
+                            const render::Vec3& p = cands[i].v[j];
+                            Key key{int(std::lround(p.x * 65.0f)), int(std::lround(p.y * 65.0f)), int(std::lround(p.z * 65.0f))};
+                            auto [it, ins] = vmap.emplace(key, i);
+                            if (!ins) unite(i, it->second);
+                        }
+                    }
+                    struct CompBox {
+                        float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
+                        uint32_t tris = 0;
+                    };
+                    std::unordered_map<uint32_t, CompBox> boxes;
+                    for (uint32_t i = 0; i < cands.size(); ++i) {
+                        CompBox& b = boxes[find_r(i)];
+                        ++b.tris;
+                        for (int j = 0; j < 3; ++j) {
+                            const render::Vec3& p = cands[i].v[j];
+                            b.minx = std::min(b.minx, p.x), b.maxx = std::max(b.maxx, p.x);
+                            b.miny = std::min(b.miny, p.y), b.maxy = std::max(b.maxy, p.y);
+                            b.minz = std::min(b.minz, p.z), b.maxz = std::max(b.maxz, p.z);
+                        }
+                    }
+                    for (uint32_t i = 0; i < cands.size(); ++i) {
+                        const CompBox& b = boxes[find_r(i)];
+                        const float dx = b.maxx - b.minx, dy = b.maxy - b.miny, dz = b.maxz - b.minz;
+                        const bool small_appendage = (dx < 0.38f && dy < 0.30f && dz < 0.42f && b.maxy > 0.50f);
+                        if (small_appendage) {
+                            keep[i] = 0;
+                            ++stripped_comp;
+                        }
+                    }
+                    // Pass 3b: Strip welded side mirrors protruding laterally beyond the smooth cabin/greenhouse envelope!
+                    // Above the beltline (y > 0.58 * roof_y), the cabin smoothly tapers inward; any narrow Z-slice bulge
+                    // sticking > 4 cm past its neighboring Z-slices (outside the rear/front wing ends) is a side mirror!
+                    const float z_len = body_max_z - body_min_z;
+                    const float belt_y = std::max(0.58f * solid_roof_y, 0.72f);
+                    if (solid_roof_y > 0.85f && z_len > 2.0f) {
+                        constexpr int kSlices = 24;
+                        std::array<float, kSlices> slice_w{};
+                        for (uint32_t i = 0; i < cands.size(); ++i) {
+                            if (!keep[i]) continue;
+                            const float cy = (cands[i].v[0].y + cands[i].v[1].y + cands[i].v[2].y) * (1.0f / 3.0f);
+                            if (cy < belt_y) continue;
+                            const float cz = (cands[i].v[0].z + cands[i].v[1].z + cands[i].v[2].z) * (1.0f / 3.0f);
+                            const int s = std::clamp(int((cz - body_min_z) / z_len * kSlices), 0, kSlices - 1);
+                            const float ax = std::max({std::fabs(cands[i].v[0].x), std::fabs(cands[i].v[1].x), std::fabs(cands[i].v[2].x)});
+                            slice_w[size_t(s)] = std::max(slice_w[size_t(s)], ax);
+                        }
+                        // Compute smooth greenhouse envelope (min of neighbors 2 slices ahead & behind kills 20-35cm mirror spikes!)
+                        std::array<float, kSlices> smooth_w = slice_w;
+                        for (int s = 2; s < kSlices - 2; ++s) {
+                            const float nb = std::max(std::min(slice_w[size_t(s - 2)], slice_w[size_t(s + 2)]),
+                                                      std::min(slice_w[size_t(s - 1)], slice_w[size_t(s + 1)]));
+                            if (nb > 0.35f) smooth_w[size_t(s)] = std::min(slice_w[size_t(s)], nb);
+                        }
+                        // Only check interior cabin Z range (18%..78% from nose/tail -> never clips rear wings or front splitters!)
+                        const float z_lo = body_min_z + 0.18f * z_len;
+                        const float z_hi = body_max_z - 0.18f * z_len;
+                        for (uint32_t i = 0; i < cands.size(); ++i) {
+                            if (!keep[i]) continue;
+                            const float min_y = std::min({cands[i].v[0].y, cands[i].v[1].y, cands[i].v[2].y});
+                            const float cz = (cands[i].v[0].z + cands[i].v[1].z + cands[i].v[2].z) * (1.0f / 3.0f);
+                            if (min_y < belt_y || cz < z_lo || cz > z_hi) continue;
+                            const int s = std::clamp(int((cz - body_min_z) / z_len * kSlices), 0, kSlices - 1);
+                            const float max_ax = std::max({std::fabs(cands[i].v[0].x), std::fabs(cands[i].v[1].x), std::fabs(cands[i].v[2].x)});
+                            if (smooth_w[size_t(s)] > 0.35f && max_ax > smooth_w[size_t(s)] + 0.045f) {
+                                keep[i] = 0;
+                                ++stripped_mirror;
+                            }
+                        }
+                    }
+                }
+                scene::Model csm_m;
+                csm_m.name = name + "/csm_body";
+                scene::Mesh cm;
+                cm.name = "csm_body";
+                cm.lod = 0;
+                for (size_t i = 0; i < cands.size(); ++i) {
+                    if (!keep[i]) continue;
+                    const u32 base = u32(cm.vertices.size());
+                    for (int j = 0; j < 3; ++j) {
+                        scene::Vertex v{};
+                        v.pos[0] = cands[i].v[j].x, v.pos[1] = cands[i].v[j].y, v.pos[2] = cands[i].v[j].z;
+                        cm.vertices.push_back(v);
+                    }
+                    cm.indices.push_back(base);
+                    cm.indices.push_back(base + 1);
+                    cm.indices.push_back(base + 2);
+                }
+                if (!cm.indices.empty()) {
+                    scene::Primitive cp{};
+                    cp.first_index = 0;
+                    cp.index_count = u32(cm.indices.size());
+                    cp.texture = -1;
+                    cp.flags = scene::kDoubleSided;
+                    cm.primitives.push_back(cp);
+                    csm_m.meshes.push_back(std::move(cm));
+                    csm_m.compute_bounds();
+                    to_gpu(csm_body_, std::move(csm_m));
+                    LOG_INFO("Car %s: CSM body caster built (roof_y=%.2fm, stripped %zu wires + %zu appendages + %zu mirror tris)",
+                             name.c_str(), solid_roof_y, stripped_wire, stripped_comp, stripped_mirror);
+                }
+            }
             if (opt.hood_profile) hood_ = hood_camera_profile(m, spec.wheelbase);
             if (!opt.showroom_car.empty()) rim_cover_.add(body_cover(m)), rim_cover_.build(); // (the rims the body hides: rim_hidden)
         }
@@ -1440,13 +1685,13 @@ bool CarVisual::ground_matrix(const CarState& s, Mat4& out, float lift) const {
 }
 
 void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light,
-                                 const ShadowView* view) const {
+                                 const ShadowView* view, bool skip_headlamp_pool, bool skip_cast_shadow) const {
     if (!shadow_[0] && !shadow_[1] && !shadow_[2]) return;
     const size_t first = items.size();
     Mat4 ground;
     if (!ground_matrix(s, ground, shadow_look_.lift)) return;
     const render::Vec3 side{ground.at(0, 0), ground.at(1, 0), ground.at(2, 0)}, back{ground.at(0, 2), ground.at(1, 2), ground.at(2, 2)};
-    if (shadow_[0]) {
+    if (shadow_[0] && !skip_cast_shadow) {
         // The body's shape flattened onto the road along the light: a point y above the road
         // lands `shear` x y away. (The model's y = 0 is the ride height above the road.)
         const float q = gt3_file_ ? 0.0f : (spec_.ride_height[0] + spec_.ride_height[1]) * 0.5f;
@@ -1465,8 +1710,14 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
             for (const CarLight::Cast& k : light->casts) cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha);
         } else cast(shadow_look_.shear, light ? light->shadow : 1.0f);
     }
-    if (shadow_[1]) items.push_back({shadow_[1].get(), ground, 0});
-    if (shadow_[2]) items.push_back({shadow_[2].get(), ground, 0});
+    if (shadow_[1]) {
+        render::DrawItem it{shadow_[1].get(), ground, 0};
+        // When Tier 3 real-time CSM replaces GT4's cast shadow, keep GT4's artist-authored underside floorpan AO
+        // strong (0.85) so the chassis, rear diffuser, and tires always sit heavy and planted at flat track angles!
+        if (skip_cast_shadow) it.alpha = 0.85f;
+        items.push_back(it);
+    }
+    if (shadow_[2] && !skip_headlamp_pool) items.push_back({shadow_[2].get(), ground, 0});
     if (view && view->near > 0) {
         // The depth bias: scaled toward the eye, which leaves the picture as it is and brings the depth nearer. Drawn at
         // their place in the list, before the cars, which cover them where they stand in front of the shadow's depth.

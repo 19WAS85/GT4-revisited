@@ -317,6 +317,25 @@ private:
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),
                      [set](size_t i) { set([&](auto& n) { n.draw_distance = settings::DrawDistance(i); }); });
         rows_.choice("Showroom wheels in races", {"Off", "On"}, v.showroom_wheels, [set](size_t i) { set([&](auto& n) { n.showroom_wheels = i == 1; }); });
+        {
+            const bool active_vk = app.gpu() != nullptr && !app.gpu()->gles() &&
+                                   (SDL_GetGPUShaderFormats(app.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
+            const bool chosen_non_vk = v.gpu == settings::Gpu::Gles || v.gpu == settings::Gpu::GlesDriver || v.gpu == settings::Gpu::Off;
+            const bool cinema_ok = active_vk && !chosen_non_vk;
+            const std::string note = !active_vk ? "requires Vulkan"
+                                   : chosen_non_vk ? "requires Vulkan (not OpenGL ES)"
+                                   : "";
+            config_row(app, "Lighting & shading", "video", "lighting_shading",
+                       {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, "original");
+            PageRow& ls = rows_.rows.back();
+            ls.enabled = cinema_ok;
+            if (!note.empty()) ls.tag = note;
+            config_row(app, "Tire spray & dust", "video", "tire_spray",
+                       {{"original", "Original"}, {"volumetric", "Volumetric"}}, "original");
+            PageRow& ts = rows_.rows.back();
+            ts.enabled = cinema_ok;
+            if (!note.empty()) ts.tag = note;
+        }
         rows_.choice("Loading pages", {"Quick", "Original"}, !v.quick_loading, [set](size_t i) { set([&](auto& n) { n.quick_loading = i == 0; }); });
 
         std::vector<std::pair<std::string, std::string>> gpus{{"0", "Automatic"}};
@@ -570,10 +589,19 @@ private:
         your_cameras(app, cams);
         rows_.heading("Replays");
         const std::vector<std::pair<std::string, std::string>> drawn{{"off", "Not drawn"}, {"on", "As the game draws it"}};
+        const bool full_lighting = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full" &&
+                                   app.gpu() && !app.gpu()->gles() &&
+                                   (SDL_GetGPUShaderFormats(app.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0 &&
+                                   app.video().gpu == settings::Gpu::Automatic;
         config_row(app, "Heat haze", "video", "heat_haze", drawn, "off");
         config_row(app, "Vignette", "video", "replay_vignette", drawn, "on");
-        config_row(app, "Motion trail", "video", "replay_trail", drawn, "on");
+        config_row(app, "Motion blur", "video", "replay_trail",
+                   {{"off", "Not drawn"}, {"trail", "Original trail"}, {"on", "Shutter blur"}}, "on");
+        if (!full_lighting && gt3r::to_lower(app.config().get("video", "replay_trail").value_or("on")) == "on")
+            rows_.rows.back().tag = "original trail until Full lighting";
         config_row(app, "Depth of field", "video", "depth_of_field", {{"off", "Not drawn"}, {"standard", "Standard"}, {"high", "High"}}, "high");
+        if (full_lighting && gt3r::to_lower(app.config().get("video", "depth_of_field").value_or("high")) != "off")
+            rows_.rows.back().tag = "optical bokeh";
         if (!app.gpu())
             for (PageRow& r : rows_.rows) r.enabled = false;
     }
