@@ -1137,3 +1137,83 @@ TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
     }
     if (!ran) SKIP("needs the US disc");
 }
+
+// Issue #442. Mazda RX-8 Concept LM Race Car '01 (mazd0003): on the weighted-reflection fallback
+// (frame_alpha_reflection == false, used on OpenGL ES), the front windshield's lower strip triangles
+// graze the horizontal dashboard reflection within 1 cm at one corner and used to jump to untextured
+// full alpha while the adjacent strip triangles kept the glass texture's alpha (219/255), causing
+// alternating bright/dark sawtooth bands. Genuine parallel double-shells (e.g. alfa0007) keep full alpha.
+TEST(disc_rx8_lm_windshield_reflection_uniform) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    bool ran = false;
+    for (const auto& disc : test::discs()) {
+        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+        for (const char* path : {"car/lod/mazd0003", "car/menu/mazd0003"}) {
+            const gt3r::Volume::Entry* fe = disc->volume().find(path);
+            CHECK(fe != nullptr);
+            if (!fe) continue;
+            const Bytes f = disc->volume().read(*fe);
+            const car::CarFile c = car::CarFile::parse(f);
+            const int max_lod = std::string(path).find("/menu/") != std::string::npos ? 0 : 1;
+            for (int lod = 0; lod <= max_lod; ++lod) {
+                gt3r::gtm1::Options o;
+                o.node = 0;
+                o.run.lod = lod;
+                o.program_alpha_test = true;
+                o.weighted_reflection = true;
+                o.frame_alpha_reflection = false;
+                o.gs_mip_levels = true;
+                o.program_cull = true;
+                const gt3r::scene::Model m = mdls::build_model(ByteSpan(f).subspan(c.body), o, mdls::Scene{}, "mazd0003");
+                CHECK(!m.meshes.empty());
+                const gt3r::scene::Mesh& mesh = m.meshes[0];
+                size_t ws_textured = 0, ws_untextured = 0;
+                for (const gt3r::scene::Primitive& p : mesh.primitives) {
+                    if (!(p.flags & gt3r::scene::kEnvironmentMap)) continue;
+                    for (u32 i = p.first_index; i + 2 < p.first_index + p.index_count; i += 3) {
+                        float mid[3] = {0, 0, 0};
+                        for (u32 j = 0; j < 3; ++j)
+                            for (int k = 0; k < 3; ++k) mid[k] += mesh.vertices[mesh.indices[i + j]].pos[k] / 3;
+                        if (std::fabs(mid[0]) > 0.45f || mid[1] < 0.76f || mid[1] > 0.96f || mid[2] < -0.92f || mid[2] > -0.45f) continue;
+                        if (p.texture >= 0) ++ws_textured;
+                        else ++ws_untextured;
+                    }
+                }
+                std::printf("  %s lod %d: windshield reflection tris: %zu textured, %zu untextured\n", path, lod, ws_textured, ws_untextured);
+                CHECK(ws_textured > 0);
+                CHECK(ws_untextured == 0);
+            }
+        }
+        // Genuine parallel double-shell glass still gets full alpha (no regression).
+        const gt3r::Volume::Entry* ae = disc->volume().find("car/lod/alfa0007");
+        CHECK(ae != nullptr);
+        if (ae) {
+            const Bytes f = disc->volume().read(*ae);
+            const car::CarFile c = car::CarFile::parse(f);
+            gt3r::gtm1::Options o;
+            o.node = 0;
+            o.run.lod = 0;
+            o.program_alpha_test = true;
+            o.weighted_reflection = true;
+            o.frame_alpha_reflection = false;
+            o.gs_mip_levels = true;
+            o.program_cull = true;
+            const gt3r::scene::Model m = mdls::build_model(ByteSpan(f).subspan(c.body), o, mdls::Scene{}, "alfa0007");
+            size_t shell_full = 0;
+            for (const gt3r::scene::Mesh& mesh : m.meshes)
+                for (const gt3r::scene::Primitive& p : mesh.primitives) {
+                    if (!(p.flags & gt3r::scene::kEnvironmentMap) || p.texture >= 0) continue;
+                    for (u32 i = p.first_index; i + 2 < p.first_index + p.index_count; i += 3) {
+                        const u32 a0 = mesh.vertices[mesh.indices[i]].color >> 24;
+                        const u32 a1 = mesh.vertices[mesh.indices[i + 1]].color >> 24;
+                        const u32 a2 = mesh.vertices[mesh.indices[i + 2]].color >> 24;
+                        if (a0 == 255 && a1 == 255 && a2 == 255) ++shell_full;
+                    }
+                }
+            std::printf("  car/lod/alfa0007 lod 0: parallel double-shell reflection tris at full alpha: %zu\n", shell_full);
+            CHECK(shell_full >= 40);
+        }
+        ran = true;
+    }
+    if (!ran) SKIP("needs the US disc");
+}
