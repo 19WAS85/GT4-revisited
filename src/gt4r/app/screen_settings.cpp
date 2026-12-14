@@ -318,12 +318,11 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.draw_distance = settings::DrawDistance(i); }); });
         rows_.choice("Showroom wheels in races", {"Off", "On"}, v.showroom_wheels, [set](size_t i) { set([&](auto& n) { n.showroom_wheels = i == 1; }); });
         {
-            const bool active_vk = app.gpu() != nullptr && !app.gpu()->gles() &&
-                                   (SDL_GetGPUShaderFormats(app.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
+            const bool active_vk = app.gpu() != nullptr && app.gpu()->cinema_supported();
             const bool chosen_non_vk = v.gpu == settings::Gpu::Gles || v.gpu == settings::Gpu::GlesDriver || v.gpu == settings::Gpu::Off;
             const bool cinema_ok = active_vk && !chosen_non_vk;
-            const std::string note = !active_vk ? "requires Vulkan"
-                                   : chosen_non_vk ? "requires Vulkan (not OpenGL ES)"
+            const std::string note = !active_vk ? "needs Vulkan or Metal"
+                                   : chosen_non_vk ? "not on OpenGL ES"
                                    : "";
             config_row(app, "Lighting & shading", "video", "lighting_shading",
                        {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, "original");
@@ -590,8 +589,7 @@ private:
         rows_.heading("Replays");
         const std::vector<std::pair<std::string, std::string>> drawn{{"off", "Not drawn"}, {"on", "As the game draws it"}};
         const bool full_lighting = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full" &&
-                                   app.gpu() && !app.gpu()->gles() &&
-                                   (SDL_GetGPUShaderFormats(app.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0 &&
+                                   app.gpu() && app.gpu()->cinema_supported() &&
                                    app.video().gpu == settings::Gpu::Automatic;
         config_row(app, "Heat haze", "video", "heat_haze", drawn, "off");
         config_row(app, "Vignette", "video", "replay_vignette", drawn, "on");

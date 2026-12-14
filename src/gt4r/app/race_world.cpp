@@ -1715,8 +1715,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     }
     if (!m.smoke.loaded()) return;
     bool want_vol_spray = false;
-    const bool modern_gpu = app_.gpu() != nullptr && !app_.gpu()->gles() &&
-                            (SDL_GetGPUShaderFormats(app_.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
+    const bool modern_gpu = app_.gpu() != nullptr && app_.gpu()->cinema_supported();
     if (modern_gpu && m.vol_spray.loaded()) {
         if (const auto& ce = CachedCinemaEnv::get(); ce.active) {
             want_vol_spray = ce.t4 && !ce.no_spray;
@@ -2068,8 +2067,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     const float amb_l_c = 0.2126f * s2l_day(s.options.light_ambient[0]) + 0.7152f * s2l_day(s.options.light_ambient[1]) +
                           0.0722f * s2l_day(s.options.light_ambient[2]);
     const bool is_night_course = (m.lamps.count() > 20) || (night_ && (!m.sun.params().enabled || (sun_l_c + amb_l_c) < 0.35f));
-    const bool modern_gpu = app_.gpu() != nullptr && !app_.gpu()->gles() &&
-                            (SDL_GetGPUShaderFormats(app_.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
+    const bool modern_gpu = app_.gpu() != nullptr && app_.gpu()->cinema_supported();
     if (modern_gpu) {
         if (const auto& ce = CachedCinemaEnv::get(); ce.active) {
             skip_headlamp_pool = ce.t3 && !ce.no_lights;
@@ -2313,8 +2311,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     const gt3r::race::Occluder& occluder = course_->occluder();
     const size_t n = cars_hidden_ ? 0 : std::min(cars.size(), car_visuals_.size());
     effects_.apply(o, pose, proj, effect_view_, effect_settings_, far);
-    if (!app_.gpu() || app_.gpu()->gles() ||
-        (SDL_GetGPUShaderFormats(app_.gpu()->device()) & SDL_GPU_SHADERFORMAT_SPIRV) == 0)
+    if (!app_.gpu() || !app_.gpu()->cinema_supported())
         o.cinema = {};
     // In Tier 3 forward HDR mode, car headlights/taillights/brake lights emit their exact 3D mesh shapes natively
     // into View3D's RGBA16F buffer — so we skip GT4's 2004 car star sprites (and strip only the star spikes from streetlamps).
