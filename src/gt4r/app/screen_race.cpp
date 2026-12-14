@@ -15,7 +15,8 @@
 // runs the replay unseen and checks every step's cars' places against the run's, with a log line); `bspec=1` a B-spec run, `pit=1` its car asked into the pits from the start (GT4R_HITCH=<ms>
 // logs every frame longer than that, with the race's work and the present before it); `menus=single_race` the race
 // sequence's own menus (quick-arcade) before and after the race (any sequence: solo_event,
-// championship, license, mission, time_trial, freerun, practice, machinetest), `race=<label>` its event.
+// championship, license, mission, time_trial, freerun, practice, machinetest), `race=<label>` its event; `language=<code>`
+// the race display's language (JP, US, GB, ...: as the game's options give it, with their speed unit).
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
@@ -290,7 +291,8 @@ Setup setup_from_env() {
             for (std::string_view n : gt3r::split(v, ':'))
                 if (i < p.size()) p[i++] = std::clamp(std::atoi(std::string(n).c_str()), -5, 5);
             picture_settings(false).v = picture_settings(true).v = p;
-        } else if (k == "bspec") s.bspec = v != "0";
+        } else if (k == "language") s.options["language"] = v; // (the race display's pack and words, as the game's options give them)
+        else if (k == "bspec") s.bspec = v != "0";
         else if (k == "pit") s.pit = v != "0";
         else if (k == "mt") s.player.automatic = v == "0";
         else if (k == "asm") s.player.asm_on = v != "0";
@@ -380,6 +382,14 @@ void apply_course_start(App& app, Setup& setup, bool start) {
             if (free_practice(setup)) setup.start = race::StartType::None; // (not the free run's run-up: a pit start)
         }
     }
+}
+
+// A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
+// the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
+void apply_mod_start(App& app, Setup& setup, const std::string& race_code) {
+    if (db::SpecDb* sdb = app.db())
+        if (const db::ModRaceRules* m = sdb->mod_events().rules(race_code); m && m->start >= 0)
+            setup.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
 }
 
 // The disc's region ("us", "uk", "jp"): the prefix of its license tests' and missions' labels.
@@ -868,6 +878,7 @@ public:
         world_ = std::make_unique<RaceWorld>(app, ws);
         world_->check_steps(setup.check_replay);
         world_->set_player(setup.player);
+        world_->prepare_gap_pictures(RaceHud::canvas()); // (made here, not at their first showing: no pause in the race)
         inputs_.resize(size_t(setup.cars));
         if (const ByteSpan rep = world_->course().section(course::kSlotReplay); race::ReplayScript::is_script(rep)) {
             try {
@@ -1486,7 +1497,11 @@ public:
         }
         if (ev.start && demonstrating()) free_run_start();
         if (ev.clock_started) LOG_INFO("Drive: the rolling start's clock starts (the first car takes the line); the player %.1f m from it", double(to_line_raw()));
-        if (opening_was_ && !opening_tv()) LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
+        if (opening_was_ && !opening_tv()) {
+            LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
+            // The player's view takes over from the opening shots with the race's own dissolve (✔ the original's rolling starts).
+            if (!replaying_ && !menu_scene_ && !demonstrating() && mount_ != kTvView) begin_dissolve(int(std::lround(kRaceDissolveSeconds * 60)));
+        }
         opening_was_ = opening_tv();
         if (ev.start && flow_.setup().start == race::StartType::Rolling)
             LOG_INFO("Drive: the player's car takes the line at %.1f km/h, %.2f s on the clock", double(world_->cars()[0].speed * 3.6f), double(flow_.time_ms()) / 1000);
@@ -2597,7 +2612,8 @@ public:
         h.trip_m = replaying_ ? 0 : distance_;
         h.odometer_m = world_->odometer(shown_car);
         h.lateral_g = replaying_ ? 0 : lateral_g_;
-        h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
+        h.red_line = spec.red_line, h.rev_dial = race::rev_dial_maximum(spec.rev_limit);
+        world_->car_rev_dial(shown_car, h.red_line, h.rev_dial); // (the car's own, as its set-up made them)
         // The speedometer's face by the car's top speed as the program estimates it (P +0xFD8).
         if (const float top = world_->car_top_speed(shown_car); top > 0) h.top_speed = top;
         // The driver's panel in the car's own views (in-car, roof, bumper); the chase views and the TV view show the small panel.
@@ -2773,8 +2789,9 @@ public:
                 h.status = hud.word(kPit[code - 4]);
                 h.status_opacity = 1;
             }
+        h.wrong_way = !replaying_ && !demo && !watched_ && wrong_way_;
         // The hybrid's panel layout (4) gives the status line no place (0x3A1970: its entry names the text line alone): none shown.
-        if (h.hybrid) h.status.clear(), h.status_opacity = 0, h.status_red = false;
+        if (h.hybrid) h.status.clear(), h.status_opacity = 0, h.status_red = false, h.wrong_way = false;
         h.event.clear(), h.event_opacity = 0, h.event_gap.clear(), h.event_gap_opacity = 0, h.event_gap_car = -1, h.event_gap_lead = false, h.event_notice = false;
         if (split_steps_ >= 0 && split_steps_ < 200 && (event_steps_ < 0 || event_steps_ >= 200)) {
             // "T1   0'27.247" for three seconds; the gap to the first car through that split this lap under it.
@@ -2951,8 +2968,11 @@ public:
         race::ViewPose pose = current_pose(posed, look_back);
         // (A cut is shown at once: two shots of one trackside camera stand too close together for blend_poses to tell.)
         if (blend && !view_cut_ && start_prev_.active() == start_camera_.active()) pose = race::blend_poses(previous_pose(look_back), pose, blend_);
-        // A cut's dissolve: the last picture frozen at the cut, over the new one as it fades.
-        world_->set_dissolve(snapshot_, dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || dissolve_total_ > 0);
+        // A cut's dissolve: the last picture frozen at the cut, over the new one as it fades. Its weight falls from 1 to 0 by the
+        // frame's time over the dissolve's seconds and the frozen picture is drawn at its square (RacePS2Base::vf108 0x342B28;
+        // Prologue's alike, 0x3810F8).
+        const float dissolve_weight = dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f;
+        world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0);
         snapshot_ = false;
         world_->set_cars_hidden(menu_scene_ && guide_ == 1);
         // The passes of the views the player does not drive in (the race's play mode 1 .. 4).
@@ -3202,13 +3222,9 @@ public:
     // down when it goes on, or under 3 km/h.
     void step_wrong_way(bool driven) {
         const race::CarState& c = world_->cars()[0];
-        const float half = world_->lap_length() * 0.5f, was = wrong_prev_, now = c.course_v;
-        wrong_prev_ = now;
-        if (was < 0 || flow_.holding()) return;
-        const bool back = was <= now ? now - was > half : was - now < half;
         const float v = std::sqrt(c.velocity.x * c.velocity.x + c.velocity.y * c.velocity.y + c.velocity.z * c.velocity.z);
-        if (!back || v < 0.8333333f) wrong_way_ = false;
-        else if (v > 1.3888888f && c.contact_kind == 0 && !driven && !flow_.player_finished() && !handing_over()) wrong_way_ = true;
+        race::step_wrong_way(wrong_way_, wrong_prev_, c.course_v, world_->lap_length(), v, c.contact_kind, flow_.holding(),
+                             driven || flow_.player_finished() || handing_over());
     }
     bool wrong_way() const { return wrong_way_; }
 
@@ -3292,6 +3308,9 @@ public:
                      double(tv_pose_.eye.y), double(tv_pose_.eye.z), double(car.position.x), double(car.position.z), double(tv_pose_.focus), double(tv_pose_.f_number),
                      tv_pose_.depth_of_field ? " dof" : "", tv_pose_.haze ? " haze" : "", replay_camera_.record() ? double(replay_camera_.record()->start) : -1.0);
     }
+    // The race's own dissolve, when a change of view brings no length of its own (+0xCF44, set by the race's constructors: 0.5 s;
+    // 1 s in the two players' race).
+    static constexpr float kRaceDissolveSeconds = 0.5f;
     void begin_dissolve(int steps) {
         if (steps <= 0) return;
         snapshot_ = true;
@@ -4201,12 +4220,8 @@ public:
         // at the program's speed, else a standing start whose hold the event's row gives (start).
         if (!setup_.start_given && !setup_.sequence.empty()) setup_.course_start = true;
         apply_course_start(app, setup_, setup_.course_start);
-        // A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
-        // the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
         if (setup_.course_start && menus_)
-            if (db::SpecDb* sdb = app.db())
-                if (const db::ModRaceRules* m = sdb->mod_events().rules(sequence_ == "championship" ? championship_race() : setup_.race); m && m->start >= 0)
-                    setup_.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
+            apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
         // The photo drive's race has no number of laps: its display shows the lap alone (✔ the original's GT mode photo drive at
         // Tsukuba: "Lap 1", the position, the lap clock, the best and last lap), and no count ends it.
         if (setup_.sequence == "photo_drive") setup_.laps = 0;
@@ -5032,6 +5047,7 @@ public:
             const double interval = double(now - last_frame_ns_) / 1e6;
             work_ms_.push_back(float(work));
             interval_ms_.push_back(float(interval));
+            if (const auto* d = app.dynamic_scale()) scale_.push_back(d->scale()); // (dynamic resolution's share of the 3D size)
             // GT4R_HITCH=<ms>: every frame longer than that in the log, with this screen's work in it.
             static const double hitch = [] { const char* e = SDL_getenv("GT4R_HITCH"); return e ? std::atof(e) : 0.0; }();
             if (hitch > 0 && interval > hitch)
@@ -6449,6 +6465,7 @@ private:
         // The next race's laps: its own row's. They stay out of the menus' request, whose laps are the scripts' (none in
         // Gran Turismo mode): a later event's race takes its own row's laps, not this race's.
         int laps = 0;
+        std::optional<db::RaceEvent> next_event;
         if (sequence_ == "championship") {
             if (g.series.race_count <= 0 || g.series.races_run >= g.series.race_count) return false;
             // The series' next race (the series' label with the race's number): its course and laps.
@@ -6456,10 +6473,10 @@ private:
             if (!sdb) return false;
             gt3r::Vfs* vfs = app.vfs();
             const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-            const std::optional<db::RaceEvent> e = events.event(championship_race());
-            if (!e || e->course.empty()) return false;
-            q.course = e->course;
-            laps = e->laps;
+            next_event = events.event(championship_race());
+            if (!next_event || next_event->course.empty()) return false;
+            q.course = next_event->course;
+            laps = next_event->laps;
         } else if (sequence_ == "license") {
             if (!menu::next_license_request(*menus_, q)) {
                 LOG_WARN("Drive: no test after %s: the sequence ends", q.race.c_str());
@@ -6497,9 +6514,14 @@ private:
         }
         if (sequence_ == "championship") { // the start places from the second race on (0x3EE9F8); the entries keep their numbers
             setup_.grid_slots = g.series.races_run >= 1 ? menu::championship_grid_places(*menus_, grid_entries()) : std::vector<int>{};
+            if (next_event) {
+                setup_.event_row = next_event->bytes;
+                setup_.pace = sim::ai::pace_for(*next_event);
+            }
         }
         if (!app.vfs()->exists("crs/" + setup_.course) && setup_.course.rfind("r_", 0) == 0) setup_.course = setup_.course.substr(2);
         apply_course_start(app, setup_, true);
+        if (sequence_ == "championship") apply_mod_start(app, setup_, championship_race());
         result_.reset(), result_tried_ = false, reported_ = false;
         hud_.reset(), race_.reset();
         start(app);
@@ -7106,7 +7128,7 @@ private:
             const std::pair<std::string, int> mode = menus_ && !is_license(seq) ? race_mode() : std::pair<std::string, int>{"NOTHING", -1};
             race_->set_card(menus_ ? menus_->game().race.tire : 4, is_license(seq) ? "=" + license_title() : mode.first != "NOTHING" ? mode.first : "ARCADE_SINGLE_RACE",
                             seq == "mission" ? mode.second : -1);
-            work_ms_.clear(), interval_ms_.clear();
+            work_ms_.clear(), interval_ms_.clear(), scale_.clear();
             last_frame_ns_ = 0, clock_ = 0;
         } catch (const std::exception& e) {
             error_ = e.what();
@@ -7137,7 +7159,15 @@ private:
         const size_t skip = std::min<size_t>(30, interval_ms_.size() / 2);
         stats({work_ms_.begin() + ptrdiff_t(skip), work_ms_.end()}, "work per frame");
         stats({interval_ms_.begin() + ptrdiff_t(skip), interval_ms_.end()}, "frame interval");
-        interval_ms_.clear(), work_ms_.clear();
+        // With dynamic resolution: its share of the 3D size over the same frames, for the frame rate it bought.
+        if (scale_.size() > skip) {
+            double sum = 0;
+            float low = 1e9f;
+            for (size_t i = skip; i < scale_.size(); ++i) sum += scale_[i], low = std::min(low, scale_[i]);
+            LOG_INFO("Drive: dynamic resolution over %zu frames: mean %.0f%%, lowest %.0f%%", scale_.size() - skip,
+                     100.0 * sum / double(scale_.size() - skip), 100.0 * double(low));
+        }
+        interval_ms_.clear(), work_ms_.clear(), scale_.clear();
     }
 
     void draw_lists(Ui& ui) {
@@ -7365,7 +7395,7 @@ private:
     double clock_ = 0;
     gt3r::race::FramePacer pacer_;
     Uint64 step_ns_ = 0, last_frame_ns_ = 0, render_end_ns_ = 0, outside_ns_ = 0;
-    std::vector<float> work_ms_, interval_ms_;
+    std::vector<float> work_ms_, interval_ms_, scale_;
 };
 
 } // namespace

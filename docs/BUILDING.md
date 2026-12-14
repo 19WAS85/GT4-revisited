@@ -16,6 +16,24 @@ This page has the platform details.
 | iOS arm64 (iPhone, iPad; and the Simulator) | Apple Clang (Xcode generator) | the app builds unsigned for devices and the Simulator (a signed build ❓ not made here); runs in the Simulator (2D only); see [iOS](#ios) |
 | Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | the APK builds, debug and signed release; not run on a headset; see [docs/VR.md](VR.md) |
 
+## Tests
+
+`gt4r_tests` runs the unit tests; with `GT4R_DISC` (disc images separated by `;`) also the ones that read a disc:
+
+```bash
+build/gt4r_tests -j auto                                          # no disc: every test that needs one skips
+GT4R_DISC="<gt4 iso>;<prologue iso>;<japan iso>" build/gt4r_tests -j auto   # with the discs, in parallel
+GT4R_DISC="..." build/gt4r_tests ai_pits race_entry               # tests whose name holds "ai_pits" or "race_entry"
+build/gt4r_tests --list ai_                                       # the names those would run
+```
+
+A name is a substring of the tests' names, and a run takes several. `-j N` (`-j auto`: one per processor) runs the
+tests in N processes at a time, each on a batch of them, and prints a batch's lines as it ends (so not in the usual
+order); the last line sums up the whole run (`N run, M skipped, K failed checks`). The whole suite with the three discs
+takes about 18 minutes in one process on the development Mac and about 3½ with `-j auto`. `--shard K/N` runs only
+every N-th of the chosen tests from the K-th, to split a run between machines. Each process works in a folder of its
+own under the system's temporary folder, so runs can go at once. `ctest --test-dir build` runs `gt4r_tests -j auto`.
+
 ## Linux
 
 ### What runs where
@@ -209,7 +227,8 @@ build above links SDL statically.
 
 ### On GitHub Actions
 
-The workflow (`.github/workflows/build.yml`) builds and runs the no-disc tests on `windows-2022`, and a
+The workflow (`.github/workflows/build.yml`) builds and runs the no-disc tests on `windows-2022` (with Ninja in the
+MSVC environment, `tools/ci/msvc-env.ps1`, through ccache: `tools/ci/windows-ccache.ps1`), and a
 manual run (`gh workflow run build.yml --ref <branch> -f platforms=windows`) builds the package too,
 lists its files with the archive's SHA256, and starts it once with no disc (job `package`, step
 "Smoke run (Windows)"): its log is printed, and on a manual run the picture is in the log as base64
@@ -263,12 +282,12 @@ names the functions.
 
 | Build | Compiler | State | Checked |
 |---|---|---|---|
-| iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here as CI's `ios` job builds it (build only, as GT3 Revisited's) |
+| iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here; CI's `ios` job builds it with Ninja (`-G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64`), and with the Xcode generator on master's push runs (build only, as GT3 Revisited's) |
 | iOS arm64, device (signed, installed) | Xcode, your own team | ❓ not run on a device | needs an iPhone or iPad and an Apple ID; the device draws with SDL_GPU on Metal |
 | iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 Revisited), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, GT4R menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
 
 The app is built from the same sources with CMake's Xcode generator (needed: it signs the app and compiles its icon
-catalog); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
+catalog; another generator, such as CI's Ninja check, builds it unsigned and without the icon); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
 build); the shaders are the MSL ones macOS uses. iOS 16 or later, iPhone and iPad, landscape. `gt4tool`, `gt4r_diff`
 and the tests are not built for iOS.
 
@@ -374,12 +393,12 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's run doesn't
    run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master
    to pass them. If that run failed or was cancelled, `checked` fails and names it; re-run its failed
-   jobs (`gh run rerun <id> --failed`), then re-run `checked`. The four `package` jobs build
-   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-windows-x64.zip` and the PC VR
-   package `gt4r-windows-x64-vr.zip` to it, job `package-android` builds, signs and uploads
+   jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
+   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-windows-x64.zip`, the PC VR
+   package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
-3. On the Releases page, open the draft, check its seven files and the notes, then publish.
+3. On the Releases page, open the draft, check its eight files and the notes, then publish.
 
 The files keep the same names in every release, so
 `https://github.com/<owner>/<repository>/releases/latest/download/gt4r-macos-arm64.zip` (and the
@@ -439,7 +458,7 @@ Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at 
   (`tools/release/nightly-version.sh` sets it in the CI checkout; never committed). The app, its
   log and the APK's versionName show it. The APK's version code is that x.y.z's, so a nightly APK
   installs over the release before it, and the release of its x.y.z installs over it.
-- **Files.** The seven packages under the releases' stable names, `SHA256SUMS` and attestations,
+- **Files.** The packages under the releases' stable names, `SHA256SUMS` and attestations,
   replaced only when every package job passed (a failure keeps the previous nightly whole). The tag
   `nightly` moves to the nightly's commit. Direct links: `.../releases/download/nightly/<name>`. The
   package jobs pass their files on as artifacts kept two days. The notes list the commits since the

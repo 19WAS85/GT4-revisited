@@ -511,6 +511,9 @@ public:
     std::array<u32, 4> paint_chip(size_t car) const;
     std::pair<float, float> car_size(size_t i) const;
     void draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons);
+    // The gap's car pictures (Icon::gap), every car's made once into a texture of the box's size on `canvas`, as the original
+    // makes its pictures before the race: none is made in the race (a size change makes them again at their next drawing).
+    void prepare_gap_pictures(const SDL_FRect& canvas);
     // One model in its own view over `rect` (the license results' trophy), in the course's light:
     // `place` its model matrix in a camera at the origin looking down -z, `proj` the lens.
     // `lights`: the model's own light set (none: the course's).
@@ -585,6 +588,9 @@ public:
     // A car's top speed as the program estimates it from the gearing (P +0xFD8, m/s; 0 not known): the
     // speedometer's face.
     float car_top_speed(size_t i) const;
+    // The rev counter's numbers as the car's set-up makes them for the display (P +0x1074, +0x1075: race_display.md "The per-car
+    // numbers"): the red line and the dial's maximum, in rpm. False without the car's block.
+    bool car_rev_dial(size_t i, float& red_line, float& dial_maximum) const;
     // A car's top speed while racing (car +0x6CC, m/s: the most of its speed, 0x35DEC4, kept until its run ends) and its speed
     // now (+0x6C8) if more: a machine test's top speed at its goal (vf23 0x3F6C30).
     gt3r::ee::F car_max_speed(size_t i) const;
@@ -624,6 +630,11 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items) const;
+    gt3r::render::DrawOptions icon_options(float opacity) const;
+    bool make_gap_picture(size_t car, int w, int h);
+    void release_gap_pictures();
     void open_license_scene();
     void step_license_scene();
     struct Impl;
