@@ -447,8 +447,11 @@ record that starts meanwhile does not cut in.
 **The scenic shots** (slot 48; the camera manager's mode 5, 0x375980, forced on screen 0 while the
 race's menus show, `RaceBase::vf40` 0x388880): the records in file order from record 0, each
 run on time for its `end` seconds (t = frames since the cut / (end x 60), 0x3FC9A0), then the
-next, after the last record 0 again, cut with the ended record's dissolve; roll at full size. A
-course with no slot 48 record shows the on-board view.
+next, after the last record 0 again, cut with the ended record's dissolve; roll at full size. No
+car is drawn while they run: the mode's start (0x374A28) and its step (0x375AF4) set
+CameraDesigner +0x16D, which the camera's draw (`CameraDesigner::vf30` 0x37CA2C) reads to leave
+the cars out (✔ the original's pre-race menu at Tsukuba: flying shots of the empty track,
+reference/02-arcade). A course with no slot 48 record shows the on-board view.
 
 **D and the lap variants** (slot 44; 0x3FD980 -> 0x396078 -> 0x3DDFF0): the camera manager keeps the
 followed car's place per screen (block at manager + 0x10 + 0x19C x screen: +0x14 its position, +0x2C its

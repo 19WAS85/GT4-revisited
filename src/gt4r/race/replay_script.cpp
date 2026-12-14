@@ -352,7 +352,7 @@ bool ScenicCamera::pose(ViewPose& out) const {
     const ReplayRecord& r = script_->records[index_];
     const float t = std::clamp(float(frames_) / std::max(1.0f, r.end * 60), 0.0f, 1.0f);
     if (!shot_pose(r, t, nullptr, out)) return false;
-    // Mode 5 pre-race scenic shots hide all cars on PS2 (0x374A28 / 0x375AF4 set CameraDesigner +0x16D -> vf30 0x37CA2C).
+    // No car is drawn under the scenic shots (0x374A28 and 0x375AF4 set CameraDesigner +0x16D, read by vf30 0x37CA2C).
     out.cars_hidden = true;
     return true;
 }

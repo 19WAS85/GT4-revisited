@@ -1142,7 +1142,7 @@ TEST(race_session_best_lap_splits) {
 }
 
 TEST(scenic_camera_hides_cars) {
-    // Mode 5 pre-race scenic shots hide all cars (CameraDesigner +0x16D -> vf30 0x37CA2C, #613).
+    // No car is drawn under the scenic shots (CameraDesigner +0x16D, read by vf30 0x37CA2C).
     race::ReplayScript empty;
     race::ScenicCamera cam;
     cam.reset(&empty);
