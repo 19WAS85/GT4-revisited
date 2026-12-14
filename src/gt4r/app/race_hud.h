@@ -8,6 +8,7 @@
 #include "gt4r/race/race_display.h"
 #include "gt4r/race/strobe.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -156,7 +157,10 @@ public:
         float scale = 1;    // the placed picture's scale
         float opacity = 1;
     };
-    void draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals = nullptr);
+    // `on_externals`: if set, called in-place right after the movie's last external draw item so external
+    // pictures (such as result car icons) render beneath later layers like a full-screen fade-out curtain.
+    void draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals = nullptr,
+                    const std::function<void(std::span<const MovieExternal>)>& on_externals = {});
     // A movie's text field whose words are cut to its box's width with "..." (the Race Monitor's car names: 0x3DA668
     // fits them with 0x48F790 to the field's width).
     void fit_field(const race::StrobeMovie::TextField* field) { fitted_fields_.insert(field); }
