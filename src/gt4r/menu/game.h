@@ -218,6 +218,8 @@ constexpr size_t kLicenseUnit = 0x1F8, kLicenseUnits = 125, kCourseUnit = 0x238,
 
 // The zone of a program's region (MOption::setGameZoneDefault): its car lists' name ("CN_carlist").
 std::string game_zone_of(const std::string& region);
+// Gran Turismo mode's dealers' lists of a new game's zone (projects/gtmode/US_carlist.adc; db::DealerLists).
+std::string dealer_lists_file(const std::string& region);
 
 struct GameState {
     // Which project and page the menus go to and came from (MGame's attributes).

@@ -189,6 +189,7 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         language = want;
         db = std::make_unique<db::SpecDb>(rt->reader(), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, language);
         db->set_names(names.makers, names.tuners, names.countries); // (a mod car's maker by its name; the mods' makers numbered after them)
+        db->set_dealer_lists(dealer_lists_file(rt->region()));
         use_mod_makers(*this);
         cars = db->cars();
         for (size_t i = 0; i < cars.size(); ++i) by_label[cars[i].label] = i;

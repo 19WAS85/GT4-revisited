@@ -3,6 +3,7 @@
 // applied at once, except where a row says when.
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/car_picker.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -310,6 +311,11 @@ private:
         std::string lowered = "Lowered when the GPU is too slow";
         if (const auto* d = app.dynamic_scale()) lowered += " (now " + settings::percent(d->scale()) + ")";
         rows_.choice("Dynamic resolution", {"Never lowered", lowered}, v.dynamic_resolution, [set](size_t i) { set([&](auto& n) { n.dynamic_resolution = i == 1; }); }).enabled = app.gpu() != nullptr;
+        // The tire smoke on the courses whose data divides its picture: at the view's size, or a quarter of its width and height.
+        const std::string smoke_auto = settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "Automatic (smaller picture)" : "Automatic (full size)";
+        rows_.choice("Tire smoke on some courses", {smoke_auto, "Full size", "Smaller picture"}, size_t(v.smoke_picture),
+                     [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
+            .enabled = app.gpu() != nullptr;
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
 
         rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
@@ -1023,15 +1029,22 @@ private:
             return;
         }
         const db::ModEvents& events = sdb->mod_events();
+        // A dealer's maker as the disc names it ("Ford"), for a one-make event's line.
+        std::map<std::string, std::string> makers;
+        try {
+            for (const auto& car : CarCatalog::of(app)->cars())
+                if (!car.maker_key.empty() && !car.maker.empty()) makers.emplace(car.maker_key, car.maker);
+        } catch (const std::exception&) {
+        }
         for (const db::ModEventStatus& e : events.statuses()) {
             if (e.mod != m.id) continue;
             const db::ModEventSeries* s = e.loaded() ? events.series_of(e.series + "_0000") : nullptr;
             std::string name = s ? s->title : e.file.substr(e.file.find_last_of("/\\") + 1);
             std::string where = e.error;
             if (s) {
-                const db::ModEventHall h = db::mod_event_hall(s->league);
-                where = std::string("in the ") + (h == db::ModEventHall::Extreme ? "Extreme" : h == db::ModEventHall::Professional ? "Professional" : "Beginner") +
-                        " Hall, " + count_text(s->races.size(), "race", "races");
+                const auto maker = makers.find(db::mod_event_dealer(s->league));
+                where = db::mod_event_destination(s->league, maker != makers.end() ? maker->second : std::string()) + ", " +
+                        count_text(s->races.size(), "race", "races");
             }
             rows_.info(name, e.loaded() && !e.warnings.empty() ? where + "; " + e.warnings.front() : where);
             if (e.loaded())

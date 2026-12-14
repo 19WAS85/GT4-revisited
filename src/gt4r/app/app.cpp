@@ -7,6 +7,7 @@
 #include "gt4r/app/updates.h"
 
 #include "gt4r/input/player_controls.h"
+#include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
 
 #include "app/button_prompts.h"
@@ -491,6 +492,7 @@ db::SpecDb* App::db() {
                     const std::shared_ptr<const gt3r::CoreImage> image = disc_->program_image();
                     const menu::ProgramTables names = menu::ProgramTables::of(image);
                     db_->set_names(names.makers, names.tuners, names.countries); // (the mods' makers numbered after them)
+                    db_->set_dealer_lists(menu::dealer_lists_file(disc_->info().region)); // (the Mods page's dealer warnings)
                 } catch (const std::exception& e) {
                     LOG_WARN("Car makers: %s", e.what());
                 }

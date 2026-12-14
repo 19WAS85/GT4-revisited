@@ -12,8 +12,10 @@
 #include "formats/model/gltf.h"
 #include "race/car_lamp_list.h"
 #include "gt4r/formats/db/specdb.h"
+#include "game/data/mod_car_dealer.h"
 
 #include <array>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -148,6 +150,8 @@ public:
 
     bool empty() const { return statuses_.empty(); }
     const std::vector<ModCarStatus>& statuses() const { return statuses_; }
+    // A warning on a loaded car's status found after it is built (the menus' lists: its brand has no dealer), once.
+    void warn(const std::string& label, const std::string& warning);
     // The loaded cars' definitions by label.
     const ModCarDef* def(const std::string& label) const;
     std::vector<std::string> labels() const;
@@ -207,5 +211,22 @@ private:
     std::map<std::string, Owned> owned_;
     friend struct ModCarBuilder;
 };
+
+// Gran Turismo mode's dealers' lists of a script file (projects/gtmode/<zone>_carlist.adc, the game zone's): the keys of its
+// `<key>_carlist` in the modules NewCarData and LegendCarData (a brand's New and Legendary cars), and in CompleteCarData (a
+// tuner's complete cars). Throws FormatError when the file is no script.
+struct DealerLists {
+    std::set<std::string> new_or_legend, complete;
+    static DealerLists read(ByteSpan adc);
+};
+
+// The dealer that sells a mod car of `brand` and `maker` (the program's keys of GENERIC_CAR +0x10 and +0x0F, or a mod maker's;
+// an empty maker is the brand's): its brand's New or Legendary cars when `new_or_legend(brand)`, else its brand's complete
+// cars when `complete(brand)`, else its maker's dealer (whose list is made when the page has none) with the warning that no
+// dealer sells the brand's cars (gt3r::data::choose_dealer). The menus' lists (menu/mod_car_lists.cpp) and the warnings worked
+// out when the mods load (SpecDb::set_dealer_lists) both choose by it.
+gt3r::data::DealerChoice mod_car_dealer(const std::string& brand, const std::string& maker,
+                                        const std::function<bool(const std::string&)>& new_or_legend,
+                                        const std::function<bool(const std::string&)>& complete);
 
 } // namespace gt4r::db

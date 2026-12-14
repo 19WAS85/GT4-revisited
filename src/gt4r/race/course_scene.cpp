@@ -184,6 +184,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     env_ = gt3r::race::SunParams::from_env0(env);
     color_scale_ = course::scenery_color_scale(env);
     scenery_fix_ = course::scenery_multiply_fix(env);
+    smoke_division_ = course::smoke_picture_division(env);
     if (std::optional<course::Runway> road = course::course_road(file_, data_)) road_ = std::move(*road); // (RNW4, or Prologue's GTRW)
 
     scene::Model scenery;

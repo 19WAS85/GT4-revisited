@@ -1184,6 +1184,36 @@ TEST(race_countdown_with_car_start_count) {
     CHECK(!race::countdown_message(1, kTotal, true, -1, true).start && race::countdown_message(0, kTotal, true, 0, true).start);
 }
 
+TEST(scenic_camera_hides_cars) {
+    // No car is drawn under the scenic shots (CameraDesigner +0x16D, read by vf30 0x37CA2C).
+    race::ReplayScript empty;
+    race::ScenicCamera cam;
+    cam.reset(&empty);
+    race::ViewPose out;
+    CHECK(!cam.pose(out) && !out.cars_hidden);
+
+    race::ReplayScript script;
+    race::ReplayRecord r;
+    r.kind = 0, r.end = 5.0f;
+    r.eye[0].keys = {{0.0f, 10.0f}};
+    r.eye[1].keys = {{0.0f, 5.0f}};
+    r.eye[2].keys = {{0.0f, 20.0f}};
+    r.look[0].keys = {{0.0f, 0.0f}};
+    r.look[1].keys = {{0.0f, 1.0f}};
+    r.look[2].keys = {{0.0f, 0.0f}};
+    r.lens.keys = {{0.0f, 45.0f}};
+    script.records.push_back(r);
+    cam.reset(&script);
+    CHECK(cam.pose(out) && out.cars_hidden);
+
+    // blend_poses treats a change in cars_hidden as a camera cut.
+    race::ViewPose shown = out;
+    shown.cars_hidden = false;
+    shown.eye = {11.0f, 5.0f, 20.0f};
+    const race::ViewPose blended = race::blend_poses(out, shown, 0.5f);
+    CHECK(!blended.cars_hidden && std::fabs(blended.eye.x - 11.0f) < 1e-4f);
+}
+
 TEST(race_flow_last_and_best_lap_per_car) {
     // B-spec Race Monitor BARn.TIME shows each car's latest completed lap (0x3DAA9C: entry +0x11DC)
     // while BARn.BEST shows its best lap (0x3DAD04: 0x35E3F0). Verify both stay distinct on slower laps.

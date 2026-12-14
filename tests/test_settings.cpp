@@ -40,6 +40,27 @@ using namespace gt4r::settings;
         if (!(cond)) return; \
     } while (0)
 
+// The tire smoke's picture: Automatic unless the config says full or smaller; Automatic takes the smaller picture on phones and
+// tablets alone.
+TEST(settings_smoke_picture) {
+    CHECK(Video{}.smoke_picture == SmokePicture::Automatic);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nsmoke_picture = full\n")).smoke_picture == SmokePicture::Full);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nsmoke_picture = Smaller\n")).smoke_picture == SmokePicture::Smaller);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nsmoke_picture = half\n")).smoke_picture == SmokePicture::Automatic);
+    CHECK(smaller_smoke(SmokePicture::Automatic, true) && !smaller_smoke(SmokePicture::Automatic, false));
+    CHECK(!smaller_smoke(SmokePicture::Full, true) && !smaller_smoke(SmokePicture::Full, false));
+    CHECK(smaller_smoke(SmokePicture::Smaller, true) && smaller_smoke(SmokePicture::Smaller, false));
+    gt3r::IniDocument ini;
+    Video v;
+    v.smoke_picture = SmokePicture::Full;
+    v.save(ini);
+    CHECK(ini.get("video", "smoke_picture") == std::optional<std::string>("full"));
+    CHECK(Video::load(ini).smoke_picture == SmokePicture::Full);
+    Video{}.save(ini);
+    CHECK(ini.get("video", "smoke_picture") == std::optional<std::string>("auto"));
+    CHECK(Video::load(ini) == Video{});
+}
+
 // Stretch images to 16:9: Automatic unless the config says on or off.
 TEST(settings_stretch_images_to_16_9) {
     CHECK(Video{}.stretch_16_9 == Stretch::Automatic);
@@ -172,11 +193,12 @@ TEST(settings_video_round_trip) {
     v.draw_distance = DrawDistance::Unlimited;
     v.msaa = 8, v.anisotropy = 16, v.render_scale = 1.25f, v.gamma = 1.15f, v.aspect = gt3r::platform::Aspect::Classic, v.gpu = Gpu::Gles;
     v.split_side_by_side = true;
+    v.smoke_picture = SmokePicture::Smaller;
     v.save(ini);
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
