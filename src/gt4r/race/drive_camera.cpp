@@ -360,7 +360,7 @@ gt3r::race::CustomCamera DriveCamera::preset(int view, std::span<const CameraMou
 }
 
 ViewPose blend_poses(const ViewPose& a, const ViewPose& b, float t, float cut) {
-    if (!(t < 1) || a.body_hidden != b.body_hidden) return b;
+    if (!(t < 1) || a.body_hidden != b.body_hidden || a.cars_hidden != b.cars_hidden) return b;
     t = std::max(t, 0.0f);
     const float dx = b.eye.x - a.eye.x, dy = b.eye.y - a.eye.y, dz = b.eye.z - a.eye.z;
     if (dx * dx + dy * dy + dz * dz > cut * cut || std::fabs(a.fov - b.fov) > 0.2f) return b;
