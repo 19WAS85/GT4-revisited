@@ -65,6 +65,8 @@ public:
     // Reads the indexes, the mix levels and the effect banks on the library's thread (the app, as a
     // disc opens): the menus' first sounds then find them in memory.
     void preload();
+    // The tests': called with each file's path before it is read (on the thread reading it).
+    void set_read_hook(std::function<void(const std::string&)> hook) { read_hook_ = std::move(hook); }
 
     // --- effects ---
     const sound::EffectIndex& effects();
@@ -89,7 +91,8 @@ public:
     MusicBank music_bank(const std::string& file);
     // A bank read already (none: not read yet, or not on the disc).
     std::optional<MusicBank> loaded_music_bank(const std::string& file);
-    // Reads a bank on the library's thread, then calls `done` there with it (empty: not on the disc).
+    // Reads a bank on the library's thread, ahead of the effect banks preload() has waiting, then
+    // calls `done` there with it (empty: not on the disc).
     void load_music_bank(const std::string& file, std::function<void(MusicBank)> done);
 
     // --- streamed music ---
@@ -105,8 +108,8 @@ public:
 private:
     void load_music_index();
     std::optional<Bytes> read(const std::string& path) const;
-    // Work for the library's thread (started with the first).
-    void post(std::function<void()> job);
+    // Work for the library's thread (started with the first); `first`: ahead of the work waiting.
+    void post(std::function<void()> job, bool first = false);
 
     gt3r::Vfs& vfs_;
     std::string region_;
@@ -127,6 +130,7 @@ private:
     std::deque<std::function<void()>> jobs_;
     std::condition_variable work_;
     bool closing_ = false;
+    std::function<void(const std::string&)> read_hook_;
     std::optional<sound::MusicIndex> streams_;
     std::optional<sound::MusicIndex> narrations_;
 };

@@ -52,6 +52,9 @@ public:
     // Ours: the first seconds read on the loader's thread (the app; the tests render the voices by hand
     // from play() on).
     void set_async_start(bool on) { async_start_ = on; }
+    // The tests': called on the loader's thread of an async start once the first seconds are read,
+    // before the voices are keyed; applies from the next play().
+    void set_start_hook(std::function<void()> hook) { start_hook_ = std::move(hook); }
 
     // How far ahead of the voices the loader reads, in seconds.
     static constexpr double kAhead = 4.0;
@@ -98,6 +101,7 @@ private:
     };
     std::vector<Retired> retired_; // stopped pieces' loaders, joined once they end
     std::function<double()> clock_;
+    std::function<void()> start_hook_;
 };
 
 } // namespace gt4r::audio

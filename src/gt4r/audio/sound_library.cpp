@@ -49,11 +49,12 @@ SoundLibrary::~SoundLibrary() {
     if (worker_.joinable()) worker_.join();
 }
 
-void SoundLibrary::post(std::function<void()> job) {
+void SoundLibrary::post(std::function<void()> job, bool first) {
     {
         std::lock_guard lock(mutex_);
         if (closing_) return;
-        jobs_.push_back(std::move(job));
+        if (first) jobs_.push_front(std::move(job));
+        else jobs_.push_back(std::move(job));
         if (!worker_.joinable())
             worker_ = std::thread([this] {
                 for (;;) {
@@ -82,11 +83,15 @@ void SoundLibrary::preload() {
         (void)levels();
         (void)music_groups();
         (void)streams();
-        for (int b = 0; b < sound::kEffectBanks; ++b) (void)effect_bank(b);
     });
+    // (a bank a job: a music bank asked for meanwhile is read before the banks still waiting)
+    for (int b = 0; b < sound::kEffectBanks; ++b) post([this, b] { (void)effect_bank(b); });
 }
 
-std::optional<Bytes> SoundLibrary::read(const std::string& path) const { return vfs_.read(path); }
+std::optional<Bytes> SoundLibrary::read(const std::string& path) const {
+    if (read_hook_) read_hook_(path);
+    return vfs_.read(path);
+}
 
 const sound::EffectIndex& SoundLibrary::effects() {
     std::lock_guard lock(mutex_);
@@ -241,7 +246,7 @@ std::optional<MusicBank> SoundLibrary::loaded_music_bank(const std::string& file
 }
 
 void SoundLibrary::load_music_bank(const std::string& file, std::function<void(MusicBank)> done) {
-    post([this, file, done = std::move(done)] { done(music_bank(file)); });
+    post([this, file, done = std::move(done)] { done(music_bank(file)); }, true);
 }
 
 MusicBank SoundLibrary::music_bank(int group) {

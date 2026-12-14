@@ -12,7 +12,6 @@
 #include <cmath>
 #include <optional>
 
-#include <SDL3/SDL_timer.h>
 
 namespace gt4r::audio {
 
@@ -119,7 +118,6 @@ std::optional<Opened> open_piece(gt3r::Vfs& vfs, const std::string& path, bool r
 
 bool StreamVoices::play(const std::string& path, bool repeat, float level) {
     stop();
-    // const Uint64 t0 = SDL_GetTicksNS(); // (the timing log below)
     const std::shared_ptr<Piece> piece = std::make_shared<Piece>();
     const s16 v = voice_level(level);
     piece->level[0] = piece->level[1] = v;
@@ -178,7 +176,6 @@ bool StreamVoices::play(const std::string& path, bool repeat, float level) {
         piece->starting = true;
     }
     piece_ = piece;
-    // LOG_INFO("Sound: %s started, %.1f ms on the caller's thread", path.c_str(), double(SDL_GetTicksNS() - t0) / 1e6);
     if (!async && opened->first >= opened->blocks) return true;
 
     // The rest ahead of the voices (with an async start, the start too, then the voices; the disc's piece opened there
@@ -186,13 +183,11 @@ bool StreamVoices::play(const std::string& path, bool repeat, float level) {
     std::function<double()> clock = clock_ ? clock_ : [] {
         return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     };
-    loader_ = std::thread([this, opened, key, shape, async, repeat, clock = std::move(clock), piece, path]() mutable {
+    loader_ = std::thread([this, opened, key, shape, async, repeat, clock = std::move(clock), hook = start_hook_, piece, path]() mutable {
         try {
             gt3r::VoiceId voice;
             if (async) {
-                // const Uint64 r0 = SDL_GetTicksNS(); // (the timing log below)
                 if (!opened) opened = open_piece(vfs_, path, repeat);
-                // const Uint64 r1 = SDL_GetTicksNS();
                 if (!opened) {
                     LOG_WARN("Sound: %s: missing, or not PS-ADPCM", path.c_str());
                     piece->starting = false;
@@ -200,6 +195,7 @@ bool StreamVoices::play(const std::string& path, bool repeat, float level) {
                     return;
                 }
                 opened->load(0, opened->first);
+                if (hook) hook();
                 bool keyed = false;
                 {
                     std::lock_guard<std::mutex> lock(piece->m);
@@ -208,8 +204,6 @@ bool StreamVoices::play(const std::string& path, bool repeat, float level) {
                 }
                 piece->read = opened->first;
                 piece->starting = false;
-                // LOG_INFO("Sound: %s: opened in %.1f ms and its first %.1f s read in %.1f ms on the loader", path.c_str(), double(r1 - r0) / 1e6, kAtOnce,
-                //          double(SDL_GetTicksNS() - r1) / 1e6);
                 if (!keyed) {
                     piece->ended = true;
                     return;
