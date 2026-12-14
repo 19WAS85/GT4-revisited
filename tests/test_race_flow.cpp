@@ -1143,7 +1143,7 @@ TEST(race_session_best_lap_splits) {
 
 TEST(race_flow_last_and_best_lap_per_car) {
     // B-spec Race Monitor BARn.TIME shows each car's latest completed lap (0x3DAA9C: entry +0x11DC)
-    // while BARn.BEST shows its best lap (0x3DAD04: fn_0035E3F0). Verify both stay distinct on slower laps.
+    // while BARn.BEST shows its best lap (0x3DAD04: 0x35E3F0). Verify both stay distinct on slower laps.
     Field field({20.0f, 18.0f}, 10.0f);
     race::RaceFlow flow;
     race::FlowSetup s;

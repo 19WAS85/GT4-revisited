@@ -5216,7 +5216,7 @@ private:
             const s64 last = f.car(car).last_lap_ms;
             const s64 best = f.car(car).best_lap_ms;
             // BARn.TIME shows the car's latest completed lap time (0x3DAA9C: entry +0x11DC),
-            // while BARn.BEST shows the car's best lap time (0x3DAD04: fn_0035E3F0).
+            // while BARn.BEST shows the car's best lap time (0x3DAD04: 0x35E3F0).
             text(bar + ".TIME", last > 0 ? race::format_lap_time(last) : "--'--.---");
             const s64 gap = race_->gap_ms(car);
             text(bar + ".DIFF", r == 1 || gap < 0 ? "" : race::format_lap_time(gap));
