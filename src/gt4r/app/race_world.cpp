@@ -50,6 +50,7 @@
 #include "race/sun_disc.h"
 #include "race/sun_glare.h"
 #include "race/tyre_smoke.h"
+#include "race/cinema_scene.h"
 #include "race/volumetric_spray.h"
 #include "render/detail_plan.h"
 #include "render/view3d.h"
@@ -65,6 +66,7 @@
 #include <mutex>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 
 namespace gt4r {
 
@@ -200,6 +202,14 @@ struct RaceWorld::Impl {
     std::array<std::unique_ptr<render::View3D>, 2> eye_views; // a VR headset's (render_eyes)
     std::vector<audio::SoundListener> more_cameras; // a split screen's second view's, while it is heard
     std::unique_ptr<render::View3D> icon_view; // the results' car icons
+    // The gap's car pictures, by car (prepare_gap_pictures), their size in pixels, and the view that makes them.
+    struct GapPicture {
+        SDL_GPUTexture* gpu = nullptr;
+        SDL_Texture* texture = nullptr;
+    };
+    std::vector<GapPicture> gap_pictures;
+    int gap_picture_w = 0, gap_picture_h = 0;
+    std::unique_ptr<render::View3D> gap_view;
     render::DetailPlan detail; // automatic car detail, by car
     bool eyes = false;         // collect(): a headset's eyes
     std::vector<render::DrawItem> mirror_items;
@@ -215,6 +225,8 @@ struct RaceWorld::Impl {
     gt3r::race::CarLampGlows car_lamps_lit; // a daytime race's: the cars lit whatever the course (CarVisual::lamp_level)
     std::vector<gt3r::race::CarLampGlows::Car> glow_cars;
     std::vector<std::pair<const gt3r::race::Occluder*, gt3r::render::Mat4>> glow_bodies; // the drawn cars' bodies, world to body
+    // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
+    std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
     gt3r::race::VolumetricSpray vol_spray;
     render::CinemaFluidFrame fluid_frame;
@@ -263,6 +275,7 @@ struct RaceWorld::Impl {
     std::vector<const char*> pit_sounds;
     int pit_shown = 0;
     bool pit_live = true; // (a replay's cars have no stops)
+    bool license_live = true; // a license test's staff drawn: only in the race's modes below 2 (RaceLicense::vf141 0x3BC868), so not in a replay or a demonstration
     std::vector<race::PitScene::Wheel> pit_wheels;
     void add_pit_crew(std::vector<render::DrawItem>& items, size_t car, const race::CarVisual& visual);
     // A license test's staff (one car on a road section of a license test: RaceLicense virtual 38, 0x3BC5D0).
@@ -476,8 +489,15 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             if (env.has_shadow) {
                 race::CarVisual::Shadow sh;
                 sh.on = true;
-                for (int k = 0; k < 3; ++k) sh.rgb[k] = env.shadow_rgb[size_t(k)];
+                // Its color over the picture's scale where the engine multiplies the picture (0x38F240: Env0 +0xA60 / +0x38; the
+                // lamps' the same, 0x38F168), the alpha as it is.
+                const float over = course_->color_scale() / race::stored_color_scale(course_->color_scale());
+                const float div = over > 0 ? over : 1.0f;
+                for (int k = 0; k < 3; ++k) sh.rgb[k] = env.shadow_rgb[size_t(k)] / div;
                 sh.alpha = env.shadow_alpha;
+                sh.lamps = !course_->road().lamps.empty();
+                for (size_t t = 0; t < sh.lamp_rgb.size() && t < env.lamps.size(); ++t)
+                    for (size_t k = 0; k < 3; ++k) sh.lamp_rgb[t][k] = std::max(env.lamps[t].shadow_rgb[k], 0.0f) / div;
                 // The thrown shape's second factor in full light, as the course gives it (each car's light takes it down
                 // where the road is shaded: CarLight::shadow). Past 1 the blend holds at full.
                 sh.light_factor = env.shadow_f_lit;
@@ -505,19 +525,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             }
         }
         names_.push_back(entry->name.empty() ? entry->label : entry->name);
-        // The short name (CAR_NAME_<language> +0x08: "VW Beetle 1100 ..."): in the name table whose
-        // first name is the one above.
-        std::string short_name;
-        for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
-            db::SpecDb& sdb = *app.db();
-            const db::Table* t = sdb.table(std::string("CAR_NAME_") + lang);
-            const db::Strings* pool = sdb.strings(std::string(lang) + "_StrDB");
-            if (!t || !pool) continue;
-            const ByteSpan row = t->row(entry->id);
-            if (row.size() < 12 || pool->at(rd32(row, 0)) != entry->name) continue;
-            short_name = pool->at(rd32(row, 8));
-            break;
+        // The short name, in the race's language as the race's words are (the "language" option, else the disc's); Prologue's
+        // in the disc's language's table as the program's car names take it (the replay's names, race_hud_prologue.cpp).
+        db::SpecDb& sdb = *app.db();
+        std::string language;
+        if (sdb.prologue()) {
+            language = db::prologue_names_language(app.disc() ? app.disc()->info().region : std::string());
+        } else {
+            std::string code = app.disc() ? app.disc()->info().language : std::string();
+            if (const auto l = setup.options.find("language"); l != setup.options.end())
+                if (const std::string* c = std::get_if<std::string>(&l->second); c && !c->empty()) code = *c;
+            language = db::names_language(code);
         }
+        const std::string short_name = sdb.short_car_name(entry->id, entry->name, language);
         short_names_.push_back(short_name.empty() ? names_.back() : short_name);
     }
     gadget_bodies_.reset(course_->gadgets(), course_->road());
@@ -579,7 +599,10 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
     }
     if (setup.smoke) {
-        m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke));
+        // The puffs straight into every view, blended as Env0 +0x918 says (course::smoke_blend): added on `tsukuba_wet`.
+        gt3r::race::TyreSmoke::LoadOptions smoke_options;
+        smoke_options.blend = course::smoke_blend(env0);
+        m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke), smoke_options);
         m.vol_spray.load(env0);
         m.smoke_fog = env0.size() >= 0x14 && (rd32(env0, 0x10) & 0x40000) != 0;
         const bool prologue = app.db()->prologue();
@@ -592,7 +615,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
     LOG_INFO("Drive: %zu lamps, %zu billboards, sun %s", m.lamps.count(), m.billboards.count(), m.sun.params().enabled ? "on" : "off");
 }
 
-RaceWorld::~RaceWorld() = default;
+RaceWorld::~RaceWorld() { release_gap_pictures(); }
 
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
@@ -1213,6 +1236,14 @@ float RaceWorld::car_top_speed(size_t i) const {
     return session_ && i < car_visuals_.size() ? session_->record(i).p.top_speed.host() : 0.0f;
 }
 
+bool RaceWorld::car_rev_dial(size_t i, float& red_line, float& dial_maximum) const {
+    if (!session_ || i >= car_visuals_.size()) return false;
+    const sim::ParamBlock& p = session_->params(i);
+    if (!p.b(0x1074) || !p.b(0x1075)) return false;
+    red_line = float(p.b(0x1074)) * 100.0f, dial_maximum = float(p.b(0x1075)) * 1000.0f;
+    return true;
+}
+
 gt3r::ee::F RaceWorld::car_max_speed(size_t i) const {
     if (!session_ || i >= car_visuals_.size()) return gt3r::ee::F();
     const auto& c = session_->record(i);
@@ -1266,6 +1297,16 @@ int RaceWorld::suggested_gear(size_t i) const {
     if (!field_ || !session_ || i >= car_visuals_.size()) return -1;
     const sim::ai::Field::Suggestion sg = field_->suggestion(i);
     return sg.on ? session_->gear_for_speed(i, sg.speed) : -1;
+}
+
+int RaceWorld::forward_gears(size_t i) const {
+    return session_ && i < session_->cars().size() ? session_->record(i).p.d.gears : 7;
+}
+
+bool RaceWorld::clutch_pedal_works(size_t i) const {
+    if (!session_ || i >= session_->cars().size()) return false;
+    const auto& p = session_->record(i).p.d; // (the kind and layout as the step has them, Prologue's too)
+    return !(gt3r::u8(p.kind - 1) < 4) && p.layout != 7 && session_->gt4_record(i).drive.d.x13 != 4;
 }
 
 bool RaceWorld::suggested_gear_blinks(size_t i) const {
@@ -1486,6 +1527,8 @@ void RaceWorld::step_license_scene() {
     if (m.license_scene->state() != was) LOG_INFO("Drive: the license staff's state %d", m.license_scene->state());
 }
 
+void RaceWorld::set_license_scene_shown(bool on) { impl_->license_live = on; }
+
 void RaceWorld::license_result(bool passed) {
     const LogScope log(*this, race::LogOp::LicenseResult, {passed});
     if (impl_->license_scene) impl_->license_scene->set_result(passed);
@@ -1585,7 +1628,7 @@ race::posture::Quat turn_of(const race::CarState& c) {
 // The first n cars in the order the cars' pass draws them (RacePS2Base::vf112 0x340950, the race
 // view's and, through vf120, the mirror's): far to near, by each car's position along the view's
 // direction (the camera's vf9: its -z axis), the largest first. Each car's passes are drawn in
-// model order (DrawItem::model_order), its glass leaving its depth, so the cars behind come first.
+// model order (DrawItem::model_order), its glass leaving its depth, so the cars behind come first (the ghost too).
 std::vector<size_t> far_to_near(std::span<const race::CarState> cars, size_t n, const RVec& forward) {
     std::vector<size_t> order(n);
     std::vector<float> d(n);
@@ -1845,20 +1888,6 @@ render::DrawOptions draw_options(const race::CourseScene& course, float far, boo
     return o;
 }
 
-// How much of the sun is in sight: rays through the box the game tests around it, against the
-// course's opaque triangles.
-float sun_visibility(const race::CourseScene& course, const gt3r::race::SunParams& sp, const RVec& eye, float fovy) {
-    if (!sp.enabled || course.occluder().empty()) return 1.0f;
-    const RVec d = sp.direction();
-    const float half = std::max(1.0f, sp.test_box) * 0.5f * fovy / 448.0f;
-    const RVec r = render::normalize(render::cross(d, {0, 1, 0})), u = render::cross(r, d);
-    int open = 0;
-    for (int i = -1; i <= 1; ++i)
-        for (int j = -1; j <= 1; ++j)
-            open += course.occluder().blocked(eye, render::normalize(d + r * (float(i) * half) + u * (float(j) * half)), 6000.0f) ? 0 : 1;
-    return float(open) / 9.0f;
-}
-
 // The light a car stands in, on its items from `first`.
 void light_items(std::vector<render::DrawItem>& items, size_t first, const race::CarLight& light) {
     for (size_t k = first; k < items.size(); ++k) {
@@ -2004,7 +2033,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     const bool photo = lens_ && lens_->photo_lists;
     const bool unlimited = !split && !photo && app_.video().draw_distance == settings::DrawDistance::Unlimited;
     const race::CourseScene::View lists = split ? race::CourseScene::View::Half : photo ? race::CourseScene::View::Photo : race::CourseScene::View::Race;
-    const float dt = first_view ? kStep : 0.0f; // (what both views show steps once a picture)
+    // (what both views show steps once a picture; a photo's lens: still wheels, Lens::still_wheels)
+    const float dt = first_view && !(lens_ && lens_->still_wheels) ? kStep : 0.0f;
     const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
     s.focus_car_pos = RVec{me.position.x, me.position.y + 0.6f, me.position.z};
     s.has_focus_car_pos = true;
@@ -2045,7 +2075,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (m.billboards.count() && (course_->env().view_flags[split ? 1 : 0] & 1)) {
         m.billboards.add_items(m.items, cam_right, solid);
         for (const gt3r::race::SceneryFade::Group& g : v.fade.faded())
-            if (!g.nodes.empty()) m.billboards.add_items(m.items, cam_right, &g.nodes, g.weight);
+            if (!g.nodes.empty()) m.billboards.add_items(m.items, cam_right, &g.nodes, g.weight, g.leaving);
     }
     // The road's reflection goes here, after the scenery and before the cars (draw_view: each view its own).
     // (A split screen's halves have none but where the course asks for it: Env0 +0x10 bit 24.)
@@ -2087,6 +2117,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     for (size_t i = 0; i < n; ++i) {
         const RVec at{cars[i].position.x, cars[i].position.y, cars[i].position.z};
         m.lights[i] = race::car_light(course_->road(), env, at, at.y + 1.0f);
+        if (i != focus) race::keep_two_casts(m.lights[i]);
         // A car's shadows go with its body: the in-car view's own car has none (docs/formats/camera.md "In-car view").
         if (int(i) == hidden) continue;
         const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
@@ -2095,6 +2126,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     if (ghost_state_ && !cars_hidden_ && !car_visuals_.empty()) {
         const RVec at{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z};
         m.ghost_light = race::car_light(course_->road(), env, at, at.y + 1.0f);
+        race::keep_two_casts(m.ghost_light);
         const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
         const size_t first = m.items.size();
         car_visuals_[0]->add_shadow_items(m.items, *ghost_state_, &m.ghost_light, &shadow_view, skip_headlamp_pool, skip_cast_shadow);
@@ -2149,7 +2181,21 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     } else {
         m.detail.stop();
     }
-    for (const size_t i : far_to_near(cars, n, -RVec{pose.view.at(2, 0), pose.view.at(2, 1), pose.view.at(2, 2)})) {
+    const RVec ahead = -RVec{pose.view.at(2, 0), pose.view.at(2, 1), pose.view.at(2, 2)};
+    // The ghost (the player's car's model again) among the cars by the same rule, before the cars nearer than it: their glass
+    // leaves its depth, and would hide it drawn after them.
+    bool ghost_due = ghost_state_ && !cars_hidden_ && !car_visuals_.empty();
+    const float ghost_at = ghost_due ? render::dot(RVec{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z}, ahead) : 0.0f;
+    const auto add_ghost = [&] {
+        ghost_due = false;
+        const size_t first = m.items.size();
+        car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &lod_view);
+        set_lamp(m.items, first, m.ghost_ramp);
+        set_ghost_share(m.items, first, ghost_share_, v.frame);
+        light_items(m.items, first, m.ghost_light);
+    };
+    for (const size_t i : far_to_near(cars, n, ahead)) {
+        if (ghost_due && render::dot(RVec{cars[i].position.x, cars[i].position.y, cars[i].position.z}, ahead) < ghost_at) add_ghost();
         if (int(i) == hidden) continue;
         const size_t first = m.items.size();
         const race::CarVisual::LodView& lod_view_of = m.detail.nearest(i) ? near_view : view_of(i);
@@ -2160,7 +2206,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (const float a = car_alpha(i); a < 1)
             for (size_t k = first; k < m.items.size(); ++k) m.items[k].alpha = a;
         if (m.pit_live && int(i) == m.pit_shown) m.add_pit_crew(m.items, i, *car_visuals_[i]);
-        if (m.pit_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
+        if (m.pit_live && m.license_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
         if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f);
@@ -2196,14 +2242,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             m.prev_car_valid[i] = 0;
         }
     }
+    if (ghost_due) add_ghost(); // (nearer than every car)
     m.detail.finish(m.items);
-    if (ghost_state_ && !cars_hidden_ && !car_visuals_.empty()) { // (the ghost: the player's car's model again)
-        const size_t first = m.items.size();
-        car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &lod_view);
-        set_lamp(m.items, first, m.ghost_ramp);
-        set_ghost_share(m.items, first, ghost_share_, v.frame);
-        light_items(m.items, first, m.ghost_light);
-    }
     if (!split) course_->add_after_items(m.items);
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
     if (!split && m.particles)
@@ -2303,11 +2343,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     }
     render::DrawOptions o = scene.options;
     o.prepass_first = true; // (the cars' depth before the course: what they hide of it is not shaded)
-    // After the scene: the sun's glare by how much of it the scenery leaves in sight, and the
-    // lamps' glows.
+    // After the scene: the sun's glare by how much of it the scenery and the cars leave in sight, and
+    // the lamps' glows.
     m.overlay.clear();
     m.overlay.rect = rect;
-    m.sun.add(m.overlay, rect, pose.view, frustum, sun_visibility(*course_, m.sun.params(), pose.eye, pose.fovy()));
     const gt3r::race::Occluder& occluder = course_->occluder();
     const size_t n = cars_hidden_ ? 0 : std::min(cars.size(), car_visuals_.size());
     effects_.apply(o, pose, proj, effect_view_, effect_settings_, far);
@@ -2318,22 +2357,23 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // With tier3 (lights, materials, shadows, SSGI) the cars' lamps glow from their own shapes (CinemaPass's emissive
     // pass): their glows are not drawn, and the course's lamps keep their halos without their stars.
     const bool hdr_forward = o.cinema.tier3;
-    const bool need_glow_occ = !split && (m.lamps.count() > 0 || (!hdr_forward && (m.car_lamps.active() || m.car_lamps_lit.active())));
     // What hides a glow: the scenery and the cars this view draws (their bodies, each in its own frame), as the original's
     // occlusion test reads the finished picture. (The several-view draw tests none.)
     m.glow_bodies.clear();
-    if (need_glow_occ) {
-        for (size_t i = 0; i < n; ++i)
-            if (int(i) != hidden && !car_visuals_[i]->occluder().empty())
-                m.glow_bodies.emplace_back(&car_visuals_[i]->occluder(), render::affine_inverse(car_visuals_[i]->body_matrix(cars[i])));
-    }
-    const auto blocked = [&](const RVec& a, const RVec& b) {
-        if (split) return false;
+    for (size_t i = 0; i < n; ++i)
+        if (int(i) != hidden && !car_visuals_[i]->occluder().empty())
+            m.glow_bodies.emplace_back(&car_visuals_[i]->occluder(), render::affine_inverse(car_visuals_[i]->body_matrix(cars[i])));
+    const auto hits = [&](const RVec& a, const RVec& b) {
         for (const auto& [body, to_body] : m.glow_bodies)
             if (body->segment_blocked(to_body.transform_point(a), to_body.transform_point(b))) return true;
         return occluder.segment_blocked(a, b);
     };
-    m.lamps.add(m.overlay, rect, pose.view, pose.eye, frustum, blocked, &proj, hdr_forward);
+    const auto blocked = [&](const RVec& a, const RVec& b) { return !split && hits(a, b); };
+    // Each view's own history: its grid shifted each frame, each light's occlusion the mean over the cycle.
+    gt3r::race::OcclusionHistory& hist = m.occlusion[&view3d];
+    hist.begin(pose.eye, pose.view);
+    m.sun.add(m.overlay, rect, pose.view, frustum, m.sun.params().visibility(pose.eye, pose.fovy(), hits, &hist));
+    m.lamps.add(m.overlay, rect, pose.view, pose.eye, frustum, blocked, &proj, &hist, hdr_forward);
     if (!hdr_forward) {
         if (gt3r::race::CarLampGlows& glows = m.car_lamps.active() ? m.car_lamps : m.car_lamps_lit; glows.active()) {
             // The cars' lamps (RaceCarModel::vf36: none at lamp level 0): at night every car's, by day the lit cars' (the pace
@@ -2348,7 +2388,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 g.brake_now = cars[i].brake_lamps;
                 m.glow_cars.push_back(g);
             }
-            glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj);
+            glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
         }
     }
     o.overlay = &m.overlay;
@@ -2356,20 +2396,11 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     race::apply_glow(o, glow_);
     o.snapshot = snapshot_, o.dissolve = dissolve_, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
     o.cinema.wet_road = setup_.course.find("wet") != std::string::npos || setup_.course.find("rain") != std::string::npos;
-    {
-        const auto s2l_day = [](float c) { return std::pow(std::clamp(c, 0.0f, 2.0f), 2.2f); };
-        const float sun_l_c = 0.2126f * s2l_day(o.light_diffuse[0]) + 0.7152f * s2l_day(o.light_diffuse[1]) +
-                              0.0722f * s2l_day(o.light_diffuse[2]);
-        const float amb_l_c = 0.2126f * s2l_day(o.light_ambient[0]) + 0.7152f * s2l_day(o.light_ambient[1]) +
-                              0.0722f * s2l_day(o.light_ambient[2]);
-        o.cinema.night_course = (m.lamps.count() > 20) || (night_ && (!m.sun.params().enabled || (sun_l_c + amb_l_c) < 0.35f));
-    }
+    o.cinema.night_course = gt3r::race::night_course(m.lamps.count(), night_, m.sun.params().enabled, o.light_diffuse, o.light_ambient);
     if (const gt3r::race::SunParams& env = course_->env(); env.has_shadow && !o.cinema.night_course) {
         const float el = -env.shadow_elev * kPi / 180.0f;
         const float az = -env.shadow_az * kPi / 180.0f;
-        const RVec shear = RVec{std::sin(az), 0.0f, std::cos(az)} * (env.shadow_len * std::cos(el));
-        // A point at height h casts its shadow h x shear away, so the sun lies along (-shear.x, 1, -shear.z).
-        o.cinema.shadow_dir = render::normalize(RVec{-shear.x, 1.0f, -shear.z});
+        o.cinema.shadow_dir = gt3r::race::sun_from_shadow_shear(RVec{std::sin(az), 0.0f, std::cos(az)} * (env.shadow_len * std::cos(el)));
         o.cinema.has_shadow_dir = true;
     }
     // The shadow maps are centered on the followed car, so its shadow stays sharp however far the camera is.
@@ -2411,132 +2442,26 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // Up to 48 lights for tier3: the cars' headlamp beams and brake and tail lamps, then the course's nearest lamps.
     if (o.cinema.tier3 && o.cinema.dyn_lights) {
         m.cinema_lights.clear();
-        const bool is_night = o.cinema.night_course;
-        // Every car's headlamps and brake and tail lamps; the headlamps of a car whose body is hidden (the in-car view's)
-        // too.
+        // Every car's headlamps and brake and tail lamps (the hidden car's headlamps too), then the course's lamps
+        // nearest a point along the view at the followed car's distance (at most 40 m).
         for (size_t i = 0; i < n; ++i) {
-            const bool is_hidden_own = (int(i) == hidden);
-            const render::Mat4 body = car_visuals_[i]->body_matrix(cars[i]);
-            const RVec fwd = render::normalize(RVec{cars[i].forward.x, cars[i].forward.y, cars[i].forward.z});
-            const RVec up = render::normalize(RVec{cars[i].up.x, cars[i].up.y, cars[i].up.z});
-            const RVec right = render::normalize(render::cross(fwd, up));
-            const RVec aim = render::normalize(fwd - up * 0.08f); // (dipped onto the road ahead)
-            const auto& cset = car_visuals_[i]->lamps();
-
-            // The headlamps' beams: at night in full, on a wet road by day softer (when the car's lamps are on), on a dry
-            // road by day none (the lamps themselves still glow).
-            const bool is_wet = o.cinema.wet_road;
-            const bool heads_on = (is_night || (is_wet && car_visuals_[i]->lamp_level() > 0));
-            if (heads_on && m.cinema_lights.size() + 2 <= 48) {
-                const float h_gain = is_night ? 15.0f : 4.5f;
-                const float h_range = is_night ? 36.0f : 16.0f;
-                if (cset.head.size() >= 2) {
-                    // The outermost left and right headlamps (one beam a side on cars with four).
-                    size_t li = 0, ri = 1;
-                    float min_x = cset.head[0].pos.x, max_x = cset.head[0].pos.x;
-                    for (size_t k = 0; k < cset.head.size(); ++k) {
-                        if (cset.head[k].pos.x < min_x) min_x = cset.head[k].pos.x, li = k;
-                        if (cset.head[k].pos.x > max_x) max_x = cset.head[k].pos.x, ri = k;
-                    }
-                    for (size_t idx : {li, ri}) {
-                        render::CinemaLight L;
-                        L.pos = body.transform_point(cset.head[idx].pos) + fwd * 0.18f;
-                        L.range = h_range;
-                        L.dir = aim;
-                        L.cos_outer = 0.64f; // (about 50 degrees)
-                        L.cos_inner = 0.90f; // (about 26 degrees)
-                        L.rgb[0] = h_gain * 1.00f;
-                        L.rgb[1] = h_gain * 0.95f;
-                        L.rgb[2] = h_gain * 0.85f;
-                        L.volumetric = true;
-                        m.cinema_lights.push_back(L);
-                    }
-                } else {
-                    // Without two headlamps: two beams from the front of the car's bounds.
-                    const RVec bmin = car_visuals_[i]->bounds_min(), bmax = car_visuals_[i]->bounds_max();
-                    const float zf = bmin.z;
-                    const float yh = bmin.y + (bmax.y - bmin.y) * 0.38f;
-                    const float xw = (bmax.x - bmin.x) * 0.36f;
-                    for (float sx : {-xw, xw}) {
-                        render::CinemaLight L;
-                        L.pos = body.transform_point(RVec{sx, yh, zf}) + fwd * 0.18f;
-                        L.range = h_range;
-                        L.dir = aim;
-                        L.cos_outer = 0.64f;
-                        L.cos_inner = 0.90f;
-                        L.rgb[0] = h_gain * 1.00f;
-                        L.rgb[1] = h_gain * 0.95f;
-                        L.rgb[2] = h_gain * 0.85f;
-                        L.volumetric = true;
-                        m.cinema_lights.push_back(L);
-                    }
-                }
-            }
-
-            // The red light behind the car: at night in full while braking and a quarter of that from the tail lamps,
-            // on a wet road by day softer while braking, on a dry road by day none (the lamps themselves still glow).
-            const float bk = (!is_hidden_own && cars[i].brake_lamps && (is_night || is_wet))
-                                 ? 1.0f
-                                 : (!is_hidden_own && is_night ? 0.24f : 0.0f);
-            if (bk > 0.01f && m.cinema_lights.size() < 48) {
-                RVec rear_local{0.0f, 0.65f, car_visuals_[i]->bounds_max().z};
-                if (!cset.brake.empty()) {
-                    RVec sum{0, 0, 0};
-                    for (const auto& r : cset.brake) sum = sum + r.pos;
-                    rear_local = sum * (1.0f / float(cset.brake.size()));
-                } else if (!cset.tail.empty()) {
-                    RVec sum{0, 0, 0};
-                    for (const auto& r : cset.tail) sum = sum + r.pos;
-                    rear_local = sum * (1.0f / float(cset.tail.size()));
-                }
-                render::CinemaLight L;
-                L.pos = body.transform_point(rear_local) - fwd * 0.18f;
-                L.range = is_night ? (cars[i].brake_lamps ? 14.0f : 7.5f) : 5.5f;
-                L.dir = render::normalize(-fwd - up * 0.12f); // (backward and down: none under the car)
-                L.cos_outer = 0.10f; // (about 84 degrees)
-                L.cos_inner = 0.50f;
-                const float g = (is_night ? 18.0f : 4.5f) * bk;
-                L.rgb[0] = g * 1.00f;
-                L.rgb[1] = g * 0.08f;
-                L.rgb[2] = g * 0.03f;
-                m.cinema_lights.push_back(L);
-            }
-            (void)right;
+            gt3r::race::CarLights car;
+            car.lamps = &car_visuals_[i]->lamps();
+            car.body = car_visuals_[i]->body_matrix(cars[i]);
+            car.forward = render::normalize(RVec{cars[i].forward.x, cars[i].forward.y, cars[i].forward.z});
+            car.up = render::normalize(RVec{cars[i].up.x, cars[i].up.y, cars[i].up.z});
+            car.bounds_min = car_visuals_[i]->bounds_min(), car.bounds_max = car_visuals_[i]->bounds_max();
+            car.lamps_on = car_visuals_[i]->lamp_level() > 0;
+            car.braking = cars[i].brake_lamps;
+            car.body_hidden = int(i) == hidden;
+            gt3r::race::add_car_lights(m.cinema_lights, car, o.cinema.night_course, o.cinema.wet_road);
         }
-
-        // The course's lamps (LampGlows::collect_world_lamps) nearest a point ahead of the camera, within 120 m.
         if (!m.world_lamps_ready) {
             m.lamps.collect_world_lamps(m.world_lamps);
             m.world_lamps_ready = true;
         }
-        if (!m.world_lamps.empty() && m.cinema_lights.size() < 48) {
-            // The point: along the view, at the followed car's distance (at most 40 m).
-            const RVec focus_pt = pose.eye + RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)} * std::min(scene.focus_car_dist, 40.0f);
-            auto& near_lamps = m.near_lamps;
-            near_lamps.clear();
-            for (size_t k = 0; k < m.world_lamps.size(); ++k) {
-                const RVec d = m.world_lamps[k].pos - focus_pt;
-                const float d2 = render::dot(d, d);
-                if (d2 < 120.0f * 120.0f) near_lamps.emplace_back(d2, k);
-            }
-            const size_t slots = std::min(size_t(48) - m.cinema_lights.size(), near_lamps.size());
-            if (slots > 0) {
-                std::partial_sort(near_lamps.begin(), near_lamps.begin() + std::ptrdiff_t(slots), near_lamps.end());
-                for (size_t s = 0; s < slots; ++s) {
-                    const auto& wl = m.world_lamps[near_lamps[s].second];
-                    render::CinemaLight L;
-                    L.pos = wl.pos;
-                    L.range = 28.0f;
-                    L.cos_outer = -2.0f; // (a point light)
-                    const float gain = 11.0f * std::clamp(wl.intensity, 0.4f, 1.6f);
-                    // The lamp's own color, each channel kept above a floor.
-                    L.rgb[0] = gain * std::clamp(wl.rgb[0], 0.15f, 1.0f);
-                    L.rgb[1] = gain * std::clamp(wl.rgb[1], 0.12f, 1.0f);
-                    L.rgb[2] = gain * std::clamp(wl.rgb[2], 0.08f, 1.0f);
-                    m.cinema_lights.push_back(L);
-                }
-            }
-        }
+        const RVec focus_pt = pose.eye + RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)} * std::min(scene.focus_car_dist, 40.0f);
+        gt3r::race::add_course_lights(m.cinema_lights, m.world_lamps, focus_pt, m.near_lamps);
         o.cinema.lights = &m.cinema_lights;
     }
     if (o.cinema.tier4 && o.cinema.volumetric_spray && m.vol_spray.loaded()) {
@@ -2546,6 +2471,13 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     } else {
         o.cinema.fluid = nullptr;
     }
+    // The off-screen particles on the courses whose data divides the smoke's picture (CourseScene::smoke_division over 1, Env0
+    // +0x914 / +0x91C: `ss_gion` and `tsukuba_wet`) with [video] smoke_picture smaller (automatic: on phones and tablets): a quarter
+    // of the view's width and height whenever any puff is alive (none: no off-screen pass, View3D's offscreen_far 0); the depth
+    // only of what may lie in front of the farthest puff. Drawn straight into the view elsewhere, and with smoke_picture full.
+    const int osp = course_->smoke_division() > 1 && settings::smaller_smoke(app_.video().smoke_picture, gt3r::platform::is_mobile()) ? 4 : 0;
+    o.offscreen_particles = osp;
+    o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
     if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate;
     view3d.draw(ui.renderer(), rect, pose.view, proj, pose.eye, m.items, o);
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
@@ -2638,73 +2570,86 @@ std::pair<float, float> RaceWorld::car_size(size_t i) const {
 // the same light each frame, no course fog, car lights or reflection of the course. ❓ The light's
 // direction in our view (the program's view z taken as into the picture), the reflection the maker
 // gives the car, and the edge it darkens (eight faint copies) are not read.
-void RaceWorld::draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons) {
-    Impl& m = *impl_;
-    if (icons.empty() || !app_.gpu()) return;
-    if (!m.icon_view) m.icon_view = std::make_unique<render::View3D>(*app_.gpu());
-    constexpr float kIconWidth = 64, kIconHeight = 32, kFill = 0.85f;
-    constexpr float kMetre = 0.085f; // metres a page unit: a car of 4.4 m about 52 units long
-    std::vector<render::DrawItem> items;
-    float opacity = 0;
-    for (const Icon& ic : icons) {
-        if (ic.car >= car_visuals_.size() || ic.opacity <= 0) continue;
-        const race::CarVisual& v = *car_visuals_[ic.car];
-        const race::CarSpec& spec = v.spec();
-        const auto [length, height] = car_size(ic.car);
-        const float units = length / height < kIconWidth / kIconHeight ? kIconHeight / height : kIconWidth / length; // (page units a metre)
-        float k = units * kFill * kMetre;
-        float kx = 1, ky = 1; // (the gap's box: the picture's texels to its units)
-        float x = ic.x;
-        if (ic.gap) kx = ky = 0.5f; // (❓ judged against the original's picture: the car whole, undistorted, clear of the gap's words)
-        const render::Mat4 at = render::translate({x * kMetre, -ic.y * kMetre, -20});
-        render::Mat4 turn = render::rotate_y(kPi / 2);
-        if (ic.large || ic.gap) {
-            // Kind 0 (0x394100): 30 units a metre (the lens's 18 degrees taken as none), turned as far as the car fills the picture's
-            // width, 158 degrees at most, and 2 degrees down.
-            k = 30 * kMetre;
-            const float half = 128.0f / 30 / 2, L = length / 2, W = (2 * spec.half_track[0] + 0.25f) / 2, d2 = L * L + W * W;
-            float yaw = 158;
-            if (d2 > half * half) {
-                const float root = std::sqrt(d2 - half * half) * L;
-                float c = (W * half + root) / d2;
-                if (c > 1 || c < -1) c = (W * half - root) / d2;
-                yaw = std::min(158.0f, (180 - std::acos(std::clamp(c, -1.0f, 1.0f)) * 180 / kPi) * 1.05f);
-            }
-            turn = render::rotate_x(2 * kPi / 180) * render::rotate_y(yaw * kPi / 180);
-        }
-        const render::Mat4 model = at * turn * render::translate({0, -height / 2, 0});
-        const render::Mat4 scaled = at * render::scale({k * kx, k * ky, k}) * render::translate({-x * kMetre, ic.y * kMetre, 20});
-        const size_t first = items.size();
-        auto apply = [&](const RVec& p, float w) {
-            return RVec{model.at(0, 0) * p.x + model.at(0, 1) * p.y + model.at(0, 2) * p.z + model.at(0, 3) * w,
-                        model.at(1, 0) * p.x + model.at(1, 1) * p.y + model.at(1, 2) * p.z + model.at(1, 3) * w,
-                        model.at(2, 0) * p.x + model.at(2, 1) * p.y + model.at(2, 2) * p.z + model.at(2, 3) * w};
-        };
-        auto cv = [](const RVec& a) { return course::Vec3{a.x, a.y, a.z}; };
-        race::CarState st;
-        st.position = cv(apply({0, spec.ride_height[0], 0}, 1));
-        st.right = cv(render::normalize(apply({1, 0, 0}, 0)));
-        st.up = cv(render::normalize(apply({0, 1, 0}, 0)));
-        st.forward = cv(render::normalize(apply({0, 0, -1}, 0)));
-        for (int w = 0; w < 4; ++w) {
-            const int axle = w / 2;
-            const float x = (w & 1) ? spec.half_track[axle] : -spec.half_track[axle];
-            const float z = axle == 0 ? -spec.wheelbase / 2 : spec.wheelbase / 2;
-            st.wheels[w].center = cv(apply({x, spec.tire_radius[axle], z}, 1));
-        }
-        v.add_items(items, st, RVec{st.position.x, st.position.y, st.position.z + 100});
-        for (size_t j = first; j < items.size(); ++j) items[j].transform = scaled * items[j].transform; // (the car's own metres to the icon's)
-        opacity = std::max(opacity, ic.opacity);
-    }
-    if (items.empty()) return;
-    // Orthographic, depth reversed (1 at the near plane, 0 at the far one) as the 3D view's.
-    const float w = 640 * kMetre, h = 480 * kMetre, zn = 1, zf = 60;
+namespace {
+constexpr float kIconMetre = 0.085f; // metres a page unit: a car of 4.4 m about 52 units long
+// Orthographic over w x h page units (in metres: x kIconMetre), depth reversed (1 at the near plane, 0 at the far one) as
+// the 3D view's: from the page's top left (x0 0, y0 1) or about its middle (0, 0).
+// The gap's box (64 x 32 page units over `canvas`, the page on the screen in the 2D renderer's logical units) in the screen's
+// pixels, as View3D sizes its picture.
+std::pair<int, int> gap_picture_size(SDL_Renderer* renderer, const SDL_FRect& canvas) {
+    float sx = 1, sy = 1;
+    int lw = 0, lh = 0;
+    SDL_RendererLogicalPresentation mode;
+    SDL_FRect lr;
+    if (SDL_GetRenderLogicalPresentation(renderer, &lw, &lh, &mode) && lw > 0 && lh > 0 && SDL_GetRenderLogicalPresentationRect(renderer, &lr))
+        sx = lr.w / float(lw), sy = lr.h / float(lh);
+    return {int(std::ceil(64 * canvas.w / 640 * sx)), int(std::ceil(32 * canvas.h / 480 * sy))};
+}
+
+render::Mat4 icon_projection(float w_units, float h_units, float x0, float y0) {
+    const float w = w_units * kIconMetre, h = h_units * kIconMetre, zn = 1, zf = 60;
     render::Mat4 proj;
     proj.m.fill(0);
-    proj.at(0, 0) = 2 / w, proj.at(0, 3) = -1;
-    proj.at(1, 1) = 2 / h, proj.at(1, 3) = 1;
+    proj.at(0, 0) = 2 / w, proj.at(0, 3) = x0;
+    proj.at(1, 1) = 2 / h, proj.at(1, 3) = y0;
     proj.at(2, 2) = 1 / (zf - zn), proj.at(2, 3) = zf / (zf - zn);
     proj.at(3, 3) = 1;
+    return proj;
+}
+} // namespace
+
+bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items) const {
+    if (ic.car >= car_visuals_.size()) return false;
+    constexpr float kIconWidth = 64, kIconHeight = 32, kFill = 0.85f;
+    constexpr float kMetre = kIconMetre;
+    const race::CarVisual& v = *car_visuals_[ic.car];
+    const race::CarSpec& spec = v.spec();
+    const auto [length, height] = car_size(ic.car);
+    const float units = length / height < kIconWidth / kIconHeight ? kIconHeight / height : kIconWidth / length; // (page units a metre)
+    float k = units * kFill * kMetre;
+    float x = ic.x;
+    const render::Mat4 at = render::translate({x * kMetre, -ic.y * kMetre, -20});
+    render::Mat4 turn = render::rotate_y(kPi / 2);
+    if (ic.large || ic.gap) {
+        // Kind 0 (0x394100): 30 units a metre (the lens's 18 degrees taken as none), turned as far as the car fills the picture's
+        // width, 158 degrees at most, and 2 degrees down.
+        k = 30 * kMetre;
+        const float half = 128.0f / 30 / 2, L = length / 2, W = (2 * spec.half_track[0] + 0.25f) / 2, d2 = L * L + W * W;
+        float yaw = 158;
+        if (d2 > half * half) {
+            const float root = std::sqrt(d2 - half * half) * L;
+            float c = (W * half + root) / d2;
+            if (c > 1 || c < -1) c = (W * half - root) / d2;
+            yaw = std::min(158.0f, (180 - std::acos(std::clamp(c, -1.0f, 1.0f)) * 180 / kPi) * 1.05f);
+        }
+        turn = render::rotate_x(2 * kPi / 180) * render::rotate_y(yaw * kPi / 180);
+    }
+    const render::Mat4 model = at * turn * render::translate({0, -height / 2, 0});
+    const render::Mat4 scaled = at * render::scale({k, k, k}) * render::translate({-x * kMetre, ic.y * kMetre, 20});
+    const size_t first = items.size();
+    auto apply = [&](const RVec& p, float w) {
+        return RVec{model.at(0, 0) * p.x + model.at(0, 1) * p.y + model.at(0, 2) * p.z + model.at(0, 3) * w,
+                    model.at(1, 0) * p.x + model.at(1, 1) * p.y + model.at(1, 2) * p.z + model.at(1, 3) * w,
+                    model.at(2, 0) * p.x + model.at(2, 1) * p.y + model.at(2, 2) * p.z + model.at(2, 3) * w};
+    };
+    auto cv = [](const RVec& a) { return course::Vec3{a.x, a.y, a.z}; };
+    race::CarState st;
+    st.position = cv(apply({0, spec.ride_height[0], 0}, 1));
+    st.right = cv(render::normalize(apply({1, 0, 0}, 0)));
+    st.up = cv(render::normalize(apply({0, 1, 0}, 0)));
+    st.forward = cv(render::normalize(apply({0, 0, -1}, 0)));
+    for (int w = 0; w < 4; ++w) {
+        const int axle = w / 2;
+        const float x = (w & 1) ? spec.half_track[axle] : -spec.half_track[axle];
+        const float z = axle == 0 ? -spec.wheelbase / 2 : spec.wheelbase / 2;
+        st.wheels[w].center = cv(apply({x, spec.tire_radius[axle], z}, 1));
+    }
+    v.add_items(items, st, RVec{st.position.x, st.position.y, st.position.z + 100});
+    for (size_t j = first; j < items.size(); ++j) items[j].transform = scaled * items[j].transform; // (the car's own metres to the icon's)
+    return true;
+}
+
+render::DrawOptions RaceWorld::icon_options(float opacity) const {
     render::DrawOptions o;
     o.sort_blended = true;
     for (float& c : o.clear) c = 0;
@@ -2713,7 +2658,87 @@ void RaceWorld::draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon
     for (int i = 0; i < 3; ++i) o.light_ambient[i] = 0.8f, o.light_diffuse[i] = 1.5f, o.light_specular[i] = 1.0f;
     o.light_dir = render::normalize(RVec{1, 0.5f, 10.5f});
     o.reflection_strength = 0;
-    m.icon_view->draw(ui.renderer(), canvas, render::Mat4::identity(), proj, RVec{0, 0, 100}, items, o);
+    return o;
+}
+
+void RaceWorld::draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons) {
+    Impl& m = *impl_;
+    if (icons.empty() || !app_.gpu()) return;
+    std::vector<render::DrawItem> items;
+    float opacity = 0;
+    for (const Icon& ic : icons) {
+        if (ic.car >= car_visuals_.size() || ic.opacity <= 0) continue;
+        if (ic.gap) {
+            // The gap's picture: the car made once into a texture (prepare_gap_pictures), laid over its box.
+            const auto [w, h] = gap_picture_size(app_.renderer(), canvas);
+            if (w <= 0 || h <= 0) continue;
+            if (m.gap_picture_w != w || m.gap_picture_h != h) release_gap_pictures(), m.gap_picture_w = w, m.gap_picture_h = h;
+            if (m.gap_pictures.size() <= ic.car) m.gap_pictures.resize(car_visuals_.size());
+            if (!m.gap_pictures[ic.car].texture && !make_gap_picture(ic.car, w, h)) continue;
+            SDL_Texture* t = m.gap_pictures[ic.car].texture;
+            const float sx = canvas.w / 640, sy = canvas.h / 480;
+            const SDL_FRect dst{canvas.x + (ic.x - 32) * sx, canvas.y + (ic.y - 16) * sy, 64 * sx, 32 * sy};
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaModFloat(t, std::clamp(ic.opacity, 0.0f, 1.0f));
+            SDL_RenderTexture(ui.renderer(), t, nullptr, &dst);
+            continue;
+        }
+        if (icon_items(ic, items)) opacity = std::max(opacity, ic.opacity);
+    }
+    if (items.empty()) return;
+    if (!m.icon_view) m.icon_view = std::make_unique<render::View3D>(*app_.gpu());
+    m.icon_view->draw(ui.renderer(), canvas, render::Mat4::identity(), icon_projection(640, 480, -1, 1), RVec{0, 0, 100}, items, icon_options(opacity));
+}
+
+void RaceWorld::prepare_gap_pictures(const SDL_FRect& canvas) {
+    Impl& m = *impl_;
+    if (!app_.gpu()) return;
+    const auto [w, h] = gap_picture_size(app_.renderer(), canvas);
+    if (w <= 0 || h <= 0) return;
+    release_gap_pictures();
+    m.gap_picture_w = w, m.gap_picture_h = h;
+    m.gap_pictures.resize(car_visuals_.size());
+    for (size_t i = 0; i < car_visuals_.size(); ++i) make_gap_picture(i, w, h);
+}
+
+// Kind 0's picture (128 x 64 units about the car's middle, at its full scale) into a texture of `w` x `h` pixels: the gap's box
+// (64 x 32 units, the picture at half its scale: ❓ judged against the original's picture, the car whole, undistorted, clear
+// of the gap's words) at the screen's size.
+bool RaceWorld::make_gap_picture(size_t car, int w, int h) {
+    Impl& m = *impl_;
+    if (car >= m.gap_pictures.size()) return false;
+    Impl::GapPicture& p = m.gap_pictures[car];
+    render::GpuContext& gpu = *app_.gpu();
+    if (!p.gpu) {
+        SDL_GPUTextureCreateInfo ti{};
+        ti.type = SDL_GPU_TEXTURETYPE_2D;
+        ti.format = render::GpuContext::kColorFormat;
+        ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ti.width = u32(w), ti.height = u32(h);
+        ti.layer_count_or_depth = 1;
+        ti.num_levels = 1;
+        ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        p.gpu = SDL_CreateGPUTexture(gpu.device(), &ti);
+        if (!p.gpu) return false;
+    }
+    std::vector<render::DrawItem> items;
+    Icon ic;
+    ic.car = car, ic.gap = true;
+    if (!icon_items(ic, items)) return false;
+    if (!m.gap_view) m.gap_view = std::make_unique<render::View3D>(gpu);
+    if (!m.gap_view->draw_to(p.gpu, w, h, render::Mat4::identity(), icon_projection(128, 64, 0, 0), RVec{0, 0, 100}, items, icon_options(1)))
+        return false;
+    if (!p.texture) p.texture = render::wrap_texture(app_.renderer(), p.gpu, w, h);
+    return p.texture != nullptr;
+}
+
+void RaceWorld::release_gap_pictures() {
+    Impl& m = *impl_;
+    for (Impl::GapPicture& p : m.gap_pictures) {
+        if (p.texture) SDL_DestroyTexture(p.texture);
+        if (p.gpu && app_.gpu()) SDL_ReleaseGPUTexture(app_.gpu()->device(), p.gpu);
+    }
+    m.gap_pictures.clear();
 }
 
 void RaceWorld::draw_model(Ui& ui, const SDL_FRect& rect, const render::GpuModel& model, const render::Mat4& place, const render::Mat4& proj, float alpha, bool own_reflection,
@@ -2755,7 +2780,22 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
     course_->add_items(m.mirror_items, pose.eye, half >= 0 ? race::CourseScene::View::HalfMirror : race::CourseScene::View::Mirror);
     race::scenery_multiply(m.mirror_items, 0, m.mirror_items.size(), course_->scenery_fix()); // (its own second multiply, step 9)
     const size_t n = std::min(cars.size(), car_visuals_.size());
+    // The ghost among the cars as in the race view: before the cars nearer than it.
+    bool ghost_due = ghost_state_ && !car_visuals_.empty();
+    const float ghost_at = ghost_due ? render::dot(RVec{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z}, lod_view.forward) : 0.0f;
+    const auto add_ghost = [&] {
+        ghost_due = false;
+        const size_t first = m.mirror_items.size();
+        const race::CarVisual::ShadowView shadow_view{pose.eye, race::kScreenNear};
+        car_visuals_[0]->add_shadow_items(m.mirror_items, *ghost_state_, &m.ghost_light, &shadow_view);
+        const size_t body = m.mirror_items.size();
+        car_visuals_[0]->add_items(m.mirror_items, *ghost_state_, pose.eye, 0.0f, &lod_view);
+        set_lamp(m.mirror_items, body, m.ghost_ramp);
+        light_items(m.mirror_items, body, m.ghost_light);
+        set_ghost_share(m.mirror_items, first, ghost_share_, v.frame);
+    };
     for (const size_t i : far_to_near(cars, n, lod_view.forward)) { // (the mirror looks back)
+        if (ghost_due && render::dot(RVec{cars[i].position.x, cars[i].position.y, cars[i].position.z}, lod_view.forward) < ghost_at) add_ghost();
         if (int(i) == hidden) continue;
         const race::CarLight* light = i < m.lights.size() ? &m.lights[i] : nullptr;
         const race::CarVisual::ShadowView shadow_view{pose.eye, race::kScreenNear}; // (the mirror's projection: the screen's near plane)
@@ -2768,16 +2808,7 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
         if (const float a = car_alpha(i); a < 1)
             for (size_t k = first; k < m.mirror_items.size(); ++k) m.mirror_items[k].alpha = a;
     }
-    if (ghost_state_ && !car_visuals_.empty()) {
-        const size_t first = m.mirror_items.size();
-        const race::CarVisual::ShadowView shadow_view{pose.eye, race::kScreenNear};
-        car_visuals_[0]->add_shadow_items(m.mirror_items, *ghost_state_, &m.ghost_light, &shadow_view);
-        const size_t body = m.mirror_items.size();
-        car_visuals_[0]->add_items(m.mirror_items, *ghost_state_, pose.eye, 0.0f, &lod_view);
-        set_lamp(m.mirror_items, body, m.ghost_ramp);
-        light_items(m.mirror_items, body, m.ghost_light);
-        set_ghost_share(m.mirror_items, first, ghost_share_, v.frame);
-    }
+    if (ghost_due) add_ghost(); // (nearer than every car)
     render::DrawOptions o = draw_options(*course_, kDepth, !app_.db()->prologue());
     o.mirrored = true;
     o.prepass_first = true;

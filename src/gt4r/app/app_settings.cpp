@@ -4,6 +4,7 @@
 #include "gt4r/app/game_area.h"
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/race/replay_effects.h"
+#include "gt4r/save/host_files.h"
 #include "gt4r/settings/pcsx2_pack.h"
 
 #include "audio/audio_engine.h"
@@ -11,20 +12,22 @@
 #include "base/file.h"
 #include "base/log.h"
 #include "formats/texture_pack.h"
+#include "game/save_folder.h"
 #include "gt4r/formats/sound/sound_index.h"
+#include "platform/document_tree.h"
 #include "platform/music_folder.h"
 #include "platform/render_scale.h"
 #include "vfs/vfs.h"
+
+#include <SDL3/SDL_error.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 
 namespace gt4r {
 
-namespace fs = std::filesystem;
 
 namespace {
 
@@ -206,7 +209,8 @@ void App::reset_dynamic_scale() {
     const float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
     gpu_->set_render_scale(scale);
     gpu_->set_render_ceiling(0);
-    if (!video_.dynamic_resolution || scripted_) return;
+    // (A scripted run keeps the setting's size for its pictures; GT4R_DYNAMIC=1 lets one use dynamic resolution, to measure it.)
+    if (!video_.dynamic_resolution || (scripted_ && !SDL_getenv("GT4R_DYNAMIC"))) return;
     dynamic_on_ = true;
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
     dynamic_.reset(top, float(refresh_rate()), scale);
@@ -417,34 +421,56 @@ std::string App::save_dir() const {
 std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
     std::string to = path;
     if (!to.empty() && to.back() != '/' && to.back() != '\\') to += '/';
-    if (to == data_dir_) to.clear();
+    // (The data folder picked in a picker, as Android's and iOS's show it: the default.)
+    if (to == data_dir_ || gt3r::game::same_save_folder(to, data_dir_)) to.clear();
     const std::string from = save_dir(), target = to.empty() ? data_dir_ : to;
-    if (from == target) return {};
-    std::error_code ec;
-    fs::create_directories(fs::path(target), ec);
+    if (from == target || gt3r::game::same_save_folder(from, target)) return {};
+    // (Android: a folder picked in the system's picker, its tree URI: read and written through its provider, save/host_files.h.)
+    const std::string shown = gt3r::platform::is_document_tree_path(target) ? std::string("the folder chosen") : target;
+    host::make_dirs(target);
     // It can be written in: a file made and taken away again.
     {
         const std::string probe = target + ".gt4r-folder-check";
         const u8 byte = 0;
-        if (!gt3r::write_host_file(probe, gt3r::ByteSpan(&byte, 1))) return "The folder cannot be written in: " + target;
-        fs::remove(fs::path(probe), ec);
+        if (!host::write(probe, gt3r::ByteSpan(&byte, 1))) return "The folder cannot be written in: " + shown;
+        host::remove(probe);
     }
-    if (has_its_own) *has_its_own = fs::exists(fs::path(target) / "memorycard", ec) || fs::exists(fs::path(target) / "games", ec);
-    // What the new folder does not have is copied there; nothing of either is written over or taken away.
+    if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games");
+    // What the new folder does not have is copied there; nothing of either is written over or taken away (a copy that fails is
+    // taken away again).
+    std::vector<std::string> copied;
     for (const char* part : {"memorycard", "memorycard2", "games", "replays", "photos"}) {
-        const fs::path a = fs::path(from) / part, b = fs::path(target) / part;
-        if (!fs::exists(a, ec) || fs::exists(b, ec)) continue;
-        fs::copy(a, b, fs::copy_options::recursive, ec);
-        if (ec) {
-            LOG_WARN("Save folder: %s: %s", a.string().c_str(), ec.message().c_str());
-            return "The saves could not be copied to " + target + " (" + ec.message() + ")";
+        const std::string a = from + part, b = target + part;
+        if (!host::exists(a) || host::exists(b)) continue;
+        if (!host::copy_all(a, b)) {
+            const std::string why = SDL_GetError();
+            LOG_WARN("Save folder: %s: %s", a.c_str(), why.c_str());
+            host::remove_all(b);
+            for (const std::string& done : copied) host::remove_all(done);
+            return "The saves could not be copied to " + shown + (why.empty() ? std::string() : " (" + why + ")");
         }
+        copied.push_back(b);
     }
+#if defined(SDL_PLATFORM_ANDROID)
+    // The access to a picked folder the game leaves.
+    if (const std::string old = gt3r::platform::document_tree_of(from); !old.empty() && old != gt3r::platform::document_tree_of(target))
+        gt3r::platform::forget_document_tree(old);
+#endif
     if (to.empty()) config_.remove("saves", "folder");
     else config_.set("saves", "folder", to);
     save_config();
     LOG_INFO("Save folder: %s", target.c_str());
     return {};
+}
+
+bool App::save_dir_reachable() const {
+    if (!save_dir_chosen()) return true;
+    const std::string dir = save_dir();
+#if defined(SDL_PLATFORM_ANDROID)
+    if (const std::string tree = gt3r::platform::document_tree_of(dir); !tree.empty())
+        return gt3r::platform::document_tree_access(tree) && host::is_dir(tree);
+#endif
+    return host::is_dir(dir);
 }
 
 // --- mods ---

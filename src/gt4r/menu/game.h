@@ -139,6 +139,10 @@ class Runtime;
 // The same for a race's entries (entry 0 the player's): each car's label and its race equipment (none: as sold), built
 // as the showroom car; empty when the runtime has no showroom.
 std::vector<int> championship_grid_places(Runtime& rt, const std::vector<std::pair<std::string, std::optional<sim::Equipment>>>& entries);
+// A championship's grid at its sequence's start (the Drive screen, the field drawn or taken up again): a kept championship's
+// by championship_grid_places, also when it was left before its first race (0x119008: 0x3EE9F8 when the kept flag is set);
+// none (std::nullopt: the drawn order) for a new one.
+std::optional<std::vector<int>> championship_start_places(Runtime& rt, const std::vector<std::pair<std::string, std::optional<sim::Equipment>>>& entries);
 
 // A car's record as the garage keeps it: the program's CarGarage (0x4B8 bytes, saved as they
 // are; docs/formats/save.md "The car record"): three settings sheets, each a car equipment record
@@ -214,6 +218,8 @@ constexpr size_t kLicenseUnit = 0x1F8, kLicenseUnits = 125, kCourseUnit = 0x238,
 
 // The zone of a program's region (MOption::setGameZoneDefault): its car lists' name ("CN_carlist").
 std::string game_zone_of(const std::string& region);
+// Gran Turismo mode's dealers' lists of a new game's zone (projects/gtmode/US_carlist.adc; db::DealerLists).
+std::string dealer_lists_file(const std::string& region);
 
 struct GameState {
     // Which project and page the menus go to and came from (MGame's attributes).

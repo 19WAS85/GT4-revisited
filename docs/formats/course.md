@@ -108,7 +108,8 @@ on the 110 courses fit Gran Turismo 3's field. Values f32 unless noted.
 | +0xB0..+0xC8 | heat haze: u32 lens count (400 everywhere), lens size, box half-width, vertical cap, distance ahead, drift ranges | read (the routine is unchanged) |
 | +0xD0 + 0x80 i | car light i (4): direction towards the light, +0x10 ambient, +0x20 diffuse, +0x30 specular (RGB, w 1), then the rest of the shared engine's record (+0x40..+0x7C) | read |
 | +0x4D0 + 0x44 i | six tire smoke / dust kinds (RGB, opacity, size, growth, ...) | data |
-| +0x914 / +0x91C | u32 smoke picture divisors (1; 2 on two wet courses) | data |
+| +0x914 / +0x91C | i32 the smaller smoke picture's width and height divisors: 2 / 2 on `ss_gion` and `tsukuba_wet`, 1 / 1 on the other 108 (the Japanese disc the same; Prologue: 2 / 2 on `route5` and `route5r`, and `midfield` holds 1.0f, read as 1). Each counts as 1 under 1 or over 64 (test `course_smoke_divisions_disc`; "The tire smoke's picture" below) | read (0x3E7CC8) |
+| +0x918 | i32 the puffs' blend: 0x48 (72) on `tsukuba_wet`, 0x44 (68) on the other 109 (the Japanese disc the same; Prologue: 0x44, and `midfield` holds 68.0f, also the normal blend). Test `course_smoke_blends_disc` | read (0x3E7F08) |
 | +0x930..+0x938 | the depth of field: +0x938 the nearest focus (m); +0x930 an f-number and +0x934 a focal length (mm) with no reader: the lens is the camera's ("The passes of a replay") | read (+0x938) |
 | +0x950..+0x974 | vignette: outer / inner radius, outer RGBA, inner RGBA | read |
 | +0x980..+0x994 | color grade: a gamma per channel, black, white, saturation (the screen settings' correction with at most 235 a level, strobe.md "The pass") | read |
@@ -193,7 +194,8 @@ multiplies what is in the frame (GS blend fixed factor min(255, 128 x +0x38): 25
   ((+0xAB0 - +0xAB8) s + +0xAB8) t (0x3983E0). Times Square's road has 0 and 0 everywhere: its cars get only the
   floors +0xACC, +0xABC, +0xAC4 of the lights. The global ambient +0xEF0 (over +0x38) is not shaded. On a course with lamps the car
   is lit by the strongest four of those its triangle names: weight 1 / (c0 + c1 d + c2 d^2) of the lamp's record,
-  x cos^e inside its cone; each casts a shadow away from itself (+0xA78 long, the record's +0x60 color and alpha), and
+  x cos^e inside its cone; each casts a shadow away from itself (+0xA78 long, the record's +0x60 color over +0x38 and
+  its +0x6C alpha times the strength; two or more lamps on the car, else the course's shadow: [model.md](model.md)), and
   up to six are drawn into the cars' reflection picture (0x38F5D0; not here).
 - The brake disc glow reads +0x38 with +0x4C.
 - **The sun's glare, the lamp glows and the tire smoke are drawn after the multiply** in the
@@ -303,6 +305,30 @@ with their car. The tire smoke (0x3E7F08): a puff is drawn while its centre's de
 whole far plane, a split half too), it is under two screen widths across and its square touches the screen (the shared
 engine's test with these two planes).
 
+### The tire smoke's picture
+
+The smoke's draw (0x3E7CC8, from the one-view draw's 0x33F2E8 and the several-view draw `RacePS2Base::vf109` 0x33FD88) reads
+`Env0` +0x914 / +0x91C as the divisors of a smaller picture (each 1 under 1 or over 64). With either over 1 and a target at most
+256 lines high (its +0x0C), the puffs are drawn whole (no ground-line split) over black into a picture of the target's size over
+the divisors, with a copy of the target's depth, and that picture is added to the target (ALPHA 0x68, FIX 1.0: Cs + Cd). Otherwise
+they go straight into the target. The one-view draw's target is the display mode's frame (the table at 0x618588, 0x3C bytes a row,
+the row by 0x618600): 640 x 448 in the original's saved races, so the one-player race and its replays draw the smoke at full size on
+every course. The several-view draw's target is as wide as its view and twice its view's +0x1C high; ❓ its height in a split
+screen's half is not measured (the table's next row, 0x618604, is 640 x 224). Gran Turismo 3's routine has no height test: its
+Route 5 (the same divisors) always takes the smaller picture.
+
+`Env0` +0x918 picks the puffs' blend in every view (0x3E7F08): 0x48 adds them weighted by their alpha (ALPHA 0x48: Cs x As + Cd)
+and leaves them unsorted; anything else blends them normally (ALPHA 0x44) after 0x3E9018 has ordered them. Only `tsukuba_wet` has
+0x48, so its spray brightens the picture, while `ss_gion`'s smoke, divided as it is, is blended as on every other course.
+
+Ours: on the courses whose divisors are over 1 (`CourseScene::smoke_division`), the engine's off-screen particles
+(`View3D::DrawOptions::offscreen_particles`) at a quarter of the view's width and height, in every view, with Settings > Display's
+tire smoke at Smaller picture (Automatic: on phones and tablets): less work for the GPU while the smoke covers the screen, where
+the disc's division is 2. At Full size, on desktops by default, and on every other course, the smoke is drawn straight into the view. The
+puffs' blend is +0x918's in every view and at either size (`course::smoke_blend`, passed to the shared engine's `TyreSmoke` as
+`LoadOptions::blend`): added weighted by their alpha on `tsukuba_wet`, blended normally on `ss_gion` and every other course,
+through the ground-line split as in the straight draw.
+
 ### The passes of a replay
 
 Code: `race/replay_effects.*` (when, and the numbers), drawn by the shared engine's passes (`View3D::DrawOptions`). They belong
@@ -343,6 +369,18 @@ off it (about 1,150 m towards the pole, 200 / cos 80 degrees); ours drops slot 5
 centre (`draw_distance`), which reaches no further than the original on any axis but draws a mesh that crosses 200 m whole and
 leaves out what lies beyond 200 m towards the pole. 🔎 The panels' own plane needs the engine's cube drawn as the original's three
 panels (an engine change, not made).
+
+**The sky's lid** (0x44E528): the sky is drawn with the depth test on (enable 5) and the alpha test off (disable 4), between a clear
+of color and depth and a clear of depth only. Many courses' slot 23 is a band of strips up to some 55-75 degrees with a flat quad laid
+across under its top, farther out than the band. In some (Laguna Seca, Yosemite, 20r60r, the Paris courses, Route 5, Las Vegas,
+the ice arena, smtsouth; Prologue's 20r60r and Grand Canyon) the quad comes after the band in the packet; in others (Suzuka, Grand
+Valley and more) before it. ✔ The original's map shows the band's clouds over the quad either way (Laguna Seca's start, a roof seen
+from above, PCSX2): the quad lies farther out than the band (Laguna Seca's corners 1.05 m from the centre, the band's 0.84-0.93 m)
+and the sky is drawn with depth writes and the GEQUAL test (a GS dump of Laguna Seca's start: ZBUF unmasked, ZTST 2; the band's
+depth the greater at every pixel of the three panels where both are drawn), so the band wins wherever both are seen. Ours: the lid is drawn first
+(`reflection_sky_lids_first`, `CourseScene`), the sky without depth writes, so it fills only the band's open top; drawn last it covered
+the band from about 47 degrees up with the one dark texel spot it samples, a dark square on the roof. A lid there is an opaque triangle
+above the eye within 14 degrees of level, no corner higher than the band's top, the band's top below 85 degrees.
 
 ### Road reflection (slots 9, 13, 50)
 
@@ -423,7 +461,10 @@ list) is the same routine (0x4580F0). **Each picture draws its list as it is**: 
 draw's scenery) takes the list (0x396E10) and 0x396F00 draws its models in its order, then their billboards (0x4506F0, no
 distance test), keeping nothing from one picture to the next: a model that joins the list appears at once and one that
 leaves is gone at once. **Ours fades on purpose** (the shared engine's `SceneryFade`, test `scenery_fade_photo_whole`): a model
-that joins the list is dithered in over 0.6 s and one that leaves is dithered out over 0.6 s (a cut of 20 m, the first picture and
+that joins the list is dithered in over 0.6 s and one that leaves is dithered out over 0.6 s on the pixels the joining ones leave
+(`DrawItem::fade_leaving`: a few meters past Tsukuba's start line the lists swap the filling station's far model 345, 354
+triangles, for its near one: 392, 385 triangles in the same box, and 465, 116 more of the canopy; they so cross-fade with every
+pixel of the station drawn) (a cut of 20 m, the first picture and
 a photo's pictures take the list whole). The lists were made for GT4's 4:3 picture at 640 x 448; our wider pictures (16:9 and
 wider, at full resolution) show models at the sides and at a distance that the original's view never showed switching, so an
 instant switch pops in far more visibly than on the console. For up to 0.6 s after a switch a leaving model can still show,

@@ -172,14 +172,28 @@ std::vector<gt3r::Binding> original_race_copy(const gt3r::Binding& menu) {
 
 void register_original_race_copy() { gt3r::set_menu_race_copy(original_race_copy); }
 
-bool take_touch_camera(const gt3r::TouchControls& controls, gt3r::PadState& pad) {
+namespace {
+// A button of the on-screen driving controls held: its pad button taken off `pad`.
+bool take_touch_button(const gt3r::TouchControls& controls, gt3r::PadState& pad, std::string_view key, PadButton button) {
     if (controls.layout() != gt3r::TouchLayout::Driving) return false;
     const auto& w = controls.widgets();
-    if (std::none_of(w.begin(), w.end(), [](const gt3r::TouchControls::Widget& c) { return c.active && std::string_view(c.key) == "drive.camera"; }))
-        return false;
-    pad.buttons &= u16(~(1u << unsigned(PadButton::R1)));
-    pad.pressure[size_t(PadButton::R1)] = 0;
+    if (std::none_of(w.begin(), w.end(), [key](const gt3r::TouchControls::Widget& c) { return c.active && std::string_view(c.key) == key; })) return false;
+    pad.buttons &= u16(~(1u << unsigned(button)));
+    pad.pressure[size_t(button)] = 0;
     return true;
+}
+} // namespace
+
+bool take_touch_camera(const gt3r::TouchControls& controls, gt3r::PadState& pad) { return take_touch_button(controls, pad, "drive.camera", PadButton::R1); }
+bool take_touch_look_back(const gt3r::TouchControls& controls, gt3r::PadState& pad) { return take_touch_button(controls, pad, "drive.look", PadButton::L1); }
+
+std::optional<std::array<float, 2>> take_touch_look(const gt3r::TouchControls& controls, gt3r::PadState& pad) {
+    // (the driving layout points the right stick only while a finger looks around, and then a whole push of it)
+    if (controls.layout() != gt3r::TouchLayout::Driving) return std::nullopt;
+    const float x = pad.axis_fine(PadAxis::RX), y = pad.axis_fine(PadAxis::RY);
+    if (x == 0 && y == 0) return std::nullopt;
+    pad.set_axis(PadAxis::RX, 0), pad.set_axis(PadAxis::RY, 0);
+    return std::array<float, 2>{x, -y};
 }
 
 bool console_layout(const gt3r::InputManager& input, int player) { return input.race_uses_menu_pad(player); }
@@ -250,6 +264,10 @@ RaceInput modern_input(const PadState& menu, const PadState& race) {
     if (menu.down(PadButton::Select)) press(in, ButtonAction::PlayView);
     if (race.down(PadButton::Start)) press(in, ButtonAction::Pause);
     in.stick = {race.axis_fine(PadAxis::LX), -race.axis_fine(PadAxis::LY), race.axis_fine(PadAxis::RX), -race.axis_fine(PadAxis::RY)};
+    in.gear_gates = race.gears;
+    in.has_clutch = race.has_clutch;
+    in.frame.clutch = race.clutch;
+    if (in.has_clutch) in.frame.flags |= sim::rules::kPadClutch;
     return in;
 }
 
@@ -257,21 +275,28 @@ RaceInput read_player(const gt3r::InputManager& input, int player, const WheelSe
     const PortConfig config; // (the game's own assignments; a saved game's are not read)
     const PadState &menu = input.pad(player), &race = input.race_pad(player);
     const bool nitrous = nitrous_held(input, player);
+    const auto finish = [&](RaceInput in) {
+        in.gear_gates = race.gears;
+        in.has_clutch = race.has_clutch;
+        in.frame.clutch = race.clutch;
+        if (in.has_clutch) in.frame.flags |= sim::rules::kPadClutch;
+        return in;
+    };
     if (input.wheel_steering(player)) {
         GamePort port = wheel_port(menu, race, wheel);
         if (nitrous) press_keys(port, config, wheel.wheel == 2 ? Device::Jaguar : Device::Cheetah, ButtonAction::Special);
-        return read_port(port, config, mode);
+        return finish(read_port(port, config, mode));
     }
     if (console_layout(input, player)) {
         GamePort port = pad_port(menu, race);
         if (nitrous) press_keys(port, config, Device::DualShock2, ButtonAction::Special);
-        return read_port(port, config, mode);
+        return finish(read_port(port, config, mode));
     }
-    if (mode == Mode::Watch) return {};
+    if (mode == Mode::Watch) return finish({});
     RaceInput in = modern_input(menu, race);
     if (nitrous) press(in, ButtonAction::Special);
     if (mode == Mode::DriveNoDirections && (in.frame.flags & 1) == 0) in.frame.steer = 0;
-    return in;
+    return finish(in);
 }
 
 } // namespace gt4r::input

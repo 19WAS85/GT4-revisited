@@ -166,7 +166,8 @@ next picture at 0x4A22C0). Here a call is a task that keeps its frames across th
   events (the table at 0x6192A0 is read by 0x251EF0, under `mUpdateContextPS2` slot 64) is not followed to the thread
   that runs it. A page opened behind a transition takes none until the transition comes in: the program's `startPage`
   (0x22BC20) holds the event thread until the page is built, and the keys queued meanwhile are thrown away as it goes up
-  (0x22FBE0 → 0x250B98).
+  (0x22FBE0 → 0x250B98). Queued script events and watchers wait too until the transition starts coming in: the event
+  thread is in `startPage` until then.
 
 ### Events and keys
 
@@ -757,7 +758,7 @@ sequence starts when the scripts that asked for it finish (a new work object, 0x
   championship is won when no other of the first six entrants has as many points as the player
   (0x3EF298): its own record unit gets "1" and `GrandPrize` the row's +0x2C x 100;
   `SeriesRank` is the number of the others with at least the player's points (0x3EF2D8); the
-  diary's note is 0 for a won championship. The race's menus' rows (0x11A168), in finishing order, carry the place's points (the work's +0x37C + 4 i, read by `getWeight`: Session Results' Pts) and the entrant's points so far (+0x364 + 4 i, `getPower`: Total; the pre-race page's Pts column reads it too, 0 before the first race); the work's race label is the session's race (the series' label with the race's number), whose last two digits the prize page writes as "Race n". A championship left in the middle is kept
+  diary's note is 0 for a won championship. The race's menus' rows (0x11A168), in finishing order, carry the place's points (the work's +0x37C + 4 i, read by `getWeight`: Session Results' Pts) and the entrant's points so far (+0x364 + 4 i, `getPower`: Total; the pre-race page's Pts column reads it too, 0 before the first race; when the player did not finish, 0x11A2D8: the others moved up, the player in the last row with no points); the work's race label is the session's race (the series' label with the race's number), whose last two digits the prize page writes as "Race n". A championship left in the middle is kept
   (`GameState::suspend_series`, 0x119BD8) in the save and offered again on the map.
 - **A mission** (its sequence 0x11BB60): a run that ended other than by Retry (end code 4) counts only when the
   player's car finished (its +0x5B6): then 0x11C328, the place's prize whatever the place, the record ("mission",
@@ -965,8 +966,8 @@ asked for until then (here the running one when none was asked) becomes the last
 | Options | GameSettings | Read by | How |
 |---|---|---|---|
 | `menu_bgm`, `menu_se` and their `_volume_raw` | `menu.music`, `menu.effects` (raw / 128, 0 when off) | the menus' sound (`audio::MenuSound`) | the app's `on_options`: `set_music_option`, `set_effect_option` (screen_menu_viewer.cpp) |
-| `race_*`, `replay_*` volumes, `sound_type` | `race`, `replay`, `sound_type` | the race's sound | `audio::race_sound_options(setup.options)` in race_world.cpp |
-| `race_color_correction`, `replay_color_correction` | `race_picture`, `replay_picture` | the race's picture (`race::PictureSettings`) | screen_race.cpp: `pictures_from_options` at a race's start from the menus, `pictures_to_options` after it (the pause's changes kept) |
+| `race_*`, `replay_*` volumes, `sound_type` | `race`, `replay`, `sound_type` | the race's sound | `audio::race_sound_options(setup.options)` in race_world.cpp as the race is built; again at each run's and replay's start and on the way back to the pre-race page (screen_race.cpp `set_sound_options`) |
+| `race_color_correction`, `replay_color_correction` | `race_picture`, `replay_picture` | the race's picture (`race::PictureSettings`) | screen_race.cpp: `pictures_from_options` at a race's start from the menus and on the way back to the pre-race page, `pictures_to_options` after it (the pause's changes kept) |
 | `unit_velocity`, `unit_power`, `unit_torque` | `velocity`, `power`, `torque` | the menus' figures (MUnit, the car pages) | the natives read the state; the race display's speed: `RaceHud::set_mph` from `settings_from(setup.options).velocity` (screen_race.cpp) |
 | `race_display_*`, `replay_display_enable` | `display`, `replay_display` | the race display (race_hud): the map, the times, the laps, the place and the meters hidden when off (`HudState::show_*`); a replay's display (`replay_display`) | ❓ the steering, car name, suggested gear and G meter parts are not drawn as parts of their own |
 | `view_type` | `view` | the race's first view (SUBJECTIVE the nose view, BONNET the higher one, OVERLOOK the chase view; 0x388C00 by 0x388D40); a race's or a B-spec race's end (race mode +0xCC8 0 or 1, not a replay) writes its player's view back (0x388CC8 by 0x388D80), so the next race starts in the view the last one was left in | screen_race.cpp: a race from the menus starts in it; `keep_player_view` at each run's end writes it back and makes it the sequence's next race's first view (a championship's next race) (ours: `[cameras] last_view`, the exact view when `race_views = all`; Quick race, whose options are never written back, starts from it) |
@@ -976,6 +977,12 @@ asked for until then (here the running one when none was asked) becomes the last
 | `auto_save`, `opening_after_autoload` | `auto_save`, `opening_after_autoload` | Gran Turismo mode's and the boot project's scripts | run here |
 | `wide_mode`, `monitor_size`, `screen_adjust_h/v`, `sharpness_mode`, `race_display_mode` | `wide`, `screen_adjust_*`, `sharpness` | the console's picture: its shape, place and video mode (Options > Screen, `ScreenRoot`: Wide 4:3 / 16:9, Vertical, Horizontal, HiVision normal / 480p / 1080i); on the console `wide_mode` also puts a two-player race's halves side by side | the app makes the picture, so Settings > Display decides its shape and size: the Screen page's table is hidden and a Display Settings button opens Settings > Display (`menu/app_button.h`, screen_menu_viewer.cpp); while the game runs, `wide_mode` is 0 (4:3): the pages are drawn 4:3 at every shape, never stretched (*16:9* under *Models* below: the title's logos); the screen's figures are saved (save.md) |
 | `vibration_*`, `steering_forcefeedback_*`, the Key Configuration, the wheel's POWER and POWER_ASSIST | `controllers` | the player's controls and what is sent back (`src/gt4r/input`) | the controller block ([input.md](../specs/input.md)); screen_race.cpp `player_choice` |
+
+The race is built behind the pre-race page with the options it finds then. Coming back to the page from a project of the
+menus (the Options among them), it takes the game's options as they are now (screen_race.cpp `options_back`): the Race
+pane's display parts, the Replay pane's display and cameras, the picture quality's screen settings and the Sound pane's
+volumes and output. Arcade's race and time trial take the gearbox from their Quick Tune, which their script fills from
+`automatic_gear`; the other sequences read `automatic_gear` at each run's start.
 
 **The Replay Theater** (Prologue's is another page: prologue.md; the title's third item; the program's sequence `load_replay`,
 0x10CA50): the runtime turns the sequence into the project `labomode` with the menu argument
@@ -1136,7 +1143,16 @@ race it shows the held page for one frame and reads the race, the tachometer fad
 the scripts set the mode "capture" (MSystem.SetLoadingMode): the last picture is
 kept (here: the pages are drawn into a picture of their own from the call on, since the menus close their pages as they
 end) and the tachometer fades in over it in 1 s; the race is then read, in which the picture stands
-still, and takes the screen at once (❓ the program fades the page out in 0.25 s). ❓ Not done: "snow",
+still, and the page fades out over the race's menus in 0.25 s (`LoadingConfigPS2Capture::vf2` 0x104A60 sets its fader to -0.25;
+the faders' step 0x10AE40 adds the frame's time over the length, up to 1 or, a length below 0, down to 0: 1.0 is the tachometer's
+1 s in). Here the page's picture, the tachometer drawn into it, fades out over the race's first pictures (`App::fade_out_picture`).
+✔ The original's (a recording of Arcade's Time Trial): the black page with the course's and the car's names, the tachometer
+in about 1.5 s after it is whole, then the race's start page coming in under the names over about 0.25 s. The arcade's black page
+is its own: `SettingPopup`'s `Veil` (a black ColorFace, `Course` hb_24 at 140, 178 and `Car` hm_16 at 0, 220); the popup's OK
+(`apply_setting`) fades the music out, sets the mode "capture", writes the course's name (its `CourseName` key through the
+popup's translation) and the car's (`CarRoot.CarFace.car_data.name`, `adjustScale`), shows the veil and fades its three parts
+in by their fade actors (set by `setFadeActor`), waits for them (`context.sync`) and starts the race (`GameRoot.doGame`).
+❓ What holds the tachometer back some 1.5 s (the capture's vf3 0x104AE8 starts its fade once the page's +0xAC is past 0) is not read. ❓ Not done: "snow",
 "fade in", "simple", "off"; the tachometer's red while the disc check 0x548850 fails.
 
 **Text** (`menu/text_layout.*`; the program's 0x491028 a line at a time, 0x4940E8 the marks,

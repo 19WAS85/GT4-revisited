@@ -53,6 +53,24 @@ bool rim_hidden(const gt3r::race::Occluder& body, const gt3r::race::RimDisc& dis
 // cut out by the picture (the Audi R8's rear, the Bentley Speed 8's four).
 std::vector<gt3r::scene::Mesh> body_cover(const gt3r::scene::Model& body);
 
+// A disc car's race body (its body set's model 0, in paint `paint`) and its first wheel's rim at one level of detail, as a race
+// builds them before the course weighs their reflections: meshes named "body" and "wheel". The disc's materials are measured
+// with it (test_glb_body_looks). Throws FormatError, also for a car file in Gran Turismo 3's layout (Prologue's).
+gt3r::scene::Model race_body_and_rim(ByteSpan car_file, u32 paint, int lod);
+
+// How a plain glTF body's surfaces (no "gt3r" draw state: materials known by their names) are lit and reflect: the states
+// Gran Turismo 4's race bodies most often have for each kind of surface (test_glb_body_looks, US disc, 807 cars). Paint has
+// a highlight (specular 1, exponent 8) and half a reflection, glass half a reflection, rims 76 / 255; the engine's defaults
+// are Gran Turismo 3's.
+gt3r::GlbRoleLooks own_body_looks();
+
+// A mod body's other poses, by CarState::speed_parts slot. Only their geometry is used.
+struct SpeedPose {
+    u16 slot;
+    gt3r::scene::Model model;
+};
+std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options, const gt3r::scene::Model& rest);
+
 // Showroom wheels for a car file in Gran Turismo 3's layout (Prologue's): each wheel's nearest rim and tire from its showroom
 // file (`menu_file`, car/menu/<model>), and the race rim they stand in for, in meters about the hub's center (a right
 // wheel's outer face towards +x). Empty models when `menu_file` is no such file. Throws FormatError.
@@ -154,6 +172,10 @@ public:
         float rgb[3] = {0, 0, 0};
         float alpha = 0.5f;
         float light_factor = 1;      // on the alpha of the shadow the light throws
+        // The night's lamps' shadows (CarLight::casts): each in its car-light record's color (Env0 +0xD0 + 0x80 i, +0x60, over
+        // the picture's scale as `rgb`), the thrown shape alone, at the lamp's own alpha. `lamps`: the course has lamps.
+        bool lamps = false;
+        std::array<std::array<float, 3>, 4> lamp_rgb{};
         float headlamps = 0;         // the strength of the headlamps' light on the road (0: none)
         render::Vec3 shear{0, 0, 0}; // course-space shift per metre of height: where the light throws it
         // How much lower the thrown shape lies per meter of the body's height (0: flat). With a depth-only pass first, the
@@ -335,7 +357,9 @@ private:
     std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> spin_masks_;
     // Their rims' discs (in the wheel's frame): where rim_hidden looks for a sight line.
     std::array<gt3r::race::RimDisc, 4> rim_discs_;
-    gt3r::race::Occluder rim_cover_; // body_cover: what may hide them
+    gt3r::race::Occluder rim_cover_; // body_cover: what may hide them (when distinct from occluder_)
+    bool has_rim_cover_ = false;
+    void build_rim_cover(const gt3r::scene::Model& body, int occluder_lod = 0); // (occluder_'s level of `body`)
     // The body's shape thrown flat along the light (model 1) and the shadow under the car (model 2):
     // as read, to recolor, and as drawn.
     // ... and the headlamps' light on the road (model 3), drawn when the course asks for it.
@@ -343,6 +367,10 @@ private:
     std::array<std::unique_ptr<render::GpuModel>, 3> shadow_;
     std::unique_ptr<render::GpuModel> shadow_depth_;
     std::unique_ptr<render::GpuModel> csm_body_;
+    // The thrown shape in each lamp record's shadow color (Shadow::lamps): `lamp_shadow_of_[type]` indexes `lamp_shadows_`
+    // (-1: the course's own, shadow_[0]).
+    std::vector<std::unique_ptr<render::GpuModel>> lamp_shadows_;
+    std::array<int, 4> lamp_shadow_of_{-1, -1, -1, -1};
     gt3r::race::CarLampSet lamps_;
     // The lamps' own colors and powers as the file has them, per list (head, tail, brake).
     std::vector<std::array<float, 3>> lamp_colors_[3];

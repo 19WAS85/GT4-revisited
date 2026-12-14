@@ -174,6 +174,9 @@ public:
     // The weight of the frame's second multiply, on the sky, the backdrop, the scenery and the road's reflection (Env0 +0x3C,
     // course::scenery_multiply_fix): 127 on the disc's courses.
     int scenery_fix() const { return scenery_fix_; }
+    // The division of the course's smaller picture of the tire smoke (course::smoke_picture_division, Env0 +0x914 / +0x91C): 2 on
+    // `ss_gion` and `tsukuba_wet`, 1 elsewhere. Over 1, [video] smoke_picture smaller draws the smoke at a quarter of the view's size.
+    int smoke_division() const { return smoke_division_; }
     const course::Runway& road() const { return road_; }
     // The cones and boards where the road file puts them (still: ❓ the program knocks them about).
     const Gadgets& gadgets() const { return gadgets_; }
@@ -209,11 +212,13 @@ private:
     };
     // The scenery's animated models in `nodes` (null: all of them) shaped and in animated_.gpu, with those made before this frame.
     void make_animated(const std::vector<u16>* nodes) const;
-    // `cluts`: the set's color animations are played (clut_animations_).
+    // `cluts`: the set's color animations are played (clut_animations_). `adjust`: run on the built model before it is uploaded.
     std::unique_ptr<render::GpuModel> build(render::GpuContext& ctx, int slot, const std::string& label, bool keep, bool sheen,
-                                            gt3r::scene::Model* out = nullptr, AnimatedSet* animated = nullptr, bool cluts = false);
+                                            gt3r::scene::Model* out = nullptr, AnimatedSet* animated = nullptr, bool cluts = false,
+                                            void (*adjust)(gt3r::scene::Model&, const std::string&) = nullptr);
     std::unique_ptr<render::GpuModel> build_set(render::GpuContext& ctx, ByteSpan set, const std::string& label, bool keep, bool sheen,
-                                                gt3r::scene::Model* out = nullptr, AnimatedSet* animated = nullptr, bool cluts = false);
+                                                gt3r::scene::Model* out = nullptr, AnimatedSet* animated = nullptr, bool cluts = false,
+                                                void (*adjust)(gt3r::scene::Model&, const std::string&) = nullptr);
 
     Bytes data_;
     course::CourseFile file_;
@@ -221,6 +226,7 @@ private:
     gt3r::race::SunParams env_;
     float color_scale_ = 1;
     int scenery_fix_ = 128;
+    int smoke_division_ = 1;
     mutable AnimatedSet animated_; // the scenery's (its shapes made as views ask for them: make_animated)
     AnimatedSet animated_sky_;     // the sky's (aeroplanes and their trails)
     gt3r::race::ClutAnimations clut_animations_; // the scenery's, the backdrop's, the sky's and the reflection picture's

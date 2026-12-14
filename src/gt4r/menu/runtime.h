@@ -208,6 +208,8 @@ public:
     // when it did not settle.
     bool settle(int max_frames = 600);
     bool idle() const;
+    // True while any non-looping script task is still running or waiting (ignores queued events/watchers).
+    bool script_running() const;
 
     // After the scripts ended the project (`context.finish()`):
     bool finished() const { return finished_; }

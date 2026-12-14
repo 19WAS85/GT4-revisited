@@ -1,5 +1,6 @@
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/app/race_hud_prologue.h"
+#include "gt4r/app/race_hybrid_monitor.h"
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/game_area.h"
@@ -129,10 +130,8 @@ struct PrologueHud::Impl {
     SDL_Renderer* r = nullptr;
     std::map<std::string, Picture> pictures;
     Picture logo;
-    Picture flows;                        // the hybrid's monitor: its palette's indices, its colors, the waves' phase
-    std::vector<u8> flow_index;
-    std::array<u32, 256> flow_palette{};
-    float flow_phase = 0;
+    Picture flows;                        // the hybrid's monitor (race_hybrid_monitor.h)
+    HybridMonitor monitor;
     gt3r::text::FontFile fonts, more_fonts;
     std::map<std::string, const gt3r::text::LatinFont*> font_by_name;
     std::map<std::pair<const gt3r::text::LatinFont*, int>, SDL_Texture*> atlases;
@@ -141,7 +140,7 @@ struct PrologueHud::Impl {
     race::CourseMap map;
     SDL_Texture* map_texture = nullptr;
     Needle needles[3];
-    std::array<float, 2> pedals{}; // the replay monitor's last brake and throttle
+    std::array<float, 3> pedals{}; // the replay monitor's last clutch (ours), brake and throttle
     float sign = 0;                // the wrong-way sign's fade
     float rank_shown = 0; // the rank's rolling digit (+0x2C)
     float lap_step = -1;  // the lap counter's step past its lap (+0x70): the first lap's width, kept
@@ -327,11 +326,12 @@ PrologueHud::PrologueHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>
     m.r = app.renderer();
     // The replay's car names (0x4087A8: table 35's row by the car's id, its short name; 🔎 the language's table taken as the disc's:
     // every short name of CAR_NAME_american is " ").
-    const bool chinese = app.disc()->info().region == "tw"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
+    const std::string names = db::prologue_names_language(app.disc()->info().region);
+    const bool chinese = names == "big5"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
     const std::string language = chinese ? "TW" : "JP";
     if (db::SpecDb* sdb = app.db()) try {
-            const db::Table* t = sdb->table(chinese ? "CAR_NAME_big5" : "CAR_NAME_japanese");
-            const db::Strings* pool = sdb->strings(chinese ? "big5_StrDB" : "japanese_StrDB");
+            const db::Table* t = sdb->table("CAR_NAME_" + names);
+            const db::Strings* pool = sdb->strings(names + "_StrDB");
             if (t && pool)
                 for (const db::CarEntry& c : sdb->cars())
                     if (const ByteSpan row = t->row(c.id); row.size() >= 16) m.short_names[c.label] = pool->at(rd32(row, 12));
@@ -594,79 +594,42 @@ void PrologueHud::Impl::draw_hybrid(const HudState& s, const Extra& e, float opa
     draw_picture(brake, {x - w, y - h, brake.w, brake.h}, 0x800000C8, opacity * (e.parking_brake ? 1.0f : 0.0f));
 }
 
-// The hybrid's monitor's picture: its palette's indices kept, its colors changed each picture.
+// The hybrid's monitor's picture.
 void PrologueHud::Impl::load_monitor(ByteSpan set) {
-    Bytes copy(set.begin(), set.end());
-    const gt3r::Tex1 tex = gt3r::Tex1::parse(copy);
-    const gt3r::Tex1::Buffer* clut = nullptr;
-    for (const auto& buffer : tex.buffers)
-        if (buffer.width == 16 && buffer.height == 16) clut = &buffer;
-    if (tex.textures.empty() || !clut || size_t(clut->offset) + 1024 > copy.size()) return;
-    const auto decode = [&] {
-        gt3r::GsMemory gs;
-        tex.upload(copy, gs);
-        return tex.decode(gs, 0);
-    };
-    const gt3r::Tex1::Image image = decode();
-    for (u32 k = 0; k < 256; ++k) {
-        u32 x = 0, y = 0;
-        gt3r::csm1_position(k, x, y);
-        u8* at = &copy[clut->offset + 4 * (y * 16 + x)];
-        flow_palette[k] = u32(at[0]) | u32(at[1]) << 8 | u32(at[2]) << 16 | u32(std::min(255, at[3] * 2)) << 24;
-        at[0] = u8(k), at[1] = at[2] = 0, at[3] = 0x80;
-    }
-    const gt3r::Tex1::Image indices = decode();
-    if (indices.width != image.width || indices.rgba.size() != image.rgba.size()) return;
-    flow_index.resize(size_t(image.width) * image.height);
-    for (size_t k = 0; k < flow_index.size(); ++k) flow_index[k] = u8(indices.rgba[k]);
-    flows = {make_texture(image), float(image.width), float(image.height)};
+    gt3r::Tex1::Image image;
+    if (monitor.load(set, image)) flows = {make_texture(image), float(image.width), float(image.height)};
 }
 
 // 0x393718 .. 0x393E50: the energy's flows, lit along their eight colors of the picture's palette in waves (three a second), and the
 // store's eighths, at (26, 425).
 void PrologueHud::Impl::draw_flows(const Extra& e, float opacity) {
-    if (!flows.texture) return;
-    flow_phase = float(std::fmod(double(flow_phase) + 3 * step, 1.0));
-    std::array<u32, 256> colors = flow_palette;
-    struct Flow {
-        u32 row, start, count;
-        bool up;
-        std::array<float, 3> color;
-    };
-    const std::array<float, 3> orange{0.99f, 0.39f, 0.01f}, green{0.2f, 0.93f, 0.11f}, yellow{0.98f, 0.89f, 0}, none{};
-    const int motor = (e.hybrid_flags >> 1) & 3, store = (e.hybrid_flags >> 4) & 3;
-    const Flow list[] = {{0xD, 0, 8, false, e.hybrid_flags & 1 ? orange : none},
-                         {0xC, 0, 8, motor == 1, motor == 1 ? green : motor == 2 ? yellow : none},
-                         {0xB, 0, 8, false, e.hybrid_flags & 8 ? orange : none},
-                         {0xA, 1, 1, false, store == 1 ? green : store == 3 ? yellow : none},
-                         {0xA, 0, 1, false, store == 2 ? yellow : none}};
-    for (const Flow& f : list)
-        for (u32 k = 0; k < f.count; ++k) {
-            const float x = float(k) / float(f.count) + (f.up ? flow_phase : -flow_phase);
-            const float v = (std::sin(x * 2 * kPi) * 0.5f + 0.5f) * 255;
-            colors[f.row * 16 + f.start + k] = u32(v * f.color[0]) | u32(v * f.color[1]) << 8 | u32(v * f.color[2]) << 16 | 0xFF000000u;
-        }
-    for (u32 k = 0; k < 8; ++k) colors[0x90 + k] = float(k + 1) / 8 <= e.hybrid_store ? 0xFF00E3FAu : 0xFF202020u;
-    std::vector<u32> pixels(flow_index.size());
-    for (size_t k = 0; k < pixels.size(); ++k) pixels[k] = colors[flow_index[k]];
-    SDL_UpdateTexture(flows.texture, nullptr, pixels.data(), int(flows.w) * 4);
+    if (!flows.texture || !monitor.loaded()) return;
+    SDL_UpdateTexture(flows.texture, nullptr, monitor.pixels(e.hybrid_flags, e.hybrid_store, step).data(), monitor.width() * 4);
     draw_picture(flows, {left_of(26, flows.w, 4), 425 - flows.h, flows.w, flows.h}, 0x80FFFFFF, opacity);
 }
 
 // 0x391110: the pedals of a replay's monitor, the brake left and the throttle right: a dark box each, a bar up it to the lesser of the
 // pedal's last two values, fading out to the greater, and the sign under it.
+// Ours: with the player's clutch bound (Extra::clutch_shown) a clutch box comes first, left of the brake, its sign a "C" in
+// the display's message font (sw_20) and its bar light blue.
 void PrologueHud::Impl::draw_pedals(const hr::HudRow& row, const Extra& e, float opacity) {
-    const float w = row.w, h = row.h, x = left_of(row.x, 2 * w + 4, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
+    const int first = e.clutch_shown ? 0 : 1, boxes = 3 - first;
+    const float w = row.w, h = row.h, x = left_of(row.x, float(boxes) * w + float(boxes - 1) * 4, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
     const float sign = float(int(w - 4) * 16 / 22), bar = h - sign - 8;
-    const std::array<float, 2> now{std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
-    for (int k = 0; k < 2; ++k) {
-        const float left = x + float(k) * (w + 4);
+    const std::array<float, 3> now{std::clamp(e.clutch, 0.0f, 1.0f), std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
+    for (int k = first; k < 3; ++k) {
+        const float left = x + float(k - first) * (w + 4);
         fill({left, y, w, h}, 0x80000000, opacity * 0.5f);
         fill({left + 2, y + 2, w - 4, bar}, 0x80202020, opacity);
-        const Picture& p = picture(k ? "replay_sign_accel" : "replay_sign_brake");
-        draw_picture(p, {left + 2, y + h - sign - 4, w - 4, sign}, 0x80FFFFFF, opacity);
+        if (k == 0) {
+            const FontSpec f = font("sw_20", 85);
+            text(f, left + (w - width(f, "C")) / 2, y + h - 5, 0x80FFFFFF, opacity, "C");
+        } else {
+            const Picture& p = picture(k == 2 ? "replay_sign_accel" : "replay_sign_brake");
+            draw_picture(p, {left + 2, y + h - sign - 4, w - 4, sign}, 0x80FFFFFF, opacity);
+        }
         const float lo = std::min(now[size_t(k)], pedals[size_t(k)]), hi = std::max(now[size_t(k)], pedals[size_t(k)]);
-        const u32 color = k ? 0x802BCC49 : 0x800000F0;
+        const u32 color = k == 0 ? 0x80E3B896 : k == 2 ? 0x802BCC49 : 0x800000F0;
         const float bottom = y + 2 + bar, at_lo = bottom - bar * lo, at_hi = bottom - bar * hi;
         fill({left + 2, at_lo, w - 4, bottom - at_lo}, color, opacity);
         const Rgba8 c = gs(color, opacity), none = gs(color, 0);
@@ -949,6 +912,9 @@ void PrologueHud::draw(Ui& ui, const HudState& s, const Extra& e) {
         default: break;
         }
     }
+    // Ours: a bound clutch's pedals' monitor while driving, where a replay's display has it (the live modes have no row).
+    if (e.live && e.clutch_shown && !e.guide)
+        if (const hr::HudRow* row = hr::hud_row(hr::HudMode::Replay, hr::HudPart::AccelBrake, 0, view)) m.draw_pedals(*row, e, opacity);
 }
 
 } // namespace gt4r

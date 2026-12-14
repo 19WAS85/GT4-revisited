@@ -471,7 +471,11 @@ nothing behind that layer, even through its transparent spots. That color is lai
 times a slope weight (full for surfaces up to 85° from facing along the axle, none from 89°); the showroom alpha is kept. Layers
 drawn over others (added, multiplied, laid on a surface already drawn) and reflection passes are neither read nor written. The
 cars named in the save folder's `car wheel texture choice.txt` (Developer tools' Car wheel texture choice) keep the showroom
-picture whole.
+picture whole. Many menus' rims also carry a highlight layer added over the rim, lit by the
+specular-only program whose byte is not clamped (`scene::Material::specular_local`, the GS taking its low 8 bits); made for
+the showroom's light, under a course's stronger one it passes 255 and each channel wraps on its own, so in a race it is
+drawn as an ordinary clamped highlight (`clamp_rim_highlights`: the lights' specular terms alone from the infinite viewer, the
+shininess four times the layer's: in the lighting's exponent steps 16 for a layer's shininess of 3 up, 8 from 1.5, else 4).
 
 **The far level** (level 2) draws the wheels as shapes of the body, binding with callback 46
 the wheel set's last texture set (its far level's turning face) to slot 2; no wheel or brake
@@ -671,8 +675,13 @@ brake state, the per-wheel values and the lamp level into the model; drawing is:
   [course.md](course.md); the count is 0x38E7F8's, +0x230) throws a shadow from each: the race's car draw
   (`RacePS2Base::vf112` 0x340950) sets each lamp's direction and color (0x38F168) and draws model 1 alone through
   `RaceCarModel::vf26` (0x390728 → 0x451EE0 → 0x4524B8), lifted 0.02 m with the projection change at 0.005 m, then the rest
-  through 0x451D18 without model 1. One car (🔎 the one followed) has all its lamps' shadows, the others two at most. With
-  fewer lamps 0x451D18 draws them all. Nothing else calls 0x451EE0: no menu draws through it. ❓ Here the lamps' shadows
+  through 0x451D18 without model 1. Each lamp's shadow (0x38F168): the colour its car-light record gives (`Env0`
+  +0xD0 + 0x80 x kind, +0x60..+0x68, 0 on all six night courses) over +0x38, the alpha the record's +0x6C x the lamp's
+  strength (0x38E7F8; a lamp that is a direction, at full), the second factor 1, the direction away from the lamp
+  x +0xA78. After them the race sets the course's colour, alpha and factor again (0x38F240) for model 2 and the rest. One
+  car (a camera's, +0x2880: here the one the view is about) has all its lamps' shadows, the others the two strongest
+  (0x340DD0). With fewer than two lamps 0x451D18 draws them all, the course's shadow.
+  Here: as the program does (`race::car_light`, `race::keep_two_casts`, `CarVisual::Shadow::lamp_rgb`). Nothing else calls 0x451EE0: no menu draws through it. ❓ Here the lamps' shadows
   take 0.008 m as the others do. The race draws the shadows after the course and before any car. Drawn:
   - model 1 flattened onto y = 0 along the light: x += lx x y, z += lz x y, y = 0, (lx, lz)
     the race's light vector taken into that frame; colour offset = the race's shadow colour,
@@ -680,11 +689,13 @@ brake state, the per-wheel values and the lamp level into the model; drawing is:
   - model 2 (the shape under the car) with the same colour and the shadow alpha;
   - model 3 when the course's headlamp-pool brightness is above 0 (`Env0` +0x58 🔎), with
     that as its alpha.
-  ❓ The light vector and shadow colour are globals of the race (0x8465A0, 0x8465B0); their
-  source in the course has not been read. The race view here takes the shared engine's fields
-  of `Env0` for them (+0xA60 colour, +0xA6C alpha, +0xA70 / +0xA74 / +0xA78 direction and
-  length) and for model 1's second factor the lit shade factor +0xAB0 at face value (2.0 on Tsukuba), each car's
-  share of it where the road is shaded (`CarLight::shadow`), the alpha held at 1 past it. ✔ In a PCSX2 GS dump of
+  The light vector, the shadow colour and alpha and model 1's second factor are globals of the race (0x8465A0, 0x8465B0
+  RGBA, 0x8465C0), set before each car's shadows (0x38F240): the colour `Env0` +0xA60..+0xA68 over the picture's scale
+  +0x38 (the picture is multiplied by it afterwards, [course.md](course.md) "The picture's scale": the colour comes out as
+  the course gives it), the alpha +0xA6C as it is, the second factor the road's light under the car (0x3983E0), the
+  direction from +0xA70 / +0xA74 / +0xA78. Here: the same colour over the scale where the engine multiplies the picture,
+  and for the second factor the lit shade factor +0xAB0 at face value (2.0 on Tsukuba), each car's share of it where the
+  road is shaded (`CarLight::shadow`), the alpha held at 1 past it. ✔ In a PCSX2 GS dump of
   the original (Tsukuba by day, a chase view): the two shapes go to the GS in one draw state, model 1's vertices then
   model 2's, with alpha 107 / 128 inside model 1 and 53 / 128 inside model 2 (both falling to 0 at their outer edges):
   2.0 to 1, the lit factor at face value (over +0x38 it came out half as dark). The state: untextured, Gouraud, fogged

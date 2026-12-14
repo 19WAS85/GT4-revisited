@@ -325,12 +325,12 @@ and shows one, chosen from a **panel layout** number (0x3A18A8, 0x3A1970):
 | 1 | The other views (the chase views, the TV view); every two-player half above / below; a replay's other cameras that show meters | `RaceSimplePanel` (member 0xD58) | 320, 464, 640, 0 (2, 1) | Status message 320, 430, w 240 (2, 1); text line 320, 430, w 240 (2, 1); `RaceSteeringDisplay` (0x10E4) 320, 450, 85 x 85 (2, 2) |
 | 2 | Display mode 1 | `RaceSimplePanel`, reduced | 320, 463, 640, 0 (2, 1) | Status message 320, 400 (2, 1); tool tip bar (0x2DA0) 0, 480, 640 x 42 (0, 1) |
 | 3 | Two players side by side | `RaceSimplePanel`, split form | 213, 464, 426, 0 (6, 1) | Status message 203, 380 (6, 1); text line 203, 410, w 240 (6, 1) |
-| 4 | A car the program's hybrid test accepts (🔎 the Prius), outside replays | `RacePriusPanel` (member 0x39FC; `meter_prius_base_*`, 406 x 42) | 617, 459, 406 x 42 (1, 1) | Text line 24, 360, w 280 (4, 1) |
+| 4 | A car with the hybrid one-speed box (gearbox kind 3, 0x368398), outside replays | `RacePriusPanel` (member 0x39FC; `meter_prius_base_*`, 406 x 42) | 617, 459, 406 x 42 (1, 1) | Text line 24, 360, w 280 (4, 1) |
 
 The layout number: 1 for kind 8, 3 for kind 9, 2 for display mode 1; otherwise the view's (0 or
 1; in a replay the camera's, 0 for the car's in-car place alone), 1 when the display's test 0x3A1EE0 holds (its parts' bit 0x4
 while the display's byte +0x48 is 0 or 3), 4 for the hybrid car, and 1 again for a car with a flag
-of its own (0x3F9018, 🔎 not identified). Here: `screen_race.cpp` `driver_view`.
+of its own (0x3F9018, 🔎 not identified). Here: `screen_race.cpp` `driver_view` and `hybrid`.
 
 A panel places its parts itself when it is given its rectangle (constants in the panels' code,
 0x3A9008 and 0x3A7AB8). Below, L / R / C are the left edge, right edge and middle of the
@@ -456,6 +456,36 @@ options `race_display_meter`, `race_display_steering`, `race_display_g_meter`,
 `race_display_suggested_gear`, `race_display_map`, `race_display_time`, `race_display_lap`,
 `race_display_position` (the display's flag words at +0x5C / +0x60) decide; not read.
 
+### The hybrid's panel: `RacePriusPanel`
+
+Panel layout 4, for a car whose gearbox is the hybrid one-speed box (kind 3, the driveline's +0x12: 0x368398). The rectangle is
+617, 459, 406 x 42 with anchors (1, 1) (0x3A1970), so L = 211, R = 617, B = 459. The panel places its parts itself (vf7
+0x3A9F00) and draws them (vf6 0x3AA0A8):
+
+| Part (member) | Class | Drawn | x, y | Anchors |
+|---|---|---|---|---|
+| Base (+0x10) | picture | `meter_prius_base_kmph` or `meter_prius_base_mph`, color 1, 1, 1 | L, B - 42 | 0, 0 |
+| Speed (0x3C) | `RaceDigitalSpeedmeter` | `hc_20*108,108`, 0x80E3B896 | R - 300, B - 12 | 1, 1 |
+| Mileage (0x74) | `RaceGasMileageDisplay` | `hc_20*108,108`, 0x80B58F43: the value of 0 .. 99.9 x 10 rounded, as a tens digit (a space for 0), the units, a point and the tenths (0x3A99F0) | R - 145, B - 12 | 1, 1 |
+| Fuel (0xE0) | `RaceGasConsumptionDisplay` | `hc_20*108,108`, 0x800363FD: the value of 0 .. 9.999 x 1,000, `%4d` (0x3A9B90) | R - 36, B - 12 | 1, 1 |
+| Stability lamp (+0x24C) | picture | `meter_prius_vsc`, 0x800099FF | R, B | 1, 1 |
+| Brake lamp (+0x250) | picture | `meter_prius_brake`, 0x800000C8 | L, B | 0, 1 |
+| Energy monitor (0x150) | `RacePriusHybridDisplay` | `prius_monitor`, its palette relit | 26, 455 | 0, 1 |
+
+The figures end at their pens on the baseline (pen flags 2). Each picture `RaceDisplay::vf2` feeds the panel (0x39E704 ..
+0x39E898):
+
+- **Mileage**: the car's economy value (0x3684E8: F + 0x4BE, the display's figure of the last 30 steps, `rules_fuel.h`) x 0.1;
+  with a flag of the race's set (+ 0x1F85D, 🔎 which race) the value worked out from F + 0x4C4 / + 0x4C8 instead.
+- **Fuel**: the fuel burnt, F + 0x4C0, in the economy's unit (0x368518 → 0x472A78).
+- **The lamps** (0x39E2B4, 0x39E340): the stability lamp's byte is ASCC's status (car + 0x6FC, F + 0x5F8) by the table
+  0x6A0690 (0, 1, 3): 1 draws it at half, 3 blinking (+0x22C: 0.2 s periods lit for half, up at once and out in 0.07 s);
+  the brake lamp's is the handbrake past 0.25 (0x344658) by the table 0x6A06A0 (0, 2), drawn in full when not 0.
+- **The monitor** (0x368420): the box's flags (car + 0x790) as four values: bit 0, bits 1-2, bit 3, bits 4-5; and its store
+  (0x368498: car + 0x78C x 8, rounded) x 0.125. The monitor lights its palette's rows 0xD, 0xC, 0xB and 0xA's first two by
+  them in waves, three a second (0x3AA268), and the store's eight entries from 0x90 in 0x8000E3FA, the rest 0x80202020
+  (0x3AA6E8).
+
 ### Digital speed (`RaceDigitalSpeedmeter`)
 
 Font `GT4meter#1`, color 0x80E3B896, text `"%3d"`, pen flags 2: the text **ends** at
@@ -526,8 +556,11 @@ dial maximum:
 | any (the limit is 0x7FFFFFFF, which this processor compares as the largest number) | `rev_18000` | 2000 - 18000 |
 
 **Red zone**: a ring sector behind the face from the red line's angle to a1, between radii
-0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in steps of about 10 degrees (at least 2),
-drawn twice at alpha opacity / 3. No sector when the red line is at or past the dial's end.
+0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in (its sweep in degrees x 36 / 360, whole)
+equal steps, at least 2, drawn twice at alpha opacity / 3. No sector when the red line is at or
+past the dial's end. ✔ Seen: the Ford Ka '01's zone in the original's in-car view at Tsukuba
+averages (101, 19, 24) over the dark road, as two passes at a third make it (one pass at two
+thirds would be about 15 brighter); the needle's middle likewise matches copies at a sixth.
 
 **Speedometer face** (0x3EB860; tables 0x6A3C88 for km/h, four rows, and 0x6A3C50 for mph,
 three; rows of 12 bytes: `f32` limit, `f32` range maximum, `u32 ->` the picture's name): from the dial's top speed S, the first of `speed_80km`
@@ -543,9 +576,14 @@ rings only (the "km" / "mph" in their names is not a unit); the unit is the sepa
   program would use the car's own red line value / 100.
 - Dial maximum (rpm) = `ENGINE` row +0x6E (u8) x 1000 when not 0; **it is 0 in every row of
   the US disc**, and then the maximum is ((the car's rev limit in rpm + 900) / 1000, whole)
-  x 1000. 🔎 The rev limit there is a u16 of the car's run-time state (+0x200), most likely
-  `ENGINE` +0x51 x 100 after the tuning parts: with that, the faces come out as 8000 for 282
-  engines, 7000 for 210, 9000 for 149, 10000 for 33, 6000 for 26.
+  x 1000. The rev limit there is a u16 of the car's run-time state (+0x200), the engine
+  block's (+0x134) rev limit +0xCC: the spec's rev limit x 100, at least its shift limit x 100
+  + 200 ([specs/physics.md](../specs/physics.md), Engine), after the tuning parts. So the Lister
+  Storm V12 Race Car '99, 7000 for both in its `ENGINE` row, runs to 7200 and shows `rev_8000`
+  with its red zone from 7000; the `ENGINE` rev limit alone would give it `rev_7000` with the red
+  line at the dial's end and no red zone. The program keeps both results in the car's run-time
+  state as bytes: +0x1074 the red line / 100, +0x1075 the dial maximum / 1000
+  (`RaceWorld::car_rev_dial`).
 - Dial top speed: N x 80 km/h, or N x 50 mph, with N = int(top speed x 1.1 / 22.2222) + 1
   kept within 2 .. 4, where the top speed (m/s) is a float of the car's run-time state
   (+0xFD8, 🔎 the estimate the program makes from the gearing). So the faces used are 160,
@@ -839,7 +877,7 @@ picture from the front at an angle (RaceDisplay +0x8 + 8 x the car, from RaceDis
 0's car at half its scale, ❓ judged against the original's picture, the car whole and clear of the gap's words), the box's left 89 units (a lap gap 82) left of the event line and its
 middle 22 below it, 2.85 s with fades of 0.15 s. ✔ The original's section time following the Peugeot (the same reference). Here
 (`screen_race.cpp`, after the display): beside a section time's or a lap line's gap, the car first through that split or line
-on that lap, with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
+on that lap, every car's picture made once into a texture of the box's size on the screen as the race loads (`RaceWorld::prepare_gap_pictures`), with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
 chase race: the Beetle's picture by "+ 0'14.384" at lap 1 and by "+ 0'25.374" over FINISH); ❓ the car's state test is not made.
 
 ## The two-player halves

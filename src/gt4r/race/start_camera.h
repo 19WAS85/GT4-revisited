@@ -72,8 +72,9 @@ public:
     // The view now; false when the camera has no shot. `car_body`: the followed car's body frame now (Prologue's path runs in it),
     // `grid_place` its place on the grid (Prologue's path by it).
     bool pose(ViewPose& out, const gt3r::render::Mat4* car_body = nullptr, int grid_place = 0) const;
-    // The seconds of the dissolve this step begins (Prologue's; 0 none).
-    float dissolve() const { return prologue_.dissolve(); }
+    // The seconds of the dissolve this step begins (0 none): Prologue's, or the race's motion ending (1 s, its last picture
+    // fading over the race's own view; a replay's ends without one).
+    float dissolve() const { return prologue_.dissolve() > 0 ? prologue_.dissolve() : dissolve_; }
     // Which clip plays (-1 none).
     int clip() const { return clip_; }
     float clip_time() const { return t_; }
@@ -87,6 +88,7 @@ private:
     int left_ = 0; // steps
     int clip_ = -1;
     float t_ = 0;
+    float dissolve_ = 0;
     course::Vec3 grid_pos_, car_pos_;
     float grid_heading_ = 0, car_heading_ = 0;
 };

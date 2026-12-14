@@ -62,6 +62,10 @@ std::string game_zone_of(const std::string& region) {
     return region == "us" ? "US" : region == "uk" ? "EU" : region == "kr" ? "KR" : region == "cn" ? "CN" : "JP";
 }
 
+std::string dealer_lists_file(const std::string& region) {
+    return "projects/gtmode/" + game_zone_of(region) + "_carlist.adc";
+}
+
 void GameState::option_defaults(const std::string& region) {
     options.clear();
     for (const Default& d : kDefaults) options[d.name] = d.value;
@@ -366,8 +370,9 @@ int GameState::add_car(GarageEntry e) {
 }
 
 void GameState::suspend_series(bool keep) {
-    // A series left before any race of it counted has no label (race_finished names it): there is nothing to take up
-    // again, so it is closed and the home page shows no championship under way.
+    // The record is written whatever the races run (0x119BD8: its label, races run, race count and six entrants, also with
+    // none run), the series' label being set at the sequence's start (start_quick_work, 0x3EF0E8). Only a series with no
+    // label (none started) has nothing to take up again: it is closed, and the home page shows no championship under way.
     if (series.label.empty()) keep = false;
     suspended = keep;
     if (!keep) return void(series = {}); // (closed: retired or run to its end; entered again it starts anew)

@@ -18,6 +18,7 @@
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/save/card_image.h"
 
+#include "gt4r/save/host_files.h"
 #include "gt4r/save/memory_card.h"
 #include "disc/core_image.h"
 
@@ -157,20 +158,8 @@ float ProgramRandom::next01() {
 
 // ---- Database
 
-// The car database's name tables for a menus' language (CAR_NAME_<language>; Europe's disc has british, french, german,
-// italian and spanish; Portuguese has none and takes the British English ones ❓).
-static std::string database_language(const std::string& code) {
-    if (code == "JP") return "japanese";
-    if (code == "GB" || code == "PT") return "british";
-    if (code == "FR") return "french";
-    if (code == "DE") return "german";
-    if (code == "IT") return "italian";
-    if (code == "ES") return "spanish";
-    if (code == "KR") return "korean";
-    if (code == "CN") return "chinese";
-    if (code == "TW") return "big5";
-    return "american";
-}
+// The car database's name tables for a menus' language (db::names_language).
+static std::string database_language(const std::string& code) { return db::names_language(code); }
 
 db::SpecDb* Database::get(const RuntimeConfig& config) {
     const std::string want = database_language(rt ? rt->language() : config.language);
@@ -200,6 +189,7 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         language = want;
         db = std::make_unique<db::SpecDb>(rt->reader(), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, language);
         db->set_names(names.makers, names.tuners, names.countries); // (a mod car's maker by its name; the mods' makers numbered after them)
+        db->set_dealer_lists(dealer_lists_file(rt->region()));
         use_mod_makers(*this);
         cars = db->cars();
         for (size_t i = 0; i < cars.size(); ++i) by_label[cars[i].label] = i;
@@ -1217,8 +1207,7 @@ save::Result GameNatives::load_game() {
 save::GameSave& GameNatives::card2() {
     if (!card2_save) {
         std::string dir = config.data_dir.empty() ? std::string() : config.data_dir + "/memorycard2";
-        std::error_code ec;
-        if (!dir.empty() && !std::filesystem::is_directory(dir, ec)) dir.clear();
+        if (!dir.empty() && !host::is_dir(dir)) dir.clear();
         card().connected(); // (the first card's set-up: the product)
         const save::SaveLibrary games = library();
         // Without a console's card: another saved game, the one saved last.
@@ -1389,9 +1378,8 @@ Value GameNatives::make_card_manager(Args a) {
         if (!console) return 7999; // (8,000 is the scripts' unformatted card)
         if (!real()) return s->card.free_kb;
         s32 used = 1 + std::max(0, self->card().used_kb());
-        std::error_code ec;
         for (const std::string& f : saved_replays(self->rt.data_dir()))
-            if (!f.ends_with(".gt4rrep")) used += s32((std::filesystem::file_size(f, ec) + 1023) / 1024);
+            if (!f.ends_with(".gt4rrep")) used += s32((host::size(f).value_or(0) + 1023) / 1024);
         used += photos_kb(self->rt);
         return std::max(0, 8000 - used);
     };

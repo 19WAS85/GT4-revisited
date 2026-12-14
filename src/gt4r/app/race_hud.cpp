@@ -1,5 +1,6 @@
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/app/race_hud.h"
+#include "gt4r/app/race_hybrid_monitor.h"
 #include "formats/pcsx2_textures.h"
 #include "gt4r/app/kanji_cells.h"
 #include "gt4r/menu/kanji_font.h"
@@ -159,9 +160,16 @@ struct RaceHud::Impl {
     // the gear it last showed, and each part's last time.
     race::Blinker gear_blinkers[2] = {race::suggested_gear_blinker(), race::suggested_gear_blinker()};
     race::Blinker lamp_blinkers[2] = {race::shift_lamp_blinker(), race::shift_lamp_blinker()};
+    race::Blinker wrong_way_blinkers[2] = {race::wrong_way_blinker(), race::wrong_way_blinker()};
+    // The hybrid panel's monitor (its picture relit each frame), its last time, and the stability lamp's blinker.
+    HybridMonitor monitor;
+    Picture monitor_picture;
+    bool monitor_read = false;
+    double monitor_time = 0, hybrid_lamp_time = 0;
+    race::Blinker hybrid_lamp = race::hybrid_lamp_blinker();
     float gear_fade[2] = {};
     int gear_shown[2] = {};
-    double gear_time[2] = {}, lamp_time[2] = {};
+    double gear_time[2] = {}, lamp_time[2] = {}, wrong_way_time[2] = {};
     // Seconds since a part's last frame (none when the race's clock went back or stood still, at most 0.1).
     static float since(double now, double& last) { return float(std::clamp(now - std::exchange(last, now), 0.0, 0.1)); }
     // Touch screens: the chase panel's groups tied to the right and to the left side, drawn smaller where the controls leave them
@@ -339,6 +347,7 @@ struct RaceHud::Impl {
         return {};
     }
     void draw_chase_panel(const HudState& s);
+    void draw_hybrid_panel(const HudState& s);
     void draw_driver_panel(const HudState& s);
     void draw_bars(const HudState& s, float x, float y);
     void draw_suggested_gear(const DisplayRect& box, const HudState& s);
@@ -351,6 +360,7 @@ struct RaceHud::Impl {
     void draw_dial(const DisplayRect& at, const std::string& face, const DialShape& shape, float value, float min, float max, float a0,
                    float a1, float red_from, float& last_angle, float opacity);
     void draw_gear(const DisplayRect& box, const HudState& s);
+    void draw_clutch(const DisplayRect& box, const HudState& s);
     void draw_small_parts(const HudState& s, bool driver);
     void draw_shift_lamp(const HudState& s, bool driver);
     void draw_odometer(const HudState& s);
@@ -448,6 +458,8 @@ void RaceHud::set_language(App& app, const std::string& language) {
     for (auto& [name, p] : m.pictures)
         if (p.texture) SDL_DestroyTexture(p.texture);
     m.pictures.clear();
+    if (m.monitor_picture.texture) SDL_DestroyTexture(m.monitor_picture.texture);
+    m.monitor_picture = {}, m.monitor = {}, m.monitor_read = false;
     m.pack.reset();
     m.pack_file = std::move(*file);
     m.pack.emplace(menu::ImagePack::parse(m.pack_file));
@@ -462,6 +474,7 @@ RaceHud::~RaceHud() {
         if (t) SDL_DestroyTexture(t);
     if (impl_->map_texture) SDL_DestroyTexture(impl_->map_texture);
     if (impl_->course_logo.texture) SDL_DestroyTexture(impl_->course_logo.texture);
+    if (impl_->monitor_picture.texture) SDL_DestroyTexture(impl_->monitor_picture.texture);
     for (auto& [key, t] : impl_->movie_textures)
         if (t) SDL_DestroyTexture(t);
     for (auto& [key, t] : impl_->gradient_textures)
@@ -881,8 +894,22 @@ void RaceHud::Impl::draw_top(const HudState& s) {
         f.shift_y = 240;
         shifted.emplace(f);
     }
+    const float sx = s.split == 2 ? 203.0f - race::anchor_push(game_area::side()) : 320.0f;
+    const float sy = s.split == 1 ? 430.0f - 240 : s.split == 2 ? 380.0f : s.driver_view ? 348.0f : 430.0f;
+    const int h = s.half & 1;
+    const float dt = since(s.time, wrong_way_time[h]);
+    race::Blinker& wb = wrong_way_blinkers[h];
+    const bool show_wrong = s.wrong_way && (s.status.empty() || s.status_opacity <= 0) && !s.bspec && !s.replay;
+    if (show_wrong && wb.count == 0) wb.phase = 0;
+    wb.set(show_wrong ? -1 : 0, false);
+    wb.step(dt);
     if (!s.status.empty() && s.status_opacity > 0)
-        draw_text(font("hn_20R"), s.split == 2 ? 203.0f - race::anchor_push(game_area::side()) : 320.0f, s.split == 1 ? 430.0f - 240 : s.split == 2 ? 380.0f : s.driver_view ? 348.0f : 430.0f, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status);
+        draw_text(font("hn_20R"), sx, sy, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status);
+    else if (wb.level > 0) {
+        // Wrong-way no-entry sign (RaceDisplay::vf28 0x39D868, status message 0x228C): centered on (sx, sy).
+        const Picture& pic = picture("GT4_meter_texture_wrongway");
+        draw_picture(pic, {sx - pic.w * 0.5f, sy - pic.h * 0.5f, pic.w, pic.h}, 0x80FFFFFFu, o * wb.level);
+    }
 }
 
 // The lap's line, the middle message and the A-spec points: on their own times, not under the display's fade (the single
@@ -991,6 +1018,14 @@ void RaceHud::draw_map_box(float cx, float cy, float size, std::span<const Lette
     }
 }
 
+// Ours: the bound clutch's bar (HudState::clutch_shown), a dark track filled left to right in the meters' blue as far as
+// the pedal is pressed in.
+void RaceHud::Impl::draw_clutch(const DisplayRect& box, const HudState& s) {
+    fill(box, 0x30, 0x30, 0x30, s.opacity);
+    const float clutch = std::clamp(s.clutch, 0.0f, 1.0f);
+    fill({box.x, box.y, box.w * clutch, box.h}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), s.opacity);
+}
+
 // The gear in its pale box (RaceShiftPositionDisplay::vf5 0x3A6DE0, vf11 0x3A6D60): in the meters' font, black, the meters'
 // blue x 1.5 x the flash of a new gear (a ramp of 0.15 s); at half while the clutch is open ("R" reverse, "C" a stepless
 // gearbox; the font's "K" draws N).
@@ -1039,6 +1074,7 @@ void RaceHud::Impl::draw_chase_panel(const HudState& s) {
     const FontSpec meter = font("GT4meter", 100, 1);
     const DisplayPlace speed{0, R - 59, B - 26, 0, 0, right, 1};
     draw_text(meter, race::place_x(speed, true), float(speed.y), kEndsAtPen, kMeterBlue, o, speed_text(s));
+    if (s.clutch_shown) draw_clutch(race::place_rect({0, 320, B - 14, 38, 3, 2, 1}, 38, 3, true), s);
     draw_gear(race::place_rect({0, R - 114, B - 44, 24, 26, right, 0}, 24, 26, true), s);
     draw_suggested_gear(race::place_rect({0, R - 143, B - 45, 44, 32, right, 0}, 44, 32, true), s);
     // The rev bar: the unlit bar in black at half strength, the lit part over it, and a red line
@@ -1053,6 +1089,47 @@ void RaceHud::Impl::draw_chase_panel(const HudState& s) {
                vertex(x1, y1, 0x99, 0, 0, a), vertex(x0, y1, 0x99, 0, 0, a)});
     group.reset();
     draw_small_parts(s, false);
+}
+
+// A hybrid's panel (RacePriusPanel: placed 0x3A9F00, drawn 0x3AA0A8) in place of the others, its rectangle 617, 459, 406 x 42 tied to
+// its right and bottom edges (0x3A1970) and its parts placed from them (L 211, R 617, B 459): the base picture at the top left; the
+// speed, the mileage and the fuel (hc_20 at 108 %) ending at R - 300, R - 145 and R - 36 on the line B - 12; the stability lamp at
+// the bottom right (0x800099FF: at half while the control is on, blinking while it acts), the brake's at the bottom left
+// (0x800000C8, the handbrake past 0.25); the energy monitor (RacePriusHybridDisplay) with its bottom left at 26, 455.
+void RaceHud::Impl::draw_hybrid_panel(const HudState& s) {
+    const float o = s.opacity;
+    constexpr float R = 617, B = 459, W = 406, H = 42, L = R - W;
+    draw_picture(picture(mph ? "meter_prius_base_mph" : "meter_prius_base_kmph"), {L, B - H, W, H}, kNeutral, o);
+    const FontSpec f = font("hc_20", 108);
+    draw_text(f, R - 300, B - 12, kEndsAtPen, kMeterBlue, o, speed_text(s));
+    // (0x3A99F0: x 10 rounded, of 0 .. 99.9; the tens a space when 0)
+    const int tenths = int(std::clamp(s.hybrid_mileage, 0.0f, 99.9f) * 10 + 0.5f);
+    const char mileage[] = {char(tenths / 100 > 0 ? '0' + tenths / 100 : ' '), char('0' + tenths % 100 / 10), '.', char('0' + tenths % 10), 0};
+    draw_text(f, R - 145, B - 12, kEndsAtPen, 0x80B58F43u, o, mileage);
+    // (0x3A9B90: thousandths of the liters, of 0 .. 9.999)
+    char fuel[16];
+    std::snprintf(fuel, sizeof fuel, "%4d", int(std::clamp(s.hybrid_fuel, 0.0f, 9.999f) * 1000));
+    draw_text(f, R - 36, B - 12, kEndsAtPen, 0x800363FDu, o, fuel);
+    hybrid_lamp.step(since(s.run_time, hybrid_lamp_time));
+    hybrid_lamp.set(s.hybrid_lamp == 3 ? -1 : 0, false);
+    const Picture& lamp = picture("meter_prius_vsc");
+    draw_picture(lamp, {R - lamp.w, B - lamp.h, lamp.w, lamp.h}, 0x800099FFu, o * (s.hybrid_lamp == 3 ? hybrid_lamp.level : s.hybrid_lamp * 0.5f));
+    const Picture& brake = picture("meter_prius_brake");
+    draw_picture(brake, {L, B - brake.h, brake.w, brake.h}, 0x800000C8u, o * (s.hybrid_brake ? 1.0f : 0.0f));
+    if (!monitor_read && pack) {
+        monitor_read = true;
+        try {
+            gt3r::Tex1::Image image;
+            if (const menu::ImagePack::Entry* e = pack->find("image/prius_monitor.png"); e && monitor.load(pack->read(*e), image))
+                monitor_picture = {make_texture(image), float(image.width), float(image.height)};
+        } catch (const std::exception& e) {
+            LOG_WARN("Race display: picture prius_monitor: %s", e.what());
+        }
+    }
+    const float dt = since(s.run_time, monitor_time);
+    if (!monitor_picture.texture) return;
+    SDL_UpdateTexture(monitor_picture.texture, nullptr, monitor.pixels(s.hybrid_flags, s.hybrid_store, dt).data(), monitor.width() * 4);
+    draw_picture(monitor_picture, {26, 455 - monitor_picture.h, monitor_picture.w, monitor_picture.h}, kNeutral, o);
 }
 
 // The panels' smaller parts at the places the panels give them (docs/formats/race_display.md
@@ -1177,16 +1254,16 @@ void RaceHud::Impl::draw_dial(const DisplayRect& at, const std::string& face, co
     if (red_from < max) {
         const float from = race::needle_angle(std::max(red_from, min), min, max, a0, a1), to = a1 + 90;
         const float r0 = 0.6833f * radius, r1 = r0 + 0.3109f * radius;
-        const int steps = std::max(2, int((to - from) / 10.0f + 0.5f));
+        const int steps = std::max(2, int((to - from) / 10.0f)); // (about 10 degrees a step, whole steps, at least 2)
         std::vector<SDL_Vertex> v;
         for (int k = 0; k < steps; ++k) {
             const SDL_FPoint d0 = dir(from + (to - from) * float(k) / float(steps)), d1 = dir(from + (to - from) * float(k + 1) / float(steps));
-            const float a = opacity * 2.0f / 3.0f;
+            const float a = opacity / 3.0f;
             const SDL_Vertex q[4] = {vertex(cx + d0.x * r0, cy + d0.y * r0, 0x99, 0, 0, a), vertex(cx + d0.x * r1, cy + d0.y * r1, 0x99, 0, 0, a),
                                      vertex(cx + d1.x * r1, cy + d1.y * r1, 0x99, 0, 0, a), vertex(cx + d1.x * r0, cy + d1.y * r0, 0x99, 0, 0, a)};
             v.insert(v.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
         }
-        triangles(v);
+        triangles(v), triangles(v); // (twice, each at a third)
     }
     draw_picture(picture(face), at, 0x80999999u, opacity); // (the face is drawn a fifth brighter than its picture)
     // The needle: a strip from behind the pivot to near the rim, bright along its middle, drawn
@@ -1199,7 +1276,7 @@ void RaceHud::Impl::draw_dial(const DisplayRect& at, const std::string& face, co
         const float a = last_angle + (angle - last_angle) * float(k + 1) / float(copies);
         const SDL_FPoint d = dir(a), n{-d.y, d.x};
         const float n0 = shape.tail * radius, n1 = shape.tip * radius, w0 = shape.base_width * radius, w1 = shape.tip_width * radius;
-        const float alpha = opacity * 0.3f; // (five copies: together about five sixths)
+        const float alpha = opacity / 6.0f; // (each copy a sixth, blended over the last: at rest about three fifths)
         const SDL_Vertex base_l = vertex(cx + d.x * n0 + n.x * w0, cy + d.y * n0 + n.y * w0, 0x40, 0, 0, alpha), base_m = vertex(cx + d.x * n0, cy + d.y * n0, 0xC8, 0, 0, alpha),
                          base_r = vertex(cx + d.x * n0 - n.x * w0, cy + d.y * n0 - n.y * w0, 0x40, 0, 0, alpha);
         const SDL_Vertex tip_l = vertex(cx + d.x * n1 + n.x * w1, cy + d.y * n1 + n.y * w1, 0x40, 0, 0, alpha), tip_m = vertex(cx + d.x * n1, cy + d.y * n1, 0xC8, 0, 0, alpha),
@@ -1225,7 +1302,7 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
     if (const race::DialFace* f = race::pick_face(speed_faces, float(steps) * (mph ? 50.0f : 80.0f)))
         draw_dial(race::place_rect({0, C - 168, B - 100, 130, 100, 0, 0}, 130, 100, true), f->picture, {.ox = 1}, std::fabs(s.speed) * unit, f->min, f->max, 56,
                   276, 1e30f, needle_from[0], o);
-    if (const race::DialFace* f = race::pick_face(rev_faces, race::rev_dial_maximum(s.rev_limit)))
+    if (const race::DialFace* f = race::pick_face(rev_faces, s.rev_dial))
         draw_dial(race::place_rect({0, C + 168, B - 100, 130, 100, 1, 0}, 130, 100, true), f->picture, {.ox = -1}, s.rpm, f->min, f->max, 84, 304, s.red_line,
                   needle_from[1], o);
     // The boost gauge (RaceBoostmeter, the panel's flag +0x1A: a car with a turbocharger), right of the rev counter, 8 further
@@ -1245,6 +1322,7 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
     // The tire diagram (the panel's member 0xB0C) left of the plate, in a race that wears its tires.
     draw_tires(s, {0, C - 294, B + 13, 40, 68, 0, 1});
     draw_at(mph ? "mph" : "kmph", {0, C, B - 24, 28, 9, 2, 1}, kNeutral, o);
+    if (s.clutch_shown) draw_clutch({float(C - 19), float(B - 14), 38, 3}, s);
     draw_small_parts(s, true);
     draw_bars(s, float(C - 168), float(B - 100));
 }
@@ -1458,7 +1536,8 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     }
     if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
     if (!s.show_meter) return;
-    if (s.driver_view) impl_->draw_driver_panel(s);
+    if (s.hybrid) impl_->draw_hybrid_panel(s);
+    else if (s.driver_view) impl_->draw_driver_panel(s);
     else impl_->draw_chase_panel(s);
 }
 

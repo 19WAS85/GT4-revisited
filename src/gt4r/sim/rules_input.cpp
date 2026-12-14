@@ -111,15 +111,17 @@ PadFrame PadFrame::from_bytes(const u8* b) {
     f.steer = gt3r::s16(w16(4)), f.b6 = b[6], f.nitrous = b[7];
     f.throttle = w16(8), f.brake = w16(0xA), f.back = w16(0xC), f.third = w16(0xE);
     std::memcpy(f.buttons.data(), b + 0x10, 16);
+    f.clutch = b[0x1F];
     return f;
 }
 
 void PadFrame::to_bytes(u8* b) const {
     auto w16 = [&](int o, u16 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8); };
-    b[0] = flags, b[1] = kind, b[2] = u8(shift), b[3] = count;
+    b[0] = flags, b[1] = kind, b[2] = u8(shift), b[3] = flags & kPadClutch ? u8(16) : count;
     w16(4, u16(steer)), b[6] = b6, b[7] = nitrous;
     w16(8, throttle), w16(0xA, brake), w16(0xC, back), w16(0xE, third);
     std::memcpy(b + 0x10, buttons.data(), 16);
+    b[0x1F] = clutch;
 }
 
 void post_mail(PadFrame& frame, PadMail& mail, s8 control, bool player) {
@@ -591,7 +593,8 @@ void lean_steer(ex::Car& c, sim::Extra& xx, const PadTables& t, const SteerTable
     else if (next_cmd < -full) c.steer_cmd = -full, rate = k0;
 }
 
-void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
+void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal) {
+    c.pedal.on = 0;
     if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) {
         c.clutch_req = k0;
         return;
@@ -604,6 +607,16 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style) {
         c.reverse_req = 0;
         c.shift_req = 0;
         return;
+    }
+    // Ours: a bound clutch pedal (PadFrame::clutch). Pressed at all, it sets the clutch; let all the way out, the clutch is
+    // worked as without one (it opens below idle and under the brake at a standstill).
+    if (pedal && style == 1 && (f.flags & kPadClutch)) {
+        c.pedal.on = 1;
+        c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
+        if (c.pedal.engage < kOne) {
+            c.clutch_req = c.pedal.engage;
+            return;
+        }
     }
     if (style == 6 && (f.shift != 0 || h(f.back) != 0)) {
         c.clutch_req = k0;
@@ -776,7 +789,7 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         one_speed_creep(c, f);
         return;
     }
-    pad_clutch(c, f, style);
+    pad_clutch(c, f, style, clutch_pedal_works(xx.drive.d));
     if (!stepless(c.p.d)) return;
     // a stepless box creeps: the throttle at least what holds the engine 500 rpm above idle
     if (!(c.handbrake < kHandbrakeHeld) && !(kWalk <= gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed))) return;

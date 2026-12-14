@@ -10,6 +10,7 @@
 #include "render/deferred_uploads.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <system_error>
 
@@ -31,13 +32,89 @@ float rd_float(ByteSpan d, size_t o) {
 }
 } // namespace
 
+// Ours: the lids of the cars' reflection sky (slot 23) drawn before the rest of it. Several courses' skies there (Laguna Seca's,
+// Yosemite's, Route 5's...) are a band of strips up to some 67-74 degrees with a flat quad laid across under its top, farther out
+// than the band (Laguna Seca's corners 1.05 m from the centre, the band 0.84-0.93 m), last in the packet. The original draws the sky
+// with depth writes and the depth test, so the nearer band covers the quad wherever both are seen and the quad shows only through
+// the band's open top. Here the sky has no depth writes (DrawItem::background) and draws in packet order: drawn last, the quad
+// covered the band from about 47 degrees up with the one dark texel spot it samples, a dark square on a roof seen from above.
+// Drawn first, it fills only the band's open top, as in the original.
+// A lid: an opaque triangle above the eye within 14 degrees of level, no corner of it higher than the top of the rest of the
+// opaque sky (the band), the band open at the top (its top below 85 degrees). Domes closed at the pole and box-shaped skies
+// with a ceiling (Times Square's) are left as they are; so are skies whose lid already comes first (Suzuka's, Capri's...).
+static void reflection_sky_lids_first(scene::Model& m, const std::string& label) {
+    constexpr u32 kBlended = scene::kAlphaBlend | scene::kAdditive;
+    auto elevation = [](const float* q) { // (sine)
+        const float r = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        return r > 0 ? q[1] / r : 0.0f;
+    };
+    auto level = [](const scene::Mesh& mesh, const u32* t) {
+        const float* a = mesh.vertices[t[0]].pos;
+        const float* b = mesh.vertices[t[1]].pos;
+        const float* c = mesh.vertices[t[2]].pos;
+        const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+        const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        return len > 0 && std::fabs(n[1]) > 0.97f * len && a[1] + b[1] + c[1] > 0;
+    };
+    float band_top = -1;
+    for (const scene::Mesh& mesh : m.meshes)
+        for (const scene::Primitive& p : mesh.primitives)
+            if (!(p.flags & kBlended))
+                for (u32 i = 0; i + 2 < p.index_count; i += 3)
+                    if (const u32* t = &mesh.indices[p.first_index + i]; !level(mesh, t))
+                        for (int k = 0; k < 3; ++k) band_top = std::max(band_top, elevation(mesh.vertices[t[k]].pos));
+    if (band_top < 0 || band_top >= std::sin(85.0f * 3.14159265f / 180)) return;
+    int moved = 0;
+    for (scene::Mesh& mesh : m.meshes) {
+        auto lid = [&](const u32* t) {
+            if (!level(mesh, t)) return false;
+            for (int k = 0; k < 3; ++k)
+                if (elevation(mesh.vertices[t[k]].pos) > band_top + 1e-3f) return false;
+            return true;
+        };
+        // Within each primitive its lid triangles first, then the primitives made only of lids before the others.
+        std::vector<bool> all_lid(mesh.primitives.size(), false);
+        for (size_t pi = 0; pi < mesh.primitives.size(); ++pi) {
+            scene::Primitive& p = mesh.primitives[pi];
+            if (p.flags & kBlended) continue;
+            std::vector<u32> lids, rest;
+            for (u32 i = 0; i + 2 < p.index_count; i += 3) {
+                const u32* t = &mesh.indices[p.first_index + i];
+                std::vector<u32>& to = lid(t) ? lids : rest;
+                to.insert(to.end(), t, t + 3);
+            }
+            if (lids.empty()) continue;
+            all_lid[pi] = rest.empty();
+            // (only where a lid follows something else of the primitive: order changed)
+            if (!rest.empty() && !std::equal(lids.begin(), lids.end(), mesh.indices.begin() + p.first_index)) {
+                std::copy(lids.begin(), lids.end(), mesh.indices.begin() + p.first_index);
+                std::copy(rest.begin(), rest.end(), mesh.indices.begin() + p.first_index + lids.size());
+                moved += int(lids.size() / 3);
+            }
+        }
+        std::vector<size_t> order(mesh.primitives.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::stable_partition(order.begin(), order.end(), [&](size_t i) { return all_lid[i]; });
+        std::vector<scene::Primitive> prims;
+        for (size_t i = 0; i < order.size(); ++i) {
+            prims.push_back(mesh.primitives[order[i]]);
+            if (order[i] != i && all_lid[order[i]]) moved += int(mesh.primitives[order[i]].index_count / 3);
+        }
+        mesh.primitives = std::move(prims);
+    }
+    if (moved) LOG_INFO("Course %s: %d lid triangles of the reflection sky drawn first", label.c_str(), moved);
+}
+
 std::unique_ptr<render::GpuModel> CourseScene::build(render::GpuContext& ctx, int slot, const std::string& label, bool keep,
-                                                     bool sheen, scene::Model* out, AnimatedSet* animated, bool cluts) {
-    return build_set(ctx, file_.section(data_, slot), label, keep, sheen, out, animated, cluts);
+                                                     bool sheen, scene::Model* out, AnimatedSet* animated, bool cluts,
+                                                     void (*adjust)(scene::Model&, const std::string&)) {
+    return build_set(ctx, file_.section(data_, slot), label, keep, sheen, out, animated, cluts, adjust);
 }
 
 std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx, ByteSpan s, const std::string& label, bool keep,
-                                                         bool sheen, scene::Model* out, AnimatedSet* animated, bool cluts) {
+                                                         bool sheen, scene::Model* out, AnimatedSet* animated, bool cluts,
+                                                         void (*adjust)(scene::Model&, const std::string&)) {
     const bool gtm1 = gt3r::has_magic(s, "GTM1"); // (Prologue's courses in Gran Turismo 3's table)
     if (!mdls::is_mdls(s) && !gtm1) return nullptr;
     // Scenery as the shared engine decodes its own: the programs' render state kept, cut-out
@@ -93,6 +170,7 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
             animated->gpu->keep_geometry();
         }
     }
+    if (adjust) adjust(m, label);
     std::unique_ptr<render::GpuModel> gpu;
     if (!m.meshes.empty()) gpu = std::make_unique<render::GpuModel>(ctx, m, keep);
     clut_animations_.add(gpu.get(), std::move(clut_sets));
@@ -106,6 +184,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     env_ = gt3r::race::SunParams::from_env0(env);
     color_scale_ = course::scenery_color_scale(env);
     scenery_fix_ = course::scenery_multiply_fix(env);
+    smoke_division_ = course::smoke_picture_division(env);
     if (std::optional<course::Runway> road = course::course_road(file_, data_)) road_ = std::move(*road); // (RNW4, or Prologue's GTRW)
 
     scene::Model scenery;
@@ -218,7 +297,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
         gadgets_ = {};
     }
     env_scenery_ = build(ctx, course::kSlotEnvironment, name + "/env", false, false, nullptr, nullptr, true);
-    env_sky_ = build(ctx, course::kSlotEnvSky, name + "/env_sky", false, false);
+    env_sky_ = build(ctx, course::kSlotEnvSky, name + "/env_sky", false, false, nullptr, nullptr, false, reflection_sky_lids_first);
 
     vis_[size_t(View::Race)] = gt3r::course::Visibility::parse(file_.section(data_, course::kSlotWorldVis));
     vis_[size_t(View::Mirror)] = gt3r::course::Visibility::parse(file_.section(data_, course::kSlotWorldVis + 1));
@@ -1045,6 +1124,7 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
             render::DrawItem it{scenery_.get(), {}, 0};
             it.nodes = &g.nodes;
             it.fade = g.weight;
+            it.fade_leaving = g.leaving;
             it.in_order = it.in_order_join = true;
             it.frame_alpha = true;
             it.lights = lights;

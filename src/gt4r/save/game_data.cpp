@@ -7,6 +7,7 @@
 #include "gt4r/save/codec.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 
 namespace gt4r::save {
@@ -277,10 +278,10 @@ Bytes write_game(const GameState& s, const Codes& codes) {
     put_text(b, kChampionship, 0x20, s.suspended_racecode);
     b[kChampionship + 0x20] = u8(s.suspended), b[kChampionship + 0x21] = u8(s.suspended_session);
     if (s.championship_rest.size() == 0x66) std::memcpy(b.data() + kChampionship + 0x22, s.championship_rest.data(), 0x66);
-    // A championship left in the middle (0x119BD8): its race count, then its six entrants
-    // (u64 the car's code, s32 the paint, s32 the points).
+    // A championship left in the middle (0x119BD8): its last race's number from 0 (the series' +0x174, which 0x3EF0E8 makes
+    // the label's race count - 1), then its six entrants (u64 the car's code, s32 the paint, s32 the points).
     if (s.suspended && s.series.label == s.suspended_racecode) {
-        b[kChampionship + 0x22] = u8(s.series.race_count);
+        b[kChampionship + 0x22] = u8(std::max(0, s.series.race_count - 1));
         for (size_t k = 0; k < 6; ++k) {
             const GameState::Series::Entrant e = k < s.series.entrants.size() ? s.series.entrants[k] : GameState::Series::Entrant{};
             const size_t o = kChampionship + 0x28 + 0x10 * k;
@@ -496,7 +497,11 @@ bool read_game(ByteSpan p, GameState& s, const Codes& codes, std::vector<int>* r
     // A championship kept without a race code has nothing to take up: it is read as closed.
     if (s.suspended && s.suspended_racecode.empty()) s.suspended = false, s.suspended_session = 0;
     if (s.suspended) {
-        s.series.label = s.suspended_racecode, s.series.races_run = s.suspended_session, s.series.race_count = p[kChampionship + 0x22];
+        // (The race count from the label, as 0x3EF0E8 makes it: its third and fourth digits from the end. The byte the record
+        // keeps is the last race's number from 0; a save holding the count there reads the same.)
+        const std::string& l = s.suspended_racecode;
+        const int count = l.size() >= 6 && std::isdigit(u8(l[l.size() - 4])) && std::isdigit(u8(l[l.size() - 3])) ? (l[l.size() - 4] - '0') * 10 + (l[l.size() - 3] - '0') : 0;
+        s.series.label = s.suspended_racecode, s.series.races_run = s.suspended_session, s.series.race_count = count > 0 ? count : p[kChampionship + 0x22] + 1;
         for (size_t k = 0; k < 6; ++k) {
             const size_t o = kChampionship + 0x28 + 0x10 * k;
             s.series.entrants.push_back({get64(p, o), s32(get32(p, o + 8)), s32(get32(p, o + 12))});

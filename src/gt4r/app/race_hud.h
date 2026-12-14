@@ -20,7 +20,7 @@ namespace gt4r {
 // What the display shows this frame.
 struct HudState {
     float speed = 0;                  // metres per second
-    float rpm = 0, red_line = 7000, rev_limit = 7500;
+    float rpm = 0, red_line = 7000, rev_dial = 8000; // (rev_dial: the rev counter's maximum, which picks its face)
     float top_speed = 70;             // metres per second: the speedometer's face
     int gear = 1;                     // -1 reverse, 0 neutral
     bool clutch_closed = true;        // the clutch is locked (0x343BE0): the gear's digit in full, else at half
@@ -38,6 +38,7 @@ struct HudState {
     std::vector<Dot> cars;            // every car's place on the course; the first is the player's
     std::vector<int> letters;         // a network race: each car's letter (0 "A" .. 5 "F", its entry), in place of the dots
     double time = 0;                  // seconds since the race began, for the pulsing marker
+    double run_time = 0;              // seconds of the physics' steps (the countdown's too): the hybrid panel's animations
     std::string message;              // the big middle message ("3", "START", "FINISH"); UTF-8
     float message_opacity = 0;
     std::string event;                // the line under the times ("L1/3   1'23.456")
@@ -51,6 +52,7 @@ struct HudState {
     std::string status;               // the status line over the panel ("FULL THROTTLE"); UTF-8
     float status_opacity = 0;
     bool status_red = false;          // (a penalty's seconds)
+    bool wrong_way = false;           // the wrong-way no-entry sign on status line 0x228C (RaceDisplay::vf28)
     std::string points_title, points_line; // the A-spec points' two lines (0x39C570, 0x39C6D0)
     float points_opacity = 0;
     bool fuel_on = true; // the race counts fuel (its gauge over the chase views)
@@ -69,7 +71,8 @@ struct HudState {
     float opacity = 1;                // of the whole display
     // The panels' smaller parts.
     float lateral_g = 0;              // the G meter's value in g: the sideways push felt (+ right: the point to the right)
-    float throttle = 0, brake = 0;    // the pedals, 0..1
+    float throttle = 0, brake = 0, clutch = 0; // the pedals, 0..1 (the clutch: how far it is pressed in)
+    bool clutch_shown = false;        // a clutch is bound and the gearbox is manual: its bar under the speed
     int suggested_gear = -1;          // the gear the car's driver would take for the corner ahead (-1 none)
     bool suggested_blink = false;     // the driver is braking for it (D +0x41): the suggested gear blinks
     bool shift_lamp = false;          // the engine past the gearbox's up-shift revolutions: the shift lamp blinks
@@ -81,6 +84,13 @@ struct HudState {
     // pressure (F +0x508: 1 at full throttle without boost, 1 + the boost under it).
     bool turbo = false;
     float boost = 0;
+    // A hybrid's panel (RacePriusPanel, panel layout 4) in place of the meters: a car with the hybrid one-speed box (gearbox kind 3)
+    // outside replays. Its box's flags (sim::rules::HybridState) and store 0 .. 1, the mileage (km per liter), the fuel burnt
+    // (liters), the stability lamp (0 off, 1 at half, 3 blinking) and the handbrake past 0.25.
+    bool hybrid = false;
+    u8 hybrid_flags = 0, hybrid_lamp = 0;
+    float hybrid_store = 0, hybrid_mileage = 0, hybrid_fuel = 0;
+    bool hybrid_brake = false;
     // The tire diagram, drawn only in a race that wears its tires (RaceTireWearDisplay's flag):
     // each wheel's color by its wear level (front left, front right, rear left, rear right), and
     // B-spec's pit command waiting ("P" lit, the box saying "Pit Stop").

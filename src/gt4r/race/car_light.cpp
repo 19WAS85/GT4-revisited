@@ -8,6 +8,14 @@ namespace gt4r::race {
 
 using gt3r::render::Vec3;
 
+// The cast shadow's factor from the road's light under the car, against the open's (0x3983E0).
+static float day_shadow(const course::Runway& road, const gt3r::race::SunParams& env, const Vec3& at, float y_max) {
+    float sun = 1, sky = 1;
+    if (!road.light_at(at.x, at.z, y_max, sun, sky)) return 1.0f;
+    const float full = env.shadow_factor(1, 1);
+    return full > 0 ? std::clamp(env.shadow_factor(sun, sky) / full, 0.0f, 1.0f) : 1.0f;
+}
+
 CarLight car_light(const course::Runway& road, const gt3r::race::SunParams& env, const Vec3& at, float y_max) {
     CarLight out;
     if (!env.has_env || road.gtrw) return out;
@@ -87,7 +95,13 @@ CarLight car_light(const course::Runway& road, const gt3r::race::SunParams& env,
             out.lights.diffuse[k][i] = type.diffuse[size_t(i)] * p.w;
             out.lights.specular[k][i] = type.specular[size_t(i)] * p.w;
         }
-        out.casts.push_back({Vec3{-p.dir.x, 0, -p.dir.z} * env.shadow_len, type.shadow_alpha * p.w});
+        out.casts.push_back({Vec3{-p.dir.x, 0, -p.dir.z} * env.shadow_len, type.shadow_alpha * p.w, p.type});
+    }
+    // The lamps' shadows take the place of the course's only with two or more lamps on the car (RacePS2Base::vf112 0x340DC4);
+    // with fewer, the course's shadow by the road's light under it (0x38F240).
+    if (out.casts.size() < 2) {
+        out.lamps = false, out.casts.clear();
+        out.shadow = day_shadow(road, env, at, y_max);
     }
     return out;
 }

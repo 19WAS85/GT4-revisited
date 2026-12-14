@@ -2,11 +2,11 @@
 
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/jpeg.h"
+#include "gt4r/save/host_files.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 
 namespace gt4r::menu {
 
@@ -84,16 +84,12 @@ Value out_usb(Runtime& rt) {
     if (!rt.photo_picture || rt.photo_picture->jpeg.empty() || rt.data_dir().empty()) return Value::string("ERROR");
     namespace fs = std::filesystem;
     const fs::path dir = fs::path(rt.data_dir()) / "photos";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
+    host::make_dirs(dir.string());
     for (int i = 1; i < 10000; ++i) {
         char name[16];
         std::snprintf(name, sizeof name, "img%04d.jpg", i);
-        if (fs::exists(dir / name, ec)) continue;
-        std::ofstream out(dir / name, std::ios::binary);
-        const Bytes& j = rt.photo_picture->jpeg;
-        out.write(reinterpret_cast<const char*>(j.data()), std::streamsize(j.size()));
-        return Value::string(out ? "OK" : "ERROR");
+        if (host::exists((dir / name).string())) continue;
+        return Value::string(host::write((dir / name).string(), rt.photo_picture->jpeg) ? "OK" : "ERROR");
     }
     return Value::string("ERROR");
 }

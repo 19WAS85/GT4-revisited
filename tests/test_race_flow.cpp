@@ -290,6 +290,15 @@ TEST(race_start_motion_disc) {
                 at_car.step(), away.step(), ++steps;
             }
             CHECK(steps == 660);
+            // An 8 s license hold (480 steps): a demonstration runs under replay_start_camera1 (480 + 60 = 540 steps), a live
+            // run under start_camera1 (480 - 60 = 420 steps).
+            race::StartCamera lic_live, lic_demo;
+            lic_live.begin(&start, false, 480, grid, car);
+            lic_demo.begin(&replay, true, 480, far, car);
+            int live_steps = 0, demo_steps = 0;
+            while (lic_live.active()) lic_live.step(), ++live_steps;
+            while (lic_demo.active()) lic_demo.step(), ++demo_steps;
+            CHECK(live_steps == 420 && demo_steps == 540);
         }
     }
     if (!courses) SKIP("no Gran Turismo 4 disc");
@@ -1139,4 +1148,100 @@ TEST(race_session_best_lap_splits) {
     CHECK(best.section_gap(0, 20500) == 0 && best.section_gap(1, 41200) == 0 && best.lap_gap(64000) == 0);
     best.reset();
     CHECK(!best.section_gap(0, 20500) && !best.lap_gap(64000));
+}
+
+// The start's middle message (0x39D390, 0x39E9B0) counted by the car's own release: the race's count and the car's own
+// start count together (a mission's car waiting on after the race's count).
+TEST(race_countdown_with_car_start_count) {
+    // A 10 s standing start (600 steps) with no wait of the car's own: 4 shows once the display is full and the opening
+    // shots are over, for 0.8 s with no fade; never while they run.
+    const race::CountdownMessage four = race::countdown_message(241, 600, true, -1, true);
+    CHECK(!four.start && four.seconds == 4 && four.steps == 0 && four.hold == 0.8f && four.fade == 0);
+    CHECK(race::countdown_message(241, 600, false, -1, true).seconds == 0);
+    CHECK(race::countdown_message(301, 600, true, -1, true).seconds == 5);
+    // 3, 2 and 1 whatever the display: 0.8 s and a fade of 0.15 s.
+    const race::CountdownMessage three = race::countdown_message(181 - 52, 600, false, -1, true);
+    CHECK(!three.start && three.seconds == 3 && three.steps == 52 && three.hold == 0.8f && three.fade == 0.15f);
+    // Not before its second comes up: 9 is not written in a 600-step count's first step.
+    CHECK(race::countdown_message(600, 600, true, -1, true).seconds == 0);
+    // START at the release.
+    const race::CountdownMessage go = race::countdown_message(0, 600, true, 0, true);
+    CHECK(go.start && go.steps == 0 && go.hold == 1.0f && go.fade == 0.15f);
+    CHECK(!race::countdown_message(1, 600, true, -1, true).start && !race::countdown_message(0, 0, true, 0, false).start);
+
+    // A car waiting 123 s of its own after a 10 s count (7,380 + 600 steps): its seconds count on past the race's count,
+    // with no START until its own release.
+    constexpr int kTotal = 600 + 7380;
+    CHECK(race::countdown_message(181 + 7380, kTotal, false, -1, true).seconds == 0); // (the opening shots still on)
+    const race::CountdownMessage m126 = race::countdown_message(181 + 7380, kTotal, true, -1, true);
+    CHECK(!m126.start && m126.seconds == 126 && m126.steps == 0);
+    const race::CountdownMessage m123 = race::countdown_message(7381, kTotal, true, -1, true); // (the race's count at 1)
+    const race::CountdownMessage m123b = race::countdown_message(7379, kTotal, true, -1, true); // (run out: the car's own)
+    CHECK(m123.seconds == 123 && m123.steps == 0 && m123b.seconds == 123 && m123b.steps == 2 && !m123b.start);
+    CHECK(race::countdown_message(241, kTotal, true, -1, true).seconds == 4);
+    const race::CountdownMessage m3 = race::countdown_message(181, kTotal, true, -1, true);
+    CHECK(m3.seconds == 3 && m3.fade == 0.15f);
+    CHECK(!race::countdown_message(1, kTotal, true, -1, true).start && race::countdown_message(0, kTotal, true, 0, true).start);
+}
+
+TEST(scenic_camera_hides_cars) {
+    // No car is drawn under the scenic shots (CameraDesigner +0x16D, read by vf30 0x37CA2C).
+    race::ReplayScript empty;
+    race::ScenicCamera cam;
+    cam.reset(&empty);
+    race::ViewPose out;
+    CHECK(!cam.pose(out) && !out.cars_hidden);
+
+    race::ReplayScript script;
+    race::ReplayRecord r;
+    r.kind = 0, r.end = 5.0f;
+    r.eye[0].keys = {{0.0f, 10.0f}};
+    r.eye[1].keys = {{0.0f, 5.0f}};
+    r.eye[2].keys = {{0.0f, 20.0f}};
+    r.look[0].keys = {{0.0f, 0.0f}};
+    r.look[1].keys = {{0.0f, 1.0f}};
+    r.look[2].keys = {{0.0f, 0.0f}};
+    r.lens.keys = {{0.0f, 45.0f}};
+    script.records.push_back(r);
+    cam.reset(&script);
+    CHECK(cam.pose(out) && out.cars_hidden);
+
+    // blend_poses treats a change in cars_hidden as a camera cut.
+    race::ViewPose shown = out;
+    shown.cars_hidden = false;
+    shown.eye = {11.0f, 5.0f, 20.0f};
+    const race::ViewPose blended = race::blend_poses(out, shown, 0.5f);
+    CHECK(!blended.cars_hidden && std::fabs(blended.eye.x - 11.0f) < 1e-4f);
+}
+
+TEST(race_flow_last_and_best_lap_per_car) {
+    // B-spec Race Monitor BARn.TIME shows each car's latest completed lap (0x3DAA9C: entry +0x11DC)
+    // while BARn.BEST shows its best lap (0x3DAD04: 0x35E3F0). Verify both stay distinct on slower laps.
+    Field field({20.0f, 18.0f}, 10.0f);
+    race::RaceFlow flow;
+    race::FlowSetup s;
+    s.lap_length = kLap, s.laps = 3;
+    flow.begin(s, field.cars);
+    CHECK(flow.car(0).last_lap_ms < 0 && flow.car(0).best_lap_ms < 0);
+    // Complete lap 1 (fast), then slow car 0 down for lap 2.
+    while (flow.car(0).laps_done < 1) {
+        field.step();
+        flow.step(field.cars);
+    }
+    const s64 lap1_car0 = flow.car(0).last_lap_ms;
+    CHECK(lap1_car0 > 0 && flow.car(0).best_lap_ms == lap1_car0);
+    field.speed[0] = 15.0f;
+    while (flow.car(0).laps_done < 2) {
+        field.step();
+        flow.step(field.cars);
+    }
+    const s64 lap2_car0 = flow.car(0).last_lap_ms;
+    CHECK(lap2_car0 > lap1_car0);
+    CHECK(flow.car(0).best_lap_ms == lap1_car0);
+    // Car 1 also tracks its own latest and best lap independently.
+    while (flow.car(1).laps_done < 1) {
+        field.step();
+        flow.step(field.cars);
+    }
+    CHECK(flow.car(1).last_lap_ms > 0 && flow.car(1).best_lap_ms == flow.car(1).last_lap_ms);
 }

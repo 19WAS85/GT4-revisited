@@ -948,7 +948,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             c.control = in.computer ? gt3r::s8(in.control) : 0;
             ex::PadFrame e;
             e.flags = f.flags, e.kind = f.kind == 6 && !prologue_ ? 4 : f.kind, e.shift = f.shift, e.steer = f.steer, e.throttle = f.throttle;
-            e.brake = f.brake, e.back = f.back, e.third = f.third;
+            e.brake = f.brake, e.back = f.back, e.third = f.third, e.clutch = f.clutch;
             if (in.computer || (prologue_ && c.driver_kind == 1)) { // (a player's car its driver brings to the line: 0x3DED50)
                 if (prologue_) prologue::pad_watched(c, e, *prologue_, prologue_cars_[i].special_row);
                 computer_outputs();
@@ -1045,6 +1045,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
     // (❓ the race flow counts its countdown down after the step)
     if (countdown_ > 0) --countdown_;
     if (!countdown) ++steps_;
+    ++run_steps_;
 }
 
 void Session::step(std::span<const race::CarInput> inputs, float dt) {
@@ -1341,7 +1342,7 @@ std::unique_ptr<Session> Session::solo(size_t car) const {
     s->crossings_set_ = crossings_set_;
     if (car < back_.size()) s->back_ = {back_[car]};
     s->loose_ = loose_, s->course_kind_ = course_kind_, s->course_road_ = course_road_;
-    s->steps_ = steps_;
+    s->steps_ = steps_, s->run_steps_ = run_steps_;
     return s;
 }
 

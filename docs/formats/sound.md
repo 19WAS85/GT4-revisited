@@ -746,7 +746,8 @@ course's emitters by list.
   once in a run, unless the type is -1; the license tests' (RaceLicense 0x3BC528) and the driving trainings'
   (RaceTrainingBase 0x3ED180) virtual is empty: they run without music. At the player's finish
   RaceDisplay's virtual +36 (0x3A0228) posts code 11; the license tests' display (0x3BD330) posts 0x14 only
-  while its word +0x20 is 2 ❓, nothing in a test. A test's result posts (0x3E1C80) 0x15 (license_goal) for
+  while its word +0x20 (the race's mode, set by RaceDisplay::vf8 0x39B3C0 from RaceLicense::vf38 0x3BC2D8) is 2
+  (replay / demonstration), nothing in a live test. A test's result posts (0x3E1C80) 0x15 (license_goal) for
   the ranks 1 and 2, 0x16 (silver) for 3, 0x17 (bronze) for 4 and 5, or code 11 where the virtual +0x300
   answers 9 or 10, and a failed one (0x3E1EA0) 0x18 (license_failed); both fade the race's master to 0
   over a second (0x391DC8). RaceBase's virtuals +89 and +90 post -3 and -2.

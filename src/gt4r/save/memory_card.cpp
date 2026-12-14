@@ -1,6 +1,7 @@
 #include "gt4r/save/memory_card.h"
 
 #include "gt4r/save/codec.h"
+#include "gt4r/save/host_files.h"
 #include "gt4r/save/prologue_data.h"
 
 #include <chrono>
@@ -8,7 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
+#include <sstream>
 #include <random>
 
 namespace gt4r::save {
@@ -112,9 +113,8 @@ std::string GameSave::mod_records_file() const { return card_.empty() ? std::str
 void GameSave::write_mod_records(const GameState& s) const {
     const std::string path = mod_records_file();
     if (path.empty()) return;
-    std::error_code ec;
-    if (s.mod_race_units.empty()) return void(fs::remove(path, ec));
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (s.mod_race_units.empty()) return void(host::remove_all(path));
+    std::ostringstream out;
     char line[32];
     std::snprintf(line, sizeof line, "key %08X\n", s.garage_key);
     out << "GT4R mod event records\n" << line;
@@ -123,13 +123,14 @@ void GameSave::write_mod_records(const GameState& s) const {
         std::snprintf(line, sizeof line, " %08X\n", word);
         out << code << line;
     }
+    host::write_text(path, out.str());
 }
 
 void GameSave::read_mod_records(GameState& s) const {
     s.mod_race_units.clear();
     const std::string path = mod_records_file();
     if (path.empty()) return;
-    std::ifstream in(path, std::ios::binary);
+    std::istringstream in(host::read_text(path).value_or(""));
     std::string header, word, key;
     if (!std::getline(in, header) || header != "GT4R mod event records" || !(in >> word >> key) || word != "key") return;
     if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return; // (another game's: a save made or copied in since)
@@ -139,24 +140,13 @@ void GameSave::read_mod_records(GameState& s) const {
 
 std::optional<Bytes> GameSave::read(const std::string& file) const {
     if (folder_.empty()) return std::nullopt;
-    std::ifstream in(folder_ + file, std::ios::binary);
-    if (!in) return std::nullopt;
-    return Bytes(std::istreambuf_iterator<char>(in), {});
+    return host::read(folder_ + file);
 }
 
 bool GameSave::write(const std::string& file, ByteSpan data) const {
     if (folder_.empty()) return false;
-    std::error_code ec;
-    fs::create_directories(folder_, ec);
-    const std::string path = folder_ + file, tmp = path + ".new";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        out.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-        if (!out) return false;
-    }
-    fs::rename(tmp, path, ec);
-    return !ec;
+    host::make_dirs(folder_);
+    return host::write_safely(folder_ + file, data);
 }
 
 std::string GameSave::icon_path() const { return prologue_ ? "icon/gamedata.ico" : "icon/GT4_Gamedata.ico"; }
@@ -188,24 +178,21 @@ Result GameSave::save_prologue(GameState& s, const std::string* title) {
 
 bool GameSave::earlier_japan() const {
     if (layout_ != Layout::Japan || prologue_) return false;
-    std::error_code ec;
-    if (fs::exists(folder_ + "garage", ec)) return false;
+    if (host::exists(folder_ + "garage")) return false;
     const std::optional<Bytes> file = read(name_);
     return file && valid_prologue(*file);
 }
 
 int GameSave::exists() const {
     if (!connected()) return -1;
-    std::error_code ec;
-    return fs::exists(folder_ + name_, ec) ? 0 : 1;
+    return host::exists(folder_ + name_) ? 0 : 1;
 }
 
 int GameSave::used_kb() const {
     if (exists() != 0) return -1;
     // The folder's files in KB, plus one KB a two entries and one (0x1CC3C0).
     int total = 0, entries = 0;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(folder_, ec)) total += kb(size_t(e.file_size(ec))), ++entries;
+    for (const host::HostDirEntry& e : host::entries(folder_)) total += kb(e.dir ? 0 : size_t(e.size)), ++entries;
     return total + (entries + 1) / 2 + 1;
 }
 
@@ -388,10 +375,9 @@ Bytes GameSave::payload(const GameState& s) const { return prologue_ ? write_pro
 
 Result GameSave::remove() {
     if (!connected()) return Result::NoCard;
-    std::error_code ec;
-    fs::remove_all(folder_, ec);
-    if (!ec) fs::remove(mod_records_file(), ec), ec.clear();
-    return ec ? Result::DeviceError : Result::Ok;
+    if (!host::remove_all(folder_)) return Result::DeviceError;
+    host::remove_all(mod_records_file());
+    return Result::Ok;
 }
 
 } // namespace gt4r::save
