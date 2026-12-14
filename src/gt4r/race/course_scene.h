@@ -174,6 +174,9 @@ public:
     // The weight of the frame's second multiply, on the sky, the backdrop, the scenery and the road's reflection (Env0 +0x3C,
     // course::scenery_multiply_fix): 127 on the disc's courses.
     int scenery_fix() const { return scenery_fix_; }
+    // The division of the course's smaller picture of the tire smoke (course::smoke_picture_division, Env0 +0x914 / +0x91C): 2 on
+    // `ss_gion` and `tsukuba_wet`, 1 elsewhere.
+    int smoke_division() const { return smoke_division_; }
     const course::Runway& road() const { return road_; }
     // The cones and boards where the road file puts them (still: ❓ the program knocks them about).
     const Gadgets& gadgets() const { return gadgets_; }
@@ -223,6 +226,7 @@ private:
     gt3r::race::SunParams env_;
     float color_scale_ = 1;
     int scenery_fix_ = 128;
+    int smoke_division_ = 1;
     mutable AnimatedSet animated_; // the scenery's (its shapes made as views ask for them: make_animated)
     AnimatedSet animated_sky_;     // the sky's (aeroplanes and their trails)
     gt3r::race::ClutAnimations clut_animations_; // the scenery's, the backdrop's, the sky's and the reflection picture's
