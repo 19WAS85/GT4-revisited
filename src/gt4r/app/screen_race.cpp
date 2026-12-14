@@ -1070,6 +1070,10 @@ public:
         session_best_.reset();
         lead_gap_steps_ = gap_line_steps_ = -1;
         distance_ = 0, bspec_distance_ = 0, shown_steps_ = 0, hand_over_step_ = -1;
+        car_start_initial_.resize(world_->car_count());
+        for (size_t i = 0; i < car_start_initial_.size(); ++i) car_start_initial_[i] = int(world_->start_counter(i));
+        player_start_steps_ = -1;
+        player_was_held_ = flow_.hold_left() + (car_start_initial_.empty() ? 0 : car_start_initial_[0]) > 0;
         replaying_ = page_replay_ = false, over_ = false;
         event_steps_ = -1, license_line_ms_ = -1, machine_line_.clear(), machine_speed_ = gt3r::ee::F();
         release_past_line();
@@ -1472,13 +1476,21 @@ public:
             if (float program = 0; world_->meter_g(0, program)) lateral_g_ = program;
             last_v_ = c.velocity;
         }
+        // Per-car staggered start countdown (fn_0034C1C8 / fn_0039E9B0): Driving Missions 25-34 hold the player
+        // after org->countdown reaches 0; beeps, START, and racing music fire on the player's own release.
+        const int car0_hold = int(world_->start_counter(0));
+        const int player_left = flow_.hold_left() + car0_hold;
+        const bool player_released = (ev.start && car0_hold == 0) || (player_was_held_ && player_left == 0);
+        if (player_released) player_start_steps_ = 0;
+        else if (player_start_steps_ >= 0) ++player_start_steps_;
+        player_was_held_ = player_left > 0;
         if (audio::RaceSound* sound = world_->sound()) {
-            if (hold && !demo_lead_) sound->count(flow_.hold_left());
+            if (player_left > 0 && flow_.hold_total() > 0 && !demo_lead_) sound->count(player_left);
             // A rolling start: the racing music with the run's beginning (begin_run), the start's sound when the player's
             // car takes the line; a moving one its music and the sound then.
             const bool runs_up = flow_.setup().start == race::StartType::Rolling || flow_.setup().start == race::StartType::Moving;
             if (ev.start && runs_up && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
-            else if (ev.start) sound->start(); // (a standing start: the last held step is let go, so not counted above)
+            else if (player_released) sound->start(); // (a standing start: the last held step is let go, so not counted above)
             if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
         }
         if (ev.start && demonstrating()) free_run_start();
@@ -2669,7 +2681,7 @@ public:
         // A window of a line or message: full for `hold` seconds, then fading out.
         auto window = [](int steps, float hold, float fade) {
             const float t = float(steps) / 60;
-            return t < 0 ? 0.0f : t < hold ? 1.0f : std::max(0.0f, 1 - (t - hold) / fade);
+            return t < 0 ? 0.0f : t < hold ? 1.0f : fade > 0 ? std::max(0.0f, 1 - (t - hold) / fade) : 0.0f;
         };
         h.message.clear(), h.message_opacity = 0;
         // A replay's opening card (RaceDisplay::vf30 0x39BEC8): 0.1 s in, over 1 s each way, gone at 6.1 s; its display after it
@@ -2718,19 +2730,15 @@ public:
             // FINISH: 3.7 s and a fade of 0.3 s.
             h.message = hud.word("RaceFinish");
             h.message_opacity = window(flow_.steps_since_player_finish(), 3.7f, 0.3f);
-        } else if (const int left = flow_.hold_left(); flow_.holding() && left > 1) {
-            // The count (0x39D390): each whole second n left of the hold is written when n x 60 + 1
-            // steps are left, "%d" in the middle, shown 0.8 s with a fade of 0.15 s; 4 and more only
-            // while the display's fader is full (not in a standing start's opening).
-            const int n = (left + 58) / 60, at = n * 60 + 1;
-            if (n > 0 && at <= flow_.hold_total() && (n < 4 || (opening_display() >= 1 && !start_camera_.active()))) {
-                h.message = std::to_string(n);
-                h.message_opacity = window(at - left, 0.8f, n < 4 ? 0.15f : 0.0f);
-            }
-        } else if (const int s = flow_.steps_since_start(); s >= 0 && flow_.setup().start != race::StartType::None) {
-            // START at the start signal: 1.0 s and a fade of 0.15 s.
-            h.message = hud.word("RaceStart");
-            h.message_opacity = window(s, 1.0f, 0.15f);
+        } else {
+            // Countdown / START (0x39D390 / 0x39E9B0), including per-car staggered delays (Driving Missions 25-34).
+            const int car_hold = int(world_->start_counter(shown_car));
+            const int car_init = shown_car < car_start_initial_.size() ? car_start_initial_[shown_car] : 0;
+            const int since_start = shown_car == 0 && car_init > 0 ? player_start_steps_ : flow_.steps_since_start();
+            const race::CountdownMessage msg = race::countdown_message(flow_.hold_left(), car_hold, flow_.hold_total() + car_init,
+                                                                       opening_display(), since_start, flow_.setup().start != race::StartType::None);
+            if (msg.start) h.message = hud.word("RaceStart"), h.message_opacity = msg.opacity;
+            else if (msg.seconds > 0) h.message = std::to_string(msg.seconds), h.message_opacity = msg.opacity;
         }
         // The A-spec points: offered as the race begins (RaceDisplay::vf43: a moving start's 0.2 s in for 2 s; a standing one's
         // 0.5 s in for the hold less 3.5 s, 2 .. 5 s), taken at the finish (vf44: 1 s in for 2.7 s); each length ends with its
@@ -3895,6 +3903,9 @@ private:
     race::ResultBoard board_;
     float distance_ = 0, bspec_distance_ = 0;
     int shown_steps_ = 0; // since the run began, its hold included
+    std::vector<int> car_start_initial_; // initial per-car start_counter(i) captured at begin_run
+    int player_start_steps_ = -1;        // steps since car 0 was released (including staggered mission starts)
+    bool player_was_held_ = false;       // true while flow_.hold_left() + world_->start_counter(0) > 0
     int hand_over_step_ = -1; // the run's step of a free run's hand-over (its START), for its replay; -1 none
     bool built_ = false, last_race_ = false, license_sounded_ = false; // (the race's music: a series' last race, a test's result heard)
     bool replay_sounded_ = false; // a license test's result heard in its replay

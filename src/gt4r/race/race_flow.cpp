@@ -436,4 +436,30 @@ bool ResultBoard::take_changed(size_t row) {
     return c;
 }
 
+CountdownMessage countdown_message(int race_hold_left, int car_hold_left, int total_hold, float display_opacity,
+                                   int steps_since_car_start, bool has_start_signal) {
+    auto window = [](int steps, float hold, float fade) {
+        const float t = float(steps) / 60.0f;
+        if (t < 0.0f) return 0.0f;
+        if (t < hold) return 1.0f;
+        return fade > 0.0f ? std::max(0.0f, 1.0f - (t - hold) / fade) : 0.0f;
+    };
+    CountdownMessage out;
+    const int left = race_hold_left + car_hold_left;
+    if (left > 1 && total_hold > 0) {
+        // 0x39D390: n = total / 60 shown when total % 60 == 1; 3..1 hold 0.8 s + 0.15 s fade;
+        // 4+ shown only when this car has its own delay (car_hold_left > 0) and display opacity >= 1.0,
+        // holding a full 1.0 s with no fade-out gap.
+        const int n = (left + 58) / 60, at = n * 60 + 1;
+        if (n > 0 && at <= total_hold && (n < 4 || (car_hold_left > 0 && display_opacity >= 1.0f))) {
+            out.seconds = n;
+            out.opacity = window(at - left, n < 4 ? 0.8f : 1.0f, n < 4 ? 0.15f : 0.0f);
+        }
+    } else if (left == 0 && steps_since_car_start >= 0 && has_start_signal) {
+        out.start = true;
+        out.opacity = window(steps_since_car_start, 1.0f, 0.15f);
+    }
+    return out;
+}
+
 } // namespace gt4r::race
