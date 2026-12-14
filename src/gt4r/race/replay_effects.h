@@ -43,6 +43,8 @@ struct ReplayEffectSettings {
         return motion_blur == MotionBlur::Trail || (motion_blur == MotionBlur::Shutter && !use_full_lighting());
     }
     bool use_shutter_blur() const { return use_full_lighting() && motion_blur == MotionBlur::Shutter; }
+    // The engine's optional passes draw them (GpuContext::prepare_cinema builds their pipelines).
+    bool use_engine_passes() const { return use_hdr() || use_volumetric_spray(); }
 };
 // As config.ini's words, for the log: "heat_haze off, replay_vignette on, replay_trail on, depth_of_field high".
 std::string describe(const ReplayEffectSettings& s);
