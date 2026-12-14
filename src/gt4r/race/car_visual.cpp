@@ -333,6 +333,38 @@ gt3r::GlbRoleLooks own_body_looks() {
     return l;
 }
 
+std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options, const scene::Model& rest) {
+    std::vector<SpeedPose> poses;
+    const auto layers = gt3r::glb_layers(glb);
+    for (u16 slot = 0; slot < 4; ++slot) {
+        const std::string layer = "speed_part_" + std::to_string(slot);
+        if (std::find(layers.begin(), layers.end(), layer) == layers.end()) continue;
+        auto opt = options;
+        opt.layer = layer;
+        // (Only the levels the file holds: generated levels are simplified from each pose's own shape, so they never pair.)
+        opt.generate_lods = false;
+        scene::Model end = gt3r::load_glb(glb, opt);
+        // split_band pairs the vertices by index, including those of the reflection passes.
+        if (end.meshes.size() > rest.meshes.size()) throw FormatError(layer + ": different mesh count");
+        for (size_t i = 0; i < end.meshes.size(); ++i) {
+            const auto &a = rest.meshes[i], &b = end.meshes[i];
+            if (a.lod != b.lod || a.name != b.name || a.vertices.size() != b.vertices.size() || a.indices != b.indices)
+                throw FormatError(layer + ": different mesh topology");
+        }
+        // The rest pose's levels past the pose's: those the loader generated (after the file's), drawn at rest. An empty
+        // mesh in their place pairs with none of their vertices.
+        if (end.meshes.size() < rest.meshes.size()) {
+            const bool generated = options.generate_lods && std::all_of(end.meshes.begin(), end.meshes.end(), [](const scene::Mesh& m) { return m.lod <= 0; }) &&
+                                   std::all_of(rest.meshes.begin() + ptrdiff_t(end.meshes.size()), rest.meshes.end(), [](const scene::Mesh& m) { return m.lod > 0; });
+            if (!generated) throw FormatError(layer + ": different mesh count");
+            end.meshes.resize(rest.meshes.size());
+        }
+        end.textures.clear();
+        poses.push_back({slot, std::move(end)});
+    }
+    return poses;
+}
+
 scene::Model race_body_and_rim(ByteSpan file, u32 paint, int lod) {
     if (!car::CarFile::is_car(file)) throw FormatError("not a Gran Turismo 4 car file");
     const car::CarFile c = car::CarFile::parse(file);
@@ -380,7 +412,7 @@ render::Vec3 fit_point(const gt3r::BodyFit& f, render::Vec3 p) {
 // any modder-authored LOD 0/1/2 nodes and generates LOD 1/2 automatically for single-LOD high-poly bodies. Its reflection
 // passes are weighed as the model's own paint's are: the course's factors, as GT4 draws a car (weigh_reflections), except a
 // material whose settings give its pass rows of its own ([material.<name>] reflection_c0 / _c1), like a draw's own factors.
-scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::string& name, bool generate_lods) {
+scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::string& name, bool generate_lods, std::vector<SpeedPose>& poses) {
     gt3r::GlbOptions go;
     go.paint = b.paint;
     go.generate_lods = generate_lods;
@@ -389,11 +421,20 @@ scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::strin
     go.looks = own_body_looks(); // (Gran Turismo 4's own surfaces, for materials without settings of their own)
     go.reflection_rows = std::array<float, 2>{1, 0}; // (the rows the course's factors take the place of)
     scene::Model m = gt3r::load_glb(*b.glb, go, name + "/own");
-    const float down = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + b.lower;
-    for (scene::Mesh& mesh : m.meshes) {
-        if (mesh.lod < 0) mesh.lod = 0;
-        for (scene::Vertex& v : mesh.vertices) v.pos[1] -= down;
+    try {
+        poses = speed_poses(*b.glb, go, m);
+    } catch (const FormatError& e) {
+        LOG_WARN("Car %s: %s; using the static body", name.c_str(), e.what());
     }
+    const float down = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + b.lower;
+    const auto lower = [down](scene::Model& model) {
+        for (scene::Mesh& mesh : model.meshes) {
+            if (mesh.lod < 0) mesh.lod = 0;
+            for (scene::Vertex& v : mesh.vertices) v.pos[1] -= down;
+        }
+    };
+    lower(m);
+    for (auto& pose : poses) lower(pose.model);
     m.compute_bounds();
     return m;
 }
@@ -557,9 +598,14 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     };
     const ModCarBody* mod = opt.mod_body.get();
     std::optional<scene::Model> own;
+    std::vector<SpeedPose> poses;
     if (mod && mod->glb) try {
-            own = own_body(*mod, spec, name, opt.generate_mod_lods);
+            own = own_body(*mod, spec, name, opt.generate_mod_lods, poses);
             moving_.reset(); // (the model's moving parts are its body's)
+            if (!poses.empty()) {
+                moving_ = std::make_unique<Moving>();
+                for (const auto& pose : poses) moving_->weights.push_back(mdls::kSpeedPartCell + pose.slot);
+            }
             own_body_ = true;
         } catch (const std::exception& e) {
             LOG_WARN("Car %s: its body of its own (%s): %s; the model's is drawn", name.c_str(), mod->glb_path.c_str(), e.what());
@@ -574,9 +620,13 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         if (!own && mod && mod->fit) gt3r::fit_body(m, *mod->fit);
         if (moving_ && !moving_->weights.empty()) {
             std::vector<scene::Model> ends;
-            for (u16 w : moving_->weights) {
-                ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
-                if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
+            if (own) {
+                for (auto& pose : poses) ends.push_back(std::move(pose.model));
+            } else {
+                for (u16 w : moving_->weights) {
+                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
+                }
             }
             split_band(m, ends, moving_->band[size_t(brake)]);
         }
@@ -1172,7 +1222,13 @@ void CarVisual::set_shadow(const Shadow& s) {
             }
         shadow_depth_ = std::make_unique<render::GpuModel>(*ctx_, m);
     }
-    const u32 rgb = u32(std::clamp(s.rgb[0], 0.0f, 1.0f) * 255) | u32(std::clamp(s.rgb[1], 0.0f, 1.0f) * 255) << 8 | u32(std::clamp(s.rgb[2], 0.0f, 1.0f) * 255) << 16;
+    const auto pack = [](const float* c) {
+        return u32(std::clamp(c[0], 0.0f, 1.0f) * 255) | u32(std::clamp(c[1], 0.0f, 1.0f) * 255) << 8 | u32(std::clamp(c[2], 0.0f, 1.0f) * 255) << 16;
+    };
+    const u32 rgb = pack(s.rgb);
+    lamp_shadows_.clear();
+    lamp_shadow_of_ = {-1, -1, -1, -1};
+    std::vector<u32> lamp_colors;
     for (size_t k = 0; k < 3; ++k) {
         shadow_[k].reset();
         if (!s.on || shadow_src_[k].meshes.empty()) continue;
@@ -1207,6 +1263,23 @@ void CarVisual::set_shadow(const Shadow& s) {
             }
         }
         shadow_[k] = std::make_unique<render::GpuModel>(*ctx_, m);
+        // The lamps' thrown shapes in their records' colors: the same alphas, one model a color other than the course's.
+        if (k != 0 || !s.lamps) continue;
+        for (size_t t = 0; t < s.lamp_rgb.size(); ++t) {
+            const u32 c = pack(s.lamp_rgb[t].data());
+            if (c == rgb) continue;
+            const auto have = std::find(lamp_colors.begin(), lamp_colors.end(), c);
+            if (have != lamp_colors.end()) {
+                lamp_shadow_of_[t] = int(have - lamp_colors.begin());
+                continue;
+            }
+            scene::Model lm = m;
+            for (scene::Mesh& mesh : lm.meshes)
+                for (scene::Vertex& v : mesh.vertices) v.color = c | (v.color & 0xFF000000u);
+            lamp_shadow_of_[t] = int(lamp_shadows_.size());
+            lamp_colors.push_back(c);
+            lamp_shadows_.push_back(std::make_unique<render::GpuModel>(*ctx_, lm));
+        }
     }
 }
 
@@ -1238,7 +1311,7 @@ size_t CarVisual::triangles(const CarState& s, int lod, int copies, float step) 
                 for (const gt3r::scene::Primitive& p : mesh.primitives) n += size_t(p.index_count / 3) * size_t(times);
     };
     const int part_lod = own_body_ ? std::min(lod, part_levels_ - 1) : lod; // (as add_items)
-    const size_t b = s.brake_lamps ? 1 : 0;
+    const size_t b = s.brake_lamps && !own_body_ ? 1 : 0;
     add(wing_.get(), std::min(lod, wing_lods_ - 1));
     add(body_[b && body_[1] ? 1 : 0].get(), lod);
     if (moving_) {
@@ -1282,12 +1355,12 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
         items.push_back(it);
         // (The shapes the body's script moves: a pace car's light bar; the 1886 Benz's flywheel and belts.)
         if (moving_) {
-            const size_t b = s.brake_lamps ? 1 : 0;
+            const size_t b = s.brake_lamps && !own_body_ ? 1 : 0;
             const render::GpuModel* band = motion && motion->band[b] ? motion->band[b].get() : moving_->band[b].gpu.get();
             if (band && band->valid()) {
                 render::DrawItem it{band, body, lod};
                 it.far_whole = true;
-                it.model_order = it.depth_prepass = true;
+                it.model_order = it.depth_prepass = !own_body_;
                 items.push_back(it);
             }
             const std::vector<Mat4>& turns = motion ? motion->turns : moving_->still_turns;
@@ -1531,20 +1604,24 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
         // The body's shape flattened onto the road along the light: a point y above the road
         // lands `shear` x y away. (The model's y = 0 is the ride height above the road.)
         const float q = gt3_file_ ? 0.0f : (spec_.ride_height[0] + spec_.ride_height[1]) * 0.5f;
-        auto cast = [&](const render::Vec3& shear, float alpha) {
+        auto cast = [&](const render::Vec3& shear, float alpha, const render::GpuModel* model) {
             if (alpha < 0.01f) return;
             const float sx = render::dot(shear, side), sz = render::dot(shear, back);
             Mat4 flat;
             const float drop = shadow_look_.height_drop;
             flat.m = {1, 0, 0, 0, sx, -drop, sz, 0, 0, 0, 1, 0, sx * q, -drop * q, sz * q, 1};
-            render::DrawItem it{shadow_[0].get(), ground * flat, 0};
+            render::DrawItem it{model, ground * flat, 0};
             it.alpha = std::min(alpha, 1.0f);
             items.push_back(it);
         };
         if (light && light->lamps) {
             // The lamps' shadows, one away from each.
-            for (const CarLight::Cast& k : light->casts) cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha);
-        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f);
+            for (const CarLight::Cast& k : light->casts) {
+                const int own = k.type >= 0 && k.type < 4 ? lamp_shadow_of_[size_t(k.type)] : -1;
+                cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha,
+                     own >= 0 ? lamp_shadows_[size_t(own)].get() : shadow_[0].get());
+            }
+        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f, shadow_[0].get());
     }
     if (shadow_[1]) items.push_back({shadow_[1].get(), ground, 0});
     if (shadow_[2]) items.push_back({shadow_[2].get(), ground, 0});

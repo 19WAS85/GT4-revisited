@@ -205,7 +205,8 @@ void App::reset_dynamic_scale() {
     const float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
     gpu_->set_render_scale(scale);
     gpu_->set_render_ceiling(0);
-    if (!video_.dynamic_resolution || scripted_) return;
+    // (A scripted run keeps the setting's size for its pictures; GT4R_DYNAMIC=1 lets one use dynamic resolution, to measure it.)
+    if (!video_.dynamic_resolution || (scripted_ && !SDL_getenv("GT4R_DYNAMIC"))) return;
     dynamic_on_ = true;
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
     dynamic_.reset(top, float(refresh_rate()), scale);

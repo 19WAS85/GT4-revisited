@@ -21,6 +21,7 @@
 #include "input/input_manager.h"
 #include "render/detail_budget.h"
 #include "race/custom_cameras.h"
+#include "platform/file_window.h"
 #include "platform/display_insets.h"
 #include "platform/recent_discs.h"
 #include "render/dynamic_scale.h"
@@ -211,6 +212,9 @@ public:
     // The on-screen controls' overlay: a screen's own button moved clear of them (clear_above) or drawn in the window's bars
     // beside the game area (draw_whole_window).
     const gt3r::TouchOverlay& touch_overlay() const { return touch_; }
+    // A picture over the 640 x 480 page, drawn after the screen and fading out over `seconds` from its first drawing (the loading
+    // page's capture leaving as the race's menus come in); the app owns it from here.
+    void fade_out_picture(SDL_Texture* picture, float seconds);
     // The on-screen song buttons (drive.music, shown from the layout editor): the direction pressed now and the one held (1 next,
     // -1 the song before, 0 none).
     std::pair<int, int> touch_song_buttons() {
@@ -397,6 +401,10 @@ private:
     std::string data_dir_, config_path_;
     MenuInput menu_;
     std::vector<std::unique_ptr<Screen>> screens_, pending_;
+    SDL_Texture* parting_ = nullptr; // fade_out_picture's
+    float parting_seconds_ = 0, parting_left_ = 0;
+    Uint64 parting_ticks_ = 0;
+    void draw_parting();
     int pops_ = 0;
     bool quit_ = false;
     Uint64 last_ticks_ = 0;
@@ -439,6 +447,8 @@ std::string user_data_dir();
 bool started_by_launcher();
 
 std::unique_ptr<Screen> make_setup_screen();
+// The game's own file browser (the engine's platform/file_window.h): a file to open, a folder, or a place to save a file.
+std::unique_ptr<Screen> make_file_browser_screen(gt3r::platform::FileWindowRequest request, gt3r::platform::FileWindowAnswer answer);
 std::unique_ptr<Screen> make_hub_screen(bool developer = false); // developer: its Developer tools
 // Quick race (screen_quick_race.cpp): any event of the game with any car, nothing saved. Throws FormatError without the disc's lists.
 std::unique_ptr<Screen> make_quick_race_screen(App& app);

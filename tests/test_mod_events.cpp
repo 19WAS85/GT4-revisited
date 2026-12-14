@@ -612,3 +612,26 @@ TEST(disc_mod_event_creator_choices) {
     CHECK(row.size() > 0x43 && row[0x3E] == 4 && row[0x43] == 2);
     CHECK(m.f->clean());
 }
+
+// Custom championships preserve per-race start rules (standing / rolling) across every race (#595).
+TEST(mod_event_championship_start_rules_disc) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no GT4 disc");
+    gt3r::data::ModEventDef d;
+    d.id = "startchamp", d.title = "Start Champ", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+    d.championship = true;
+    d.prizes = {5000, 3000, 2000, 1000, 500, 250};
+    d.bonus = 10000;
+    gt3r::data::ModEventRace r1, r2;
+    r1.course = "tsukuba", r1.laps = 2, r1.cars = 6, r1.start = 0; // standing on rolling-default course
+    r2.course = "tsukuba", r2.laps = 3, r2.cars = 6, r2.start = 0; // race 2 standing too
+    d.races = {r1, r2};
+    ModEventFlow m(*disc, "startchamp", gt3r::data::format_mod_event(d));
+    CHECK(m.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    const db::ModRaceRules* rules1 = n->db().db->mod_events().rules("am_x_m_startchamp_0201");
+    const db::ModRaceRules* rules2 = n->db().db->mod_events().rules("am_x_m_startchamp_0202");
+    CHECK(rules1 && rules1->start == 0);
+    CHECK(rules2 && rules2->start == 0);
+    CHECK(m.f->clean());
+}
