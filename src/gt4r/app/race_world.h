@@ -353,6 +353,8 @@ public:
     int pit_stage(size_t car) const;
     // F +0x62E (the arcade's "Passing pit lane" mark, the pit pass's pad visit): 0 none.
     int pit_mark(size_t car) const { return session_ && car < car_visuals_.size() ? session_->pit_mark(car) : 0; }
+    // A car's own start count: the steps it is still held once the race's count has run out (a mission's later starts).
+    u32 start_counter(size_t car) const { return session_ && car < car_visuals_.size() ? session_->start_counter(car) : 0; }
     // A car's race is over (0x343D78: the computer cruises it on, or as `mode` asks: ai::Field::finish); a test's player's: the
     // computer's cars too (0x3F88E8).
     void finish_car(size_t car, bool test, int mode = 3) {

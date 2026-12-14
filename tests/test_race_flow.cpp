@@ -1150,6 +1150,40 @@ TEST(race_session_best_lap_splits) {
     CHECK(!best.section_gap(0, 20500) && !best.lap_gap(64000));
 }
 
+// The start's middle message (0x39D390, 0x39E9B0) counted by the car's own release: the race's count and the car's own
+// start count together (a mission's car waiting on after the race's count).
+TEST(race_countdown_with_car_start_count) {
+    // A 10 s standing start (600 steps) with no wait of the car's own: 4 shows once the display is full and the opening
+    // shots are over, for 0.8 s with no fade; never while they run.
+    const race::CountdownMessage four = race::countdown_message(241, 600, true, -1, true);
+    CHECK(!four.start && four.seconds == 4 && four.steps == 0 && four.hold == 0.8f && four.fade == 0);
+    CHECK(race::countdown_message(241, 600, false, -1, true).seconds == 0);
+    CHECK(race::countdown_message(301, 600, true, -1, true).seconds == 5);
+    // 3, 2 and 1 whatever the display: 0.8 s and a fade of 0.15 s.
+    const race::CountdownMessage three = race::countdown_message(181 - 52, 600, false, -1, true);
+    CHECK(!three.start && three.seconds == 3 && three.steps == 52 && three.hold == 0.8f && three.fade == 0.15f);
+    // Not before its second comes up: 9 is not written in a 600-step count's first step.
+    CHECK(race::countdown_message(600, 600, true, -1, true).seconds == 0);
+    // START at the release.
+    const race::CountdownMessage go = race::countdown_message(0, 600, true, 0, true);
+    CHECK(go.start && go.steps == 0 && go.hold == 1.0f && go.fade == 0.15f);
+    CHECK(!race::countdown_message(1, 600, true, -1, true).start && !race::countdown_message(0, 0, true, 0, false).start);
+
+    // A car waiting 123 s of its own after a 10 s count (7,380 + 600 steps): its seconds count on past the race's count,
+    // with no START until its own release.
+    constexpr int kTotal = 600 + 7380;
+    CHECK(race::countdown_message(181 + 7380, kTotal, false, -1, true).seconds == 0); // (the opening shots still on)
+    const race::CountdownMessage m126 = race::countdown_message(181 + 7380, kTotal, true, -1, true);
+    CHECK(!m126.start && m126.seconds == 126 && m126.steps == 0);
+    const race::CountdownMessage m123 = race::countdown_message(7381, kTotal, true, -1, true); // (the race's count at 1)
+    const race::CountdownMessage m123b = race::countdown_message(7379, kTotal, true, -1, true); // (run out: the car's own)
+    CHECK(m123.seconds == 123 && m123.steps == 0 && m123b.seconds == 123 && m123b.steps == 2 && !m123b.start);
+    CHECK(race::countdown_message(241, kTotal, true, -1, true).seconds == 4);
+    const race::CountdownMessage m3 = race::countdown_message(181, kTotal, true, -1, true);
+    CHECK(m3.seconds == 3 && m3.fade == 0.15f);
+    CHECK(!race::countdown_message(1, kTotal, true, -1, true).start && race::countdown_message(0, kTotal, true, 0, true).start);
+}
+
 TEST(scenic_camera_hides_cars) {
     // No car is drawn under the scenic shots (CameraDesigner +0x16D, read by vf30 0x37CA2C).
     race::ReplayScript empty;
