@@ -70,6 +70,10 @@ struct Strings {
 };
 
 // A car as the car list needs it.
+// The name tables (CAR_NAME_<language>, <language>_StrDB) of a game language's code ("JP": "japanese"; Europe's disc has
+// british, french, german, italian and spanish; Portuguese has none and takes the British English ones ❓).
+std::string names_language(const std::string& code);
+
 struct CarEntry {
     u32 id = 0;
     std::string label; // "_117_coupe_68"

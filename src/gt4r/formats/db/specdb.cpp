@@ -572,4 +572,17 @@ std::vector<CourseEntry> SpecDb::courses() {
     return out;
 }
 
+std::string names_language(const std::string& code) {
+    if (code == "JP") return "japanese";
+    if (code == "GB" || code == "PT") return "british";
+    if (code == "FR") return "french";
+    if (code == "DE") return "german";
+    if (code == "IT") return "italian";
+    if (code == "ES") return "spanish";
+    if (code == "KR") return "korean";
+    if (code == "CN") return "chinese";
+    if (code == "TW") return "big5";
+    return "american";
+}
+
 } // namespace gt4r::db

@@ -475,17 +475,44 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             }
         }
         names_.push_back(entry->name.empty() ? entry->label : entry->name);
-        // The short name (CAR_NAME_<language> +0x08: "VW Beetle 1100 ..."): in the name table whose
-        // first name is the one above.
+        // The short name, in the race's language as the race's words are (the "language" option, else the disc's): that
+        // language's table (CAR_NAME_<language>) by the car's id, +0x08 ("VW Beetle 1100 ..."); Prologue's at +0x0C
+        // ("Cappuccino"; its +0x08 is the whole name again), in the disc's language's table as the program's car names take
+        // it (0x4087A8; the replay's names, race_hud_prologue.cpp): CAR_NAME_big5 on the Traditional Chinese disc, else
+        // CAR_NAME_japanese. A blank short name (" ": 23 cars of CAR_NAME_american on Japan's GT4 disc, the Corvette Grand
+        // Sport's among them) gives the table's whole name; else the name table whose first name is the one above, as before.
+        const auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
+        db::SpecDb& sdb = *app.db();
         std::string short_name;
+        {
+            std::string language;
+            if (sdb.prologue()) {
+                language = app.disc() && app.disc()->info().region == "tw" ? "big5" : "japanese";
+            } else {
+                std::string code = app.disc() ? app.disc()->info().language : std::string();
+                if (const auto l = setup.options.find("language"); l != setup.options.end())
+                    if (const std::string* c = std::get_if<std::string>(&l->second); c && !c->empty()) code = *c;
+                language = db::names_language(code);
+            }
+            const size_t at = sdb.prologue() ? 12 : 8;
+            const db::Table* t = sdb.table("CAR_NAME_" + language);
+            const db::Strings* pool = sdb.strings(language + "_StrDB");
+            if (t && pool)
+                if (const ByteSpan row = t->row(entry->id); row.size() >= at + 4) {
+                    short_name = pool->at(rd32(row, at));
+                    if (blank(short_name)) short_name = pool->at(rd32(row, 0));
+                }
+            if (blank(short_name)) short_name.clear();
+        }
         for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
-            db::SpecDb& sdb = *app.db();
+            if (!short_name.empty()) break;
             const db::Table* t = sdb.table(std::string("CAR_NAME_") + lang);
             const db::Strings* pool = sdb.strings(std::string(lang) + "_StrDB");
             if (!t || !pool) continue;
             const ByteSpan row = t->row(entry->id);
             if (row.size() < 12 || pool->at(rd32(row, 0)) != entry->name) continue;
             short_name = pool->at(rd32(row, 8));
+            if (blank(short_name)) short_name.clear();
             break;
         }
         short_names_.push_back(short_name.empty() ? names_.back() : short_name);
