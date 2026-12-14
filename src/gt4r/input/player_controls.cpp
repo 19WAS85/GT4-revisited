@@ -264,6 +264,10 @@ RaceInput modern_input(const PadState& menu, const PadState& race) {
     if (menu.down(PadButton::Select)) press(in, ButtonAction::PlayView);
     if (race.down(PadButton::Start)) press(in, ButtonAction::Pause);
     in.stick = {race.axis_fine(PadAxis::LX), -race.axis_fine(PadAxis::LY), race.axis_fine(PadAxis::RX), -race.axis_fine(PadAxis::RY)};
+    in.gear_gates = race.gears;
+    in.has_clutch = race.has_clutch;
+    in.frame.clutch = race.clutch;
+    if (in.has_clutch) in.frame.flags |= sim::rules::kPadClutch;
     return in;
 }
 
@@ -271,21 +275,28 @@ RaceInput read_player(const gt3r::InputManager& input, int player, const WheelSe
     const PortConfig config; // (the game's own assignments; a saved game's are not read)
     const PadState &menu = input.pad(player), &race = input.race_pad(player);
     const bool nitrous = nitrous_held(input, player);
+    const auto finish = [&](RaceInput in) {
+        in.gear_gates = race.gears;
+        in.has_clutch = race.has_clutch;
+        in.frame.clutch = race.clutch;
+        if (in.has_clutch) in.frame.flags |= sim::rules::kPadClutch;
+        return in;
+    };
     if (input.wheel_steering(player)) {
         GamePort port = wheel_port(menu, race, wheel);
         if (nitrous) press_keys(port, config, wheel.wheel == 2 ? Device::Jaguar : Device::Cheetah, ButtonAction::Special);
-        return read_port(port, config, mode);
+        return finish(read_port(port, config, mode));
     }
     if (console_layout(input, player)) {
         GamePort port = pad_port(menu, race);
         if (nitrous) press_keys(port, config, Device::DualShock2, ButtonAction::Special);
-        return read_port(port, config, mode);
+        return finish(read_port(port, config, mode));
     }
-    if (mode == Mode::Watch) return {};
+    if (mode == Mode::Watch) return finish({});
     RaceInput in = modern_input(menu, race);
     if (nitrous) press(in, ButtonAction::Special);
     if (mode == Mode::DriveNoDirections && (in.frame.flags & 1) == 0) in.frame.steer = 0;
-    return in;
+    return finish(in);
 }
 
 } // namespace gt4r::input

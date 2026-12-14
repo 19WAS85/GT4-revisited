@@ -49,7 +49,10 @@ const char* gpu_value(Gpu g) {
 
 const char* word(CarDetail d) { return gt3r::render::car_detail_word(d); }
 const char* word(DrawDistance d) { return d == DrawDistance::Unlimited ? "unlimited" : "original"; }
+const char* word(SmokePicture s) { return s == SmokePicture::Full ? "full" : s == SmokePicture::Smaller ? "smaller" : "auto"; }
 } // namespace
+
+bool smaller_smoke(SmokePicture s, bool mobile) { return s == SmokePicture::Smaller || (s == SmokePicture::Automatic && mobile); }
 
 Video Video::load(const gt3r::IniDocument& c) {
     Video v;
@@ -78,6 +81,10 @@ Video Video::load(const gt3r::IniDocument& c) {
     if (const auto t = c.get(kSection, "msaa")) v.msaa = step_of(std::atoi(t->c_str()), {1, 2, 4, 8});
     if (const auto t = c.get(kSection, "anisotropy")) v.anisotropy = step_of(std::atoi(t->c_str()), {1, 2, 4, 8, 16});
     v.render_scale = gt3r::platform::parse_render_scale(c.get(kSection, "render_scale").value_or("auto"));
+    {
+        const std::string t = gt3r::to_lower(gt3r::trim(c.get(kSection, "smoke_picture").value_or("auto")));
+        v.smoke_picture = t == "full" ? SmokePicture::Full : t == "smaller" ? SmokePicture::Smaller : SmokePicture::Automatic;
+    }
     v.gamma = gt3r::render::parse_gamma(c.get(kSection, "gamma").value_or(""));
     // (the shared engine's reading takes an unknown word for 16:9: here only "16:9" and "4:3" are other than the screen's shape)
     if (const auto a = c.get(kSection, "aspect")) {
@@ -114,6 +121,7 @@ void Video::save(gt3r::IniDocument& c) const {
     if (msaa != was.msaa) c.set(kSection, "msaa", std::to_string(msaa));
     if (anisotropy != was.anisotropy) c.set(kSection, "anisotropy", std::to_string(anisotropy));
     if (render_scale != was.render_scale) c.set(kSection, "render_scale", render_scale ? two_digits(*render_scale) : "auto");
+    if (smoke_picture != was.smoke_picture) c.set(kSection, "smoke_picture", word(smoke_picture));
     if (gamma != was.gamma) {
         if (gt3r::render::gamma_changes(gamma)) c.set(kSection, "gamma", two_digits(gamma));
         else c.remove(kSection, "gamma");
@@ -128,9 +136,9 @@ std::string describe(const Video& v) {
     const char* stretch = v.stretch_16_9 == Stretch::On ? "on" : v.stretch_16_9 == Stretch::Off ? "off" : "auto";
     char b[640];
     std::snprintf(b, sizeof b,
-                  "fullscreen %s, vsync %s, limit_60fps %s, msaa %d, anisotropy %d, texture_compression %s, render_scale %s, dynamic_resolution %s, menu_models %s, "
+                  "fullscreen %s, vsync %s, limit_60fps %s, msaa %d, anisotropy %d, texture_compression %s, render_scale %s, smoke_picture %s, dynamic_resolution %s, menu_models %s, "
                   "texture_packs %s, car_detail %s, generate_mod_lods %s, draw_distance %s, showroom_wheels %s, aspect %s, stretch_images_to_16_9 %s, split_screen %s, gamma %s, gpu %s",
-                  on(v.fullscreen), on(v.vsync), on(v.limit_60fps), v.msaa, v.anisotropy, on(v.texture_compression), v.render_scale ? two_digits(*v.render_scale).c_str() : "auto",
+                  on(v.fullscreen), on(v.vsync), on(v.limit_60fps), v.msaa, v.anisotropy, on(v.texture_compression), v.render_scale ? two_digits(*v.render_scale).c_str() : "auto", word(v.smoke_picture),
                   on(v.dynamic_resolution), v.sharp_menu_models ? "screen" : "console", on(v.texture_packs), word(v.car_detail), on(v.generate_mod_lods), word(v.draw_distance), on(v.showroom_wheels),
                   gt3r::platform::aspect_value(v.aspect), stretch, v.split_side_by_side ? "side_by_side" : "stacked", two_digits(v.gamma).c_str(), gpu_value(v.gpu));
     return b;

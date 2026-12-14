@@ -2,12 +2,14 @@
 
 #include "base/config.h"
 #include "base/file.h"
+#include "game/data/mod_car_dealer.h"
 
 #include <algorithm>
 
 namespace gt4r::db {
 
 using gt3r::IniDocument;
+using gt3r::data::maker_match_key;
 using gt3r::to_lower;
 using gt3r::trim;
 
@@ -46,12 +48,6 @@ int next_free(const std::map<int, std::string>& taken, const std::vector<ModMake
 }
 
 } // namespace
-
-std::string maker_match_key(std::string_view name) {
-    std::string s = to_lower(std::string(trim(name)));
-    std::erase_if(s, [](char c) { return c == ' ' || c == '-' || c == '_' || c == '.'; });
-    return s;
-}
 
 std::string ModMakerDef::folder() const { return mod_folder_of(file, "makers"); }
 

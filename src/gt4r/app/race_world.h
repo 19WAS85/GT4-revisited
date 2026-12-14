@@ -353,6 +353,8 @@ public:
     int pit_stage(size_t car) const;
     // F +0x62E (the arcade's "Passing pit lane" mark, the pit pass's pad visit): 0 none.
     int pit_mark(size_t car) const { return session_ && car < car_visuals_.size() ? session_->pit_mark(car) : 0; }
+    // A car's own start count: the steps it is still held once the race's count has run out (a mission's later starts).
+    u32 start_counter(size_t car) const { return session_ && car < car_visuals_.size() ? session_->start_counter(car) : 0; }
     // A car's race is over (0x343D78: the computer cruises it on, or as `mode` asks: ai::Field::finish); a test's player's: the
     // computer's cars too (0x3F88E8).
     void finish_car(size_t car, bool test, int mode = 3) {
@@ -385,6 +387,7 @@ public:
     bool pit_camera(size_t car, race::ViewPose& out, bool before = false) const;
     // A license test's staff (race/license_scene.h): the run's result once it has ended with a time (passed, or slower than every
     // target), the scene's own camera (now or before the last step; false: the race's view) and the race's picture brightness.
+    void set_license_scene_shown(bool on);
     void license_result(bool passed);
     bool license_camera(race::ViewPose& out, bool before = false) const;
     float license_brightness() const;
@@ -417,7 +420,7 @@ public:
     void set_driving_line(bool on) { course_->set_driving_line(on); } // (a license test's)
     bool has_driving_line() const { return course_->has_driving_line(); }
     void load_driving_line(ByteSpan set, const std::string& name); // (a Gran Turismo 4 test's own)
-    void set_cars_hidden(bool on) { cars_hidden_ = on; } // (a lesson's guide film: the course alone)
+    void set_cars_hidden(bool on) { cars_hidden_ = on; } // (the scenic shots, a lesson's guide film among them: the course alone)
     // The best lap's ghost (screen_race.cpp): the player's car once more, drawn see-through with its shadow at a state of its own,
     // no driver, no sound; none: not drawn. `share`: of the pixels, where half of their samples cannot be drawn.
     void set_ghost(const std::optional<race::CarState>& state, float share) { ghost_state_ = state, ghost_share_ = share; }
@@ -511,6 +514,9 @@ public:
     std::array<u32, 4> paint_chip(size_t car) const;
     std::pair<float, float> car_size(size_t i) const;
     void draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons);
+    // The gap's car pictures (Icon::gap), every car's made once into a texture of the box's size on `canvas`, as the original
+    // makes its pictures before the race: none is made in the race (a size change makes them again at their next drawing).
+    void prepare_gap_pictures(const SDL_FRect& canvas);
     // One model in its own view over `rect` (the license results' trophy), in the course's light:
     // `place` its model matrix in a camera at the origin looking down -z, `proj` the lens.
     // `lights`: the model's own light set (none: the course's).
@@ -553,6 +559,11 @@ public:
     void rev_marks(size_t i, float& limit, float& shift) const;
     // The suggested gear for a car the player drives (-1 none).
     int suggested_gear(size_t i) const;
+    // The car's forward gears (the driveline's +0x02; 7 without a car): the highest gate an H-pattern shifter can select.
+    int forward_gears(size_t i) const;
+    // A bound clutch pedal works the car's clutch (rules::clutch_pedal_works: not a gearbox without steps or with one gear,
+    // layout 7's motors or an electric car).
+    bool clutch_pedal_works(size_t i) const;
     // The car's driver brakes for the suggested gear's corner (D +0x41, modes 3 and 4): the suggested gear blinks.
     bool suggested_gear_blinks(size_t i) const;
     // The shift lamp's state (0x3F3758): the car's revolutions (F +0x490) past its gearbox's up-shift revolutions (P +0x262).
@@ -584,6 +595,9 @@ public:
     // A car's top speed as the program estimates it from the gearing (P +0xFD8, m/s; 0 not known): the
     // speedometer's face.
     float car_top_speed(size_t i) const;
+    // The rev counter's numbers as the car's set-up makes them for the display (P +0x1074, +0x1075: race_display.md "The per-car
+    // numbers"): the red line and the dial's maximum, in rpm. False without the car's block.
+    bool car_rev_dial(size_t i, float& red_line, float& dial_maximum) const;
     // A car's top speed while racing (car +0x6CC, m/s: the most of its speed, 0x35DEC4, kept until its run ends) and its speed
     // now (+0x6C8) if more: a machine test's top speed at its goal (vf23 0x3F6C30).
     gt3r::ee::F car_max_speed(size_t i) const;
@@ -623,6 +637,11 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items) const;
+    gt3r::render::DrawOptions icon_options(float opacity) const;
+    bool make_gap_picture(size_t car, int w, int h);
+    void release_gap_pictures();
     void open_license_scene();
     void step_license_scene();
     struct Impl;
@@ -630,6 +649,9 @@ private:
     struct Scene {
         gt3r::render::DrawOptions options;
         float far = 0;
+        float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
+        gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
+        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         int hidden = -1;
@@ -741,6 +763,8 @@ private:
     race::ReplayEffects effects_;
     race::EffectView effect_view_;
     race::ReplayEffectSettings effect_settings_;
+    Uint64 cinema_prev_ns_ = 0;
+    float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
     std::unique_ptr<Impl> impl_;
 };

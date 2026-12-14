@@ -1,7 +1,6 @@
 // The mods' events (formats/db/mod_events.h) on Gran Turismo mode's league pages. A league page lists the script module
-// EventData's arrays: [the page's name, EventInfo(race code), ...] (BeginnerHallEvents, ProfessionalHallEvents, ExtremeHallEvents),
-// which EventData::AllEvents gathers. A mod's series joins the end of the league its file names ("r/beginner/beginner" or
-// "beginner"; else the Beginner Hall), once as the script file that made EventData is read. The event's title is the text
+// EventData's arrays: [the page's name, EventInfo(race code), ...], which EventData::AllEvents gathers.
+// A mod's series joins the end of its hall or dealer list. The event's title is the text
 // "EventName" of its series (the code without its last five characters), the page's name for it.
 //
 // The mods' events count for nothing of the game's own: Gran Turismo mode's script judges the completion
@@ -23,11 +22,6 @@ using script::Value;
 
 namespace {
 
-const char* league_list(const std::string& league) {
-    const db::ModEventHall h = db::mod_event_hall(league);
-    return h == db::ModEventHall::Professional ? "ProfessionalHallEvents" : h == db::ModEventHall::Extreme ? "ExtremeHallEvents" : "BeginnerHallEvents";
-}
-
 bool listed(const std::vector<Value>& items, const std::string& code, Runtime& rt) {
     for (size_t j = 1; j < items.size(); ++j) {
         const Value c = rt.vm().attribute(items[j], "race_code");
@@ -43,8 +37,10 @@ std::vector<std::vector<Value>*> event_lists(Runtime& rt) {
         std::vector<Value>* items = const_cast<std::vector<Value>*>(v.items());
         if (items && std::find(out.begin(), out.end(), items) == out.end()) out.push_back(items);
     };
-    for (const char* name : {"BeginnerHallEvents", "ProfessionalHallEvents", "ExtremeHallEvents"})
-        add(rt.vm().lookup(std::string("GTmodeProject::EventData::") + name));
+    if (const auto data = rt.vm().lookup("GTmodeProject::EventData").as<Module>())
+        for (const auto& [name, var] : data->members)
+            if (var && name.ends_with("Events") && name != "AllEvents" && name != "CourseEvents" && name != "PowerAndSpeedEvents")
+                add(var->value);
     if (const std::vector<Value>* leagues = rt.vm().lookup("GTmodeProject::EventData::AllEvents").items())
         for (const Value& l : *leagues) add(l);
     return out;
@@ -132,16 +128,24 @@ void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
     const Value info = rt.vm().lookup("GTmodeProject::EventInfo");
     const Value all = rt.vm().lookup("GTmodeProject::EventData::AllEvents");
     if (info.is_nil() || all.is_nil()) return; // (Gran Turismo mode's script has not made its events yet)
-    const std::vector<Value>* leagues = all.items();
+    const auto data = rt.vm().lookup("GTmodeProject::EventData").as<Module>();
+    auto* leagues = const_cast<std::vector<Value>*>(all.items());
+    if (!data || !leagues) return;
     for (const db::ModEventSeries& s : d.db->mod_events().series()) {
-        const std::string name = league_list(s.league);
+        const std::string name = db::mod_event_list(s.league);
+        // DealerRoot shows its Event button precisely when this member exists.
+        if (db::mod_event_hall(s.league) == db::ModEventHall::Dealer && !data->find(name)) {
+            const Value created = Value::array({Value::string("Race_" + name.substr(0, name.size() - 6))});
+            data->define(name, created);
+            leagues->push_back(created);
+        }
         const Value list = rt.vm().lookup("GTmodeProject::EventData::" + name);
         std::vector<Value>* items = const_cast<std::vector<Value>*>(list.items());
         if (!items || listed(*items, s.item, rt)) continue;
         const Value a[1] = {Value::string(s.item)}; // (no entry fee: the disc's events pass none)
         items->push_back(rt.vm().call(info, a));
         // (AllEvents' own copy of the list, where it is not this array)
-        for (size_t i = 0; leagues && i < leagues->size(); ++i) {
+        for (size_t i = 0; i < leagues->size(); ++i) {
             std::vector<Value>* copy = const_cast<std::vector<Value>*>((*leagues)[i].items());
             if (copy && copy != items && !copy->empty() && !items->empty() && (*copy)[0].kind == Kind::String &&
                 (*items)[0].kind == Kind::String && (*copy)[0].as_string() == (*items)[0].as_string() && !listed(*copy, s.item, rt))

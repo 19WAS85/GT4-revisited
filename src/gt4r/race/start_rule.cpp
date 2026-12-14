@@ -1,9 +1,12 @@
 #include "gt4r/race/start_rule.h"
 
 #include "gt4r/formats/course/ai_line.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/race/race_flow.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 namespace gt4r::race {
@@ -132,5 +135,18 @@ CarStart car_start(const RowStart& row, Conductor c, size_t car, int section_sta
 }
 
 int section_start_metres(float start, float lap) { return start >= 1 && start <= lap - 1 ? int(start) : 0; }
+
+std::string championship_race_code(const std::string& series, int number) {
+    if (series.size() < 2) return series;
+    char n[8];
+    std::snprintf(n, sizeof n, "%02d", std::clamp(number, 1, 99));
+    return series.substr(0, series.size() - 2) + n;
+}
+
+std::optional<StartType> mod_race_start(db::SpecDb& db, const std::string& race) {
+    const db::ModRaceRules* m = db.mod_events().rules(race);
+    if (!m || m->start < 0) return std::nullopt;
+    return m->start ? StartType::Rolling : StartType::Ten;
+}
 
 } // namespace gt4r::race

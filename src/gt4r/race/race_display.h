@@ -178,6 +178,14 @@ Blinker shift_lamp_blinker();
 // The hybrid panel's stability lamp (RacePriusPanel 0x3A9D80, +0x22C): 0.2 s periods lit for half, up at once (the program's
 // 1 / 0) and out in 0.07 s.
 Blinker hybrid_lamp_blinker();
+// The wrong-way no-entry sign (RaceDisplay::vf28 0x39D81C, status message 0x228C): 0.2 s periods lit for 0.3 of it, up in
+// 0.05 s and out in 0.1 s.
+Blinker wrong_way_blinker();
+
+// Wrong-way detection (0x3C0878, 0x3C0038): true while the car travels backwards along the lap over 5 km/h (1.3888888 m/s)
+// with no wall/car contact and not blocked (hold/auto-drive/finished/handover); cleared when moving forward or under 3 km/h
+// (0.8333333 m/s).
+void step_wrong_way(bool& active, float& prev_v, float cur_v, float lap_length, float speed_mps, u8 contact_kind, bool holding, bool blocked);
 
 // The odometer's figure in the driver's views (RaceDisplay::vf2 0x39E234 into RaceOdometer, six digits): the car's odometer in
 // meters as tenths of a mile (160 m each) or of a kilometer (100 m), at most 999,999,999 (0x3434C8), over 10, at most 999,999.

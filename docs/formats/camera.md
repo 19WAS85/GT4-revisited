@@ -432,9 +432,13 @@ view: roll about z, pitch about x, yaw about y, then the eye. Focus on the targe
 
 **Record +0x18**: the dissolve in seconds when the shot ends (`CameraDesigner::vf25`
 0x37C9C8; 0.5 on every record of slot 48; 0 on most of slot 44's), handed up as the cut's
-dissolve. Here the last picture shown before the cut is frozen and drawn over the new shot at a
-weight falling from 1 to 0 over those seconds (the shared engine's dissolve pass); 🔎 the
-program's own blend was not read.
+dissolve. The last picture shown before the cut is frozen and drawn over the new shot: the race's fader takes
+the frame's time over the dissolve's seconds off a weight from 1 down to 0 (`RacePS2Base::vf74` 0x33C794, +0xCF3C),
+and the frozen picture is drawn at the **square** of that weight (vf108 0x342B28; Prologue's alike, 0x3810F8), so it
+is half gone after about 30% of the dissolve. ✔ The original's Grand Canyon standing start: the start camera's last
+picture is about half gone 0.3 s into its 1 s dissolve. Here the shared engine's dissolve pass, at the square of the
+weight left. A change of view that brings no length of its own takes the race's (+0xCF44, set by the race's
+constructors: 0.5 s in the single race, Gran Turismo mode, free runs, licenses; 1 s in the two players' race).
 
 **Which record** (0x3FD980 -> 0x396078 -> 0x3DDFF0): D at or past T wraps by the period; a
 binary search finds the **last record with start <= D**, taken only if D < its end (records are
@@ -447,8 +451,11 @@ record that starts meanwhile does not cut in.
 **The scenic shots** (slot 48; the camera manager's mode 5, 0x375980, forced on screen 0 while the
 race's menus show, `RaceBase::vf40` 0x388880): the records in file order from record 0, each
 run on time for its `end` seconds (t = frames since the cut / (end x 60), 0x3FC9A0), then the
-next, after the last record 0 again, cut with the ended record's dissolve; roll at full size. A
-course with no slot 48 record shows the on-board view.
+next, after the last record 0 again, cut with the ended record's dissolve; roll at full size. No
+car is drawn while they run: the mode's start (0x374A28) and its step (0x375AF4) set
+CameraDesigner +0x16D, which the camera's draw (`CameraDesigner::vf30` 0x37CA2C) reads to leave
+the cars out (✔ the original's pre-race menu at Tsukuba: flying shots of the empty track,
+reference/02-arcade). A course with no slot 48 record shows the on-board view.
 
 **D and the lap variants** (slot 44; 0x3FD980 -> 0x396078 -> 0x3DDFF0): the camera manager keeps the
 followed car's place per screen (block at manager + 0x10 + 0x19C x screen: +0x14 its position, +0x2C its
@@ -612,6 +619,14 @@ up vector (unit length); the field of view in radians (Tsukuba 0.722 = 41 degree
   last second. Replay: the long clip while r >= 4, then one clip a second. A 10 s hold: the
   whole 7 s clip, B1, A1, and the camera ends 1 s before the start signal (the driver's view
   takes the last second). An 8 s hold shows only the first 5 s of the long clip.
+- **Its end** (vf10 0x37DAF8, vf26 0x37DB48): a race's camera ends with a 1 s dissolve (outside a replay, +0x1D0),
+  read by the camera manager at the change of camera (vf22 0x373210, through the camera's slot 26, kept at +0xAC0) and
+  handed to the race (`RacePS2Base::vf106` 0x33F93C, +0xCF40), whose fader takes the frame's time over those seconds
+  off the frozen last picture's weight (vf74 0x33C794): the start's shot fades into the driver's view as the count
+  shows 1. A replay's start camera ends without one.
+- **A rolling start's opening shots** end with a dissolve as the player's view takes over: their last picture
+  frozen and faded out in about 0.5 s (✔ the original's Tsukuba and Route 5 arcade races; the race's own 0.5 s
+  dissolve above). ❓ The path by which the hand-over reaches the race's fader is not read.
 - **Where**: the race's long clip at the course's **start place 0** (0x3FCA08: its place and
   heading, the height from the road under it; on a race that runs on a road section, a license test away from the line,
   the section's own place 0: 0x3952C0 / 0x395228 read the section record's +0x18 when the course object has a section,

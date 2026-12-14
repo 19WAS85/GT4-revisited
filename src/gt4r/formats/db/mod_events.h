@@ -5,7 +5,8 @@
 // them.
 //
 // What the database adds: a RACE row for each race, cloned from a base race of the disc (the file's `base` when the disc has
-// it, else the first race of the hall's first series: the Sunday Cup's, the Clubman Cup's, the GT All Stars') with the
+// it, else a default race: the Clubman Cup's, the GT All Stars', the disc's first Endurance race run over laps, or the Sunday
+// Cup's) with the
 // course, laps, field size, prizes, entry rules and the drivers' pace, tire wear and catch-up written over it, labelled
 // `<series>_<count><round>` (`<series>_00NN` for single races, `<series>_<CC>NN` with its own `<series>_<CC>00` for a
 // championship of `CC` races, as `race_util.ad` and `series_race_count` read the count from those two digits), and the race's
@@ -24,10 +25,27 @@
 
 namespace gt4r::db {
 
-// The hall a file's `league` lists the event in: "extreme" names the Extreme Hall, "professional" (or a GT3 Revisited file's
-// "r/pro/pro") the Professional Hall, anything else ("r/beginner/beginner", "r/amateur/amateur", none) the Beginner Hall.
-enum class ModEventHall { Beginner, Professional, Extreme };
+// The file's entry limits and time limits (gt3r::data::ModEventLimits, the format's keys) in this game's RACE rows
+// (docs/formats/database.md "RACE"), which the event page checks (`getViolatedRegulatoin`):
+//   [entry] tires        +0x4A (0 any, 1 standard tires, 2 standard or sports, 3 dirt, 4 snow; without the key, each race's
+//                        course's: dirt tires on a dirt course, snow tires on a snow course, as the disc's rally races there
+//                        ask, else any)
+//           years        +0x38 / +0x3A, the model years
+//           min_power    +0x92, in 10 PS
+//           max_weight   +0x94, in 10 kg
+//           max_length   +0x95, in 100 mm
+//           country      +0x96, 1 .. 7
+//   [raceN] time_limit   +0x18, minutes up to 1440 (the disc's 24-hour races); the race then has no laps, +0x43 0, as the
+//                        disc's timed races
+
+enum class ModEventHall { Beginner, Professional, Extreme, Japanese, American, European, Endurance, Rally, Dealer };
 ModEventHall mod_event_hall(const std::string& league);
+// Where the event is listed, as the menus name it ("European Events"; a dealer's "One-make: Ford" with `maker`, the maker's name
+// as the disc gives it, else its key).
+std::string mod_event_destination(const std::string& league, const std::string& maker = {});
+std::string mod_event_list(const std::string& league);
+// A one-make league's dealer key, lower-case ("dealer:Ford": "ford"); "" for any other league.
+std::string mod_event_dealer(const std::string& league);
 
 struct ModEventStatus {
     std::string mod, file, series, error; // error empty: loaded
@@ -40,7 +58,7 @@ struct ModEventSeries {
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
     std::string item;                // the code the league's list gets: the championship's, else the first race's
     std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
-    std::string flyer_disc;          // stand-in disc flyer ("piece/event_flyer/am_sunday.img") for size and fallback
+    std::string flyer_disc;          // stand-in disc flyer for size and fallback: the base race's ("piece/event_flyer/am_sunday.img")
     std::vector<std::string> races;  // the race codes, in order
     bool championship = false;
     std::vector<int> points;         // a championship's points by place (1st first); empty: the program's
@@ -84,7 +102,7 @@ private:
 
 // What the Event creator (app/screen_event_creator.cpp) writes and offers.
 
-// The `league` a hall is written as: "r/beginner/beginner", "professional", "extreme".
+// For Dealer append the dealer key to "dealer:".
 const char* mod_event_league(ModEventHall h);
 // A file name made from a title: lower-case letters, digits and '_', at most 32 ("event" for none).
 std::string mod_event_id(const std::string& title);
