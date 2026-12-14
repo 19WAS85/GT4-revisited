@@ -326,15 +326,18 @@ struct BestRunRecord {
 // The results page's time for a row: " M'SS.mmm" for the winner (`plus` false), "+M'SS.mmm" for a gap.
 std::string result_time(s64 milliseconds, bool plus);
 
-// The race HUD's center countdown / START message (0x39D390 / 0x39E9B0), accounting for per-car staggered
-// start delays (fn_0034C1C8: org->countdown + car_start_counter[car], e.g. Driving Missions 25-34).
+// The race display's middle message at the start (0x39D390, 0x39E9B0): the count's digits, or START. `left`: the car's steps
+// still held, the race's count and the car's own start count together (0x34C1C8; a mission's car waits after the race's
+// count has run out); `total` the same at the run's start. `display_full`: the display is fully in and the opening shots
+// are over (the digits 4 and more show only then). `steps_since_start`: since the car's release (-1 before it);
+// `start_signal`: the start has one (not a run without a start).
 struct CountdownMessage {
-    bool start = false;   // true: "RaceStart" ("START"); false: numeric seconds (> 0)
-    int seconds = 0;      // whole seconds left (> 0 when !start)
-    float opacity = 0.0f; // 0..1
+    bool start = false; // START (the race text's RaceStart)
+    int seconds = 0;    // else the digits: whole seconds left (0: nothing shown)
+    int steps = 0;      // steps since the message came up
+    float hold = 0;     // seconds shown in full, then
+    float fade = 0;     // seconds of its fade out (0: gone at once)
 };
-
-CountdownMessage countdown_message(int race_hold_left, int car_hold_left, int total_hold, float display_opacity,
-                                   int steps_since_car_start, bool has_start_signal);
+CountdownMessage countdown_message(int left, int total, bool display_full, int steps_since_start, bool start_signal);
 
 } // namespace gt4r::race

@@ -1476,8 +1476,8 @@ public:
             if (float program = 0; world_->meter_g(0, program)) lateral_g_ = program;
             last_v_ = c.velocity;
         }
-        // Per-car staggered start countdown (fn_0034C1C8 / fn_0039E9B0): Driving Missions 25-34 hold the player
-        // after org->countdown reaches 0; beeps, START, and racing music fire on the player's own release.
+        // The player's release: the race's count and the car's own start count both run out (0x34C1C8; a mission's car can
+        // wait on after the race's count). The beeps, START and the racing music follow it (0x39E9B0).
         const int car0_hold = int(world_->start_counter(0));
         const int player_left = flow_.hold_left() + car0_hold;
         const bool player_released = (ev.start && car0_hold == 0) || (player_was_held_ && player_left == 0);
@@ -2731,14 +2731,16 @@ public:
             h.message = hud.word("RaceFinish");
             h.message_opacity = window(flow_.steps_since_player_finish(), 3.7f, 0.3f);
         } else {
-            // Countdown / START (0x39D390 / 0x39E9B0), including per-car staggered delays (Driving Missions 25-34).
-            const int car_hold = int(world_->start_counter(shown_car));
+            // The count and START (0x39D390, 0x39E9B0) by the shown car's own release: the race's count and the car's own
+            // start count together (a mission's car can wait on after the race's count).
             const int car_init = shown_car < car_start_initial_.size() ? car_start_initial_[shown_car] : 0;
             const int since_start = shown_car == 0 && car_init > 0 ? player_start_steps_ : flow_.steps_since_start();
-            const race::CountdownMessage msg = race::countdown_message(flow_.hold_left(), car_hold, flow_.hold_total() + car_init,
-                                                                       opening_display(), since_start, flow_.setup().start != race::StartType::None);
-            if (msg.start) h.message = hud.word("RaceStart"), h.message_opacity = msg.opacity;
-            else if (msg.seconds > 0) h.message = std::to_string(msg.seconds), h.message_opacity = msg.opacity;
+            const race::CountdownMessage msg = race::countdown_message(flow_.hold_left() + int(world_->start_counter(shown_car)), flow_.hold_total() + car_init,
+                                                                       opening_display() >= 1 && !start_camera_.active(), since_start,
+                                                                       flow_.setup().start != race::StartType::None);
+            if (msg.start) h.message = hud.word("RaceStart");
+            else if (msg.seconds > 0) h.message = std::to_string(msg.seconds);
+            if (!h.message.empty()) h.message_opacity = window(msg.steps, msg.hold, msg.fade);
         }
         // The A-spec points: offered as the race begins (RaceDisplay::vf43: a moving start's 0.2 s in for 2 s; a standing one's
         // 0.5 s in for the hold less 3.5 s, 2 .. 5 s), taken at the finish (vf44: 1 s in for 2.7 s); each length ends with its
@@ -3903,9 +3905,9 @@ private:
     race::ResultBoard board_;
     float distance_ = 0, bspec_distance_ = 0;
     int shown_steps_ = 0; // since the run began, its hold included
-    std::vector<int> car_start_initial_; // initial per-car start_counter(i) captured at begin_run
-    int player_start_steps_ = -1;        // steps since car 0 was released (including staggered mission starts)
-    bool player_was_held_ = false;       // true while flow_.hold_left() + world_->start_counter(0) > 0
+    std::vector<int> car_start_initial_; // each car's own start count at the run's start
+    int player_start_steps_ = -1;        // steps since the player's car was let go (-1 before)
+    bool player_was_held_ = false;       // the player's car still held: the race's count or its own
     int hand_over_step_ = -1; // the run's step of a free run's hand-over (its START), for its replay; -1 none
     bool built_ = false, last_race_ = false, license_sounded_ = false; // (the race's music: a series' last race, a test's result heard)
     bool replay_sounded_ = false; // a license test's result heard in its replay

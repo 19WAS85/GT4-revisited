@@ -1141,51 +1141,36 @@ TEST(race_session_best_lap_splits) {
     CHECK(!best.section_gap(0, 20500) && !best.lap_gap(64000));
 }
 
-// Per-car staggered start countdown (0x39D390 / 0x39E9B0, Driving Missions 25-34, #599):
-// normal standing starts only display 3..1 + START; staggered starts display n >= 4 continuously
-// (1.0 s hold, no blink gap) once the HUD fades in, suppress premature START at org->countdown == 0,
-// and transition cleanly to 3..1 + START when the car's own hold expires.
-TEST(race_countdown_staggered_mission) {
-    // 1. Normal standing start (10 s hold, no per-car delay): n >= 4 never shown even when HUD opacity == 1.
-    CHECK(race::countdown_message(241, 0, 600, 1.0f, -1, true).seconds == 0);
-    CHECK(race::countdown_message(301, 0, 600, 1.0f, -1, true).seconds == 0);
-    const race::CountdownMessage three = race::countdown_message(181, 0, 600, 1.0f, -1, true);
-    CHECK(!three.start && three.seconds == 3 && std::fabs(three.opacity - 1.0f) < 1e-5f);
-    // 0.8 s = 48 steps full hold, then 0.15 s = 9 steps fade out.
-    const race::CountdownMessage three_mid = race::countdown_message(181 - 52, 0, 600, 1.0f, -1, true);
-    CHECK(three_mid.seconds == 3 && three_mid.opacity > 0.0f && three_mid.opacity < 1.0f);
-    const race::CountdownMessage three_gone = race::countdown_message(181 - 57, 0, 600, 1.0f, -1, true);
-    CHECK(three_gone.seconds == 3 && three_gone.opacity < 1e-5f);
-    const race::CountdownMessage go = race::countdown_message(0, 0, 600, 1.0f, 0, true);
-    CHECK(go.start && std::fabs(go.opacity - 1.0f) < 1e-5f);
+// The start's middle message (0x39D390, 0x39E9B0) counted by the car's own release: the race's count and the car's own
+// start count together (a mission's car waiting on after the race's count).
+TEST(race_countdown_with_car_start_count) {
+    // A 10 s standing start (600 steps) with no wait of the car's own: 4 shows once the display is full and the opening
+    // shots are over, for 0.8 s with no fade; never while they run.
+    const race::CountdownMessage four = race::countdown_message(241, 600, true, -1, true);
+    CHECK(!four.start && four.seconds == 4 && four.steps == 0 && four.hold == 0.8f && four.fade == 0);
+    CHECK(race::countdown_message(241, 600, false, -1, true).seconds == 0);
+    CHECK(race::countdown_message(301, 600, true, -1, true).seconds == 5);
+    // 3, 2 and 1 whatever the display: 0.8 s and a fade of 0.15 s.
+    const race::CountdownMessage three = race::countdown_message(181 - 52, 600, false, -1, true);
+    CHECK(!three.start && three.seconds == 3 && three.steps == 52 && three.hold == 0.8f && three.fade == 0.15f);
+    // Not before its second comes up: 9 is not written in a 600-step count's first step.
+    CHECK(race::countdown_message(600, 600, true, -1, true).seconds == 0);
+    // START at the release.
+    const race::CountdownMessage go = race::countdown_message(0, 600, true, 0, true);
+    CHECK(go.start && go.steps == 0 && go.hold == 1.0f && go.fade == 0.15f);
+    CHECK(!race::countdown_message(1, 600, true, -1, true).start && !race::countdown_message(0, 0, true, 0, false).start);
 
-    // 2. Staggered mission start (Mission 34: 10 s race hold + 123 s car delay = 7980 total).
-    constexpr int kRaceHold = 600, kCarDelay = 7380, kTotal = kRaceHold + kCarDelay;
-    // Suppressed while HUD is still fading in (opacity < 1).
-    CHECK(race::countdown_message(300, kCarDelay, kTotal, 0.5f, -1, true).seconds == 0);
-    // Once HUD opacity == 1.0 (at race_hold == 240), displays "127" -> "126" -> ... -> "123" continuously.
-    const race::CountdownMessage m126 = race::countdown_message(181, kCarDelay, kTotal, 1.0f, -1, true);
-    CHECK(!m126.start && m126.seconds == 126 && std::fabs(m126.opacity - 1.0f) < 1e-5f);
-    // Across the race_hold 1 -> 0 boundary (left = 7381 -> 7379 -> 7322 -> 7321): shows "123" then "122" continuously, NEVER premature START.
-    const race::CountdownMessage m123_a = race::countdown_message(1, kCarDelay, kTotal, 1.0f, -1, true);
-    const race::CountdownMessage m123_b = race::countdown_message(0, kCarDelay - 1, kTotal, 1.0f, -1, true);
-    const race::CountdownMessage m123_end = race::countdown_message(0, kCarDelay - 58, kTotal, 1.0f, -1, true);
-    const race::CountdownMessage m122 = race::countdown_message(0, kCarDelay - 59, kTotal, 1.0f, -1, true);
-    CHECK(!m123_a.start && m123_a.seconds == 123 && std::fabs(m123_a.opacity - 1.0f) < 1e-5f);
-    CHECK(!m123_b.start && m123_b.seconds == 123 && std::fabs(m123_b.opacity - 1.0f) < 1e-5f);
-    CHECK(!m123_end.start && m123_end.seconds == 123 && std::fabs(m123_end.opacity - 1.0f) < 1e-5f);
-    CHECK(!m122.start && m122.seconds == 122 && std::fabs(m122.opacity - 1.0f) < 1e-5f);
-    // No NaN and continuous transition from "4" (left = 241..182) to "3" (left = 181).
-    for (int left = 241; left >= 182; --left) {
-        const race::CountdownMessage m4 = race::countdown_message(0, left, kTotal, 1.0f, -1, true);
-        CHECK(!m4.start && m4.seconds == 4 && std::isfinite(m4.opacity) && std::fabs(m4.opacity - 1.0f) < 1e-5f);
-    }
-    const race::CountdownMessage m3 = race::countdown_message(0, 181, kTotal, 1.0f, -1, true);
-    CHECK(!m3.start && m3.seconds == 3 && std::fabs(m3.opacity - 1.0f) < 1e-5f);
-    // START appears only when the car's own hold expires (left == 0, steps_since_car_start == 0).
-    CHECK(!race::countdown_message(0, 1, kTotal, 1.0f, -1, true).start);
-    const race::CountdownMessage m_go = race::countdown_message(0, 0, kTotal, 1.0f, 0, true);
-    CHECK(m_go.start && std::fabs(m_go.opacity - 1.0f) < 1e-5f);
-    // StartType::None never shows START.
-    CHECK(!race::countdown_message(0, 0, 0, 1.0f, 0, false).start);
+    // A car waiting 123 s of its own after a 10 s count (7,380 + 600 steps): its seconds count on past the race's count,
+    // with no START until its own release.
+    constexpr int kTotal = 600 + 7380;
+    CHECK(race::countdown_message(181 + 7380, kTotal, false, -1, true).seconds == 0); // (the opening shots still on)
+    const race::CountdownMessage m126 = race::countdown_message(181 + 7380, kTotal, true, -1, true);
+    CHECK(!m126.start && m126.seconds == 126 && m126.steps == 0);
+    const race::CountdownMessage m123 = race::countdown_message(7381, kTotal, true, -1, true); // (the race's count at 1)
+    const race::CountdownMessage m123b = race::countdown_message(7379, kTotal, true, -1, true); // (run out: the car's own)
+    CHECK(m123.seconds == 123 && m123.steps == 0 && m123b.seconds == 123 && m123b.steps == 2 && !m123b.start);
+    CHECK(race::countdown_message(241, kTotal, true, -1, true).seconds == 4);
+    const race::CountdownMessage m3 = race::countdown_message(181, kTotal, true, -1, true);
+    CHECK(m3.seconds == 3 && m3.fade == 0.15f);
+    CHECK(!race::countdown_message(1, kTotal, true, -1, true).start && race::countdown_message(0, kTotal, true, 0, true).start);
 }

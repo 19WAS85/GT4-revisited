@@ -436,28 +436,16 @@ bool ResultBoard::take_changed(size_t row) {
     return c;
 }
 
-CountdownMessage countdown_message(int race_hold_left, int car_hold_left, int total_hold, float display_opacity,
-                                   int steps_since_car_start, bool has_start_signal) {
-    auto window = [](int steps, float hold, float fade) {
-        const float t = float(steps) / 60.0f;
-        if (t < 0.0f) return 0.0f;
-        if (t < hold) return 1.0f;
-        return fade > 0.0f ? std::max(0.0f, 1.0f - (t - hold) / fade) : 0.0f;
-    };
+CountdownMessage countdown_message(int left, int total, bool display_full, int steps_since_start, bool start_signal) {
     CountdownMessage out;
-    const int left = race_hold_left + car_hold_left;
-    if (left > 1 && total_hold > 0) {
-        // 0x39D390: n = total / 60 shown when total % 60 == 1; 3..1 hold 0.8 s + 0.15 s fade;
-        // 4+ shown only when this car has its own delay (car_hold_left > 0) and display opacity >= 1.0,
-        // holding a full 1.0 s with no fade-out gap.
+    if (left > 1 && total > 0) {
+        // Each whole second n left is written when n x 60 + 1 steps are left (0x39D390), shown 0.8 s with a fade of
+        // 0.15 s; 4 and more only while the display is full, with no fade.
         const int n = (left + 58) / 60, at = n * 60 + 1;
-        if (n > 0 && at <= total_hold && (n < 4 || (car_hold_left > 0 && display_opacity >= 1.0f))) {
-            out.seconds = n;
-            out.opacity = window(at - left, n < 4 ? 0.8f : 1.0f, n < 4 ? 0.15f : 0.0f);
-        }
-    } else if (left == 0 && steps_since_car_start >= 0 && has_start_signal) {
-        out.start = true;
-        out.opacity = window(steps_since_car_start, 1.0f, 0.15f);
+        if (n > 0 && at <= total && (n < 4 || display_full)) out.seconds = n, out.steps = at - left, out.hold = 0.8f, out.fade = n < 4 ? 0.15f : 0.0f;
+    } else if (left == 0 && steps_since_start >= 0 && start_signal) {
+        // START at the release: 1.0 s and a fade of 0.15 s.
+        out.start = true, out.steps = steps_since_start, out.hold = 1.0f, out.fade = 0.15f;
     }
     return out;
 }

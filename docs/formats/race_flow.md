@@ -53,6 +53,9 @@ speed (K +0xF884 distance < 0 and K +0xF886 km/h != 0; `DynamicsConductorSingleP
   start: the camera swinging round the player's car while 3, 2, 1 appear).
 - At the signal the middle message `RaceStart` (the race text table's word +0x12C) in font
   `FC_48`, shown 1.0 s with a 0.15 s fade (`RaceDisplay::vf40` 0x3A1488).
+- The count follows the race's count plus the car's own start count (0x34C1C8; below, "The held starts"), so a
+  mission's car that waits on after the race's count keeps counting its seconds; the beeps, START and the racing
+  music follow the player's own release.
 
 ### Which start a course has (`race/start_rule.*`)
 
