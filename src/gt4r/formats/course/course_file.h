@@ -87,6 +87,10 @@ int scenery_multiply_fix(ByteSpan env);
 // picture of the target's size over those divisors, added to the target, only when the target is at most 256 lines high; the
 // one-view race's 640 x 448 frame gets them straight at every divisor.
 int smoke_picture_division(ByteSpan env);
+// The tire smoke's blend, Env0 +0x918 (0x3E7F08, in every view): 0x48 adds the puffs weighted by their alpha (ALPHA 0x48:
+// Cs x As + Cd) and leaves them unsorted; any other value blends them normally (ALPHA 0x44) after ordering them. 0x48 on
+// `tsukuba_wet`, 0x44 on every other course of the Gran Turismo 4 discs; 0x44 when the block has none.
+s32 smoke_blend(ByteSpan env);
 // The course's scenery as one model, a mesh per model of each set ("world/...", "far/...").
 gt3r::scene::Model build_course_model(ByteSpan data, const ModelOptions& opt = {}, const std::string& name = {});
 

@@ -549,7 +549,10 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
     }
     if (setup.smoke) {
-        m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke));
+        // The puffs straight into every view, blended as Env0 +0x918 says (course::smoke_blend): added on `tsukuba_wet`.
+        gt3r::race::TyreSmoke::LoadOptions smoke_options;
+        smoke_options.blend = course::smoke_blend(env0);
+        m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke), smoke_options);
         m.smoke_fog = env0.size() >= 0x14 && (rd32(env0, 0x10) & 0x40000) != 0;
         const bool prologue = app.db()->prologue();
         m.particles = std::make_unique<race::RaceParticles>(prologue);

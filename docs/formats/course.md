@@ -109,7 +109,7 @@ on the 110 courses fit Gran Turismo 3's field. Values f32 unless noted.
 | +0xD0 + 0x80 i | car light i (4): direction towards the light, +0x10 ambient, +0x20 diffuse, +0x30 specular (RGB, w 1), then the rest of the shared engine's record (+0x40..+0x7C) | read |
 | +0x4D0 + 0x44 i | six tire smoke / dust kinds (RGB, opacity, size, growth, ...) | data |
 | +0x914 / +0x91C | i32 the smaller smoke picture's width and height divisors: 2 / 2 on `ss_gion` and `tsukuba_wet`, 1 / 1 on the other 108 (the Japanese disc the same; Prologue: 2 / 2 on `route5` and `route5r`, and `midfield` holds 1.0f, read as 1). Each counts as 1 under 1 or over 64 (test `course_smoke_divisions_disc`; "The tire smoke's picture" below) | read (0x3E7CC8) |
-| +0x918 | i32 the puffs' blend: 0x48 (72) on `tsukuba_wet`, 0x44 (68) on the other 109 | read (0x3E7F08) |
+| +0x918 | i32 the puffs' blend: 0x48 (72) on `tsukuba_wet`, 0x44 (68) on the other 109 (the Japanese disc the same; Prologue: 0x44, and `midfield` holds 68.0f, also the normal blend). Test `course_smoke_blends_disc` | read (0x3E7F08) |
 | +0x930..+0x938 | the depth of field: +0x938 the nearest focus (m); +0x930 an f-number and +0x934 a focal length (mm) with no reader: the lens is the camera's ("The passes of a replay") | read (+0x938) |
 | +0x950..+0x974 | vignette: outer / inner radius, outer RGBA, inner RGBA | read |
 | +0x980..+0x994 | color grade: a gamma per channel, black, white, saturation (the screen settings' correction with at most 235 a level, strobe.md "The pass") | read |
@@ -325,8 +325,9 @@ Ours: on the courses whose divisors are over 1 (`CourseScene::smoke_division`), 
 (`View3D::DrawOptions::offscreen_particles`) at a quarter of the view's width and height, in every view, with Settings > Display's
 tire smoke at Smaller picture (Automatic: on phones and tablets): less work for the GPU while the smoke covers the screen, where
 the disc's division is 2. At Full size, on desktops by default, and on every other course, the smoke is drawn straight into the view. The
-shared engine's tire smoke reads divisors over 1 as Gran Turismo 3's added spray (`TyreSmoke`), which on these two courses
-replaces the blend +0x918 picks.
+puffs' blend is +0x918's in every view and at either size (`course::smoke_blend`, passed to the shared engine's `TyreSmoke` as
+`LoadOptions::blend`): added weighted by their alpha on `tsukuba_wet`, blended normally on `ss_gion` and every other course,
+through the ground-line split as in the straight draw.
 
 ### The passes of a replay
 
