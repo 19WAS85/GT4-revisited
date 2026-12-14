@@ -744,7 +744,7 @@ private:
             draw_blocks(tp, x, scale);
             if (tp.trail && own) std::swap(page_picture_, trail_);
             else if (trail_) SDL_DestroyTexture(trail_), trail_ = nullptr;
-            if (!own && page_picture_) SDL_DestroyTexture(page_picture_), page_picture_ = nullptr;
+            if (!own && page_picture_ && !(cars_ && cars_->has_faces())) SDL_DestroyTexture(page_picture_), page_picture_ = nullptr; // (kept for the next car's fade: MenuCars::has_faces)
             // The transition's colour over the pages.
             if (timing_) {
                 // The pages' drawing (movies and 3D included) and the whole frame, in ms.
