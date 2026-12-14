@@ -3,6 +3,7 @@
 #include "test_framework.h"
 #include "menu_run_flow.h"
 
+#include "game/data/mod_car_dealer.h"
 #include "gt4r/audio/car_sound.h"
 #include "gt4r/formats/db/car_export.h"
 #include "gt4r/formats/db/car_parts.h"
@@ -492,6 +493,8 @@ TEST(mod_car_tuner_dealer) {
                        write_car("gt4r_test_pescarolo.ini", "[car]\nlabel = gt4r_test_pescarolo\nname = Test Pescarolo\nmaker = Pescarolo" + base) +
                        write_car("gt4r_test_alpine.ini", "[car]\nlabel = gt4r_test_alpine\nname = Test Alpine\nmaker = Alpine" + base +
                                                              "[dealer]\nlist = legendary\n") +
+                       write_car("gt4r_test_mines.ini", "[car]\nlabel = gt4r_test_mines\nname = Test Mine's\nmaker = Mine's" + base) +
+                       write_car("gt4r_test_trd.ini", "[car]\nlabel = gt4r_test_trd\nname = Test TRD\nmaker = TRD" + base) +
                        write_car("gt4r_test_plain_26.ini", "[car]\nlabel = gt4r_test_plain_26\nname = Plain\nmaker = Nissan" + base) +
                        write_car("gt4r_test_nismo_rec.ini", "[car]\nlabel = gt4r_test_nismo_rec\nname = Nismo Records\nmaker = Nissan\n"
                                                             "donor = gt4r_no_such_car\nrecords = gt4r_test_nismo_rec.records\n");
@@ -500,11 +503,16 @@ TEST(mod_car_tuner_dealer) {
     *menus_list = list;
     const std::vector<std::string> added = menu::refresh_mod_cars(*rt);
     std::printf("  %zu cars added; a brand with no dealer: %s\n", added.size(), no_dealer.empty() ? "none" : no_dealer.c_str());
-    for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer"})
+    for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer",
+                          "gt4r_test_mines", "gt4r_test_trd"})
         std::printf("  %s: brand %s, on %s\n", l, brand_of(l).c_str(), anywhere(l).c_str());
     // A tuner: its complete cars, no maker's New cars.
     CHECK(brand_of("gt4r_test_nismo") == "nismo" && has("CompleteCarData", "nismo", "gt4r_test_nismo") && !has("NewCarData", "nissan", "gt4r_test_nismo"));
     CHECK(brand_of("gt4r_test_spoon") == "spoon" && has("CompleteCarData", "spoon", "gt4r_test_spoon") && !has("NewCarData", "honda", "gt4r_test_spoon"));
+    // A tuner whose name has an apostrophe (`maker = Mine's`, the program's key without it), and TRD: each its own brand, on a
+    // dealer's list.
+    CHECK(gt3r::data::maker_match_key(brand_of("gt4r_test_mines")) == "mines" && !anywhere("gt4r_test_mines").empty());
+    CHECK(gt3r::data::maker_match_key(brand_of("gt4r_test_trd")) == "trd" && !anywhere("gt4r_test_trd").empty());
     // A brand with New cars (the Pescarolo C60s, Peugeot's) and one with Legendary cars (Alpine): on those.
     if (list_of("NewCarData", "pescarolo")) CHECK(brand_of("gt4r_test_pescarolo") == "pescarolo" && has("NewCarData", "pescarolo", "gt4r_test_pescarolo"));
     if (list_of("LegendCarData", "alpine"))
@@ -525,7 +533,8 @@ TEST(mod_car_tuner_dealer) {
     // The mods out: the lists as the disc has them.
     *menus_list = "";
     menu::refresh_mod_cars(*rt);
-    for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer"})
+    for (const char* l : {"gt4r_test_nismo", "gt4r_test_spoon", "gt4r_test_pescarolo", "gt4r_test_alpine", "gt4r_test_plain_26", "gt4r_test_nismo_rec", "gt4r_test_nodealer",
+                          "gt4r_test_mines", "gt4r_test_trd"})
         CHECK(anywhere(l).empty());
     CHECK(list_of("CompleteCarData", "nismo") && !list_of("CompleteCarData", "nismo")->empty());
 }
@@ -821,4 +830,3 @@ TEST(mod_car_default_wheel) {
     db::SpecDb no_default = open_db(*disc, write_car("wheel_plain.ini", kCar));
     CHECK(race::mod_car_wheel(no_default, "gt4r_test_coupe_26").empty());
 }
-

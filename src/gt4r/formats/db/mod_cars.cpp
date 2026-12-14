@@ -6,6 +6,7 @@
 
 #include "base/config.h"
 #include "base/file.h"
+#include "game/data/mod_car_dealer.h"
 #include "vfs/mod_wheels.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ namespace gt4r::db {
 namespace {
 
 using gt3r::IniDocument;
+using gt3r::data::maker_match_key;
 using gt3r::s8;
 using gt3r::to_lower;
 using gt3r::trim;
@@ -406,7 +408,8 @@ u32 mod_row_id(std::string_view car_label, std::string_view table, u32 n) {
     return 0x40000000u | (h & 0x3FFFFFFFu);
 }
 
-// The program's tuner (or maker, given the makers' list) a car file's `maker` names (case, spaces, dashes, dots and underscores aside): "Nismo", "TRD", "Mugen".
+// The program's tuner (or maker, given the makers' list) a car file's `maker` names (as gt3r::data::maker_match_key compares
+// them: case, spaces, dashes, dots, underscores and apostrophes aside): "Nismo", "TRD", "Mine's".
 static std::optional<int> tuner_named(const std::map<int, std::string>& tuners, std::string_view name) {
     const std::string want = maker_match_key(name);
     if (want.empty()) return std::nullopt;
@@ -879,13 +882,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
     if (!d.maker.empty()) {
         std::optional<int> number;
-        std::string want = to_lower(d.maker);
-        want.erase(std::remove_if(want.begin(), want.end(), [](char c) { return c == ' ' || c == '-' || c == '_' || c == '.'; }), want.end());
-        for (const auto& [n, name] : makers) {
-            std::string have = to_lower(name);
-            have.erase(std::remove_if(have.begin(), have.end(), [](char c) { return c == ' ' || c == '-' || c == '_' || c == '.'; }), have.end());
-            if (have == want) number = n;
-        }
+        const std::string want = maker_match_key(d.maker);
+        for (const auto& [n, name] : makers)
+            if (maker_match_key(name) == want) number = n;
         if (number) {
             put8(car, 0x0F, u32(*number));
             // The country of the maker's cars, and the brand (+0x10, the tuner: the dealers' and the pages' maker name) most of
@@ -909,15 +908,14 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         } else if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) {
             // A tuner of the game (Nismo, TRD, Mugen...): its dealer's page sells the car (the lists are by the brand, +0x10);
             // the maker and country are those most of the disc's cars of that brand have (Nismo's: Nissan, Japan).
-            std::map<std::pair<u32, u32>, int> of;
+            std::vector<gt3r::data::MakerIds> of;
             for (size_t i = 0; i < cars->size(); ++i)
-                if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x10] == u32(*tuner)) ++of[{r[0x0F], r[0x0E]}];
-            int most = 0;
-            for (const auto& [mc, n] : of)
-                if (n > most) put8(car, 0x0F, mc.first), put8(car, 0x0E, mc.second), most = n;
+                if (const ByteSpan r = cars->row_at(i); r.size() >= 0x18 && r[0x10] == u32(*tuner)) of.push_back({r[0x0F], r[0x10], r[0x0E]});
+            if (const std::optional<gt3r::data::MakerIds> usual = gt3r::data::usual_ids(of))
+                put8(car, 0x0F, u32(usual->maker)), put8(car, 0x0E, u32(usual->country));
             put8(car, 0x10, u32(*tuner));
         } else if (!makers.empty()) {
-            st.warnings.push_back("[car] maker '" + d.maker + "' is not a maker of this game: the donor's is kept");
+            st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
         }
     }
     out.rows_["GENERIC_CAR"].emplace_back(car_id, std::move(car));
@@ -1130,13 +1128,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
             put8(b, 0x12, d.for_sale ? get8(b, 0x12) & ~1u : get8(b, 0x12) | 1u);
             if (!d.maker.empty()) // (the maker by its name: the programs' numbers may differ)
                 for (const auto& [n, name] : makers)
-                    if (to_lower(name) == to_lower(d.maker) || [&] {
-                            std::string a = to_lower(name), w = to_lower(d.maker);
-                            std::erase_if(a, [](char c) { return c == ' ' || c == '-' || c == '_' || c == '.'; });
-                            std::erase_if(w, [](char c) { return c == ' ' || c == '-' || c == '_' || c == '.'; });
-                            return a == w;
-                        }())
-                        put8(b, 0x0F, u32(n));
+                    if (maker_match_key(name) == maker_match_key(d.maker)) put8(b, 0x0F, u32(n));
             if (!d.maker.empty() && !tuner_named(makers, d.maker)) // (a maker's name keeps the record's brand)
                 if (const std::optional<int> tuner = tuner_named(db.tuners(), d.maker)) put8(b, 0x10, u32(*tuner));
             if (!d.maker.empty())

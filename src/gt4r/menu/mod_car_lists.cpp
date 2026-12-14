@@ -23,6 +23,7 @@
 #include "gt4r/menu/runtime_internal.h"
 
 #include "base/file.h"
+#include "game/data/mod_car_dealer.h"
 #include "formats/png_reader.h"
 
 #include <algorithm>
@@ -86,18 +87,27 @@ void add_to(GameNatives& n, const std::shared_ptr<Module>& fresh, const std::sha
             else put_on(n, arcade, key, label);
         }
         if (!def->for_sale || (!fresh && !legend && !complete)) continue;
-        if (has_list(fresh, brand) || has_list(legend, brand)) {
-            if (def->list_new && fresh) put_on(n, fresh, brand, label);
-            if (def->list_legendary && legend) put_on(n, legend, brand, label);
-        } else if (has_list(complete, brand)) {
-            put_on(n, complete, brand, label);
-        } else if (const std::string key = maker.empty() ? brand : maker; key.empty()) {
+        using gt3r::data::DealerShelf;
+        const std::string maker_key = maker.empty() ? brand : maker;
+        const gt3r::data::DealerChoice c =
+            gt3r::data::choose_dealer({brand, brand}, {maker_key, maker_key}, [&](DealerShelf shelf, const std::string& key) {
+                switch (shelf) {
+                case DealerShelf::Brand: return has_list(fresh, key) || has_list(legend, key); // New or Legendary cars
+                case DealerShelf::BrandOther: return has_list(complete, key);                // a tuner's complete cars
+                case DealerShelf::Maker: return !key.empty(); // (its list made when the page has none)
+                default: return false;
+                }
+            });
+        if (c.shelf == DealerShelf::None) {
             n.rt.note("mod car " + label + ": no maker's name for its cars' list");
+            continue;
+        }
+        if (!c.warning.empty()) d.db->warn_mod_car(label, c.warning);
+        if (c.shelf == DealerShelf::BrandOther) {
+            put_on(n, complete, c.key, label);
         } else {
-            if (!brand.empty() && brand != key)
-                d.db->warn_mod_car(label, "no dealer sells " + brand + "'s cars: sold at " + key + "'s");
-            if (def->list_new && fresh) put_on(n, fresh, key, label);
-            if (def->list_legendary && legend) put_on(n, legend, key, label);
+            if (def->list_new && fresh) put_on(n, fresh, c.key, label);
+            if (def->list_legendary && legend) put_on(n, legend, c.key, label);
         }
     }
 }
