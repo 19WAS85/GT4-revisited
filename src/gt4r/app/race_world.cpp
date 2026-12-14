@@ -2479,6 +2479,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     o.offscreen_particles = osp;
     o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
     if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate;
+    if (export_height_ > 0 && &view3d == m.views[0].view.get() && rect.h > 0) {
+        o.fixed_height = export_height_;
+        o.fixed_width = (int(std::lround(double(export_height_) * rect.w / rect.h)) + 1) & ~1;
+    }
     view3d.draw(ui.renderer(), rect, pose.view, proj, pose.eye, m.items, o);
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
 }

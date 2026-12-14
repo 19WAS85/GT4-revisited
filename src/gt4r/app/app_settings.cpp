@@ -189,12 +189,32 @@ void App::apply_frame_limit() {
 #if GT3R_XR
     if (xr_) return; // (a headset paces the frames: a rate under its refresh would make it miss frames)
 #endif
+    if (unpaced_) return; // (a video export's frames: set_unpaced puts the limit back after)
     detail_.reset(float(refresh_rate()));
     const double rate = settings::limited_rate(refresh_rate(), video_.limit_60fps);
     if (rate == frame_limit_) return;
     frame_limit_ = rate;
     if (rate > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rate).c_str());
     else SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
+}
+
+void App::set_unpaced(bool on) {
+#if GT3R_XR
+    if (xr_) return;
+#endif
+    if (run_.windowless || !renderer_ || on == unpaced_) return;
+    unpaced_ = on;
+    if (on) {
+        SDL_SetRenderVSync(renderer_, 0);
+        SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
+        frame_limit_ = 0;
+        LOG_INFO("Video export: vsync and the frame limit off");
+    } else {
+        SDL_SetRenderVSync(renderer_, video_.vsync ? 1 : 0);
+        frame_limit_ = -1; // (apply_frame_limit sets the rate again)
+        apply_frame_limit();
+        LOG_INFO("Video export done: vsync and the frame limit put back");
+    }
 }
 
 // The 3D views' size: the setting's, or the dynamic one under it. Pictures (--shot) keep the setting's.

@@ -242,6 +242,9 @@ public:
     gt3r::TouchControls& touch_controls() { return touch_.controls(); }
     bool scripted() const { return scripted_; } // opens nothing on the screen, reads no real input (settings/run_mode.h)
     bool recording() const { return recorder_ != nullptr; } // --record: a video of the run (video/video_recorder.h)
+    // A replay's video export (screen_race.cpp): the frames as fast as they draw, without vsync or the frame limit, until
+    // it is set off again (the settings' put back).
+    void set_unpaced(bool on);
     const std::string& config_path() const { return config_path_; }
 
     void push(std::unique_ptr<Screen> s) { pending_.push_back(std::move(s)); }
@@ -354,6 +357,7 @@ private:
     settings::RunMode run_;
     bool scripted_ = false; // run_'s
     double frame_limit_ = 0;
+    bool unpaced_ = false; // set_unpaced
     std::string display_logged_; // (log_display's last)
     PerformanceHint performance_hint_;
     gt3r::render::DynamicScale dynamic_;
