@@ -94,6 +94,9 @@ is 3 s at the start's speed short of the line; a car already past the line (a se
 between 3.68 and 4.18 s in the original's picture, 3.85 s here; mission 1 has none. ✔ Against the original's Tsukuba start (the field at 50 mph,
 the clock starting during the last shot, the player's view about 1.5 s later, the line 4.2 s after the clock's
 start at 56 mph): here (the Ford Ka '01, 6 cars) the view at 1.62 s, the line at 4.47 s and 55 mph.
+The view button does nothing while the opening shots run (✔ the original's night Special Stage Route 5,
+reference/19-courses3 `ssr5_night_start_chase.mp4`: Select pressed under the shots, the race came up in the
+nose view all the same).
 **The held starts** (missions): K +0xCBFC + 4 i, car i's start count,
 is set by vf28 to 60 x the event's seconds for the place (CFG +0x60 + 2 i, K +0xF878; 0 in a rolling start);
 the conductor's step (0x34DB30) holds every car while the start's count runs (0x34C210: F +0x4BC = 1, the

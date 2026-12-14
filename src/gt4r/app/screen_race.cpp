@@ -1740,14 +1740,15 @@ public:
         l.position = {pose.eye.x, pose.eye.y, pose.eye.z};
         l.right = {m[0], m[4], m[8]}, l.up = {m[1], m[5], m[9]}, l.forward = {-m[2], -m[6], -m[10]};
         const size_t heard = focus(); // the car the camera follows: a replay's, B-spec's chosen car, else the player's
-        const bool own = !start_camera_.active() && !replaying_ && mount_ != kTvView;
-        const bool chase = race::DriveCamera::chase(mount_) || (custom() && custom()->mount == gt3r::race::CustomCamera::Mount::Follow);
         // The camera's own velocity; at a cut the car's it rides on, none beside the course. (A view changed by a button is told
         // by the view itself: the step clears view_cut_ before it is heard.)
         const bool ride = viewing() && view_.ride_on(), course = !ride && (viewing() || opening_tv() || mount_ == kTvView);
         const bool opening = start_camera_.active() && !ride;
         race::ViewPose pit;
-        const audio::CameraVelocity::View view{int(heard), opening, course, ride ? view_.mount() : mount_, ride && view_.look_back(), !replaying_ && world_->pit_camera(heard, pit), license_fail_view(), finish_view()};
+        const bool pit_cam = !replaying_ && world_->pit_camera(heard, pit);
+        const bool own = !opening && !course && !replaying_ && !menu_scene_ && !pit_cam && !finish_view() && !license_fail_view() && mount_ != kTvView;
+        const bool chase = race::DriveCamera::chase(mount_) || (custom() && custom()->mount == gt3r::race::CustomCamera::Mount::Follow);
+        const audio::CameraVelocity::View view{int(heard), opening, course, ride ? view_.mount() : (opening || course ? kTvView : mount_), ride && view_.look_back(), pit_cam, license_fail_view(), finish_view()};
         const std::optional<race::Vec3> velocity = heard_vel_.step(l.position, view, view_cut_);
         l.velocity = velocity ? *velocity : opening || (course && tv_valid_) ? race::Vec3{} : cars[heard].velocity;
         l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
@@ -2898,6 +2899,8 @@ public:
 
     // The next view: the car's three, or with ours.
     void next_view() {
+        // Nothing while the opening shots run (a standing start's shots round the car, a rolling start's course cameras).
+        if (opening() || opening_tv()) return;
         // B-spec's Cross: the course's cameras or the car's own, its nose (0x374618).
         if (watched_) {
             mount_ = mount_ == kTvView ? race::DriveCamera::kInCar : kTvView;
@@ -4682,9 +4685,8 @@ public:
         const auto [views, menu_buttons] = read_controls(app, pit_menu);
         const bool mine = !race_->watched() && !race_->replaying();
         if (mine ? (views & input::RaceInput::kPlayView) != 0 && !race_->viewing() : !race_->watched() && !race_->viewing() && (m.pressed(PadButton::R1) || m.pressed(PadButton::Select))) {
-            race_->next_view();
-            // (shown once the opening shots end, when the view changes during them)
-            LOG_INFO("Drive: the view now %d%s%s", race_->mount(), app.touch_camera() ? " (the on-screen CAM)" : "", race_->opening_tv() ? ", the opening shots on" : "");
+            race_->next_view(); // (nothing during the opening shots)
+            LOG_INFO("Drive: the view now %d%s%s", race_->mount(), app.touch_camera() ? " (the on-screen CAM)" : "", race_->opening() || race_->opening_tv() ? ", unchanged under the opening shots" : "");
         }
         if (playing()) {
             // (the player's pad or wheel unplugged: the race waits)
