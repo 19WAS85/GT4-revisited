@@ -170,7 +170,8 @@ public:
     void set_shadow_shear(const render::Vec3& shear) { shadow_look_.shear = shear; }
     // The thrown shape writing depth only (Shadow::depth_pass; null without it): drawn with the cast shadow's transform.
     const render::GpuModel* shadow_depth_model() const { return shadow_depth_.get(); }
-    // Clean antenna/wire-free LOD-0 3D shadow-caster body mesh (includes real rear wing + closed glass, zero whip spikes or LOD pop!).
+    // The car's caster in the optional lighting's shadow maps (null: none): the most detailed level's body, windows and
+    // wing in one mesh, without antennas, wires and mirrors.
     const render::GpuModel* csm_body_model() const { return csm_body_.get(); }
     // The road the car drives on (null: none, as on the menus' stage). With it the shadows, the exhaust flames' glow and a
     // wet road's reflection lie on the road under the wheels, a car in the air too; without it on the plane through the
@@ -252,6 +253,8 @@ public:
     };
     static constexpr float kShadowDepthBias = 0.008f;
     // `light`: the light it stands in (null: the course's, in full). `view`: a race's view (null: no depth bias).
+    // `skip_headlamp_pool`: without the headlamps' light on the road. `skip_cast_shadow`: without the body's thrown
+    // shape (the shadow maps stand in for it), the shadow under the car at 0.85.
     void add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light = nullptr,
                           const ShadowView* view = nullptr, bool skip_headlamp_pool = false,
                           bool skip_cast_shadow = false) const;

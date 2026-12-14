@@ -611,8 +611,8 @@ private:
     struct Scene {
         gt3r::render::DrawOptions options;
         float far = 0;
-        float focus_car_dist = 0; // exact distance (m) from camera eye to the followed car (for Cinema bokeh autofocus)
-        gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // world position of the followed car (for focus-anchored Cinema CSM)
+        float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
+        gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
         bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;

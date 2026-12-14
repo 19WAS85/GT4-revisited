@@ -126,7 +126,7 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
         gt3r::race::add_haze_lenses(haze_batch_, lenses_);
         o.haze = &haze_batch_;
     }
-    // Modern rendering settings (Display -> Lighting & shading, Tire spray & dust) apply to both live driving and replays.
+    // Lighting & shading and Tire spray & dust (the Display page) apply in races and replays alike.
     o.cinema.tier1 = s.use_hdr();
     o.cinema.tier2 = s.use_full_lighting();
     o.cinema.tier3 = s.use_full_lighting();
@@ -142,8 +142,8 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
             o.dof.far = far_clip;
         }
         if (s.vignette && vignette_) o.vignette = &vignette_batch_;
-        // Reconcile Bokeh DoF with Views & replays -> Depth of field:
-        //   Not drawn -> off; Standard -> camera-requested DoF only; High -> camera DoF + auto-focus bokeh on external cams.
+        // With Full lighting the depth of field is the bokeh one: Standard where the camera asks for it, High also
+        // focused at the camera's focus distance from the outside cameras. Not drawn: none.
         if (s.use_full_lighting() && s.depth_of_field != ReplayEffectSettings::DepthOfField::Off) {
             o.cinema.bokeh_dof = true;
             if (s.depth_of_field == ReplayEffectSettings::DepthOfField::High && !pose.on_board && pose.focus > 1.0f && pose.focus < 140.0f) {
@@ -153,7 +153,8 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
             }
         }
     }
-    // Optional GT4R_CINEMA env override for automated visual/perf validation (e.g. GT4R_CINEMA=1,2,3,4 or GT4R_CINEMA=all).
+    // GT4R_CINEMA (for checks and measurements) sets the tiers in place of the settings: its digits 1 to 4, or "all";
+    // words such as "nobloom" or "nospray" turn single passes off (CinemaEnvConfig).
     if (const auto& env = CinemaEnvConfig::get(); env.active) {
         env.apply(o.cinema, true);
         if (o.cinema.tier2 && env.motion_blur) o.cinema.motion_blur = true;

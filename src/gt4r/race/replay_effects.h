@@ -22,9 +22,9 @@ namespace gt4r::race {
 // The player's choices ([video] of config.ini):
 //   heat_haze = on | off (default off: sharp pictures show its lenses slide)
 //   replay_vignette = on | off (default on)
-//   replay_trail = off | trail | on (default on: original PS2 trail under Original/HDR lighting;
-//       velocity-buffer shutter blur replacing the PS2 trail under Full lighting)
-//   depth_of_field = off | standard | high (default high; upgrades to optical bokeh under Full lighting)
+//   replay_trail = off | trail | on (default on): trail, the trail as the game draws it; on, with Full lighting a
+//       shutter blur from each pixel's motion in its place, else the trail
+//   depth_of_field = off | standard | high (default high); with Full lighting drawn as a bokeh depth of field
 //   lighting_shading = original | hdr | full (default original)
 //   tire_spray = original | volumetric (default original)
 struct ReplayEffectSettings {

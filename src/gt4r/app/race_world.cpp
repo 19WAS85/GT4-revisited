@@ -269,7 +269,7 @@ struct RaceWorld::Impl {
     std::unique_ptr<race::LicenseScene> license_scene;
     race::LicenseScene::CarSizes license_sizes;
     render::ScreenBatch overlay;
-    // Cinema Replay previous-frame car body transforms (for exact per-pixel car velocity in motion blur).
+    // Each car's body transform the frame before (and whether there is one): the optional passes' motion blur.
     std::vector<render::Mat4> prev_car_body;
     std::vector<u8> prev_car_valid;
     std::vector<std::pair<float, size_t>> near_lamps;
@@ -2059,8 +2059,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     bool skip_cast_shadow = false;
     bool use_vol_spray = false;
     bool cinema_aux_active = false;
-    // True dark night course vs. sunlit endurance/dusk track with Le Mans headlights on (e.g. Sarthe sets Env0 night bit
-    // so LMP cars light headlamps, yet has bright daylight sun & 0 streetlamps!).
+    // A night course: more than 20 lamps, or the night flag with the sun off or the light dim. A course with the night
+    // flag that is lit by day (the cars' headlamps on, no lamps) is not one.
     const auto s2l_day = [](float c) { return std::pow(std::clamp(c, 0.0f, 2.0f), 2.2f); };
     const float sun_l_c = 0.2126f * s2l_day(s.options.light_diffuse[0]) + 0.7152f * s2l_day(s.options.light_diffuse[1]) +
                           0.0722f * s2l_day(s.options.light_diffuse[2]);
@@ -2164,8 +2164,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
         if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f);
-        // Tag car DrawItems for Cinema Replay (class = car + exact previous-frame transform for motion blur).
-        // Zero OFF-state overhead: skip all matrix inversions and per-item prev_transform writes when Cinema aux is off.
+        // For the optional passes: the car's items marked as a car's (DrawItem::cinema_class), with their transforms the
+        // frame before (motion blur). Nothing is done when no pass needs them.
         if (cinema_aux_active) {
             if (m.prev_car_body.size() <= i) {
                 m.prev_car_body.resize(i + 1, render::Mat4::identity());
@@ -2178,8 +2178,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             const bool has_csm_body = csm_body && csm_body->valid();
             bool replaced_body = false;
             for (size_t k = first; k < m.items.size(); ++k) {
-                // When `csm_body` is present, let the clean antenna-free LOD-0 `csm_body` cast the body+wing+glass shadow
-                // while still letting the 4 wheels & aftermarket wing cast shadows (their models differ from `body_`!)
+                // With the car's own caster (csm_body_model) the body's items (the depth pre-pass ones) cast no shadow
+                // in the shadow maps, the caster does; the wheels and a fitted wing, other models, cast their own.
                 const bool is_body_mesh = has_csm_body && m.items[k].depth_prepass;
                 replaced_body |= is_body_mesh;
                 m.items[k].cinema_class = is_body_mesh ? 1 : 3;
@@ -2187,7 +2187,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             }
             if (replaced_body && skip_cast_shadow) {
                 render::DrawItem caster{csm_body, cur_body, 0};
-                caster.cinema_class = 2; // shadow-only LOD-0 antenna-free body+wing+glass caster!
+                caster.cinema_class = 2; // (in the shadow maps only)
                 m.items.push_back(caster);
             }
             m.prev_car_body[i] = cur_body;
@@ -2315,8 +2315,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     if (o.cinema.any() && app_.gpu()) app_.gpu()->prepare_cinema();
     if (!app_.gpu() || !app_.gpu()->cinema_ready())
         o.cinema = {};
-    // In Tier 3 forward HDR mode, car headlights/taillights/brake lights emit their exact 3D mesh shapes natively
-    // into View3D's RGBA16F buffer — so we skip GT4's 2004 car star sprites (and strip only the star spikes from streetlamps).
+    // With tier3 (lights, materials, shadows, SSGI) the cars' lamps glow from their own shapes (CinemaPass's emissive
+    // pass): their glows are not drawn, and the course's lamps keep their halos without their stars.
     const bool hdr_forward = o.cinema.tier3;
     const bool need_glow_occ = !split && (m.lamps.count() > 0 || (!hdr_forward && (m.car_lamps.active() || m.car_lamps_lit.active())));
     // What hides a glow: the scenery and the cars this view draws (their bodies, each in its own frame), as the original's
@@ -2368,16 +2368,16 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         const float el = -env.shadow_elev * kPi / 180.0f;
         const float az = -env.shadow_az * kPi / 180.0f;
         const RVec shear = RVec{std::sin(az), 0.0f, std::cos(az)} * (env.shadow_len * std::cos(el));
-        // A point at height h casts its shadow along +shear*h -> sun direction pointing toward the sun is (-shear.x, 1, -shear.z)
+        // A point at height h casts its shadow h x shear away, so the sun lies along (-shear.x, 1, -shear.z).
         o.cinema.shadow_dir = render::normalize(RVec{-shear.x, 1.0f, -shear.z});
         o.cinema.has_shadow_dir = true;
     }
-    // Anchor focus CSM directly on the followed car (keeps 4 cm car shadows sharp even in 120m telephoto TV cams!)
+    // The shadow maps are centered on the followed car, so its shadow stays sharp however far the camera is.
     if (scene.has_focus_car_pos) {
         o.cinema.focus_pos = scene.focus_car_pos;
         o.cinema.has_focus_pos = true;
     }
-    // Pass per-car GT4 baked course tree-shade factors (CarLight::shadow) so directional sun shadows smoothly fade in shade!
+    // The cars' shade from the course (CarLight::shadow): in the shade the sun's shadows fade.
     o.cinema.car_shade_count = int(std::min(cars.size(), std::min(m.lights.size(), size_t(6))));
     for (int i = 0; i < o.cinema.car_shade_count; ++i) {
         o.cinema.car_shade[i][0] = float(cars[size_t(i)].position.x);
@@ -2386,13 +2386,15 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.car_shade[i][3] = std::clamp(m.lights[size_t(i)].shadow, 0.0f, 1.0f);
     }
     o.cinema.on_board = pose.on_board;
-    // Autofocus Tier 2 optical bokeh on the followed car for TV/trackside cameras (keep driving chase & bumper cams razor-sharp!)
+    // The depth of field focused on the followed car, 6.5 to 180 m away, from the outside cameras (not on board, nor
+    // with a hidden car).
     if (!pose.on_board && scene.hidden < 0 && scene.focus_car_dist > 6.5f && scene.focus_car_dist < 180.0f) {
         o.cinema.auto_dof_focus = scene.focus_car_dist;
         o.cinema.auto_dof_fnumber = 3.2f;
         o.cinema.auto_dof_far = far;
     }
-    // Frame-rate-independent motion blur shutter & eye adaptation: measure smooth display dt at 60/120/144/240 Hz
+    // The displayed frames' time, smoothed (motion blur's shutter, the auto-exposure's pace); a physics step when
+    // scripted or split.
     if (!app_.scripted() && !scene.split) {
         const Uint64 now_ns = SDL_GetTicksNS();
         if (cinema_prev_ns_ != 0 && now_ns > cinema_prev_ns_) {
@@ -2406,30 +2408,30 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     } else {
         o.cinema.frame_dt = kStep;
     }
-    // Populate up to 48 real-time dynamic 3D lights for Tier 3 (car headlight cones, brake/tail lights, track streetlamps!)
+    // Up to 48 lights for tier3: the cars' headlamp beams and brake and tail lamps, then the course's nearest lamps.
     if (o.cinema.tier3 && o.cinema.dyn_lights) {
         m.cinema_lights.clear();
         const bool is_night = o.cinema.night_course;
-        // 1. Every car's directional headlight beams & crimson brake/tail lights
-        //    (Always include our own car's headlights even in bumper/in-car view where the body mesh is `hidden`!)
+        // Every car's headlamps and brake and tail lamps; the headlamps of a car whose body is hidden (the in-car view's)
+        // too.
         for (size_t i = 0; i < n; ++i) {
             const bool is_hidden_own = (int(i) == hidden);
             const render::Mat4 body = car_visuals_[i]->body_matrix(cars[i]);
             const RVec fwd = render::normalize(RVec{cars[i].forward.x, cars[i].forward.y, cars[i].forward.z});
             const RVec up = render::normalize(RVec{cars[i].up.x, cars[i].up.y, cars[i].up.z});
             const RVec right = render::normalize(render::cross(fwd, up));
-            const RVec aim = render::normalize(fwd - up * 0.08f); // dipped beam onto tarmac ahead
+            const RVec aim = render::normalize(fwd - up * 0.08f); // (dipped onto the road ahead)
             const auto& cset = car_visuals_[i]->lamps();
 
-            // Dynamic headlight beams on pavement: full strength at night, soft reflection on wet tracks,
-            // ZERO fake spotlight pools on dry sunlit daytime asphalt (the 3D lamp lenses themselves still glow in HDR!).
+            // The headlamps' beams: at night in full, on a wet road by day softer (when the car's lamps are on), on a dry
+            // road by day none (the lamps themselves still glow).
             const bool is_wet = o.cinema.wet_road;
             const bool heads_on = (is_night || (is_wet && car_visuals_[i]->lamp_level() > 0));
             if (heads_on && m.cinema_lights.size() + 2 <= 48) {
                 const float h_gain = is_night ? 15.0f : 4.5f;
                 const float h_range = is_night ? 36.0f : 16.0f;
                 if (cset.head.size() >= 2) {
-                    // Pick widest left/right pair of headlights (avoiding duplicate quad lamps on 4-lamp cars)
+                    // The outermost left and right headlamps (one beam a side on cars with four).
                     size_t li = 0, ri = 1;
                     float min_x = cset.head[0].pos.x, max_x = cset.head[0].pos.x;
                     for (size_t k = 0; k < cset.head.size(); ++k) {
@@ -2441,8 +2443,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                         L.pos = body.transform_point(cset.head[idx].pos) + fwd * 0.18f;
                         L.range = h_range;
                         L.dir = aim;
-                        L.cos_outer = 0.64f; // ~50 deg soft outer cone
-                        L.cos_inner = 0.90f; // smooth realistic beam core
+                        L.cos_outer = 0.64f; // (about 50 degrees)
+                        L.cos_inner = 0.90f; // (about 26 degrees)
                         L.rgb[0] = h_gain * 1.00f;
                         L.rgb[1] = h_gain * 0.95f;
                         L.rgb[2] = h_gain * 0.85f;
@@ -2450,7 +2452,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                         m.cinema_lights.push_back(L);
                     }
                 } else {
-                    // Fallback from car bounding box front corners
+                    // Without two headlamps: two beams from the front of the car's bounds.
                     const RVec bmin = car_visuals_[i]->bounds_min(), bmax = car_visuals_[i]->bounds_max();
                     const float zf = bmin.z;
                     const float yh = bmin.y + (bmax.y - bmin.y) * 0.38f;
@@ -2471,10 +2473,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 }
             }
 
-            // Brake / Tail light dynamic crimson pool behind car:
-            //   - Night tracks: full crimson pool on braking + soft tail glow
-            //   - Wet daytime tracks: subtle wet-tarmac crimson reflection when braking
-            //   - Dry daytime tracks: ZERO red street paint (3D brake-light lenses still glow brightly in RGBA16F HDR!)
+            // The red light behind the car: at night in full while braking and a quarter of that from the tail lamps,
+            // on a wet road by day softer while braking, on a dry road by day none (the lamps themselves still glow).
             const float bk = (!is_hidden_own && cars[i].brake_lamps && (is_night || is_wet))
                                  ? 1.0f
                                  : (!is_hidden_own && is_night ? 0.24f : 0.0f);
@@ -2492,8 +2492,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 render::CinemaLight L;
                 L.pos = body.transform_point(rear_local) - fwd * 0.18f;
                 L.range = is_night ? (cars[i].brake_lamps ? 14.0f : 7.5f) : 5.5f;
-                L.dir = render::normalize(-fwd - up * 0.12f); // rearward-facing housing (never leaks forward under the car!)
-                L.cos_outer = 0.10f; // ~84 deg wide rearward hemisphere
+                L.dir = render::normalize(-fwd - up * 0.12f); // (backward and down: none under the car)
+                L.cos_outer = 0.10f; // (about 84 degrees)
                 L.cos_inner = 0.50f;
                 const float g = (is_night ? 18.0f : 4.5f) * bk;
                 L.rgb[0] = g * 1.00f;
@@ -2504,13 +2504,13 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             (void)right;
         }
 
-        // 2. Nearest trackside streetlamps (GT4's parsed course lamps — e.g., 105 Hong Kong lamps!)
+        // The course's lamps (LampGlows::collect_world_lamps) nearest a point ahead of the camera, within 120 m.
         if (!m.world_lamps_ready) {
             m.lamps.collect_world_lamps(m.world_lamps);
             m.world_lamps_ready = true;
         }
         if (!m.world_lamps.empty() && m.cinema_lights.size() < 48) {
-            // Sort indices by distance to camera/tracked car region so nearby overhead lamps always shine
+            // The point: along the view, at the followed car's distance (at most 40 m).
             const RVec focus_pt = pose.eye + RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)} * std::min(scene.focus_car_dist, 40.0f);
             auto& near_lamps = m.near_lamps;
             near_lamps.clear();
@@ -2527,9 +2527,9 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                     render::CinemaLight L;
                     L.pos = wl.pos;
                     L.range = 28.0f;
-                    L.cos_outer = -2.0f; // omnidirectional streetlamp pool
+                    L.cos_outer = -2.0f; // (a point light)
                     const float gain = 11.0f * std::clamp(wl.intensity, 0.4f, 1.6f);
-                    // Subtle warm sodium/halogen richness while preserving authored lamp hue
+                    // The lamp's own color, each channel kept above a floor.
                     L.rgb[0] = gain * std::clamp(wl.rgb[0], 0.15f, 1.0f);
                     L.rgb[1] = gain * std::clamp(wl.rgb[1], 0.12f, 1.0f);
                     L.rgb[2] = gain * std::clamp(wl.rgb[2], 0.08f, 1.0f);

@@ -172,7 +172,7 @@ TEST(replay_effect_settings) {
     CHECK(t.tire_spray == race::ReplayEffectSettings::TireSpray::Original);
     CHECK(t.use_ps2_trail() && !t.use_shutter_blur());
 
-    // Display -> Lighting & shading / Tire spray & dust + reconciled Motion blur & DoF.
+    // Lighting & shading and Tire spray & dust, and the motion blur under each.
     d.set("video", "lighting_shading", "hdr"), d.set("video", "tire_spray", "volumetric");
     const race::ReplayEffectSettings hdr = race::ReplayEffectSettings::load(d);
     CHECK(hdr.use_hdr() && !hdr.use_full_lighting() && hdr.use_volumetric_spray());
@@ -214,7 +214,7 @@ TEST(replay_effects_gates) {
     fx.apply(plain, pose, proj, v, {}, 5000);
     CHECK(!plain.dof.on && plain.vignette);
 
-    // Full lighting applies in both live driving and replays, and reconciles DoF + Motion Blur cleanly.
+    // Full lighting in races and replays alike, and the depth of field and motion blur under it.
     race::ReplayEffectSettings full;
     full.lighting_shading = race::ReplayEffectSettings::LightingShading::Full;
     full.tire_spray = race::ReplayEffectSettings::TireSpray::Volumetric;

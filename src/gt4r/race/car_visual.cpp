@@ -540,10 +540,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             const int occluder_lod = (own && triangles[0] > 20000 && triangles[1] > 0) ? 1 : 0;
             occluder_.add(m, occluder_lod);
             occluder_.build();
-            // Build a single-draw-call, LOD-0-locked shadow caster mesh for Cinema Replay CSM:
-            //   - Keeps full solid car body, closed windows (kGlass), rear wing, fenders & diffusers
-            //   - Automatically strips razor-thin whip antennas, wires, mirror stalks & thin wing-stay needles
-            //     so race cars (e.g., Ford Falcon's 1.5 m roof whip antennas) NEVER cast spiky spears!
+            // The car's caster in the shadow maps of the optional lighting (csm_body_model): one mesh, drawn in one call,
+            // of the most detailed level's triangles: the body, its windows (kGlass), wing, fenders and diffuser,
+            // without the thin parts (whip antennas, wires, mirror stalks, wing stays) that would cast long spikes.
             {
                 auto vpos = [](const scene::Mesh& mesh, u32 idx) -> render::Vec3 {
                     const scene::Vertex& v = mesh.vertices[idx];
@@ -552,8 +551,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                             t[1] * v.pos[0] + t[5] * v.pos[1] + t[9] * v.pos[2] + t[13],
                             t[2] * v.pos[0] + t[6] * v.pos[1] + t[10] * v.pos[2] + t[14]};
                 };
-                // Sample texture alpha across 7 barycentric points (rejects transparent alpha-tested antenna/decal cards
-                // while keeping 100% of GT4's solid painted bodywork and tinted road-car glass!).
+                // A triangle's mean texture alpha at 7 points (its corners, its edges' middles, its center): low on the
+                // alpha-tested cards antennas and decals are drawn on, high on the bodywork and tinted glass.
                 auto tri_alpha_avg = [&](const scene::Primitive& p, const scene::Mesh& mesh, u32 i0, u32 i1, u32 i2) -> float {
                     if (p.texture < 0 || size_t(p.texture) >= m.textures.size()) return 1.0f;
                     const scene::Texture& t = m.textures[size_t(p.texture)];
@@ -580,7 +579,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                     }
                     return sum * (1.0f / 7.0f);
                 };
-                // Pass 1: find true solid roof/wing top height from substantial opaque triangles (width >= 6 cm, alpha >= 0.45)
+                // The top of the solid roof or wing: the highest opaque triangle at least 6 cm across its longest edge
+                // (alpha-tested ones with a mean alpha of 0.45 or more).
                 float solid_roof_y = 0.0f;
                 for (const scene::Mesh& mesh : m.meshes) {
                     if (mesh.lod != 0) continue;
@@ -603,8 +603,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                         }
                     }
                 }
-                // Pass 2: collect candidate shadow-casting triangles (solid body + all car windows + wings,
-                // minus whip antennas, alpha-tested antenna cards, and razor-thin wires/stays!)
+                // The candidates: the body, the windows and the wings, less the alpha-tested cards, the antennas and
+                // the thin wires and stays.
                 struct CandTri {
                     render::Vec3 v[3];
                     float h_perp;
@@ -628,18 +628,19 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                             if (emax < 1e-4f) continue;
                             const float h_perp = render::length(render::cross(b - a, c - a)) / emax;
                             const float max_y = std::max({a.y, b.y, c.y});
-                            // Reject mostly-transparent alpha-tested cutout cards (e.g. Mira's diagonal roof antenna quad!)
+                            // Alpha-tested cards that are mostly transparent (mean alpha under 0.4), such as antennas.
                             if (!is_blend && (p.flags & scene::kAlphaTest) && tri_alpha_avg(p, mesh, i0, i1, i2) < 0.40f) {
                                 ++stripped_wire;
                                 continue;
                             }
-                            // For blended primitives (tinted windshields & side windows on road cars): keep substantial
-                            // upper-body glass panes so cabin shadows are 100% watertight, skip tiny/transparent decals!
+                            // Blended primitives not marked as glass (tinted windows): the panes higher than 0.35 m, 3.5 cm
+                            // across or more and not nearly transparent, so the cabin's shadow has no holes; small decals not.
                             if (is_blend && !is_glass) {
                                 if (max_y < 0.35f || h_perp < 0.035f) continue;
                                 if (tri_alpha_avg(p, mesh, i0, i1, i2) < 0.12f) continue;
                             }
-                            // Strip whip antennas sticking above solid roof/wing top, and razor-thin needles/wires/stays!
+                            // Left out: what reaches more than 5 cm above the roof or wing (antennas), and thin needles,
+                            // wires and stays.
                             const bool above_roof = (solid_roof_y > 0.5f) && (max_y > solid_roof_y + 0.05f);
                             const bool needle = (max_y > 0.45f) && (h_perp < 0.028f) && (emax > 0.050f);
                             const bool tiny_high_bit = (max_y > 0.85f) && (h_perp < 0.018f);
@@ -655,8 +656,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                         }
                     }
                 }
-                // Pass 3a: Strip small detached appendages (side mirrors, door handles, wipers, antenna bases, tow hooks)
-                // via 1.5 cm grid-welded connected components. Real rear wings span > 0.85 m across X so are always kept!
+                // Small parts standing apart (mirrors, door handles, wipers, antenna bases, tow hooks): the triangles are
+                // joined where their corners meet on a 1/65 m grid (about 1.5 cm), and the pieces smaller than 0.38 x 0.30 x
+                // 0.42 m whose top is above 0.5 m are left out. A rear wing is wider than that and stays.
                 std::vector<uint8_t> keep(cands.size(), 1);
                 size_t stripped_comp = 0, stripped_mirror = 0;
                 if (!cands.empty()) {
@@ -713,9 +715,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                             ++stripped_comp;
                         }
                     }
-                    // Pass 3b: Strip welded side mirrors protruding laterally beyond the smooth cabin/greenhouse envelope!
-                    // Above the beltline (y > 0.58 * roof_y), the cabin smoothly tapers inward; any narrow Z-slice bulge
-                    // sticking > 4 cm past its neighboring Z-slices (outside the rear/front wing ends) is a side mirror!
+                    // Mirrors joined to the body: above the beltline (0.58 of the roof's height, at least 0.72 m) the cabin
+                    // narrows smoothly, so a triangle there reaching more than 4.5 cm past its slice's smoothed width (24
+                    // slices along the car) is a mirror.
                     const float z_len = body_max_z - body_min_z;
                     const float belt_y = std::max(0.58f * solid_roof_y, 0.72f);
                     if (solid_roof_y > 0.85f && z_len > 2.0f) {
@@ -730,14 +732,14 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                             const float ax = std::max({std::fabs(cands[i].v[0].x), std::fabs(cands[i].v[1].x), std::fabs(cands[i].v[2].x)});
                             slice_w[size_t(s)] = std::max(slice_w[size_t(s)], ax);
                         }
-                        // Compute smooth greenhouse envelope (min of neighbors 2 slices ahead & behind kills 20-35cm mirror spikes!)
+                        // The smoothed width: a slice no wider than the narrower of its neighbors one, or two, slices away.
                         std::array<float, kSlices> smooth_w = slice_w;
                         for (int s = 2; s < kSlices - 2; ++s) {
                             const float nb = std::max(std::min(slice_w[size_t(s - 2)], slice_w[size_t(s + 2)]),
                                                       std::min(slice_w[size_t(s - 1)], slice_w[size_t(s + 1)]));
                             if (nb > 0.35f) smooth_w[size_t(s)] = std::min(slice_w[size_t(s)], nb);
                         }
-                        // Only check interior cabin Z range (18%..78% from nose/tail -> never clips rear wings or front splitters!)
+                        // Only between 18 % of the length from the nose and from the tail, clear of the wings and splitters.
                         const float z_lo = body_min_z + 0.18f * z_len;
                         const float z_hi = body_max_z - 0.18f * z_len;
                         for (uint32_t i = 0; i < cands.size(); ++i) {
@@ -1712,8 +1714,8 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
     }
     if (shadow_[1]) {
         render::DrawItem it{shadow_[1].get(), ground, 0};
-        // When Tier 3 real-time CSM replaces GT4's cast shadow, keep GT4's artist-authored underside floorpan AO
-        // strong (0.85) so the chassis, rear diffuser, and tires always sit heavy and planted at flat track angles!
+        // Where the shadow maps stand in for the thrown shape, the shadow under the car is drawn at 0.85: dark enough
+        // that the car still sits on the road.
         if (skip_cast_shadow) it.alpha = 0.85f;
         items.push_back(it);
     }
