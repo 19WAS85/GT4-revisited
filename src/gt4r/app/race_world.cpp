@@ -64,6 +64,7 @@
 #include <mutex>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 
 namespace gt4r {
 
@@ -219,6 +220,8 @@ struct RaceWorld::Impl {
     gt3r::race::CarLampGlows car_lamps_lit; // a daytime race's: the cars lit whatever the course (CarVisual::lamp_level)
     std::vector<gt3r::race::CarLampGlows::Car> glow_cars;
     std::vector<std::pair<const gt3r::race::Occluder*, gt3r::render::Mat4>> glow_bodies; // the drawn cars' bodies, world to body
+    // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
+    std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
     bool smoke_fog = false; // the course's fog thins the smoke (Env0 +0x10 bit 18)
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
@@ -1802,20 +1805,6 @@ render::DrawOptions draw_options(const race::CourseScene& course, float far, boo
     return o;
 }
 
-// How much of the sun is in sight: rays through the box the game tests around it, against the
-// course's opaque triangles.
-float sun_visibility(const race::CourseScene& course, const gt3r::race::SunParams& sp, const RVec& eye, float fovy) {
-    if (!sp.enabled || course.occluder().empty()) return 1.0f;
-    const RVec d = sp.direction();
-    const float half = std::max(1.0f, sp.test_box) * 0.5f * fovy / 448.0f;
-    const RVec r = render::normalize(render::cross(d, {0, 1, 0})), u = render::cross(r, d);
-    int open = 0;
-    for (int i = -1; i <= 1; ++i)
-        for (int j = -1; j <= 1; ++j)
-            open += course.occluder().blocked(eye, render::normalize(d + r * (float(i) * half) + u * (float(j) * half)), 6000.0f) ? 0 : 1;
-    return float(open) / 9.0f;
-}
-
 // The light a car stands in, on its items from `first`.
 void light_items(std::vector<render::DrawItem>& items, size_t first, const race::CarLight& light) {
     for (size_t k = first; k < items.size(); ++k) {
@@ -2204,11 +2193,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     }
     render::DrawOptions o = scene.options;
     o.prepass_first = true; // (the cars' depth before the course: what they hide of it is not shaded)
-    // After the scene: the sun's glare by how much of it the scenery leaves in sight, and the
-    // lamps' glows.
+    // After the scene: the sun's glare by how much of it the scenery and the cars leave in sight, and
+    // the lamps' glows.
     m.overlay.clear();
     m.overlay.rect = rect;
-    m.sun.add(m.overlay, rect, pose.view, frustum, sun_visibility(*course_, m.sun.params(), pose.eye, pose.fovy()));
     const gt3r::race::Occluder& occluder = course_->occluder();
     const size_t n = cars_hidden_ ? 0 : std::min(cars.size(), car_visuals_.size());
     // What hides a glow: the scenery and the cars this view draws (their bodies, each in its own frame), as the original's
@@ -2217,13 +2205,17 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     for (size_t i = 0; i < n; ++i)
         if (int(i) != hidden && !car_visuals_[i]->occluder().empty())
             m.glow_bodies.emplace_back(&car_visuals_[i]->occluder(), render::inverse(car_visuals_[i]->body_matrix(cars[i])));
-    const auto blocked = [&](const RVec& a, const RVec& b) {
-        if (split) return false;
+    const auto hits = [&](const RVec& a, const RVec& b) {
         for (const auto& [body, to_body] : m.glow_bodies)
             if (body->segment_blocked(to_body.transform_point(a), to_body.transform_point(b))) return true;
         return occluder.segment_blocked(a, b);
     };
-    m.lamps.add(m.overlay, rect, pose.view, pose.eye, frustum, blocked, &proj);
+    const auto blocked = [&](const RVec& a, const RVec& b) { return !split && hits(a, b); };
+    // Each view's own history: its grid shifted each frame, each light's occlusion the mean over the cycle.
+    gt3r::race::OcclusionHistory& hist = m.occlusion[&view3d];
+    hist.begin(pose.eye, pose.view);
+    m.sun.add(m.overlay, rect, pose.view, frustum, m.sun.params().visibility(pose.eye, pose.fovy(), hits, &hist));
+    m.lamps.add(m.overlay, rect, pose.view, pose.eye, frustum, blocked, &proj, &hist);
     if (gt3r::race::CarLampGlows& glows = m.car_lamps.active() ? m.car_lamps : m.car_lamps_lit; glows.active()) {
         // The cars' lamps (RaceCarModel::vf36: none at lamp level 0): at night every car's, by day the lit cars' (the pace
         // car's flashing lamps): the lights, the tail lamps, the brake lamps while braking.
@@ -2237,7 +2229,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             g.brake_now = cars[i].brake_lamps;
             m.glow_cars.push_back(g);
         }
-        glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj);
+        glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
     }
     o.overlay = &m.overlay;
     o.post_grade = grade_;
