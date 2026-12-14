@@ -114,15 +114,17 @@ public:
         bar(76, "Accelerator", pedal(f.flags & 2, f.throttle), false);
         bar(102, "Brake", pedal(f.flags & 4, f.brake), false);
         bar(128, "Reverse", pedal(f.flags & 8, f.back), false);
-        bar(154, "Clutch", now.has_clutch ? float(f.clutch) / 255.0f : 0.0f, false);
+        // A clutch pedal's bar only while one is bound; the lines below move down to make room.
+        const float below = now.has_clutch ? 26 : 0;
+        if (now.has_clutch) bar(154, "Clutch", float(f.clutch) / 255.0f, false);
         std::string more = std::string("Steered by ") + (f.kind == 6 ? "a wheel, 900 degrees" : f.kind == 4 ? "a wheel, 200 degrees" : f.kind == 2 ? "a stick" : "buttons");
         if (f.shift) more += f.shift > 0 ? ", shift up" : ", shift down";
         if (f.third) more += ", handbrake";
         if (f.nitrous) more += ", nitrous";
         if (now.views & input::RaceInput::kPlayView) more += ", change view";
         if (now.views & (input::RaceInput::kBackView | input::RaceInput::kRearView)) more += ", look back";
-        ui.text(x, 182, Ui::elide(more, w), colors::kText);
-        float y = 208;
+        ui.text(x, 156 + below, Ui::elide(more, w), colors::kText);
+        float y = 182 + below;
         if (!in.wheel_steering(player_) && in.race_uses_menu_pad(player_))
             for (const std::string& line : Ui::wrap("Gran Turismo 4 original: the race reads the menu buttons, shown here as each race control. Changing one makes custom race controls from Gran Turismo 4 original plus the change.", w))
                 ui.text(x, y, line, colors::kDim), y += 12;
