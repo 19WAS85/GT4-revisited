@@ -1060,7 +1060,8 @@ public:
         begin_ghost(watched || demo || shown);
         if (audio::RaceSound* sound = world_->sound()) {
             sound->forget_recording();
-            // (built for its menus, the run is not begun yet: its page comes first; quick-license's background demo runs muted)
+            // (built for its menus, the run is not begun yet: its page comes first; the demonstration behind a license test's page
+            // is not heard, its page's music plays on)
             if (!page_demo_ && (built_ || setup_.sequence.empty())) sound->begin_run(audio::race_music(setup_.sequence, setup_.race, last_race_), int(flow_.setup().start), demo);
             license_sounded_ = false;
         }
@@ -1074,8 +1075,8 @@ public:
         replaying_ = page_replay_ = false, over_ = false;
         event_steps_ = -1, license_line_ms_ = -1, machine_line_.clear(), machine_speed_ = gt3r::ee::F();
         release_past_line();
-        // (mode 2 replays and demonstrations use the replay's opening shots, 0x374720 -> 0x375860; a Replay Theater
-        // license best-lap replay steps through its hold unseen via demo_lead_)
+        // (a replay and a demonstration run in mode 2, under the replay's opening shots: 0x374720, 0x375860; a license test's
+        // best lap from the Replay Theater goes past its hold unseen)
         begin_start_camera(demo && !(setup_.demo_run && is_license(setup_.sequence)));
         heard_vel_.reset();
         if (net_) attach_online(net_); // (the world's session may be a new one)
@@ -3125,7 +3126,7 @@ public:
     void end_test() {
         if (gt3_road_ || !is_license(setup_.sequence) || !flow_.player_finished() || run_ended_) return;
         run_ended_ = true;
-        // Mode 2 license demonstration finish jingle (RaceLicenseDisplay::vf36 0x3BD330 posts 0x14 -> license_gold / coffee_goal).
+        // A demonstration's finish: its jingle (the license tests' display, 0x3BD330, posts 0x14 in mode 2: license_gold, coffee_goal).
         if (demonstrating() && !page_demo_ && !license_failed_)
             if (audio::RaceSound* sound = world_->sound()) sound->finish();
         const int mode = license_end_mode();
@@ -4547,7 +4548,7 @@ public:
             return finish_run(app);
         }
         // A license test's run ended with a time: its staff come out, passed or not (0x3BC6E0 → 0x409138; a run failed by the rules
-        // has no result and brings no one out; mode 2 demonstrations have ResultLicense = NULL).
+        // has no result and brings no one out; nor does a demonstration, which has no result either).
         if (is_license(sequence_) && !prologue_hud_ && !race_->replaying() && !race_->demonstrating() && race_->flow().player_finished() && !race_->license_failed())
             race_->world().license_result(prize_level() < 3);
         // A replay: Start ends it; the title's time-out's any button, and the time-out with it (0x10BBB0's end code 2).

@@ -257,7 +257,7 @@ struct RaceWorld::Impl {
     std::vector<const char*> pit_sounds;
     int pit_shown = 0;
     bool pit_live = true; // (a replay's cars have no stops)
-    bool license_live = true; // (RaceLicense::vf141 0x3BC868: license staff drawn only in mode < 2, never in replays/demos)
+    bool license_live = true; // a license test's staff drawn: only in the race's modes below 2 (RaceLicense::vf141 0x3BC868), so not in a replay or a demonstration
     std::vector<race::PitScene::Wheel> pit_wheels;
     void add_pit_crew(std::vector<render::DrawItem>& items, size_t car, const race::CarVisual& visual);
     // A license test's staff (one car on a road section of a license test: RaceLicense virtual 38, 0x3BC5D0).

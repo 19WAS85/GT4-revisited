@@ -290,8 +290,8 @@ TEST(race_start_motion_disc) {
                 at_car.step(), away.step(), ++steps;
             }
             CHECK(steps == 660);
-            // An 8 s license hold (480 steps): mode 2 demonstration uses replay_start_camera1 (480 + 60 = 540 steps) vs
-            // live race's start_camera1 (480 - 60 = 420 steps, #451).
+            // An 8 s license hold (480 steps): a demonstration runs under replay_start_camera1 (480 + 60 = 540 steps), a live
+            // run under start_camera1 (480 - 60 = 420 steps).
             race::StartCamera lic_live, lic_demo;
             lic_live.begin(&start, false, 480, grid, car);
             lic_demo.begin(&replay, true, 480, far, car);

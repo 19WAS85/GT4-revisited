@@ -995,7 +995,7 @@ TEST(sound_race_recorded_race_as_replay) {
 }
 
 // License & coffee-break demonstrations run in mode 2 (replay): start/finish jingles follow replay_bgm (not race_bgm),
-// no racing music starts after the countdown, and finish() plays license_gold / coffee_goal (#451).
+// no racing music starts after the countdown, and finish() plays license_gold / coffee_goal.
 TEST(sound_race_license_demo_as_replay) {
     Disc* disc = nullptr;
     for (Disc* d : test::reference_discs())

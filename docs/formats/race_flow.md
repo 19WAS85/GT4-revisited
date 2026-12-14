@@ -226,8 +226,10 @@ field it draws (`menu::record_championship_field`), `GameState::suspend_series` 
 mode 2, the replay of the last run: the replay's start shots round the car, then the course's replay cameras, with no race
 display; before the first run, the test's demonstration under the same cameras (✔ the original on a console: the B-1 page,
 Best 0'00.000, over the Demio on the Test Course). In PCSX2 that page is black, and "View a demo run" does nothing before a
-run: the demonstration's recording is not there to play under the emulator. Ours plays the recording again from its start
-when it ends, not heard. The license's camera (RaceLicense::vf40
+run: the demonstration's recording is not there to play under the emulator. The demonstration runs in mode 2 as well,
+under the replay's opening shots (slot 53, `replay_start_camera1`), and the test's staff at the stopping box are drawn
+only in the modes below 2 (`RaceLicense::vf141` 0x3BC868), so neither the replay nor the demonstration shows them. Ours
+plays the recording again from its start when it ends, not heard; the page's music keeps playing. The license's camera (RaceLicense::vf40
 0x3BC350) is put in mode 5 (the scenic shots) only while the demonstration's flag (+0x24EE0, set by 0x3BC5A8 from
 0x11D270's `quick` page, which runs the race in mode 4) is up. ✔ The original's B-1 page after a run (05-gtmode `license_b1_test_run_fail.mp4` from 124 s: close-ups
 of the car on its start, then the shot from the stopping box up the straight; 11-license-tt `b1_page_after_pass.png`).
