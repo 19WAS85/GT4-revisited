@@ -920,8 +920,8 @@ void Runtime::pump() {
             }
         }
         if (finished_) break;
-        // Hold queued script events (e.g. delayOpenConfirmDialog / delay_open_cb queued in onInitialize) and watchers while
-        // the current page is still hidden behind a covering transition (phase 0 or 1), matching keys_taken() and step_page_music().
+        // While the page is hidden behind a transition (its phases 0 and 1), queued events and watchers wait, as keys
+        // (keys_taken) and the page's music (step_page_music) do: the event thread is in startPage until it comes in.
         if (!pages_.empty() && page_hidden()) break;
         if (events_.empty()) {
             // The loop's turn (0x251CE8): every queued event, then the watchers, once a

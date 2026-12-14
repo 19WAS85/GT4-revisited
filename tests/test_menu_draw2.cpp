@@ -228,8 +228,8 @@ TEST(menu_transition_holds_keys_and_music) {
     }
 }
 
-// Queued script events (e.g. UsedCarRoot::onInitialize -> delayOpenConfirmDialog -> delay_open_cb) stay held while a
-// fade transition is covering the page (phase 0 or 1), so popups and their click sound do not fire mid-fade (#535).
+// Queued script events (e.g. a dialog a page's onInitialize queues) stay held while a fade transition covers the page
+// (phases 0 and 1), so the dialog and its sound do not come up mid-fade.
 TEST(menu_transition_holds_queued_events) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     script::Vm& vm = rt.vm();
