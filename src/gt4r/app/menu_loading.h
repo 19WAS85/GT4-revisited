@@ -5,7 +5,8 @@
 // GT stripes or the GT logo (advertise/gtloading.img, one of the two at random) and the spinning
 // tachometer (a picture of the program, 0x68C080) fade in over 1 s; at the end the whole page
 // fades out in 0.25 s over the next project. Before a race ("capture", set by the scripts): the
-// last page is held as it was, the tachometer fading in over it.
+// last page is held as it was, the tachometer fading in over it; at its end it fades out over
+// the race's menus in 0.25 s (take_picture, App::fade_out_picture).
 
 #include "base/log.h"
 #include "disc/core_image.h"
@@ -19,6 +20,7 @@
 #include <SDL3/SDL_render.h>
 
 #include <algorithm>
+#include <utility>
 #include <optional>
 
 namespace gt4r {
@@ -60,10 +62,29 @@ public:
         SDL_SetRenderTarget(r, before);
         SDL_SetTextureBlendMode(kept_, SDL_BLENDMODE_NONE);
     }
-    // The race takes the screen: gone at once (❓ the program fades it out over 0.25 s).
+    // The race takes the screen: the page stops here; its picture goes on fading out (take_picture).
     void stop() {
         active_ = capture_ = false;
         drop_kept();
+    }
+    // The capture's picture as it is now, the tachometer drawn into it, given to the caller (null without one): the page fades
+    // out over what comes next in 0.25 s (LoadingConfigPS2Capture::vf2 0x104A60: its fader set to -0.25, stepped by 0x10AE40).
+    SDL_Texture* take_picture() {
+        if (!capture_ || !kept_) return nullptr;
+        SDL_Renderer* r = app_.renderer();
+        const float a = timing_.capture_tacho(t_);
+        if (tacho_ && a > 0) {
+            SDL_Texture* before = SDL_GetRenderTarget(r);
+            SDL_SetRenderTarget(r, kept_);
+            const float sx = float(kept_->w) / 640, sy = float(kept_->h) / 480, k = 480.0f / 448.0f;
+            SDL_SetTextureBlendMode(tacho_, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureColorMod(tacho_, 130, 130, 150);
+            SDL_SetTextureAlphaMod(tacho_, u8(a * 255));
+            const SDL_FRect dst{288 * sx, 309 * k * sy, 64 * sx, 64 * k * sy};
+            SDL_RenderTextureRotated(r, tacho_, nullptr, &dst, angle_, nullptr, SDL_FLIP_NONE);
+            SDL_SetRenderTarget(r, before);
+        }
+        return std::exchange(kept_, nullptr);
     }
     bool active() const { return active_; }
     // True once the black is whole: the next project may start under it.

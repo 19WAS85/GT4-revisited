@@ -630,6 +630,8 @@ private:
                     if (loading_ && runtime_->game().loading_mode == "capture") {
                         if (!loading_->active()) loading_->set_quick(app.video().quick_loading), loading_->begin_capture();
                         if (!loading_->covered()) return;
+                        // (its picture fades out over the race's menus in 0.25 s, the race read under it first)
+                        app.fade_out_picture(loading_->take_picture(), 0.25f);
                         loading_->stop();
                         runtime_->game().loading_mode = "default"; // (the race's menus', quick.pp)
                     }

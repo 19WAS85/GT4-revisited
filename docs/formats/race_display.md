@@ -877,7 +877,7 @@ picture from the front at an angle (RaceDisplay +0x8 + 8 x the car, from RaceDis
 0's car at half its scale, ❓ judged against the original's picture, the car whole and clear of the gap's words), the box's left 89 units (a lap gap 82) left of the event line and its
 middle 22 below it, 2.85 s with fades of 0.15 s. ✔ The original's section time following the Peugeot (the same reference). Here
 (`screen_race.cpp`, after the display): beside a section time's or a lap line's gap, the car first through that split or line
-on that lap, with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
+on that lap, every car's picture made once into a texture of the box's size on the screen as the race loads (`RaceWorld::prepare_gap_pictures`), with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
 chase race: the Beetle's picture by "+ 0'14.384" at lap 1 and by "+ 0'25.374" over FINISH); ❓ the car's state test is not made.
 
 ## The two-player halves
