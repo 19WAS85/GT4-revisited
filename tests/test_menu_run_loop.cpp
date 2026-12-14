@@ -1249,7 +1249,12 @@ TEST(disc_mod_event_two_race_championship) {
         CHECK(q2.leave() && f.page() == "TopRoot" && vm.call(vm.attribute(vm.lookup("game"), "isSuspended"), {}).i == 1);
         f.map_focus("BeginnerHall");
         f.press({menu::Key::Accept});
-        CHECK(f.page() == "ConfirmDialog" && (f.disc.info().region == "jp" || f.text_of("message").find("Street Touring Car Cup") != std::string::npos));
+        CHECK(f.page() == "ConfirmDialog" && f.text_of("message").find("Street Touring Car Cup") != std::string::npos);
+        // SCPS-17001's script first says the event is under way (OK), then asks whether to continue it (Yes, No).
+        if (f.focus() == "OK") {
+            f.press({menu::Key::Accept});
+            CHECK(f.page() == "ConfirmDialog" && f.text_of("message").find("Street Touring Car Cup") != std::string::npos);
+        }
         if (f.focus() != "Yes") f.press({menu::Key::Left});
         f.press({menu::Key::Accept});
         const std::optional<menu::RaceRequest> resumed = f.rt->race_request();
