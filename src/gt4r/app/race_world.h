@@ -385,6 +385,7 @@ public:
     bool pit_camera(size_t car, race::ViewPose& out, bool before = false) const;
     // A license test's staff (race/license_scene.h): the run's result once it has ended with a time (passed, or slower than every
     // target), the scene's own camera (now or before the last step; false: the race's view) and the race's picture brightness.
+    void set_license_scene_shown(bool on);
     void license_result(bool passed);
     bool license_camera(race::ViewPose& out, bool before = false) const;
     float license_brightness() const;

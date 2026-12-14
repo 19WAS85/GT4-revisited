@@ -265,6 +265,7 @@ struct RaceWorld::Impl {
     std::vector<const char*> pit_sounds;
     int pit_shown = 0;
     bool pit_live = true; // (a replay's cars have no stops)
+    bool license_live = true; // a license test's staff drawn: only in the race's modes below 2 (RaceLicense::vf141 0x3BC868), so not in a replay or a demonstration
     std::vector<race::PitScene::Wheel> pit_wheels;
     void add_pit_crew(std::vector<render::DrawItem>& items, size_t car, const race::CarVisual& visual);
     // A license test's staff (one car on a road section of a license test: RaceLicense virtual 38, 0x3BC5D0).
@@ -1481,6 +1482,8 @@ void RaceWorld::step_license_scene() {
     if (m.license_scene->state() != was) LOG_INFO("Drive: the license staff's state %d", m.license_scene->state());
 }
 
+void RaceWorld::set_license_scene_shown(bool on) { impl_->license_live = on; }
+
 void RaceWorld::license_result(bool passed) {
     const LogScope log(*this, race::LogOp::LicenseResult, {passed});
     if (impl_->license_scene) impl_->license_scene->set_result(passed);
@@ -2100,7 +2103,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (const float a = car_alpha(i); a < 1)
             for (size_t k = first; k < m.items.size(); ++k) m.items[k].alpha = a;
         if (m.pit_live && int(i) == m.pit_shown) m.add_pit_crew(m.items, i, *car_visuals_[i]);
-        if (m.pit_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
+        if (m.pit_live && m.license_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
         if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f);

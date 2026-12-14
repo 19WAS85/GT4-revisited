@@ -290,6 +290,15 @@ TEST(race_start_motion_disc) {
                 at_car.step(), away.step(), ++steps;
             }
             CHECK(steps == 660);
+            // An 8 s license hold (480 steps): a demonstration runs under replay_start_camera1 (480 + 60 = 540 steps), a live
+            // run under start_camera1 (480 - 60 = 420 steps).
+            race::StartCamera lic_live, lic_demo;
+            lic_live.begin(&start, false, 480, grid, car);
+            lic_demo.begin(&replay, true, 480, far, car);
+            int live_steps = 0, demo_steps = 0;
+            while (lic_live.active()) lic_live.step(), ++live_steps;
+            while (lic_demo.active()) lic_demo.step(), ++demo_steps;
+            CHECK(live_steps == 420 && demo_steps == 540);
         }
     }
     if (!courses) SKIP("no Gran Turismo 4 disc");
