@@ -158,20 +158,8 @@ float ProgramRandom::next01() {
 
 // ---- Database
 
-// The car database's name tables for a menus' language (CAR_NAME_<language>; Europe's disc has british, french, german,
-// italian and spanish; Portuguese has none and takes the British English ones ❓).
-static std::string database_language(const std::string& code) {
-    if (code == "JP") return "japanese";
-    if (code == "GB" || code == "PT") return "british";
-    if (code == "FR") return "french";
-    if (code == "DE") return "german";
-    if (code == "IT") return "italian";
-    if (code == "ES") return "spanish";
-    if (code == "KR") return "korean";
-    if (code == "CN") return "chinese";
-    if (code == "TW") return "big5";
-    return "american";
-}
+// The car database's name tables for a menus' language (db::names_language).
+static std::string database_language(const std::string& code) { return db::names_language(code); }
 
 db::SpecDb* Database::get(const RuntimeConfig& config) {
     const std::string want = database_language(rt ? rt->language() : config.language);

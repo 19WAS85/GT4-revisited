@@ -475,7 +475,7 @@ letters: `GRID` of 12 frames, `PACEUP_MARK`), `GAP1` .. `GAP5` (`TEXT`: the gap 
 stops' lap and front / rear tires, `TIRE_PANEL` of 80 frames), `DISTUNIT`, `MAP_PANEL` (an external: the
 course map). Here (`screen_race.cpp` `fill_monitor`): the followed car's name, letter and picture, the
 pace's word and lit key, the total time `h:mm'ss`, the lap, a row per car in race order (its short name, its
-grid letter, its best lap, its gap to the leader: the time since the leader was where it is ❓), the
+grid letter, its last lap, its gap to the leader: the time since the leader was where it is ❓), the
 player's row lit; the course map drawn in `MAP_PANEL`'s place with each car's grid letter at its place
 (the followed car's orange; ❓ the program moves the movie's `CARPOS_` letters instead); the gap strip with its
 pace-up marks, the pit panel, and the rows' `LAP`, `PIT`, `BEST`, `BESTMARK`, always filled and shown (0x3DA7C8 has no test of

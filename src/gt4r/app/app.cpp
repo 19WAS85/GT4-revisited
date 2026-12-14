@@ -699,6 +699,7 @@ SDL_AppResult App::iterate() {
         }
     }
     frame_time_ns_ += Uint64(dt * 1e9);
+    if (sound_) sound_->update();
     // A frame that came long after the last one ended: the time went outside the frame's work.
     if (end_ticks_ && double(now - end_ticks_) / 1e6 > 250) LOG_WARN("Frame %d: %.0f ms between frames", frame_, double(now - end_ticks_) / 1e6);
 
@@ -823,6 +824,7 @@ SDL_AppResult App::iterate() {
     ui_->clear();
     back_button_ = {}; // (the page draws it again: page_header)
     if (!screens_.empty()) screens_.back()->render(*this, *ui_);
+    draw_parting();
     updates().dialog_render(*ui_); // (centered on whatever width the screen below laid out)
     if (touch_ui_) {
         touch_.set_safe_area(safe_area_window());
@@ -1052,6 +1054,7 @@ void App::shutdown() {
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
     disc_.reset();
+    if (parting_) SDL_DestroyTexture(parting_), parting_ = nullptr;
     gamma_pass_.reset();
     ui_.reset();
     input_.reset();
@@ -1065,6 +1068,38 @@ void App::shutdown() {
     if (window_) SDL_DestroyWindow(window_);
     gt3r::log_file::close();
     SDL_Quit();
+}
+
+void App::fade_out_picture(SDL_Texture* picture, float seconds) {
+    if (parting_) SDL_DestroyTexture(parting_);
+    parting_ = picture, parting_seconds_ = parting_left_ = std::max(seconds, 1e-3f), parting_ticks_ = 0;
+}
+
+void App::draw_parting() {
+    if (!parting_) return;
+    // Its time from the first drawing, a frame's step at most a 30th of a second (the race's first pictures may be long ones:
+    // the fade is seen whole).
+    const Uint64 now = SDL_GetTicksNS();
+    if (parting_ticks_) parting_left_ -= std::min(float(double(now - parting_ticks_) / 1e9), 1.0f / 30);
+    parting_ticks_ = now;
+    if (parting_left_ <= 0) {
+        SDL_DestroyTexture(parting_), parting_ = nullptr;
+        return;
+    }
+    const float scale = float(Ui::kHeight) / 480.0f, x = (ui_->width() - 640 * scale) / 2;
+    const float a = std::clamp(parting_left_ / parting_seconds_, 0.0f, 1.0f);
+    const SDL_FRect whole{x, 0, 640 * scale, 480 * scale};
+    // The menus' 4:3 page had black beside it: a wider screen's sides (16:9, filled) fade the same way, the race's picture
+    // behind them not seen before the page's.
+    if (x > 0) {
+        const SDL_FRect sides[2] = {{0, 0, x, 480 * scale}, {x + 640 * scale, 0, ui_->width() - (x + 640 * scale), 480 * scale}};
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, u8(a * 255));
+        SDL_RenderFillRects(renderer_, sides, 2);
+    }
+    SDL_SetTextureBlendMode(parting_, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureAlphaModFloat(parting_, a);
+    SDL_RenderTexture(renderer_, parting_, nullptr, &whole);
 }
 
 } // namespace gt4r

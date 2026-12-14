@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -65,6 +66,95 @@ TEST(glb_speed_parts) {
         rejected = true;
     }
     CHECK(rejected);
+}
+
+namespace {
+
+// A plain glTF (as a 3D program writes it: no "gt3r" draw state) of one high-poly grid at rest and a root of layer
+// `layer` with the same grid, its far edge raised.
+Bytes plain_grid_glb(const std::string& layer) {
+    constexpr u32 n = 140; // 141 x 141 vertices, 39,200 triangles: over the loader's threshold for generated levels
+    std::vector<float> rest, up;
+    for (u32 y = 0; y <= n; ++y)
+        for (u32 x = 0; x <= n; ++x) {
+            const float p[3] = {float(x) * 0.03f, 0.1f * std::sin(float(x) * 0.2f) * std::cos(float(y) * 0.15f), float(y) * 0.03f};
+            rest.insert(rest.end(), p, p + 3);
+            up.insert(up.end(), {p[0], p[1] + (p[0] > 3.5f ? 0.3f : 0.0f), p[2]});
+        }
+    std::vector<u32> idx;
+    for (u32 y = 0; y < n; ++y)
+        for (u32 x = 0; x < n; ++x) {
+            const u32 a = y * (n + 1) + x;
+            idx.insert(idx.end(), {a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2});
+        }
+    Bytes bin;
+    const auto put = [&bin](const void* p, size_t size) {
+        const size_t at = bin.size();
+        bin.resize(at + size);
+        std::memcpy(bin.data() + at, p, size);
+        return at;
+    };
+    const size_t vbytes = rest.size() * 4, ibytes = idx.size() * 4;
+    const size_t o_rest = put(rest.data(), vbytes), o_up = put(up.data(), vbytes), o_idx = put(idx.data(), ibytes);
+    const std::string count = std::to_string((n + 1) * (n + 1)), max = "[" + std::to_string(n * 0.03f) + ",1,4.2]";
+    const auto view = [&](size_t o, size_t size) { return "{\"buffer\":0,\"byteOffset\":" + std::to_string(o) + ",\"byteLength\":" + std::to_string(size) + "}"; };
+    const auto pos = [&](int v) {
+        return "{\"bufferView\":" + std::to_string(v) + ",\"componentType\":5126,\"count\":" + count + ",\"type\":\"VEC3\",\"min\":[0,-1,0],\"max\":" + max + "}";
+    };
+    std::string json = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,1]}],"
+                       "\"nodes\":[{\"name\":\"body\",\"mesh\":0},{\"name\":\"deployed\",\"mesh\":1,\"extras\":{\"gt3r\":{\"layer\":\"" + layer + "\"}}}],"
+                       "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":2,\"material\":0}]},"
+                       "{\"primitives\":[{\"attributes\":{\"POSITION\":1},\"indices\":2,\"material\":0}]}],"
+                       "\"materials\":[{\"name\":\"trim\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.5,0.5,0.5,1]}}],"
+                       "\"accessors\":[" + pos(0) + "," + pos(1) + ",{\"bufferView\":2,\"componentType\":5125,\"count\":" + std::to_string(idx.size()) +
+                       ",\"type\":\"SCALAR\"}],\"bufferViews\":[" + view(o_rest, vbytes) + "," + view(o_up, vbytes) + "," + view(o_idx, ibytes) +
+                       "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
+    while (json.size() % 4) json += ' ';
+    Bytes out;
+    const auto u32le = [&out](u32 v) {
+        out.resize(out.size() + 4);
+        gt3r::wr32(out, out.size() - 4, v);
+    };
+    out.insert(out.end(), {'g', 'l', 'T', 'F'});
+    u32le(2), u32le(u32(12 + 8 + json.size() + 8 + bin.size()));
+    u32le(u32(json.size())), out.insert(out.end(), {'J', 'S', 'O', 'N'}), out.insert(out.end(), json.begin(), json.end());
+    u32le(u32(bin.size())), out.insert(out.end(), {'B', 'I', 'N', 0}), out.insert(out.end(), bin.begin(), bin.end());
+    return out;
+}
+
+} // namespace
+
+// With levels the loader generates for a single-level body, the pose pairs with the file's own level: the part moves up
+// close, and the generated far levels show it at rest.
+TEST(glb_speed_parts_generated_lods) {
+    const Bytes glb = plain_grid_glb("speed_part_0");
+    gt3r::GlbOptions opt;
+    opt.generate_lods = true;
+    const auto rest = gt3r::load_glb(glb, opt);
+    int far = 0;
+    for (const auto& m : rest.meshes) far += m.lod > 0 ? 1 : 0;
+    CHECK(far > 0); // (the body did get generated levels)
+    const auto poses = race::speed_poses(glb, opt, rest);
+    CHECK(poses.size() == 1);
+    if (poses.size() != 1) return;
+    const auto& end = poses[0].model;
+    CHECK(end.meshes.size() == rest.meshes.size());
+    bool raised = false;
+    for (size_t i = 0; i < rest.meshes.size() && i < end.meshes.size(); ++i) {
+        if (rest.meshes[i].lod > 0) {
+            CHECK(end.meshes[i].vertices.empty()); // (a generated level: nothing to pair, drawn at rest)
+            continue;
+        }
+        CHECK(end.meshes[i].indices == rest.meshes[i].indices);
+        for (size_t v = 0; v < rest.meshes[i].vertices.size(); ++v)
+            raised = raised || end.meshes[i].vertices[v].pos[1] > rest.meshes[i].vertices[v].pos[1] + 0.2f;
+    }
+    CHECK(raised);
+    // Without generated levels the pose pairs mesh for mesh, as before.
+    opt.generate_lods = false;
+    const auto plain = gt3r::load_glb(glb, opt);
+    const auto plain_poses = race::speed_poses(glb, opt, plain);
+    CHECK(plain_poses.size() == 1 && plain_poses[0].model.meshes.size() == plain.meshes.size());
 }
 
 namespace {

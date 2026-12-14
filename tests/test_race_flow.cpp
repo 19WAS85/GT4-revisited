@@ -290,6 +290,15 @@ TEST(race_start_motion_disc) {
                 at_car.step(), away.step(), ++steps;
             }
             CHECK(steps == 660);
+            // An 8 s license hold (480 steps): a demonstration runs under replay_start_camera1 (480 + 60 = 540 steps), a live
+            // run under start_camera1 (480 - 60 = 420 steps).
+            race::StartCamera lic_live, lic_demo;
+            lic_live.begin(&start, false, 480, grid, car);
+            lic_demo.begin(&replay, true, 480, far, car);
+            int live_steps = 0, demo_steps = 0;
+            while (lic_live.active()) lic_live.step(), ++live_steps;
+            while (lic_demo.active()) lic_demo.step(), ++demo_steps;
+            CHECK(live_steps == 420 && demo_steps == 540);
         }
     }
     if (!courses) SKIP("no Gran Turismo 4 disc");
@@ -1169,4 +1178,36 @@ TEST(scenic_camera_hides_cars) {
     shown.eye = {11.0f, 5.0f, 20.0f};
     const race::ViewPose blended = race::blend_poses(out, shown, 0.5f);
     CHECK(!blended.cars_hidden && std::fabs(blended.eye.x - 11.0f) < 1e-4f);
+}
+
+TEST(race_flow_last_and_best_lap_per_car) {
+    // B-spec Race Monitor BARn.TIME shows each car's latest completed lap (0x3DAA9C: entry +0x11DC)
+    // while BARn.BEST shows its best lap (0x3DAD04: 0x35E3F0). Verify both stay distinct on slower laps.
+    Field field({20.0f, 18.0f}, 10.0f);
+    race::RaceFlow flow;
+    race::FlowSetup s;
+    s.lap_length = kLap, s.laps = 3;
+    flow.begin(s, field.cars);
+    CHECK(flow.car(0).last_lap_ms < 0 && flow.car(0).best_lap_ms < 0);
+    // Complete lap 1 (fast), then slow car 0 down for lap 2.
+    while (flow.car(0).laps_done < 1) {
+        field.step();
+        flow.step(field.cars);
+    }
+    const s64 lap1_car0 = flow.car(0).last_lap_ms;
+    CHECK(lap1_car0 > 0 && flow.car(0).best_lap_ms == lap1_car0);
+    field.speed[0] = 15.0f;
+    while (flow.car(0).laps_done < 2) {
+        field.step();
+        flow.step(field.cars);
+    }
+    const s64 lap2_car0 = flow.car(0).last_lap_ms;
+    CHECK(lap2_car0 > lap1_car0);
+    CHECK(flow.car(0).best_lap_ms == lap1_car0);
+    // Car 1 also tracks its own latest and best lap independently.
+    while (flow.car(1).laps_done < 1) {
+        field.step();
+        flow.step(field.cars);
+    }
+    CHECK(flow.car(1).last_lap_ms > 0 && flow.car(1).best_lap_ms == flow.car(1).last_lap_ms);
 }

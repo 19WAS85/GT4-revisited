@@ -140,7 +140,7 @@ struct PrologueHud::Impl {
     race::CourseMap map;
     SDL_Texture* map_texture = nullptr;
     Needle needles[3];
-    std::array<float, 2> pedals{}; // the replay monitor's last brake and throttle
+    std::array<float, 3> pedals{}; // the replay monitor's last clutch (ours), brake and throttle
     float sign = 0;                // the wrong-way sign's fade
     float rank_shown = 0; // the rank's rolling digit (+0x2C)
     float lap_step = -1;  // the lap counter's step past its lap (+0x70): the first lap's width, kept
@@ -326,11 +326,12 @@ PrologueHud::PrologueHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>
     m.r = app.renderer();
     // The replay's car names (0x4087A8: table 35's row by the car's id, its short name; 🔎 the language's table taken as the disc's:
     // every short name of CAR_NAME_american is " ").
-    const bool chinese = app.disc()->info().region == "tw"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
+    const std::string names = db::prologue_names_language(app.disc()->info().region);
+    const bool chinese = names == "big5"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
     const std::string language = chinese ? "TW" : "JP";
     if (db::SpecDb* sdb = app.db()) try {
-            const db::Table* t = sdb->table(chinese ? "CAR_NAME_big5" : "CAR_NAME_japanese");
-            const db::Strings* pool = sdb->strings(chinese ? "big5_StrDB" : "japanese_StrDB");
+            const db::Table* t = sdb->table("CAR_NAME_" + names);
+            const db::Strings* pool = sdb->strings(names + "_StrDB");
             if (t && pool)
                 for (const db::CarEntry& c : sdb->cars())
                     if (const ByteSpan row = t->row(c.id); row.size() >= 16) m.short_names[c.label] = pool->at(rd32(row, 12));
@@ -609,18 +610,26 @@ void PrologueHud::Impl::draw_flows(const Extra& e, float opacity) {
 
 // 0x391110: the pedals of a replay's monitor, the brake left and the throttle right: a dark box each, a bar up it to the lesser of the
 // pedal's last two values, fading out to the greater, and the sign under it.
+// Ours: with the player's clutch bound (Extra::clutch_shown) a clutch box comes first, left of the brake, its sign a "C" in
+// the display's message font (sw_20) and its bar light blue.
 void PrologueHud::Impl::draw_pedals(const hr::HudRow& row, const Extra& e, float opacity) {
-    const float w = row.w, h = row.h, x = left_of(row.x, 2 * w + 4, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
+    const int first = e.clutch_shown ? 0 : 1, boxes = 3 - first;
+    const float w = row.w, h = row.h, x = left_of(row.x, float(boxes) * w + float(boxes - 1) * 4, row.align), y = row.valign == 1 ? row.y - h : float(row.y);
     const float sign = float(int(w - 4) * 16 / 22), bar = h - sign - 8;
-    const std::array<float, 2> now{std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
-    for (int k = 0; k < 2; ++k) {
-        const float left = x + float(k) * (w + 4);
+    const std::array<float, 3> now{std::clamp(e.clutch, 0.0f, 1.0f), std::clamp(e.brake, 0.0f, 1.0f), std::clamp(e.accelerator, 0.0f, 1.0f)};
+    for (int k = first; k < 3; ++k) {
+        const float left = x + float(k - first) * (w + 4);
         fill({left, y, w, h}, 0x80000000, opacity * 0.5f);
         fill({left + 2, y + 2, w - 4, bar}, 0x80202020, opacity);
-        const Picture& p = picture(k ? "replay_sign_accel" : "replay_sign_brake");
-        draw_picture(p, {left + 2, y + h - sign - 4, w - 4, sign}, 0x80FFFFFF, opacity);
+        if (k == 0) {
+            const FontSpec f = font("sw_20", 85);
+            text(f, left + (w - width(f, "C")) / 2, y + h - 5, 0x80FFFFFF, opacity, "C");
+        } else {
+            const Picture& p = picture(k == 2 ? "replay_sign_accel" : "replay_sign_brake");
+            draw_picture(p, {left + 2, y + h - sign - 4, w - 4, sign}, 0x80FFFFFF, opacity);
+        }
         const float lo = std::min(now[size_t(k)], pedals[size_t(k)]), hi = std::max(now[size_t(k)], pedals[size_t(k)]);
-        const u32 color = k ? 0x802BCC49 : 0x800000F0;
+        const u32 color = k == 0 ? 0x80E3B896 : k == 2 ? 0x802BCC49 : 0x800000F0;
         const float bottom = y + 2 + bar, at_lo = bottom - bar * lo, at_hi = bottom - bar * hi;
         fill({left + 2, at_lo, w - 4, bottom - at_lo}, color, opacity);
         const Rgba8 c = gs(color, opacity), none = gs(color, 0);
@@ -903,6 +912,9 @@ void PrologueHud::draw(Ui& ui, const HudState& s, const Extra& e) {
         default: break;
         }
     }
+    // Ours: a bound clutch's pedals' monitor while driving, where a replay's display has it (the live modes have no row).
+    if (e.live && e.clutch_shown && !e.guide)
+        if (const hr::HudRow* row = hr::hud_row(hr::HudMode::Replay, hr::HudPart::AccelBrake, 0, view)) m.draw_pedals(*row, e, opacity);
 }
 
 } // namespace gt4r
