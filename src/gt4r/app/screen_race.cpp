@@ -2869,7 +2869,7 @@ public:
 
     // The next view: the car's three, or with ours.
     void next_view() {
-        // Ignore view changes while pre-race opening cameras (start shots or rolling-start trackside TV) are active.
+        // Nothing while the opening shots run (a standing start's shots round the car, a rolling start's course cameras).
         if (opening() || opening_tv()) return;
         // B-spec's Cross: the course's cameras or the car's own, its nose (0x374618).
         if (watched_) {
@@ -4650,11 +4650,9 @@ public:
         // The player's controls: the views and the pause by the controller's own buttons, as they go down.
         const auto [views, menu_buttons] = read_controls(app, pit_menu);
         const bool mine = !race_->watched() && !race_->replaying();
-        if (!race_->opening() && !race_->opening_tv() &&
-            (mine ? (views & input::RaceInput::kPlayView) != 0 && !race_->viewing()
-                  : !race_->watched() && !race_->viewing() && (m.pressed(PadButton::R1) || m.pressed(PadButton::Select)))) {
-            race_->next_view();
-            LOG_INFO("Drive: the view now %d%s", race_->mount(), app.touch_camera() ? " (the on-screen CAM)" : "");
+        if (mine ? (views & input::RaceInput::kPlayView) != 0 && !race_->viewing() : !race_->watched() && !race_->viewing() && (m.pressed(PadButton::R1) || m.pressed(PadButton::Select))) {
+            race_->next_view(); // (nothing during the opening shots)
+            LOG_INFO("Drive: the view now %d%s%s", race_->mount(), app.touch_camera() ? " (the on-screen CAM)" : "", race_->opening() || race_->opening_tv() ? ", unchanged under the opening shots" : "");
         }
         if (playing()) {
             // (the player's pad or wheel unplugged: the race waits)
