@@ -28,7 +28,8 @@ struct PadFrame {
     u8 flags = 0;              // +0x00: bit 0 the steering analog, 1 the throttle, 2 the brake, 3 the back axis, 4 the third axis
     u8 kind = 0;               // +0x01 the controller: 0 digital, 2, 3 a DualShock's stick, 4 and 6 steering wheels
     s8 shift = 0;              // +0x02 +1 up, -1 down
-    u8 count = 0;              // +0x03 the button bytes at +0x10 the request carried
+    u8 count = 0;              // +0x03 the button bytes at +0x10 the request carried (to_bytes: 16 with kPadClutch, so a
+                               // recording, which keeps only the counted bytes, keeps the clutch pedal's +0x1F)
     s16 steer = 0;             // +0x04 + left, +-4096 (digital: the sign)
     u8 b6 = 0;                 // +0x06 ❓
     u8 nitrous = 0;            // +0x07 not 0: the nitrous button
@@ -36,12 +37,14 @@ struct PadFrame {
     u16 brake = 0;             // +0x0A
     u16 back = 0;              // +0x0C the back axis (reverse)
     u16 third = 0;             // +0x0E the third axis (the handbrake)
-    std::array<u8, 16> buttons{}; // +0x10: +0x10 .. +0x13 a pit stop's answer (0x35BFE8), +0x14 / +0x15 a B-spec command (0x3F19E0)
-    u8 clutch = 0;                // GT4R: clutch pedal, 0 released .. 255 pressed home
+    // +0x10: +0x10 .. +0x13 a pit stop's answer (0x35BFE8), +0x14 / +0x15 a B-spec command (0x3F19E0). Ours: the last,
+    // +0x1F, is the clutch pedal's byte (`clutch`, which to_bytes writes over buttons[15]).
+    std::array<u8, 16> buttons{};
+    u8 clutch = 0; // ours, +0x1F: a bound clutch pedal, 0 let out .. 255 pressed home (with kPadClutch in `flags`)
     static PadFrame from_bytes(const u8* b); // the 32 bytes, little-endian
     void to_bytes(u8* b) const;
 };
-constexpr u8 kPadClutch = 0x20;
+constexpr u8 kPadClutch = 0x20; // ours, `flags`: the frame carries a bound clutch pedal (`clutch`)
 
 // The conductor's mailbox of a car (cond + 0xF910 + 4 i: a pit stop's answer, 4 bytes; cond + 0xF8F8 + 4 i: a B-spec
 // command, 2 bytes). The phase moves them into the request it gives the controller (0x3557E8 clears it first; +0x03
@@ -277,8 +280,9 @@ void steer_command(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTab
                    const PadFrame& f);
 // The two-wheeler's steering by the lean (0x349418's own path, wheel layout kind 1).
 void lean_steer(ex::Car& c, sim::Extra& x, const PadTables& t, const SteerTables& g, const PadFrame& f);
-// 0x3481D8: the clutch request F + 0x514 for an ordinary box (style: the pedal style the controls took).
-void pad_clutch(ex::Car& c, const PadFrame& f, u8 style);
+// 0x3481D8: the clutch request F + 0x514 for an ordinary box (style: the pedal style the controls took; `pedal`: a bound
+// clutch pedal works the car's clutch, clutch_pedal_works).
+void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal);
 // 0x348368: the one-speed box's clutch request (a brake over 0.1 at a standstill opens it).
 void one_speed_clutch(ex::Car& c);
 // 0x348428: the one-speed box's creep (0x368548: the throttle at least 0.3 (1 - v / 4.17 m/s)) and its reverse request.

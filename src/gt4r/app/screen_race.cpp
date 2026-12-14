@@ -1037,6 +1037,7 @@ public:
         // B-spec: the pace "Steady", the course's cameras (the camera manager's mode 1), the help strip shown.
         bspec_pace_ = 3, overtake_steps_ = 0, bspec_help_ = true, focus_ = 0, name_steps_ = -1;
         mail_ = {}, records_.clear();
+        shifter_.reset(); // (a gate held from the last run is taken afresh)
         recording_ = !demo && recordable();
         bspec_start_ = watched ? world_->bspec_record(0) : std::nullopt;
         snapshot_ = false, dissolve_total_ = dissolve_left_ = 0; // (a cut of the menus' scene behind the page ends with it)
@@ -1261,7 +1262,7 @@ public:
     // simple driver, each on its own side of the line.
     // `player`: the controller's answer (input/player_controls.h).
     void step(const input::RaceInput& player, bool auto_drive) {
-        clutch_shown_ = player.has_clutch && !setup_.player.automatic;
+        clutch_shown_ = player.has_clutch && !setup_.player.automatic && world_ && world_->clutch_pedal_works(0);
         clutch_throw_ = !auto_drive && clutch_shown_ ? float(player.frame.clutch) / 255.0f : 0.0f;
         step_narration();
         if (menu_scene_ && preview_ && guide_ == 1) {
@@ -3847,7 +3848,7 @@ private:
     std::unique_ptr<RaceWorld> world_;
     input::HShifter shifter_;
     float clutch_throw_ = 0;
-    bool clutch_shown_ = false; // the player's clutch is bound and his gearbox manual
+    bool clutch_shown_ = false; // the player's clutch is bound, his gearbox manual and his car's clutch the pedal's
     std::vector<race::CarInput> inputs_;
     Disc* disc_ = nullptr;
     db::SpecDb* db_ = nullptr;

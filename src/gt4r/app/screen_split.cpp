@@ -223,6 +223,7 @@ public:
         arrivals_.reset(splits_.size() + 1);
         history_.clear(), prev_cars_.clear();
         replaying_ = false, replay_done_ = false, steps_ = 0;
+        for (input::HShifter& h : shifter_) h.reset(); // (a gate held from the last run is taken afresh)
         if (audio::RaceSound* sound = world_->sound()) {
             sound->forget_recording();
             sound->begin_run(audio::race_music("split_battle", setup_.race, false), int(fs.start));
@@ -242,7 +243,7 @@ public:
     void step(const std::array<input::RaceInput, kPlayers>& player, bool unseen) {
         prev_cars_.assign(shown().begin(), shown().end());
         clutch_throw_.fill(0);
-        for (size_t i = 0; i < kPlayers; ++i) clutch_shown_[i] = player[i].has_clutch && !setup_.choice[i].automatic;
+        for (size_t i = 0; i < kPlayers; ++i) clutch_shown_[i] = player[i].has_clutch && !setup_.choice[i].automatic && world_ && world_->clutch_pedal_works(i);
         for (Half& h : half_) h.camera_prev = h.camera, h.start_prev = h.start_camera, h.tv_prev = h.tv, h.tv_prev_valid = h.tv_valid, h.cut = false;
         if (replaying_) {
             if (replay_at_ + 1 >= history_.size()) {
@@ -614,7 +615,7 @@ private:
     std::unique_ptr<RaceWorld> world_;
     std::array<input::HShifter, kPlayers> shifter_;
     std::array<float, kPlayers> clutch_throw_{};
-    std::array<bool, kPlayers> clutch_shown_{}; // each player's clutch is bound and his gearbox manual
+    std::array<bool, kPlayers> clutch_shown_{}; // each player's clutch is bound, his gearbox manual and his car's clutch the pedal's
     race::RaceFlow flow_;
     race::ResultBoard board_;
     race::ArrivalBoard arrivals_;

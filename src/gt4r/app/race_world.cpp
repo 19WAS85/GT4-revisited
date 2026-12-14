@@ -1257,6 +1257,12 @@ int RaceWorld::forward_gears(size_t i) const {
     return session_ && i < session_->cars().size() ? session_->record(i).p.d.gears : 7;
 }
 
+bool RaceWorld::clutch_pedal_works(size_t i) const {
+    if (!session_ || i >= session_->cars().size()) return false;
+    const auto& p = session_->record(i).p.d; // (the kind and layout as the step has them, Prologue's too)
+    return !(gt3r::u8(p.kind - 1) < 4) && p.layout != 7 && session_->gt4_record(i).drive.d.x13 != 4;
+}
+
 bool RaceWorld::suggested_gear_blinks(size_t i) const {
     return field_ && session_ && i < car_visuals_.size() && field_->suggestion(i).firm;
 }
