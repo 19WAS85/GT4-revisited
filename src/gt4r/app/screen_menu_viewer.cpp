@@ -352,7 +352,7 @@ private:
                 if (gate_frozen_ && held < kFrozenFrames) return false;
                 // (A page opened since the hold began is drawn out of sight first, even with the scripts idle: coming in
                 // before that, its own script's cover, put up as it opens, would darken it again.)
-                if (gate_built_ ? !cars_loading() : runtime_->idle() && !page_opened()) return true;
+                if (gate_built_ ? !cars_loading() : !runtime_->script_running() && !page_opened()) return true;
                 return held > u64((gate_frozen_ ? kFrozenFrames : 0) + kGateFrames);
             };
             // The page a transition leaves is drawn once before the next opens: a slow picture's catching up takes several
