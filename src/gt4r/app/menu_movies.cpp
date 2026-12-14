@@ -59,7 +59,7 @@ SDL_Texture* MenuMovies::still(const std::string& name) {
 
 void MenuMovies::draw_film(Playing& m, const menu::LiveWidget& face, const SDL_FRect& dst, float opacity) {
     if (!film_) film_ = std::make_unique<ExpandedFilm>(r_);
-    const double rate = m.player.info().frame_rate;
+    const double rate = m.player.frame_rate();
     film_time_ = m.player.picture_time() + (m.player.second_field() && rate > 0 ? 0.5 / rate : 0.0);
     // (`blend` 2: the colors as they are; else by the alpha.)
     if (int(face.data.number("blend")) == 2) film_->draw_whole(m.player, dst, opacity);
@@ -77,12 +77,14 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
                 draw_film(*playing, face, dst, std::clamp(opacity, 0.0f, 1.0f));
                 return;
             }
+    const bool stacked = s.interlace || film;
     std::unique_ptr<Playing>& m = movies_[&face];
-    // A new face, or the scripts named another movie: it starts from its beginning.
-    if (!m || m->name != s.movie_name || m->face.expired()) {
+    // A new face, or the scripts named another movie or changed its field layout: start from its beginning.
+    if (!m || m->name != s.movie_name || m->stacked != stacked || m->face.expired()) {
         m = std::make_unique<Playing>();
         m->face = const_cast<menu::LiveWidget&>(face).weak_from_this();
         m->name = s.movie_name;
+        m->stacked = stacked;
         const std::string path = menu::movie_path(root_, s.movie_name);
         if (!vfs_.exists(path)) {
             LOG_WARN("Menu movie %s: not on the disc", path.c_str());
@@ -90,9 +92,23 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
         } else {
             try {
                 m->player.set_audio_device(device_);
-                const float volume = s.audio ? volume_ : 0.0f;
-                if (s.repeat) m->player.start_loop([this, path] { return gt4r::open_movie(vfs_, path); }, volume);
-                else m->player.start(gt4r::open_movie(vfs_, path), volume);
+                auto first = gt4r::open_movie(vfs_, path);
+                video::MenuMovieOptions opts;
+                opts.mode = stacked ? video::FieldMode::Stacked : video::FieldMode::Woven;
+                opts.audio = s.audio;
+                opts.volume = s.audio ? volume_ : 0.0f;
+                opts.rate_override = video::effective_frame_rate(first->info(), root_);
+                if (s.repeat) {
+                    auto held = std::make_shared<std::unique_ptr<gt3r::video::Movie>>(std::move(first));
+                    m->player.start_loop(
+                        [this, path, held]() mutable {
+                            if (*held) return std::move(*held);
+                            return gt4r::open_movie(vfs_, path);
+                        },
+                        opts);
+                } else {
+                    m->player.start(std::move(first), opts);
+                }
             } catch (const std::exception& e) {
                 LOG_WARN("Menu movie %s: %s", path.c_str(), e.what());
                 m->failed = true;
@@ -110,15 +126,7 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
     } else if (SDL_Texture* t = m->failed ? nullptr : m->player.texture()) {
         SDL_SetTextureAlphaMod(t, alpha);
         SDL_SetTextureBlendMode(t, alpha < 255 ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
-        if (s.interlace && !m->player.field_split()) {
-            // An interlaced movie holds its two fields as the frame's halves (`interlace`, the
-            // program's flag): until the player has found that from the pictures (flat ones such
-            // as the opening's white logo page do not tell), the first field.
-            float w = 0, h = 0;
-            SDL_GetTextureSize(t, &w, &h);
-            const SDL_FRect src{0, 0, w, h / 2};
-            SDL_RenderTexture(r_, t, &src, &dst);
-        } else m->player.draw(r_, dst);
+        m->player.draw(r_, dst);
     } else if (SDL_Texture* still_t = still(s.movie_name)) {
         // Until the movie's first picture: its still, as the program has it for the name.
         SDL_SetTextureAlphaMod(still_t, alpha);
@@ -131,7 +139,7 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
         }
         return;
     }
-    const double rate = m->player.info().frame_rate;
+    const double rate = m->player.frame_rate();
     const long frame = rate > 0 && m->player.texture() ? long(std::lround(m->player.picture_time() * rate)) : -1;
     const long hook = face.data.has("frame_hook") ? long(face.data.number("frame_hook", -1)) : -1;
     // Ended: the player says so, or no new picture came for a second while its clock ran (the

@@ -1390,13 +1390,20 @@ stream) sees one.
 are their page's first widget. The per-picture update (0x21F440) calls the face's script
 function named by `setFrameHook(frame, name)` when the movie shows that frame, and once, when a
 movie that does not repeat ends, its `onMovieFinish(context)`; `setUnUpdate()` stops it.
-Here: played by the engine's player (silent unless `audio`), restarted when the scripts change
-the name, stopped when the face is no longer drawn; until its first picture the still of that
-name from `mpeg/<MpegRoot>/course.ipic` (`ipua`, 56 entries on the US disc: `start_game`,
-`maker_game`, `category` and the course movies; 640 x 448, Prologue's 512 x 448). An interlaced
-movie shows its first field until the player has detected the layout from its pictures. A
-movie counts as ended when no new picture came for a second while the clock ran (the opening's
-sound does not drain at its end in the player).
+Here (`video/menu_movie_player.*`): played on a worker thread (silent unless `audio`), restarted
+when the scripts change the name or `interlace`, stopped when the face is no longer drawn; until its
+first picture the still of that name from `mpeg/<MpegRoot>/course.ipic` (`ipua`, 56 entries on the
+US disc: `start_game`, `maker_game`, `category` and the course movies; 640 x 448, Prologue's 512 x
+448). The face's `interlace` flag (PS2 `mMoviePS2`, 0x1FDC30 / 0x1FD6E0 / 0x1FD860) selects the
+field layout directly instead of guessing from a middle seam: `interlace = 1` (or `expandAlpha`)
+deinterlaces the two stacked halves from the first frame (including letterboxed course previews such
+as `highspeedring` and flat-intro movies such as `opening_us` and `pv`), while `interlace = 0`
+unweaves top-field-first before motion-adaptive deinterlacing so woven-interlaced movies (`category`,
+`maker_game`, `ending_us`) play at full field rate without combing and static/progressive content
+(`start_game`, PhotoMode) weaves back sharp. Silent 640 x 448 NTSC movies stamped 25 fps
+(`highspeedring.pss` on the US disc) step at 30000/1001 fps as the PS2 VSync loop (0x1FE018) does. A
+movie counts as ended when no new picture came for a second while the clock ran (the opening's sound
+does not drain at its end in the player).
 
 | Face | Plays |
 |---|---|
