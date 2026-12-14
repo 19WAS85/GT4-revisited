@@ -484,19 +484,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             }
         }
         names_.push_back(entry->name.empty() ? entry->label : entry->name);
-        // The short name (CAR_NAME_<language> +0x08: "VW Beetle 1100 ..."): in the name table whose
-        // first name is the one above.
-        std::string short_name;
-        for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
-            db::SpecDb& sdb = *app.db();
-            const db::Table* t = sdb.table(std::string("CAR_NAME_") + lang);
-            const db::Strings* pool = sdb.strings(std::string(lang) + "_StrDB");
-            if (!t || !pool) continue;
-            const ByteSpan row = t->row(entry->id);
-            if (row.size() < 12 || pool->at(rd32(row, 0)) != entry->name) continue;
-            short_name = pool->at(rd32(row, 8));
-            break;
+        // The short name, in the race's language as the race's words are (the "language" option, else the disc's); Prologue's
+        // in the disc's language's table as the program's car names take it (the replay's names, race_hud_prologue.cpp).
+        db::SpecDb& sdb = *app.db();
+        std::string language;
+        if (sdb.prologue()) {
+            language = db::prologue_names_language(app.disc() ? app.disc()->info().region : std::string());
+        } else {
+            std::string code = app.disc() ? app.disc()->info().language : std::string();
+            if (const auto l = setup.options.find("language"); l != setup.options.end())
+                if (const std::string* c = std::get_if<std::string>(&l->second); c && !c->empty()) code = *c;
+            language = db::names_language(code);
         }
+        const std::string short_name = sdb.short_car_name(entry->id, entry->name, language);
         short_names_.push_back(short_name.empty() ? names_.back() : short_name);
     }
     gadget_bodies_.reset(course_->gadgets(), course_->road());
