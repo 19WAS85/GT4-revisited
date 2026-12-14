@@ -69,6 +69,13 @@ struct Strings {
     }
 };
 
+// The name tables (CAR_NAME_<language>, <language>_StrDB) of a game language's code ("JP": "japanese"; Europe's disc has
+// british, french, german, italian and spanish; Portuguese has none and takes the British English ones ❓).
+std::string names_language(const std::string& code);
+// The name tables Prologue's cars are named from, the disc's language's whatever the language chosen (0x4087A8): "big5" on
+// the Traditional Chinese disc (region "tw"), else "japanese".
+std::string prologue_names_language(const std::string& region);
+
 // A car as the car list needs it.
 struct CarEntry {
     u32 id = 0;
@@ -120,6 +127,11 @@ public:
     // The number of a car's description (CAR_NAME_<language> +0x0C, the same in every language's table): its entry in the
     // descriptions' pack and its narration on Japan's disc (audio/narration.h). 0 for a car without one or one the set lacks.
     u32 description_id(const std::string& car_label);
+    // A car's short name as the race shows it ("VW Beetle 1100 ..."), from `language`'s name tables (names_language) by the
+    // car's id: +0x08, Prologue's +0x0C (its +0x08 is the whole name again); a blank one (" ": 23 rows of CAR_NAME_american on
+    // Japan's GT4 disc) gives that table's whole name. A car without a row there (a mod car): the +0x08 of the first table
+    // whose whole name is `name`. Empty when there is none.
+    std::string short_car_name(u32 car_id, const std::string& name, const std::string& language);
     // A car's wheel layout from its chassis and tire rows (car_model.h Wheels); false when a row
     // is missing.
     struct WheelLayout {

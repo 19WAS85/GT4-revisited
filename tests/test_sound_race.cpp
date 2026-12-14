@@ -994,6 +994,47 @@ TEST(sound_race_recorded_race_as_replay) {
     CHECK(played.size() == 1 && played[0].first == library->stream_file(racing, 16) && sound.first_song().piece == 16);
 }
 
+// License & coffee-break demonstrations run in mode 2 (replay): start/finish jingles follow replay_bgm (not race_bgm),
+// no racing music starts after the countdown, and finish() plays license_gold / coffee_goal.
+TEST(sound_race_license_demo_as_replay) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (d->info().game == Game::GT4 && d->volume().find("bgm/us/ads.inf")) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Vfs vfs(&disc->volume());
+    audio::OfflineSound s(false);
+    auto library = std::make_shared<audio::SoundLibrary>(vfs);
+    std::vector<std::pair<std::string, float>> played;
+    audio::StreamPlayer music;
+    music.play = [&](const std::string& path, bool, float level) { return played.emplace_back(path, level), true; };
+    audio::RaceSound sound(vfs, s.mixer(), s.driver(), library, audio::RaceSoundTables::from_core(disc->read_program()), music);
+    audio::RaceSoundOptions o;
+    o.music_on = false, o.music = 0;
+    o.replay_music_on = true, o.replay_music = 128;
+    o.effects_on = false, o.replay_effects_on = true;
+    sound.set_options(o);
+    const float table = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Stream);
+
+    // License test (8 s hold, start type 1): license_start -> 3 countdown beeps + no racing music -> license_gold on finish.
+    const int lic_start = sound::stream_group(audio::race_start_group(audio::RaceMusic::License));
+    const int lic_goal = sound::stream_group(audio::race_goal_group(audio::RaceMusic::License));
+    sound.begin_run(audio::RaceMusic::License, 1, true);
+    CHECK(played.size() == 1 && played[0].first == library->stream_file(lic_start, 0) && near(played[0].second, table, 1e-6));
+    for (int left = 240; left >= 0; --left) sound.count(left);
+    CHECK(sound.report().beeps == 3 && played.size() == 1 && !sound.now_playing().valid());
+    sound.finish();
+    CHECK(played.size() == 2 && played[1].first == library->stream_file(lic_goal, 0) && near(played[1].second, table, 1e-6));
+
+    // Coffee break: coffee_start -> coffee_goal on finish.
+    played.clear();
+    const int cof_start = sound::stream_group(audio::race_start_group(audio::RaceMusic::Coffee));
+    const int cof_goal = sound::stream_group(audio::race_goal_group(audio::RaceMusic::Coffee));
+    sound.begin_run(audio::RaceMusic::Coffee, 1, true);
+    CHECK(played.size() == 1 && played[0].first == library->stream_file(cof_start, 0));
+    sound.finish();
+    CHECK(played.size() == 2 && played[1].first == library->stream_file(cof_goal, 0));
+}
+
 // The afterfire by the program's rule: at the shift's end at full throttle, with the car's chance
 // (a certain one fires every time, none never), once per rise.
 TEST(sound_race_afterfire_rule) {

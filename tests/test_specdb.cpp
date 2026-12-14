@@ -147,3 +147,41 @@ TEST(disc_database_reads) {
         CHECK(amalfi);
     }
 }
+
+// The race's short car names (SpecDb::short_car_name): never blank. Japan's GT4 disc leaves 23 rows' American short name
+// blank (" "), the Corvette Grand Sport's among them: those take the table's whole name; the Japanese table has its own.
+TEST(disc_database_short_names) {
+    bool tried = false;
+    for (const std::unique_ptr<Disc>& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        gt3r::Volume* vol = &disc->volume();
+        db::SpecDb sdb(
+            [vol](const std::string& path) -> std::optional<Bytes> {
+                const gt3r::Volume::Entry* e = vol->find(path);
+                return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+            },
+            [vol](const std::string& dir) { return vol->list_dir(dir); });
+        const db::Table* american = sdb.table("CAR_NAME_american");
+        const db::Strings* pool = sdb.strings("american_StrDB");
+        if (sdb.prologue() || disc->info().region != "jp" || !american || !pool) continue;
+        tried = true;
+        const auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
+        size_t blanks = 0, cars = 0;
+        const db::CarEntry* corvette = nullptr;
+        const std::vector<db::CarEntry> all = sdb.cars();
+        for (const db::CarEntry& c : all) {
+            ++cars;
+            const ByteSpan row = american->row(c.id);
+            if (c.label == "corvette_gs_96") corvette = &c;
+            CHECK(!blank(sdb.short_car_name(c.id, c.name, "american")) && !blank(sdb.short_car_name(c.id, c.name, "japanese")));
+        }
+        for (size_t i = 0; i < american->size(); ++i) blanks += pool->at(rd32(american->row_at(i), 8)) == " ";
+        std::printf("  %zu cars, %zu of %zu American short names a space\n", cars, blanks, american->size());
+        CHECK(blanks == 23 && corvette != nullptr);
+        if (!corvette) continue;
+        const std::string us = sdb.short_car_name(corvette->id, corvette->name, "american"), jp = sdb.short_car_name(corvette->id, corvette->name, "japanese");
+        std::printf("  %s: \"%s\", \"%s\"\n", corvette->label.c_str(), us.c_str(), jp.c_str());
+        CHECK(us == corvette->name && !blank(jp) && jp != us);
+    }
+    if (!tried) SKIP("needs Japan's Gran Turismo 4 disc (GT4R_DISC)");
+}

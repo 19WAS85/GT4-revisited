@@ -54,6 +54,9 @@ struct DrivelineBlock {
                                            // hold speed (0x360780): the settings page's gear chart's (sim::build_record sets it)
 };
 constexpr u32 kDriveline = 0x234;
+// A bound clutch pedal (PadFrame::clutch) works this driveline's clutch: not a gearbox without steps (kind 1 / 2), with
+// one gear (3) or of kind 4, nor layout 7's motors or an electric car (+0x13 4), whose clutch the car works itself.
+inline bool clutch_pedal_works(const DrivelineBlock& d) { return !(u8(d.kind - 1) < 4) && d.layout != 7 && d.x13 != 4; }
 
 // What these routines keep that the engine's record has no member for.
 struct DriveExtra {

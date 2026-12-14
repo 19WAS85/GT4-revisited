@@ -265,6 +265,7 @@ struct RaceWorld::Impl {
     std::vector<const char*> pit_sounds;
     int pit_shown = 0;
     bool pit_live = true; // (a replay's cars have no stops)
+    bool license_live = true; // a license test's staff drawn: only in the race's modes below 2 (RaceLicense::vf141 0x3BC868), so not in a replay or a demonstration
     std::vector<race::PitScene::Wheel> pit_wheels;
     void add_pit_crew(std::vector<render::DrawItem>& items, size_t car, const race::CarVisual& visual);
     // A license test's staff (one car on a road section of a license test: RaceLicense virtual 38, 0x3BC5D0).
@@ -483,19 +484,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             }
         }
         names_.push_back(entry->name.empty() ? entry->label : entry->name);
-        // The short name (CAR_NAME_<language> +0x08: "VW Beetle 1100 ..."): in the name table whose
-        // first name is the one above.
-        std::string short_name;
-        for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
-            db::SpecDb& sdb = *app.db();
-            const db::Table* t = sdb.table(std::string("CAR_NAME_") + lang);
-            const db::Strings* pool = sdb.strings(std::string(lang) + "_StrDB");
-            if (!t || !pool) continue;
-            const ByteSpan row = t->row(entry->id);
-            if (row.size() < 12 || pool->at(rd32(row, 0)) != entry->name) continue;
-            short_name = pool->at(rd32(row, 8));
-            break;
+        // The short name, in the race's language as the race's words are (the "language" option, else the disc's); Prologue's
+        // in the disc's language's table as the program's car names take it (the replay's names, race_hud_prologue.cpp).
+        db::SpecDb& sdb = *app.db();
+        std::string language;
+        if (sdb.prologue()) {
+            language = db::prologue_names_language(app.disc() ? app.disc()->info().region : std::string());
+        } else {
+            std::string code = app.disc() ? app.disc()->info().language : std::string();
+            if (const auto l = setup.options.find("language"); l != setup.options.end())
+                if (const std::string* c = std::get_if<std::string>(&l->second); c && !c->empty()) code = *c;
+            language = db::names_language(code);
         }
+        const std::string short_name = sdb.short_car_name(entry->id, entry->name, language);
         short_names_.push_back(short_name.empty() ? names_.back() : short_name);
     }
     gadget_bodies_.reset(course_->gadgets(), course_->road());
@@ -1253,6 +1254,16 @@ int RaceWorld::suggested_gear(size_t i) const {
     return sg.on ? session_->gear_for_speed(i, sg.speed) : -1;
 }
 
+int RaceWorld::forward_gears(size_t i) const {
+    return session_ && i < session_->cars().size() ? session_->record(i).p.d.gears : 7;
+}
+
+bool RaceWorld::clutch_pedal_works(size_t i) const {
+    if (!session_ || i >= session_->cars().size()) return false;
+    const auto& p = session_->record(i).p.d; // (the kind and layout as the step has them, Prologue's too)
+    return !(gt3r::u8(p.kind - 1) < 4) && p.layout != 7 && session_->gt4_record(i).drive.d.x13 != 4;
+}
+
 bool RaceWorld::suggested_gear_blinks(size_t i) const {
     return field_ && session_ && i < car_visuals_.size() && field_->suggestion(i).firm;
 }
@@ -1470,6 +1481,8 @@ void RaceWorld::step_license_scene() {
     }
     if (m.license_scene->state() != was) LOG_INFO("Drive: the license staff's state %d", m.license_scene->state());
 }
+
+void RaceWorld::set_license_scene_shown(bool on) { impl_->license_live = on; }
 
 void RaceWorld::license_result(bool passed) {
     const LogScope log(*this, race::LogOp::LicenseResult, {passed});
@@ -2090,7 +2103,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (const float a = car_alpha(i); a < 1)
             for (size_t k = first; k < m.items.size(); ++k) m.items[k].alpha = a;
         if (m.pit_live && int(i) == m.pit_shown) m.add_pit_crew(m.items, i, *car_visuals_[i]);
-        if (m.pit_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
+        if (m.pit_live && m.license_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
         if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f);

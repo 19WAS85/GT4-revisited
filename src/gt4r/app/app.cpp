@@ -699,6 +699,7 @@ SDL_AppResult App::iterate() {
         }
     }
     frame_time_ns_ += Uint64(dt * 1e9);
+    if (sound_) sound_->update();
     // A frame that came long after the last one ended: the time went outside the frame's work.
     if (end_ticks_ && double(now - end_ticks_) / 1e6 > 250) LOG_WARN("Frame %d: %.0f ms between frames", frame_, double(now - end_ticks_) / 1e6);
 

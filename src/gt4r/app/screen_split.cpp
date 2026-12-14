@@ -223,6 +223,7 @@ public:
         arrivals_.reset(splits_.size() + 1);
         history_.clear(), prev_cars_.clear();
         replaying_ = false, replay_done_ = false, steps_ = 0;
+        for (input::HShifter& h : shifter_) h.reset(); // (a gate held from the last run is taken afresh)
         if (audio::RaceSound* sound = world_->sound()) {
             sound->forget_recording();
             sound->begin_run(audio::race_music("split_battle", setup_.race, false), int(fs.start));
@@ -241,6 +242,8 @@ public:
     // One step: each player's car by his controller's frame (`unseen`: a run's steps before its first picture, both by the simple driver).
     void step(const std::array<input::RaceInput, kPlayers>& player, bool unseen) {
         prev_cars_.assign(shown().begin(), shown().end());
+        clutch_throw_.fill(0);
+        for (size_t i = 0; i < kPlayers; ++i) clutch_shown_[i] = player[i].has_clutch && !setup_.choice[i].automatic && world_ && world_->clutch_pedal_works(i);
         for (Half& h : half_) h.camera_prev = h.camera, h.start_prev = h.start_camera, h.tv_prev = h.tv, h.tv_prev_valid = h.tv_valid, h.cut = false;
         if (replaying_) {
             if (replay_at_ + 1 >= history_.size()) {
@@ -263,7 +266,9 @@ public:
                 if (!hold) inputs_[i] = race::follow_line(world_->line(), cars[i], i & 1 ? 2.0f : -2.0f, 1.0f - 0.05f * float(i));
                 continue;
             }
-            const sim::rules::PadFrame& pad = player[i].frame;
+            if (clutch_shown_[i]) clutch_throw_[i] = float(player[i].frame.clutch) / 255.0f;
+            const input::RaceInput active = shifter_[i].apply(player[i], cars[i].gear, world_->forward_gears(i), setup_.choice[i].automatic);
+            const sim::rules::PadFrame& pad = active.frame;
             pad.to_bytes(frames_[i].bytes.data());
             race::CarInput& in = inputs_[i];
             in.pad = &frames_[i];
@@ -339,6 +344,7 @@ public:
     bool halves() const { return !replaying_ || setup_.replay_split; }
 
     void next_view(size_t i) {
+        if (half_[i].start_camera.active() || replaying_) return;
         std::vector<int> views(std::begin(race::DriveCamera::kViews), std::end(race::DriveCamera::kViews));
         for (const gt3r::race::CustomCamera& c : customs_) views.push_back(race::DriveCamera::kCustom + c.id);
         size_t at = 0;
@@ -410,6 +416,8 @@ public:
         h.stepless = world_->stepless(i);
         h.signs = replaying_ ? std::array<int, 3>{} : world_->signs(i);
         h.throttle = c.throttle, h.brake = c.brake;
+        h.clutch_shown = !replaying_ && clutch_shown_[i];
+        h.clutch = h.clutch_shown ? clutch_throw_[i] : 0.0f;
         h.fuel_on = world_->counts_fuel(), h.fuel = replaying_ ? 1.0f : world_->fuel_share(i);
         h.tires_on = !replaying_ && world_->wears_tires();
         for (int w = 0; w < 4; ++w) h.tire_rgb[w] = h.tires_on ? race::tire_color(world_->tire_level(i, w)) : 0;
@@ -596,7 +604,7 @@ private:
             // (the camera's own velocity; at a cut the car's it rides on, none beside the course)
             Half& h = half_[i];
             const bool opening = h.start_camera.active(), course = replaying_ && h.tv_valid;
-            const std::optional<race::Vec3> velocity = h.heard_vel.step(l.position, {opening, course, h.mount, h.look_back}, h.cut);
+            const std::optional<race::Vec3> velocity = h.heard_vel.step(l.position, {opening, course, opening || course ? race::DriveCamera::kChase : h.mount, h.look_back}, h.cut);
             l.velocity = velocity ? *velocity : opening || course ? race::Vec3{} : cars[i].velocity;
             l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
             at.push_back(l);
@@ -606,6 +614,9 @@ private:
 
     Setup setup_;
     std::unique_ptr<RaceWorld> world_;
+    std::array<input::HShifter, kPlayers> shifter_;
+    std::array<float, kPlayers> clutch_throw_{};
+    std::array<bool, kPlayers> clutch_shown_{}; // each player's clutch is bound, his gearbox manual and his car's clutch the pedal's
     race::RaceFlow flow_;
     race::ResultBoard board_;
     race::ArrivalBoard arrivals_;

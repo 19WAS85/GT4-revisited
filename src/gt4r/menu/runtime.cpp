@@ -937,6 +937,9 @@ void Runtime::pump() {
             }
         }
         if (finished_) break;
+        // While the page is hidden behind a transition (its phases 0 and 1), queued events and watchers wait, as keys
+        // (keys_taken) and the page's music (step_page_music) do: the event thread is in startPage until it comes in.
+        if (!pages_.empty() && page_hidden()) break;
         if (events_.empty()) {
             // The loop's turn (0x251CE8): every queued event, then the watchers, once a
             // picture; a watcher's counter steps only on a turn, so not while a call waits
@@ -964,11 +967,15 @@ void Runtime::pump() {
     }
 }
 
+bool Runtime::script_running() const {
+    for (const Running& r : running_)
+        if (!r.looping) return true;
+    return false;
+}
+
 bool Runtime::idle() const {
     if (!events_.empty() || !due_watchers_.empty()) return false;
-    for (const Running& r : running_)
-        if (!r.looping) return false;
-    return true;
+    return !script_running();
 }
 
 void Runtime::step_frame_objects() {
