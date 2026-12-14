@@ -271,6 +271,9 @@ public:
     audio::AppSound* sound();
     gt3r::IniDocument& config() { return config_; }
     void save_config();
+    // The GPU builds the optional lighting and spray passes' pipelines in the background when the config
+    // uses them (race/replay_effects.h), so a race does not wait for them: at startup and as a setting changes.
+    void prepare_rendering_passes();
     const MenuInput& menu() const { return menu_; }
     MenuInput& menu() { return menu_; } // (a page that types text suppresses the keys typed)
     // The pad the menus read this frame, its sticks too.

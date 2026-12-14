@@ -293,6 +293,7 @@ bool App::init(int argc, char** argv) {
         renderer_ = gpu_->renderer2d();
         gpu_->warm_pipelines();
         gt4_pipelines_.start(*gpu_);
+        prepare_rendering_passes();
         if (!run_.windowless) gt3r::platform::keep_composited(window_); // (macOS: no switching between the display's two ways of showing a full screen)
     } else {
         if (use_gpu) LOG_WARN("3D drawing is not available; continuing with the 2D screens only");

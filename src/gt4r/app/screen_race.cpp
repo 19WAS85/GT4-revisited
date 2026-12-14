@@ -2997,7 +2997,7 @@ public:
                 grade = race::correction_grade(env.grade_g.data(), env.grade_black, env.grade_white, env.saturation, 235), grade.on = true;
         }
         world_->set_grade(dive ? dive_.grade(grade) : grade);
-        world_->set_trail(dive && effect_settings_.trail ? std::min(dive_.trail(), 0.8f) : 0.0f);
+        world_->set_trail(dive && effect_settings_.use_ps2_trail() ? std::min(dive_.trail(), 0.8f) : 0.0f);
         std::span<const race::CarState> posed = shown();
         if (rock_ != 0 && !cars.empty()) { // (the camera editor's Body roll: the car rolled about its length)
             rocked_.assign(cars.begin(), cars.end());

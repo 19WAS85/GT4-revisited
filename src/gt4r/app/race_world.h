@@ -649,6 +649,9 @@ private:
     struct Scene {
         gt3r::render::DrawOptions options;
         float far = 0;
+        float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
+        gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
+        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         int hidden = -1;
@@ -760,6 +763,8 @@ private:
     race::ReplayEffects effects_;
     race::EffectView effect_view_;
     race::ReplayEffectSettings effect_settings_;
+    Uint64 cinema_prev_ns_ = 0;
+    float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
     std::unique_ptr<Impl> impl_;
 };
