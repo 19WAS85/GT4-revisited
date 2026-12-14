@@ -262,19 +262,32 @@ race display picture drawn larger than the original takes the original's place o
 liveries are not read.
 
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
-series joins the end of a hall's list in Gran Turismo mode: the Professional Hall for a `league` naming "professional" or
-"pro" (`r/pro/pro`), the Extreme Hall for "extreme", else the Beginner Hall. It is a championship of its races
+series joins the end of the Gran Turismo mode list selected by `[event] league`: `beginner` (default), `professional`
+(`r/pro/pro` also works), `extreme`, `japanese`, `american`, `european`, `endurance`, `rally` or `dealer:<key>`.
+For example `league = dealer:ford` enables the Event button even if Ford has no events on the disc. In the event
+creator choose **Hall → One-make**, then **Dealer**. Placement does not restrict cars: set **Car rules** (`[entry] allowed`)
+and the opponents separately. Rally uses the game's A-Spec layout without a banner. The game's own rally events are one
+car against one rival on a dirt or snow course, with dirt or snow tires required: for one like them set `cars = 1` in
+each race and choose a dirt or snow course (its tires are then required without a `tires` key). Every destination supports a championship
 (`championship = yes`) or single races. The Mods screen lists each mod's events with their hall and number of races, or
 why one is not in the game, and what of its file this game does otherwise.
 
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
   game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
-  one, the first race of the hall's first series: the Sunday Cup's, the Clubman Cup's or the GT All Stars'). There is no
+  one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
+  over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
+  elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
   entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
-  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars).
+  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars). It may be a
+  mod car of another mod, one sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
-  (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`.
+  (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`. This game's own
+  limits, which the event's page checks as it checks the game's events: `tires` (`any`, `standard`, `sports` for standard
+  or sports tires, `dirt`, `snow`; without the key a race on a dirt course asks for dirt tires and one on snow for snow
+  tires, as the game's rally races there do), `years` (model years: `1970-1979`, `-1979`, `1990-`), `min_power` (PS, in steps of 10),
+  `max_weight` (kg, in steps of 10), `max_length` (mm, in steps of 100) and `country` (`japan`, `usa`, `uk`, `italy`,
+  `france`, `germany`, `europe`). The file's limits replace the base race's.
 - **The opponents**: `[field] opponents` and a single race's own `opponents` (a championship's races all race the field).
   A car label there is the car as sold, a label of the disc's opponents (`gt4sample_megane_20_ide_00`) that opponent with
   its parts and settings, `tune:<name>` the car of `[tune:<name>]` with its parts. Tune parts are GT3 Revisited's tune
@@ -283,7 +296,9 @@ why one is not in the game, and what of its file this game does otherwise.
   weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
   `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
   found, the base race's opponents race.
-- **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `cars` (the grid is six at most, as the
+- **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
+  race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
+  game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the grid is six at most, as the
   game's save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
   Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
   courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
@@ -298,9 +313,9 @@ results and prize cars given are saved with the game, in a file beside the save 
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
 race's room for opponents (at most five). An event's page has its title, description, banner and ticket (any PNG,
-cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine and a list of
-the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
-its races. A race's page has its course, laps, the drivers' skill, its own opponents or the event's, how many race you,
+cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
+its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you,
 the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
 made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.

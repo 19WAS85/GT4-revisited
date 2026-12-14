@@ -574,6 +574,23 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
     note("project " + name + " (" + root_widget_->name + ")");
     vm_->instructions = 0, vm_->budget = kCallBudget;
     vm_->require("/projects/" + name + "/" + name);
+    // quick-championship attaches move actors only to occupied rows, but both
+    // onInitialize functions warp all six before hiding unused rows and
+    // checking IsFinalSession. Supply the missing actors, not fictitious cars.
+    if (name == "quick-championship") {
+        for (const char* page : {"ChampionshipRoot", "AfterRoot"}) {
+            const auto root = root_widget_->child(page);
+            if (!root) continue;
+            const Value move = vm_->lookup(root->path() + "::setMoveActor");
+            if (move.kind != Kind::Function) continue;
+            for (int i = 1; i <= 6; ++i) {
+                const auto row = root->child("Grid" + std::to_string(i));
+                if (!row || row->actor) continue;
+                const Value args[] = {widget_value(row), Value::integer(0), Value::integer(0), Value::number(0.15f)};
+                vm_->call(move, args);
+            }
+        }
+    }
     answer_photo_destination(*root_widget_);
     // A new transition and cursor for each project: the scripts set theirs in onLoad.
     if (auto render = render_context_.as<Object>()) render->set("transition", Value{}), render->set("cursor_visible", Value::integer(1));

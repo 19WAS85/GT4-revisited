@@ -289,6 +289,7 @@ TEST(disc_gt_mode_loop_championship) {
             q.work().set("IsSessionFinished", 0), q.work().set("canReplay", 0);
         } else {
             // After the last race the page offers no Next: leaving ends the championship.
+            CHECK(widget(f, "Next") && !widget(f, "Next")->visible() && f.focus_on("Exit"));
             f.press({menu::Key::Cancel});
             CHECK(f.rt->finished() && q.work().take_command() == "COMMAND_EXIT");
         }
@@ -1174,11 +1175,13 @@ TEST(disc_mod_event_two_race_championship) {
         int prize_pages_last = 0;
         for (int k = 1; k <= 2; ++k) {
             q.request.race = "am_x_copa_calle_copa_calle_020" + std::to_string(k);
-            q.fill();
+            // Use the mod's actual field: six rows mask a script error on unused grid slots.
+            q.fill(5);
             q.work().set("SessionNumber", g.series.races_run);
             q.work().set("IsFinalSession", g.series.race_count > 0 && g.series.races_run + 1 >= g.series.race_count ? 1 : 0);
             CHECK(q.menus({menu::Key::Accept}) == "COMMAND_START");
             menu::RaceResult r = q.result(0);
+            r.order.resize(5);
             r.kind = menu::RaceResult::Kind::Championship, r.series = "am_x_copa_calle_copa_calle_0200";
             const s64 paid = q.ran(r);
             CHECK(paid == 12000 && g.series.races_run == k && g.series.race_count == 2);
@@ -1213,8 +1216,10 @@ TEST(disc_mod_event_two_race_championship) {
             }
             if (k == 2) prize_pages_last = pages_shown;
             CHECK(f.page() == "AfterRoot");
+            CHECK(f.clean());
+            CHECK(widget(f, "Grid6") && !widget(f, "Grid6")->visible());
             if (k < 2) {
-                CHECK(f.focus_on("Next"));
+                CHECK(widget(f, "Next") && widget(f, "Next")->visible() && f.focus_on("Next"));
                 f.press({menu::Key::Accept});
                 CHECK(f.rt->finished() && q.work().take_command() == "COMMAND_NEXT_RACE");
                 q.work().set("IsSessionFinished", 0), q.work().set("canReplay", 0);
