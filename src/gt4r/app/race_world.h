@@ -418,7 +418,7 @@ public:
     void set_driving_line(bool on) { course_->set_driving_line(on); } // (a license test's)
     bool has_driving_line() const { return course_->has_driving_line(); }
     void load_driving_line(ByteSpan set, const std::string& name); // (a Gran Turismo 4 test's own)
-    void set_cars_hidden(bool on) { cars_hidden_ = on; } // (a lesson's guide film: the course alone)
+    void set_cars_hidden(bool on) { cars_hidden_ = on; } // (the scenic shots, a lesson's guide film among them: the course alone)
     // The best lap's ghost (screen_race.cpp): the player's car once more, drawn see-through with its shadow at a state of its own,
     // no driver, no sound; none: not drawn. `share`: of the pixels, where half of their samples cannot be drawn.
     void set_ghost(const std::optional<race::CarState>& state, float share) { ghost_state_ = state, ghost_share_ = share; }
