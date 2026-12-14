@@ -10,6 +10,8 @@
 
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/race_natives.h"
+#include "gt4r/race/race_flow.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/save/game_data.h"
 #include "gt4r/sim/ai/grid.h"
 #include "gt4r/sim/ai/entrant.h"
@@ -1102,7 +1104,9 @@ TEST(disc_gt_mode_event_after_arcade_opponents) {
 }
 
 // A two-race mod championship (`events/*.ini`): listed in Beginner Hall as `<series>_0200`, Next after race 1, GrandPrize
-// and Exit (no Next) after race 2, `wonRace` true, and re-entering starts anew at race 1 without script errors.
+// and Exit (no Next) after race 2, `wonRace` true, and re-entering starts anew at race 1 without script errors. Race 2,
+// run after race 1, is its own race: its own RACE row (course and laps) and its own start (rolling after race 1's
+// standing one).
 TEST(disc_mod_event_two_race_championship) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
@@ -1128,10 +1132,12 @@ TEST(disc_mod_event_two_race_championship) {
                "course = tsukuba\n"
                "laps = 1\n"
                "cars = 5\n"
+               "start = standing\n"
                "[race2]\n"
                "course = mini\n"
-               "laps = 1\n"
-               "cars = 5\n";
+               "laps = 2\n"
+               "cars = 5\n"
+               "start = rolling\n";
     }
     const std::string list = "copa_calle\t" + ini.string() + "\n";
     Flow f(*disc, "US", {}, true, {}, {}, [disc, list](const std::string& path) -> std::optional<Bytes> {
@@ -1176,7 +1182,26 @@ TEST(disc_mod_event_two_race_championship) {
             r.kind = menu::RaceResult::Kind::Championship, r.series = "am_x_copa_calle_copa_calle_0200";
             const s64 paid = q.ran(r);
             CHECK(paid == 12000 && g.series.races_run == k && g.series.race_count == 2);
-            if (k == 1) CHECK(q.work().get("GrandPrize") == 0);
+            if (k == 1) {
+                CHECK(q.work().get("GrandPrize") == 0);
+                // The next race the race screen sets up (its NEXT_RACE): race 2's code, row and start, not race 1's.
+                const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
+                db::SpecDb* sdb = n ? n->db().db.get() : nullptr;
+                CHECK(sdb != nullptr);
+                if (sdb) {
+                    const std::string next = race::championship_race_code(g.series.label, g.series.races_run + 1);
+                    CHECK(next == "am_x_copa_calle_copa_calle_0202");
+                    const db::RaceEvents events(*sdb, [disc](const std::string& p) -> std::optional<Bytes> {
+                        const gt3r::Volume::Entry* e = disc->volume().find(p);
+                        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+                    });
+                    const std::optional<db::RaceEvent> row1 = events.event("am_x_copa_calle_copa_calle_0201"), row2 = events.event(next);
+                    CHECK(row1 && row1->course == "tsukuba" && row1->laps == 1);
+                    CHECK(row2 && row2->course == "mini" && row2->laps == 2);
+                    CHECK(race::mod_race_start(*sdb, "am_x_copa_calle_copa_calle_0201") == race::StartType::Ten);
+                    CHECK(race::mod_race_start(*sdb, next) == race::StartType::Rolling);
+                }
+            }
             else CHECK(q.work().get("GrandPrize") == 40000 && q.work().get("SeriesRank") == 0);
             f.rt->start_project(q.project);
             f.rt->settle();

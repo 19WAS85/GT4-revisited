@@ -389,8 +389,7 @@ void apply_course_start(App& app, Setup& setup, bool start) {
 // the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
 void apply_mod_start(App& app, Setup& setup, const std::string& race_code) {
     if (db::SpecDb* sdb = app.db())
-        if (const db::ModRaceRules* m = sdb->mod_events().rules(race_code); m && m->start >= 0)
-            setup.start = m->start ? race::StartType::Rolling : race::StartType::Ten;
+        if (const std::optional<race::StartType> start = race::mod_race_start(*sdb, race_code)) setup.start = *start;
 }
 
 // The disc's region ("us", "uk", "jp"): the prefix of its license tests' and missions' labels.
@@ -6775,11 +6774,7 @@ private:
 
     std::string championship_race() const {
         const menu::GameState& g = menus_->game();
-        const std::string& label = g.race.race;
-        if (label.size() < 2) return label;
-        char n[8];
-        std::snprintf(n, sizeof n, "%02d", std::clamp(g.series.races_run + 1, 1, 99));
-        return label.substr(0, label.size() - 2) + n;
+        return race::championship_race_code(g.race.race, g.series.races_run + 1);
     }
 
     // The test's title: "License B-1" from its race code (usl0b0001 or l0b0001: a region's two letters, 'l', '0' or
