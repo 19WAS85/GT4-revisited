@@ -299,6 +299,9 @@ public:
             h.lateral_g += (std::clamp(-(ax * c.right.x + ay * c.right.y + az * c.right.z) / 9.81f, -4.0f, 4.0f) - h.lateral_g) * 0.2f;
             if (float program = 0; world_->meter_g(i, program)) h.lateral_g = program; // (the program's: RaceWorld::meter_g)
             h.last_v = c.velocity;
+            const float spd = std::sqrt(c.velocity.x * c.velocity.x + c.velocity.y * c.velocity.y + c.velocity.z * c.velocity.z);
+            race::step_wrong_way(h.wrong_way, h.wrong_prev, c.course_v, world_->lap_length(), spd, c.contact_kind, hold,
+                                 unseen || setup_.auto_drive[i] || flow_.car(i).finished);
             step_half(i, c);
             for (int* t : {&h.event_steps, &h.gap_steps, &h.finish_steps})
                 if (*t >= 0) ++*t;
@@ -414,7 +417,8 @@ public:
         h.suggested_blink = h.suggested_gear > 0 && world_->suggested_gear_blinks(i);
         h.shift_lamp = world_->shift_lamp(i);
         h.lateral_g = replaying_ ? 0 : me.lateral_g;
-        h.red_line = spec.red_line, h.rev_limit = spec.rev_limit;
+        h.red_line = spec.red_line, h.rev_dial = race::rev_dial_maximum(spec.rev_limit);
+        world_->car_rev_dial(i, h.red_line, h.rev_dial); // (the car's own, as its set-up made them)
         h.cars.clear();
         h.cars.push_back({c.position.x, c.position.z});
         for (size_t k = 0; k < cars.size(); ++k)
@@ -442,6 +446,7 @@ public:
             h.message = hud.word("RaceStart"), h.message_opacity = window(s, 1.0f, 0.15f);
         }
         h.status.clear(), h.status_opacity = 0, h.status_red = false;
+        h.wrong_way = !replaying_ && !h.hybrid && me.wrong_way;
         if (const int left = replaying_ ? 0 : world_->penalty_seconds(i); left > 0) {
             h.status = hud.word("Penalty"), h.status_opacity = 1, h.status_red = true;
             if (const size_t at = h.status.find("%d"); at != std::string::npos) h.status.replace(at, 2, std::to_string(left));
@@ -491,6 +496,8 @@ private:
         s64 event_ms = 0, gap_ms = 0;
         float prev_v = -1;
         int prev_laps = 0;
+        bool wrong_way = false;
+        float wrong_prev = -1;
     };
 
     std::span<const race::CarState> shown() const { return replaying_ ? std::span<const race::CarState>(history_[replay_at_]) : world_->cars(); }

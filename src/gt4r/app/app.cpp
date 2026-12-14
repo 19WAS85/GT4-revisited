@@ -19,6 +19,7 @@
 #include "formats/texture_pack.h"
 #include "game/gt_save.h"
 #include "platform/crash_handlers.h"
+#include "platform/file_window.h"
 #include "platform/ios_files.h"
 #include "platform/mac_layer.h"
 #include "platform/render_scale.h"
@@ -73,10 +74,6 @@ const SDL_DialogFileFilter kDiscFilters[] = {
     {"PS2 disc images", "iso;chd"},
     {"All files", "*"},
 };
-
-void SDLCALL on_dialog(void* user, const char* const* files, int) {
-    if (files && files[0]) static_cast<App*>(user)->request_disc(files[0]);
-}
 
 // The process's resident memory in bytes (0 where it is not read).
 size_t resident_bytes() {
@@ -279,6 +276,15 @@ bool App::init(int argc, char** argv) {
         if (std::string(argv[i]) == "--no-gpu") use_gpu = false;
 #if GT3R_XR
     if (use_gpu) xr_start(gpu, argc, argv); // (the device for a headset when there is one: app_xr.cpp)
+    // The game's own file browser, where the system's file window cannot be used (the engine's platform/file_window.h): first in
+    // a headset, which shows only the game's pages (and in a scripted run with GT4R_DIALOG=browser).
+    gt3r::platform::set_game_file_browser([this](gt3r::platform::FileWindowRequest request, gt3r::platform::FileWindowAnswer answer) {
+        push(make_file_browser_screen(std::move(request), std::move(answer)));
+    });
+    {
+        const char* d = SDL_getenv("GT4R_DIALOG");
+        gt3r::platform::set_game_file_browser_first(xr_ != nullptr || (d && SDL_strcmp(d, "browser") == 0));
+    }
 #else
     if (use_gpu) gpu_ = gt3r::render::GpuContext::create(window_, gpu);
 #endif
@@ -500,7 +506,7 @@ void App::save_config() {
 }
 
 void App::show_open_dialog() {
-    if (scripted_) { // (no window over whoever is at the machine: GT4R_DIALOG is the answer)
+    if (scripted_ && !gt3r::platform::game_file_browser_first()) { // (no window over whoever is at the machine: GT4R_DIALOG is the answer)
         if (const char* path = SDL_getenv("GT4R_DIALOG")) request_disc(path);
         return;
     }
@@ -511,7 +517,13 @@ void App::show_open_dialog() {
         }))
         return;
 #endif
-    SDL_ShowOpenFileDialog(on_dialog, this, window_, kDiscFilters, SDL_arraysize(kDiscFilters), nullptr, false);
+    gt3r::platform::FileWindowRequest request; // SDL's window, or the game's own browser
+    request.extensions = gt3r::platform::filter_extensions(kDiscFilters, int(SDL_arraysize(kDiscFilters)));
+    request.title = "Choose a disc image";
+    if (const std::vector<std::string> recent = recent_discs(); !recent.empty()) request.browse_start = recent.front();
+    gt3r::platform::show_file_window(window_, request, kDiscFilters, int(SDL_arraysize(kDiscFilters)), [this](std::string path, std::string) {
+        if (!path.empty()) request_disc(std::move(path));
+    });
 }
 
 void App::request_disc(std::string path) {
@@ -811,6 +823,7 @@ SDL_AppResult App::iterate() {
     ui_->clear();
     back_button_ = {}; // (the page draws it again: page_header)
     if (!screens_.empty()) screens_.back()->render(*this, *ui_);
+    draw_parting();
     updates().dialog_render(*ui_); // (centered on whatever width the screen below laid out)
     if (touch_ui_) {
         touch_.set_safe_area(safe_area_window());
@@ -1040,6 +1053,7 @@ void App::shutdown() {
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
     disc_.reset();
+    if (parting_) SDL_DestroyTexture(parting_), parting_ = nullptr;
     gamma_pass_.reset();
     ui_.reset();
     input_.reset();
@@ -1053,6 +1067,38 @@ void App::shutdown() {
     if (window_) SDL_DestroyWindow(window_);
     gt3r::log_file::close();
     SDL_Quit();
+}
+
+void App::fade_out_picture(SDL_Texture* picture, float seconds) {
+    if (parting_) SDL_DestroyTexture(parting_);
+    parting_ = picture, parting_seconds_ = parting_left_ = std::max(seconds, 1e-3f), parting_ticks_ = 0;
+}
+
+void App::draw_parting() {
+    if (!parting_) return;
+    // Its time from the first drawing, a frame's step at most a 30th of a second (the race's first pictures may be long ones:
+    // the fade is seen whole).
+    const Uint64 now = SDL_GetTicksNS();
+    if (parting_ticks_) parting_left_ -= std::min(float(double(now - parting_ticks_) / 1e9), 1.0f / 30);
+    parting_ticks_ = now;
+    if (parting_left_ <= 0) {
+        SDL_DestroyTexture(parting_), parting_ = nullptr;
+        return;
+    }
+    const float scale = float(Ui::kHeight) / 480.0f, x = (ui_->width() - 640 * scale) / 2;
+    const float a = std::clamp(parting_left_ / parting_seconds_, 0.0f, 1.0f);
+    const SDL_FRect whole{x, 0, 640 * scale, 480 * scale};
+    // The menus' 4:3 page had black beside it: a wider screen's sides (16:9, filled) fade the same way, the race's picture
+    // behind them not seen before the page's.
+    if (x > 0) {
+        const SDL_FRect sides[2] = {{0, 0, x, 480 * scale}, {x + 640 * scale, 0, ui_->width() - (x + 640 * scale), 480 * scale}};
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, u8(a * 255));
+        SDL_RenderFillRects(renderer_, sides, 2);
+    }
+    SDL_SetTextureBlendMode(parting_, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureAlphaModFloat(parting_, a);
+    SDL_RenderTexture(renderer_, parting_, nullptr, &whole);
 }
 
 } // namespace gt4r

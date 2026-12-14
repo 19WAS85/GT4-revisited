@@ -166,8 +166,9 @@ public:
     // A mod car's picture the menus ask for by its label, "piece/<folder>/<label>.img" of the disc or
     // "image/piece/<folder>/<label>.png" of a page's pack (a leading slash or none): the strip's
     // (car_mini), the showroom's (car_pict), the name's artwork (car_logo, car_logo2). `disc`: the body car's picture of that
-    // folder (in the same form), for its size and as the picture where the mod brings none (none for the name's artwork, which would name the
-    // other car); `png`: the mod's own picture ([dealer] thumb, picture, logo), a host path. None for any other path.
+    // folder (in the same form), for its size and as the picture where the mod brings none (for car_logo/car_logo2 pack paths
+    // without a PNG, the mod's own label so pack lookup falls back to its VFS .img, never the donor's); `png`: the mod's own
+    // picture ([dealer] thumb, picture, logo), a host path. None for any other path.
     struct Picture {
         std::string disc, png;
     };

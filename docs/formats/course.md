@@ -193,7 +193,8 @@ multiplies what is in the frame (GS blend fixed factor min(255, 128 x +0x38): 25
   ((+0xAB0 - +0xAB8) s + +0xAB8) t (0x3983E0). Times Square's road has 0 and 0 everywhere: its cars get only the
   floors +0xACC, +0xABC, +0xAC4 of the lights. The global ambient +0xEF0 (over +0x38) is not shaded. On a course with lamps the car
   is lit by the strongest four of those its triangle names: weight 1 / (c0 + c1 d + c2 d^2) of the lamp's record,
-  x cos^e inside its cone; each casts a shadow away from itself (+0xA78 long, the record's +0x60 color and alpha), and
+  x cos^e inside its cone; each casts a shadow away from itself (+0xA78 long, the record's +0x60 color over +0x38 and
+  its +0x6C alpha times the strength; two or more lamps on the car, else the course's shadow: [model.md](model.md)), and
   up to six are drawn into the cars' reflection picture (0x38F5D0; not here).
 - The brake disc glow reads +0x38 with +0x4C.
 - **The sun's glare, the lamp glows and the tire smoke are drawn after the multiply** in the

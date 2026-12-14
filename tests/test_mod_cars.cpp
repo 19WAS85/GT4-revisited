@@ -197,6 +197,10 @@ TEST(mod_car_rows) {
     CHECK(mini && mini->disc == "piece/car_mini/impreza_wrx_sti_00.img" && mini->png.empty());
     const std::optional<db::ModCars::Picture> logo = mods.picture("piece/car_logo2/gt4r_test_coupe_26.img");
     CHECK(logo && logo->disc.empty());
+    // Arcade Mode requests the pack path ("image/piece/car_logo2/<label>.png"): resolve via the mod's own label
+    // so VFS .img logos load in Arcade Mode without falling back to the donor's logo (#581).
+    const std::optional<db::ModCars::Picture> logo_pack = mods.picture("image/piece/car_logo2/gt4r_test_coupe_26.png");
+    CHECK(logo_pack && logo_pack->disc == "image/piece/car_logo2/gt4r_test_coupe_26.png" && logo_pack->png.empty());
     CHECK(!mods.picture("piece/car_mini/impreza_wrx_sti_00.img"));
 
     // Its engine sounds: the donor's.

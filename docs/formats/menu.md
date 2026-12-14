@@ -1142,7 +1142,16 @@ race it shows the held page for one frame and reads the race, the tachometer fad
 the scripts set the mode "capture" (MSystem.SetLoadingMode): the last picture is
 kept (here: the pages are drawn into a picture of their own from the call on, since the menus close their pages as they
 end) and the tachometer fades in over it in 1 s; the race is then read, in which the picture stands
-still, and takes the screen at once (❓ the program fades the page out in 0.25 s). ❓ Not done: "snow",
+still, and the page fades out over the race's menus in 0.25 s (`LoadingConfigPS2Capture::vf2` 0x104A60 sets its fader to -0.25;
+the faders' step 0x10AE40 adds the frame's time over the length, up to 1 or, a length below 0, down to 0: 1.0 is the tachometer's
+1 s in). Here the page's picture, the tachometer drawn into it, fades out over the race's first pictures (`App::fade_out_picture`).
+✔ The original's (a recording of Arcade's Time Trial): the black page with the course's and the car's names, the tachometer
+in about 1.5 s after it is whole, then the race's start page coming in under the names over about 0.25 s. The arcade's black page
+is its own: `SettingPopup`'s `Veil` (a black ColorFace, `Course` hb_24 at 140, 178 and `Car` hm_16 at 0, 220); the popup's OK
+(`apply_setting`) fades the music out, sets the mode "capture", writes the course's name (its `CourseName` key through the
+popup's translation) and the car's (`CarRoot.CarFace.car_data.name`, `adjustScale`), shows the veil and fades its three parts
+in by their fade actors (set by `setFadeActor`), waits for them (`context.sync`) and starts the race (`GameRoot.doGame`).
+❓ What holds the tachometer back some 1.5 s (the capture's vf3 0x104AE8 starts its fade once the page's +0xAC is past 0) is not read. ❓ Not done: "snow",
 "fade in", "simple", "off"; the tachometer's red while the disc check 0x548850 fails.
 
 **Text** (`menu/text_layout.*`; the program's 0x491028 a line at a time, 0x4940E8 the marks,
