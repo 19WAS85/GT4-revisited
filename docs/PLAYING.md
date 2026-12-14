@@ -341,7 +341,9 @@ and what is different; the file format is GT3 Revisited's (its MODDING.md, "Addi
 [car]
 label = my_coupe_26          ; a-z, 0-9 and _, at most 40; not a car of the disc
 name = My Coupe `26          ; as the menus and the race show it
-maker = Mazda                ; a maker of the game: its dealer sells the car (else the donor's maker)
+maker = Mazda                ; a maker of the game: its dealer sells the car (else the donor's maker); or a brand:
+                             ;   a tuner (Spoon, HPA, Nismo, Mugen...) sells it among its complete cars, Pescarolo or
+                             ;   Alpine among theirs; its maker's tune shop takes it only for Nismo, Mugen and TRD
 year = 2026
 price = 31500                ; credits (the donor's when left out)
 category = tuning            ; normal | racing | tuning | concept
@@ -448,7 +450,8 @@ brake lamp lit only while braking, or fading with the brake), `flash n phase` (p
 `spoiler 0|1` (out with a wing fitted). A lamp giving `faces`, `color` and `power` takes nothing from the body car.
 `gt4tool car-lamps <disc> <car label>` prints a disc car's lamps so, every field set, for a body standing where that car
 does: the same lamps read back. A mod car is at the end of its maker's dealer and of its maker's page in Arcade (always available
-there). The Mods page lists each mod's cars, and why one is not in the game; `gt4tool modcar <disc> <mods folder>
+there). The Mods page lists each mod's cars, and why one is not in the game (and, from launch, a car whose brand no dealer
+sells: it is sold at its maker's); `gt4tool modcar <disc> <mods folder>
 [disc:<label> ...]` does the same and prints the weight, power, gears and tires the race builds of each, next to its donor's. A save keeps the car by a code its label
 gives: with its mod removed (or switched off) the garage leaves the car out and the save keeps it as it was, the car driven
 too (no car is driven meanwhile); with the mod back the car is there again. A mod installed while the game runs (the Mods
