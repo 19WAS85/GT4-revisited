@@ -585,7 +585,7 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
         if (it == w->members.end() || it->second->value.kind != Kind::Function) return;
         Event e;
         e.kind = Event::Kind::Call, e.callee = it->second->value, e.args = {update_context_}, e.what = w->path() + "::onLoad";
-        events_.push_back(std::move(e));
+        enqueue(std::move(e));
     };
     load(root_widget_);
     // A project whose onLoad opens no page: Prologue's projects name their first page by their
@@ -610,7 +610,7 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
                 }
         return Value{};
     });
-    events_.push_back(std::move(first));
+    enqueue(std::move(first));
     pump();
 }
 
@@ -797,18 +797,40 @@ void Runtime::leave_event_loop() {
         }
 }
 
+// The program's event queue (0x250CE0 -> 0x28EB38, popped by 0x2509E0): ordered by priority
+// (lower runs first: 0 normal script/key events, 10 list visible/focus callbacks, 20 list
+// update_callback), FIFO within equal priority.
+void Runtime::enqueue(Event e) {
+    e.seq = next_event_seq_++;
+    auto it = events_.begin();
+    while (it != events_.end() && (it->priority < e.priority || (it->priority == e.priority && it->seq < e.seq))) ++it;
+    events_.insert(it, std::move(e));
+}
+
 void Runtime::queue_call(LiveWidget& w, const std::string& name, std::vector<Value> args) {
     const auto it = w.members.find(name);
     if (it == w.members.end() || it->second->value.kind != Kind::Function) return;
     Event e;
-    e.kind = Event::Kind::Call, e.callee = it->second->value, e.args = std::move(args), e.what = w.path() + "::" + name;
-    events_.push_back(std::move(e));
+    e.kind = Event::Kind::Call, e.widget = w.self(), e.callee = it->second->value, e.args = std::move(args), e.what = w.path() + "::" + name;
+    enqueue(std::move(e));
 }
 
-void Runtime::queue_function(const Value& callee, std::vector<Value> args, std::string what) {
+void Runtime::queue_function(const Value& callee, std::vector<Value> args, std::string what, int priority, std::weak_ptr<LiveWidget> widget) {
     Event e;
-    e.kind = Event::Kind::Call, e.callee = callee, e.args = std::move(args), e.what = std::move(what);
-    events_.push_back(std::move(e));
+    e.kind = Event::Kind::Call, e.priority = priority, e.widget = std::move(widget), e.callee = callee, e.args = std::move(args), e.what = std::move(what);
+    enqueue(std::move(e));
+}
+
+// mWidget::vf65 (0x263428 -> 0x250BF8 with IfWidget): drop queued events targeting a widget or
+// any of its descendants when it is removed or its page closes.
+void Runtime::remove_events_for(const LiveWidget& w) {
+    events_.erase(std::remove_if(events_.begin(), events_.end(), [&w](const Event& e) {
+                      const auto target = e.widget.lock();
+                      return target && target.get() == &w;
+                  }),
+                  events_.end());
+    for (const auto& c : w.children)
+        if (c) remove_events_for(*c);
 }
 
 bool Runtime::is_prologue() {
@@ -831,7 +853,7 @@ LiveWidget* Runtime::cursor_widget() {
 void Runtime::push_event(const Value& event) {
     Event e;
     e.kind = Event::Kind::Script, e.value = event;
-    events_.push_back(std::move(e));
+    enqueue(std::move(e));
 }
 
 void Runtime::flush_key_events() {
@@ -1122,6 +1144,7 @@ void Runtime::close_page(const std::shared_ptr<LiveWidget>& page) {
     const auto it = std::find(pages_.begin(), pages_.end(), page);
     if (it == pages_.end()) return;
     call_now(*page, "onFinalize", {render_context_});
+    remove_events_for(*page);
     const auto again = std::find(pages_.begin(), pages_.end(), page);
     if (again != pages_.end()) pages_.erase(again);
     autosave_due_ = true;
@@ -1185,7 +1208,7 @@ void Runtime::queue_focus_events() {
                 bubble_now(*target, enter ? "onFocusEnter" : "onFocusLeave", {render_context_, object_value(event)});
                 return Value{};
             });
-            events_.push_back(std::move(e));
+            enqueue(std::move(e));
         };
         if (seen) queue(seen, false);
         if (now) queue(now, true);
@@ -1208,7 +1231,7 @@ void Runtime::queue_focus_events() {
                 bubble_now(*target, enter ? "onEnter" : "onLeave", {render_context_, object_value(event)});
                 return Value{};
             });
-            events_.push_back(std::move(e));
+            enqueue(std::move(e));
         };
         if (was) cross(was, false);
         if (aim) cross(aim, true);
@@ -1227,7 +1250,7 @@ void Runtime::set_pad(const Pad& pad) {
         if (released & bit) {
             Event e;
             e.kind = Event::Kind::Key, e.key = key, e.release = true;
-            events_.push_back(std::move(e));
+            enqueue(std::move(e));
         }
 }
 
@@ -1252,7 +1275,7 @@ bool Runtime::key(Key k, bool repeat) {
     if (!keys_taken() || held()) return false;
     Event e;
     e.kind = Event::Kind::Key, e.key = k, e.repeat = repeat;
-    events_.push_back(std::move(e));
+    enqueue(std::move(e));
     last_input_frame_ = frame_;
     return true;
 }
