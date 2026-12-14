@@ -2215,10 +2215,11 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     race::apply_glow(o, glow_);
     o.snapshot = snapshot_, o.dissolve = dissolve_, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
     effects_.apply(o, pose, proj, effect_view_, effect_settings_, far);
-    // The off-screen particles on the courses with a smaller picture of the smoke (CourseScene::smoke_division, Env0 +0x914 /
-    // +0x91C: `ss_gion` and `tsukuba_wet`), at that division whenever any puff is alive (none: no off-screen pass, View3D's
-    // offscreen_far 0); the depth only of what may lie in front of the farthest puff. Drawn straight into the view elsewhere.
-    const int div = course_->smoke_division(), osp = div >= 4 ? 4 : div >= 2 ? 2 : 0;
+    // The off-screen particles on the courses whose data divides the smoke's picture (CourseScene::smoke_division over 1, Env0
+    // +0x914 / +0x91C: `ss_gion` and `tsukuba_wet`) with [video] smoke_picture smaller (automatic: on phones and tablets): a quarter
+    // of the view's width and height whenever any puff is alive (none: no off-screen pass, View3D's offscreen_far 0); the depth
+    // only of what may lie in front of the farthest puff. Drawn straight into the view elsewhere, and with smoke_picture full.
+    const int osp = course_->smoke_division() > 1 && settings::smaller_smoke(app_.video().smoke_picture, gt3r::platform::is_mobile()) ? 4 : 0;
     o.offscreen_particles = osp;
     o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
     if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate;

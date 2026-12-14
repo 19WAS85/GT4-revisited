@@ -175,7 +175,7 @@ public:
     // course::scenery_multiply_fix): 127 on the disc's courses.
     int scenery_fix() const { return scenery_fix_; }
     // The division of the course's smaller picture of the tire smoke (course::smoke_picture_division, Env0 +0x914 / +0x91C): 2 on
-    // `ss_gion` and `tsukuba_wet`, 1 elsewhere.
+    // `ss_gion` and `tsukuba_wet`, 1 elsewhere. Over 1, [video] smoke_picture smaller draws the smoke at a quarter of the view's size.
     int smoke_division() const { return smoke_division_; }
     const course::Runway& road() const { return road_; }
     // The cones and boards where the road file puts them (still: ❓ the program knocks them about).

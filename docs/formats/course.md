@@ -321,8 +321,10 @@ Route 5 (the same divisors) always takes the smaller picture.
 and leaves them unsorted; anything else blends them normally (ALPHA 0x44) after 0x3E9018 has ordered them. Only `tsukuba_wet` has
 0x48, so its spray brightens the picture, while `ss_gion`'s smoke, divided as it is, is blended as on every other course.
 
-Ours: the engine's off-screen particles (`View3D::DrawOptions::offscreen_particles`) at the course's division
-(`CourseScene::smoke_division`, the larger divisor) on those courses, in every view; drawn straight into the view elsewhere. The
+Ours: on the courses whose divisors are over 1 (`CourseScene::smoke_division`), the engine's off-screen particles
+(`View3D::DrawOptions::offscreen_particles`) at a quarter of the view's width and height, in every view, with Settings > Display's
+tire smoke at Smaller picture (Automatic: on phones and tablets): less work for the GPU while the smoke covers the screen, where
+the disc's division is 2. At Full size, on desktops by default, and on every other course, the smoke is drawn straight into the view. The
 shared engine's tire smoke reads divisors over 1 as Gran Turismo 3's added spray (`TyreSmoke`), which on these two courses
 replaces the blend +0x918 picks.
 

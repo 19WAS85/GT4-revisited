@@ -310,6 +310,11 @@ private:
         std::string lowered = "Lowered when the GPU is too slow";
         if (const auto* d = app.dynamic_scale()) lowered += " (now " + settings::percent(d->scale()) + ")";
         rows_.choice("Dynamic resolution", {"Never lowered", lowered}, v.dynamic_resolution, [set](size_t i) { set([&](auto& n) { n.dynamic_resolution = i == 1; }); }).enabled = app.gpu() != nullptr;
+        // The tire smoke on the courses whose data divides its picture: at the view's size, or a quarter of its width and height.
+        const std::string smoke_auto = settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "Automatic (smaller picture)" : "Automatic (full size)";
+        rows_.choice("Tire smoke on some courses", {smoke_auto, "Full size", "Smaller picture"}, size_t(v.smoke_picture),
+                     [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
+            .enabled = app.gpu() != nullptr;
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
 
         rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
