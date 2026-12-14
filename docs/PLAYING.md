@@ -402,7 +402,9 @@ The usual `.glb` roots show the car at rest. For each value used, add a root in 
 `"extras":{"gt3r":{"layer":"speed_part_0"}}` (slots `0` to `3`). Its children show the whole body with
 just that part fully out. Reuse the same meshes in the same order and change the moving nodes' transforms.
 The game blends the changed triangles, including their reflections, and uses the rest pose's materials.
-Supply matching LODs: if the mesh topology differs, the car stays at rest and the log says why.
+Authored LODs move too when each pose has the same ones: if the mesh topology differs, the car stays at rest and the log
+says why. With **Generate LODs for mod cars** on, a body without authored LODs moves its parts close up, and the
+generated far levels show them at rest.
 
 The donor supplies the controller unless overridden. For example, `[raw.RACINGMODIFY]` with `0x18 = 1`,
 `0x19 = 60`, `0x1A = 80`, `0x1B = 10` on separate lines raises slot 0 at 80 km/h and retracts it below
