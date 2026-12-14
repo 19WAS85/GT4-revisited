@@ -572,6 +572,30 @@ std::vector<CourseEntry> SpecDb::courses() {
     return out;
 }
 
+std::string SpecDb::short_car_name(u32 car_id, const std::string& name, const std::string& language) {
+    const auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
+    std::string short_name;
+    const size_t at = prologue() ? 12 : 8;
+    const Table* t = table("CAR_NAME_" + language);
+    const Strings* pool = strings(language + "_StrDB");
+    if (t && pool)
+        if (const ByteSpan row = t->row(car_id); row.size() >= at + 4) {
+            short_name = pool->at(rd32(row, at));
+            if (blank(short_name)) short_name = pool->at(rd32(row, 0));
+        }
+    if (!blank(short_name)) return short_name;
+    for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
+        const Table* other = table(std::string("CAR_NAME_") + lang);
+        const Strings* other_pool = strings(std::string(lang) + "_StrDB");
+        if (!other || !other_pool) continue;
+        const ByteSpan row = other->row(car_id);
+        if (row.size() < 12 || other_pool->at(rd32(row, 0)) != name) continue;
+        short_name = other_pool->at(rd32(row, 8));
+        return blank(short_name) ? std::string() : short_name;
+    }
+    return {};
+}
+
 std::string names_language(const std::string& code) {
     if (code == "JP") return "japanese";
     if (code == "GB" || code == "PT") return "british";
@@ -584,5 +608,7 @@ std::string names_language(const std::string& code) {
     if (code == "TW") return "big5";
     return "american";
 }
+
+std::string prologue_names_language(const std::string& region) { return region == "tw" ? "big5" : "japanese"; }
 
 } // namespace gt4r::db

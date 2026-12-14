@@ -326,11 +326,12 @@ PrologueHud::PrologueHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>
     m.r = app.renderer();
     // The replay's car names (0x4087A8: table 35's row by the car's id, its short name; 🔎 the language's table taken as the disc's:
     // every short name of CAR_NAME_american is " ").
-    const bool chinese = app.disc()->info().region == "tw"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
+    const std::string names = db::prologue_names_language(app.disc()->info().region);
+    const bool chinese = names == "big5"; // (SCAJ-20066: "big5" 0x4804A0, race/TW, raceTW.rt2, big5.kf)
     const std::string language = chinese ? "TW" : "JP";
     if (db::SpecDb* sdb = app.db()) try {
-            const db::Table* t = sdb->table(chinese ? "CAR_NAME_big5" : "CAR_NAME_japanese");
-            const db::Strings* pool = sdb->strings(chinese ? "big5_StrDB" : "japanese_StrDB");
+            const db::Table* t = sdb->table("CAR_NAME_" + names);
+            const db::Strings* pool = sdb->strings(names + "_StrDB");
             if (t && pool)
                 for (const db::CarEntry& c : sdb->cars())
                     if (const ByteSpan row = t->row(c.id); row.size() >= 16) m.short_names[c.label] = pool->at(rd32(row, 12));
