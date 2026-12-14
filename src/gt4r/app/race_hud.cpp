@@ -1329,7 +1329,7 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
 
 // The driver's panel's bars (0x3A8968, from the speedometer's corner x, y): the brake (red, 0x800000F0) at
 // x + 121 and the throttle (light blue, 0x80E3B896) at x + 195, `pedal_bar` 20 x 58 filled from y + 79.5 up by the
-// pedal. The throttle's picture is mirrored (its quad's u runs from the picture's width to 0, 0x3A8C04); the fuel gauge `fuel_a0` 38 x 64 at x - 22, y + 19 and over it `fuel_a1` lit from the bottom in ten steps
+// pedal, the throttle's picture mirrored (its quad's u runs from the picture's width to 0, 0x3A8C04); the fuel gauge `fuel_a0` 38 x 64 at x - 22, y + 19 and over it `fuel_a1` lit from the bottom in ten steps
 // of the fuel left (its top 60 - 5.2 n, 4 higher from the sixth), red under three steps, else light blue.
 void RaceHud::Impl::draw_bars(const HudState& s, float x, float y) {
     const float o = s.opacity;
