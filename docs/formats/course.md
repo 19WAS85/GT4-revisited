@@ -195,7 +195,7 @@ multiplies what is in the frame (GS blend fixed factor min(255, 128 x +0x38): 25
   is lit by the strongest four of those its triangle names: weight 1 / (c0 + c1 d + c2 d^2) of the lamp's record,
   x cos^e inside its cone; each casts a shadow away from itself (+0xA78 long, the record's +0x60 color over +0x38 and
   its +0x6C alpha times the strength; two or more lamps on the car, else the course's shadow: [model.md](model.md)), and
-  up to six are drawn into the cars' reflection picture (0x38F5D0; not here).
+  up to six point lamps (`+0x140`, up to six `0x28`-byte records) are drawn into the cars' reflection picture as additive 10-segment radial discs from the `DynamicEnvmapCamera` (`0x38F5D0` / `0x38F408`, radius `disc_size / dist` in sphere-map coordinates, `RaceWorld::collect` -> `CourseScene::add_env_highlights`).
 - The brake disc glow reads +0x38 with +0x4C.
 - **The sun's glare, the lamp glows and the tire smoke are drawn after the multiply** in the
   one-view draw, so their `Env0` numbers mean what they mean in the shared engine. (The
@@ -717,9 +717,9 @@ height is not where the body stands: the set-up drops it onto the road file's su
 level above the road (Infineon's 26 at 25.83 or 20.42, over a road 1.2 to 29 m lower, Tsukuba's pit cones at 11.20 over 9.6 to
 10.1, Laguna Seca's two boards at 0 over a road at -16.8 and -15.7); the program's bodies in the reference's saved
 states (26-endurance `fc_pitwindow_00`, 24-arcade-grids `state_laguna_seca_ka_prerace`) sit on the road file's surface,
-as ours do, within 5 mm on all 18 and 34. Their shadows: model 2k + 1 thrown along the light
-onto the road's plane under the body (0x3E4968; on the level it stands on where that is above the road file's surface), the
-alpha by the light on the road there (0x3983E0); the body's lights scaled by it too (0x398058).
+as ours do, within 5 mm on all 18 and 34. Their shadows: model 2k + 1 thrown along `-scene_light0_dir` (from `Env0 +0xAD0`, gated by `Env0 +0x10` bit 11 `scene_light_mask & 1`, not the car light)
+onto the road's plane under the body (`0x3E4968` / `0x3E50E0`; on the level it stands on where that is above the road file's surface), the
+alpha by `shadow_factor(sun, sky)` (`0x3983E0` -> `0x4A60E0(1,1,1, f)` directly, not divided by `color_scale`); the body's lights scaled by it too (`0x398058`).
 
 ### Cones and boards: the bodies
 
@@ -815,7 +815,7 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   numbers at +0x6C (+0x42 of them), +0x50 (6) to a list. A car takes the list of its triangle's first vertex: each lamp's
   strength 1 / (c0 + c1 r + c2 r²), times cos^exponent inside its cone, 0 outside; the four strongest light it (ambient,
   diffuse and specular times the strength), the Env0's global ambient with them. 0x38E7F8, 0x3E6C60. ✔ By eye: Special Stage
-  Route 5's tunnel (`route5_night_chase`). Each throws a shadow (0x38F168). ❓ Not built: their highlights (0x38F5D0, +0x140).
+  Route 5's tunnel (`route5_night_chase`). Each throws a shadow (`0x38F168`), and up to six point-lamp highlights are drawn into the cars' reflection picture (`0x38F5D0`, `+0x140`; `CourseScene::add_env_highlights`).
 - **The tree** finds the triangles under a point. It is a full binary tree of the given depth
   stored one byte per node, depth first with the left subtree before the right: bits 0-5 a
   place p, bits 6-7 the axis (0 x, 1 y, 2 z). A node splits its box (the root's is the bounds)
