@@ -104,6 +104,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <future>
 #include <iterator>
 #include <array>
 #include <optional>
@@ -386,6 +387,28 @@ void apply_course_start(App& app, Setup& setup, bool start) {
 std::string region_of(App& app) { return app.disc() ? app.disc()->info().region : std::string("us"); }
 std::vector<std::string> race_movie(App& app, const char* name) {
     return race::race_movie_paths(name, app.disc() ? app.disc()->info().language : std::string(), app.db() && app.db()->prologue());
+}
+
+// The results movies (the race's, a license test's), read ahead on a thread of their own while the race runs: the disc
+// read and the parse held the first frame after the player's finish for ~80 ms on a tablet.
+struct ResultMovies {
+    std::shared_ptr<const race::StrobeMovie> result, license;
+};
+ResultMovies read_result_movies(gt3r::Vfs& vfs, const std::vector<std::string>& result_paths, const std::vector<std::string>& license_paths) {
+    ResultMovies m;
+    const auto first = [&vfs](const std::vector<std::string>& paths, const char* what) -> std::shared_ptr<const race::StrobeMovie> {
+        for (const std::string& path : paths)
+            try {
+                if (const std::optional<Bytes> file = vfs.read(path); file && race::StrobeMovie::is_movie(*file))
+                    return std::make_shared<const race::StrobeMovie>(race::StrobeMovie::parse(*file));
+            } catch (const std::exception& e) {
+                LOG_WARN("%s: %s", what, e.what());
+            }
+        return nullptr;
+    };
+    m.result = first(result_paths, "Results");
+    m.license = first(license_paths, "License results");
+    return m;
 }
 
 // A license test's, pace car test's or mission's event: its row, rules, target times and start. The conductors' starts
@@ -1479,7 +1502,12 @@ public:
             const bool runs_up = flow_.setup().start == race::StartType::Rolling || flow_.setup().start == race::StartType::Moving;
             if (ev.start && runs_up && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
             else if (ev.start) sound->start(); // (a standing start: the last held step is let go, so not counted above)
-            if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
+            if (ev.player_finished && !is_license(setup_.sequence)) {
+                // const Uint64 f0 = SDL_GetTicksNS(); // (the finish's timing log)
+                sound->finish();
+                // finish_watch_ = 180;
+                // LOG_INFO("Drive: the finish's music swap took %.1f ms", double(SDL_GetTicksNS() - f0) / 1e6);
+            }
         }
         if (ev.start && demonstrating()) free_run_start();
         if (ev.clock_started) LOG_INFO("Drive: the rolling start's clock starts (the first car takes the line); the player %.1f m from it", double(to_line_raw()));
@@ -3815,6 +3843,7 @@ public:
         return standing_opening() && length > 0 ? display_window(float(shown_steps_) / 60, 0.5f, length, 0.5f, 1.0f) : 0;
     }
     bool menu_scene() const { return menu_scene_; }
+    // int finish_watch_ = 0; // frames after the player's finish whose slow ones the screen logs
 
 
 private:
@@ -4456,6 +4485,7 @@ public:
         if (render_end_ns_) outside_ns_ = SDL_GetTicksNS() - render_end_ns_;
         const MenuInput& m = app.menu();
         if (editor_) return update_camera_editor(app, dt);
+        if (race_ && !results_asked_ && app.vfs()) results_asked_ = true, read_results_ahead(app);
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
             race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off");
@@ -5018,7 +5048,7 @@ public:
         if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
         // Frame times: the work of this frame, and the time from the last frame to this one.
         const Uint64 now = SDL_GetTicksNS();
-        const double work = double(now - t0 + step_ns_) / 1e6;
+        const double work = double(now - t0 + step_ns_) / 1e6; // , steps = double(step_ns_) / 1e6; (the finish's timing log)
         step_ns_ = 0;
         if (last_frame_ns_ && !paused_) {
             const double interval = double(now - last_frame_ns_) / 1e6;
@@ -5027,6 +5057,11 @@ public:
             if (const auto* d = app.dynamic_scale()) scale_.push_back(d->scale()); // (dynamic resolution's share of the 3D size)
             // GT4R_HITCH=<ms>: every frame longer than that in the log, with this screen's work in it.
             static const double hitch = [] { const char* e = SDL_getenv("GT4R_HITCH"); return e ? std::atof(e) : 0.0; }();
+            // (The frames after the finish, slow ones: the finish's timing log.)
+            // if (race_ && race_->finish_watch_ > 0 && --race_->finish_watch_ >= 0 && interval > 25.0)
+            //     LOG_INFO("Drive: frame %zu after the finish took %.1f ms (the race's steps %.1f ms, its drawing %.1f ms; before them %.1f ms outside the "
+            //              "race, the last frame's present %.1f ms of it)",
+            //              interval_ms_.size(), interval, steps, work - steps, double(outside_ns_) / 1e6, app.last_present_ms());
             if (hitch > 0 && interval > hitch)
                 LOG_INFO("Drive: frame %zu took %.1f ms (the race's work %.1f ms, the last present and events %.1f ms)", interval_ms_.size(), interval, work,
                          double(outside_ns_) / 1e6);
@@ -6809,11 +6844,33 @@ private:
 
     // The results movie (menu/common/result.strb) with the race's rows: its callbacks answer from the
     // race's results (docs/formats/strobe.md "The results movie").
+    // The paths here, the reading on a thread (ResultMovies).
+    std::vector<std::string> license_result_paths(App& app) const {
+        if (!is_license(sequence_)) return {};
+        std::string chosen;
+        if (const auto l = setup_.options.find("language"); l != setup_.options.end())
+            if (const std::string* code = std::get_if<std::string>(&l->second)) chosen = *code;
+        return race::license_results_paths(chosen, app.disc() ? app.disc()->info().language : std::string(), app.db() && app.db()->prologue());
+    }
+    void read_results_ahead(App& app) {
+        results_read_ = std::async(std::launch::async, [vfs = app.vfs(), result = race_movie(app, "result.strb"), license = license_result_paths(app)] {
+            return read_result_movies(*vfs, result, license);
+        });
+    }
+
     void open_results(App& app) {
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
-        if (!result_movie_) {
+        // const Uint64 opened_at = SDL_GetTicksNS(); // (the timing log below)
+        const bool ahead = results_read_.valid();
+        if (ahead) { // (read while the race ran: waited for here only if it is still reading)
+            const ResultMovies read = results_read_.get();
+            if (!result_movie_) result_movie_ = read.result;
+            if (!license_movie_ && read.license) license_movie_ = read.license, prologue_license_ = app.db() && app.db()->prologue();
+        }
+        // LOG_INFO("Results: the movies taken in %.1f ms%s", double(SDL_GetTicksNS() - opened_at) / 1e6, ahead ? " (read ahead)" : "");
+        if (!result_movie_ && !ahead) {
             try {
                 for (const std::string& path : race_movie(app, "result.strb"))
                     if (const std::optional<Bytes> file = app.vfs()->read(path); file && race::StrobeMovie::is_movie(*file)) {
@@ -6824,7 +6881,7 @@ private:
                 LOG_WARN("Results: %s", e.what());
             }
         }
-        if (is_license(sequence_) && !license_movie_) {
+        if (is_license(sequence_) && !license_movie_ && !ahead) {
             std::string chosen;
             if (const auto l = setup_.options.find("language"); l != setup_.options.end())
                 if (const std::string* code = std::get_if<std::string>(&l->second)) chosen = *code;
@@ -7288,6 +7345,8 @@ private:
     int last_can_replay_ = 0;
     bool quick_tune_filled_ = false; // the Quick Tune's values filled for this sequence (fill_quick_tune)
     std::shared_ptr<const race::StrobeMovie> result_movie_;
+    std::future<ResultMovies> results_read_; // the results movies being read ahead (read_results_ahead)
+    bool results_asked_ = false;
     std::unique_ptr<race::StrobePlayer> result_;
     bool result_tried_ = false, result_exit_ = false;
     int points_phase_ = 0; // a championship's results movie: 0 the times, 1 Drivers Point, 2 the points added, 3 Point Ranking
