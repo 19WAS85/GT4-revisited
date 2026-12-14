@@ -1502,12 +1502,7 @@ public:
             const bool runs_up = flow_.setup().start == race::StartType::Rolling || flow_.setup().start == race::StartType::Moving;
             if (ev.start && runs_up && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
             else if (ev.start) sound->start(); // (a standing start: the last held step is let go, so not counted above)
-            if (ev.player_finished && !is_license(setup_.sequence)) {
-                // const Uint64 f0 = SDL_GetTicksNS(); // (the finish's timing log)
-                sound->finish();
-                // finish_watch_ = 180;
-                // LOG_INFO("Drive: the finish's music swap took %.1f ms", double(SDL_GetTicksNS() - f0) / 1e6);
-            }
+            if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
         }
         if (ev.start && demonstrating()) free_run_start();
         if (ev.clock_started) LOG_INFO("Drive: the rolling start's clock starts (the first car takes the line); the player %.1f m from it", double(to_line_raw()));
@@ -3843,7 +3838,6 @@ public:
         return standing_opening() && length > 0 ? display_window(float(shown_steps_) / 60, 0.5f, length, 0.5f, 1.0f) : 0;
     }
     bool menu_scene() const { return menu_scene_; }
-    // int finish_watch_ = 0; // frames after the player's finish whose slow ones the screen logs
 
 
 private:
@@ -4485,7 +4479,9 @@ public:
         if (render_end_ns_) outside_ns_ = SDL_GetTicksNS() - render_end_ns_;
         const MenuInput& m = app.menu();
         if (editor_) return update_camera_editor(app, dt);
-        if (race_ && !results_asked_ && app.vfs()) results_asked_ = true, read_results_ahead(app);
+        // (a race that can come to the results page: not the menus' scene, a demonstration or a replay; results_shown's)
+        if (race_ && !results_asked_ && app.vfs() && !race_->menu_scene() && !race_->replaying() && !race_->demonstrating() && !demo_ && !saved_replay_)
+            results_asked_ = true, read_results_ahead(app);
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
             race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off");
@@ -5048,7 +5044,7 @@ public:
         if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
         // Frame times: the work of this frame, and the time from the last frame to this one.
         const Uint64 now = SDL_GetTicksNS();
-        const double work = double(now - t0 + step_ns_) / 1e6; // , steps = double(step_ns_) / 1e6; (the finish's timing log)
+        const double work = double(now - t0 + step_ns_) / 1e6;
         step_ns_ = 0;
         if (last_frame_ns_ && !paused_) {
             const double interval = double(now - last_frame_ns_) / 1e6;
@@ -5057,11 +5053,6 @@ public:
             if (const auto* d = app.dynamic_scale()) scale_.push_back(d->scale()); // (dynamic resolution's share of the 3D size)
             // GT4R_HITCH=<ms>: every frame longer than that in the log, with this screen's work in it.
             static const double hitch = [] { const char* e = SDL_getenv("GT4R_HITCH"); return e ? std::atof(e) : 0.0; }();
-            // (The frames after the finish, slow ones: the finish's timing log.)
-            // if (race_ && race_->finish_watch_ > 0 && --race_->finish_watch_ >= 0 && interval > 25.0)
-            //     LOG_INFO("Drive: frame %zu after the finish took %.1f ms (the race's steps %.1f ms, its drawing %.1f ms; before them %.1f ms outside the "
-            //              "race, the last frame's present %.1f ms of it)",
-            //              interval_ms_.size(), interval, steps, work - steps, double(outside_ns_) / 1e6, app.last_present_ms());
             if (hitch > 0 && interval > hitch)
                 LOG_INFO("Drive: frame %zu took %.1f ms (the race's work %.1f ms, the last present and events %.1f ms)", interval_ms_.size(), interval, work,
                          double(outside_ns_) / 1e6);
@@ -6862,14 +6853,12 @@ private:
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
-        // const Uint64 opened_at = SDL_GetTicksNS(); // (the timing log below)
         const bool ahead = results_read_.valid();
         if (ahead) { // (read while the race ran: waited for here only if it is still reading)
             const ResultMovies read = results_read_.get();
             if (!result_movie_) result_movie_ = read.result;
             if (!license_movie_ && read.license) license_movie_ = read.license, prologue_license_ = app.db() && app.db()->prologue();
         }
-        // LOG_INFO("Results: the movies taken in %.1f ms%s", double(SDL_GetTicksNS() - opened_at) / 1e6, ahead ? " (read ahead)" : "");
         if (!result_movie_ && !ahead) {
             try {
                 for (const std::string& path : race_movie(app, "result.strb"))

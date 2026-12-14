@@ -266,8 +266,6 @@ public:
     // The open disc's sound (the menus' effects and music, the bank library the cars' sounds
     // use), made on first use; null without a disc.
     audio::AppSound* sound();
-    // How long the last frame's present took, in ms (the 2D renderer's work for the frame is done there; the finish's timing log).
-    // double last_present_ms() const { return present_ms_; }
     gt3r::IniDocument& config() { return config_; }
     void save_config();
     const MenuInput& menu() const { return menu_; }
@@ -390,7 +388,6 @@ private:
     race::CourseAhead course_ahead_; // (reads vfs_, builds for gpu_: forgotten before either goes or changes)
     std::unique_ptr<db::SpecDb> db_;
     std::unique_ptr<audio::AppSound> sound_; // (after audio_ and vfs_: gone before them)
-    // double present_ms_ = 0;
     audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
     bool music_access_ = true;
     std::string measured_key_;               // the disc's pieces given to music_ to measure

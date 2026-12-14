@@ -866,7 +866,7 @@ SDL_AppResult App::iterate() {
     }
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 before_present = SDL_GetTicksNS();
-    if (!run_.windowless) SDL_RenderPresent(renderer_); // , present_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6; (the finish's timing log)
+    if (!run_.windowless) SDL_RenderPresent(renderer_);
     else {
         // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
         // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
