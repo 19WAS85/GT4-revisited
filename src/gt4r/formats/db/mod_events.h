@@ -58,7 +58,7 @@ struct ModEventSeries {
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
     std::string item;                // the code the league's list gets: the championship's, else the first race's
     std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
-    std::string flyer_disc;          // stand-in disc flyer ("piece/event_flyer/am_sunday.img") for size and fallback
+    std::string flyer_disc;          // stand-in disc flyer for size and fallback: the base race's ("piece/event_flyer/am_sunday.img")
     std::vector<std::string> races;  // the race codes, in order
     bool championship = false;
     std::vector<int> points;         // a championship's points by place (1st first); empty: the program's

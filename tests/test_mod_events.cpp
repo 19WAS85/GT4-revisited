@@ -118,16 +118,20 @@ TEST(disc_mod_event_destinations) {
         const auto& events = menu::natives_of(*m.f->rt)->db().db->mod_events();
         const auto flyer = events.picture("piece/event_flyer/ts_" + stem + ".img");
         CHECK(flyer && disc->volume().find(flyer->disc));
+        // The stand-in flyer is the base race's own (the Sunday Cup's for the halls that copy it), never another series'.
+        CHECK(flyer && flyer->disc != "piece/event_flyer/ts_jp_nissan_gtr.img");
+        if (flyer) std::printf("    stand-in flyer %s\n", flyer->disc.c_str());
         Flow& f = *m.f;
-        if (dest.league == "endurance") {
-            // Its base is the disc's first Endurance race run by laps (no time limit): its drivers' pace, no time limit.
+        if (dest.league == "endurance" || dest.league == "rally") {
+            // Its base is the disc's first race of the hall run by laps (no time limit): its drivers' pace, no time limit.
+            const std::string prefix = dest.prefix + "_";
             db::SpecDb& sdb = *menu::natives_of(*m.f->rt)->db().db;
             const db::Labels* labels = sdb.labels("RACE");
             const db::Table* table = sdb.table("RACE");
             std::optional<u32> first;
             for (const auto& [label, id] : labels->entries) {
                 const ByteSpan r = table->row(id);
-                if (label.rfind("en_", 0) == 0 && r.size() > 0x63 && (r[0x18] | r[0x19] << 8) == 0 && r[0x43] > 0 && (!first || id < *first))
+                if (label.rfind(prefix, 0) == 0 && r.size() > 0x63 && (r[0x18] | r[0x19] << 8) == 0 && r[0x43] > 0 && (!first || id < *first))
                     first = id;
             }
             const ByteSpan made = m.row(base + "01");
@@ -135,10 +139,15 @@ TEST(disc_mod_event_destinations) {
             if (first && made.size() > 0x63) {
                 const ByteSpan from = table->row(*first);
                 CHECK(std::equal(from.begin() + 0x57, from.begin() + 0x63, made.begin() + 0x57));
-                std::printf("    endurance base %s\n", labels->label(*first) ? labels->label(*first)->c_str() : "?");
+                const std::string* name = labels->label(*first);
+                std::printf("    %s base %s\n", dest.league.c_str(), name ? name->c_str() : "?");
+                // Its flyer: the base race's series' (rh_assisi_e_0001: ts_rh_assisi_e.img).
+                CHECK(name && flyer && flyer->disc == "piece/event_flyer/ts_" + name->substr(0, name->rfind('_')) + ".img");
             }
-            f.rt->game().race_units.fill(2); // first place in the disc events: unlock Endurance
-            CHECK(menu::completion_permille(*f.rt) >= 250);
+            if (dest.league == "endurance") {
+                f.rt->game().race_units.fill(2); // first place in the disc events: unlock Endurance
+                CHECK(menu::completion_permille(*f.rt) >= 250);
+            }
         }
         if (dest.league.starts_with("dealer:")) {
             f.map_focus(dest.league == "dealer:ford" ? "DealerUSA" : "DealerJapan");

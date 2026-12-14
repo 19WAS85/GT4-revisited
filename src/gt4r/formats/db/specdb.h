@@ -110,6 +110,9 @@ public:
     const Labels* labels(const std::string& name);
     const Strings* strings(const std::string& name);
 
+    // Whether the disc (with the mods' files) has a file at `path`.
+    bool has_file(const std::string& path) const { return read_(path).has_value(); }
+
     std::vector<CarEntry> cars();
     // The row of table `table_id` among the parts a car has as sold (DEFAULT_PARTS, the row
     // labelled "df_pt_<car label>": pairs of u32 row id, u32 table id); nullopt when it has none.
