@@ -20,7 +20,7 @@ namespace gt4r {
 // What the display shows this frame.
 struct HudState {
     float speed = 0;                  // metres per second
-    float rpm = 0, red_line = 7000, rev_limit = 7500;
+    float rpm = 0, red_line = 7000, rev_dial = 8000; // (rev_dial: the rev counter's maximum, which picks its face)
     float top_speed = 70;             // metres per second: the speedometer's face
     int gear = 1;                     // -1 reverse, 0 neutral
     bool clutch_closed = true;        // the clutch is locked (0x343BE0): the gear's digit in full, else at half

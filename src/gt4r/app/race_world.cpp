@@ -1182,6 +1182,14 @@ float RaceWorld::car_top_speed(size_t i) const {
     return session_ && i < car_visuals_.size() ? session_->record(i).p.top_speed.host() : 0.0f;
 }
 
+bool RaceWorld::car_rev_dial(size_t i, float& red_line, float& dial_maximum) const {
+    if (!session_ || i >= car_visuals_.size()) return false;
+    const sim::ParamBlock& p = session_->params(i);
+    if (!p.b(0x1074) || !p.b(0x1075)) return false;
+    red_line = float(p.b(0x1074)) * 100.0f, dial_maximum = float(p.b(0x1075)) * 1000.0f;
+    return true;
+}
+
 gt3r::ee::F RaceWorld::car_max_speed(size_t i) const {
     if (!session_ || i >= car_visuals_.size()) return gt3r::ee::F();
     const auto& c = session_->record(i);
