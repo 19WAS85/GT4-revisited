@@ -165,7 +165,9 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
   race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; the frame rate (the display's, or about 60 on a faster one); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
-  whether it is lowered while the GPU is too slow; the menus' cars and prizes at the 3D resolution or the
+  whether it is lowered while the GPU is too slow; the tire smoke on the few courses whose data divides its picture (Tsukuba
+  Circuit in the wet among them): Full size, or Smaller picture (a quarter of the view's width and height, less work for
+  the GPU while smoke covers the screen), Automatic by default (the smaller picture on phones and tablets); the menus' cars and prizes at the 3D resolution or the
   console's 640x448; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
@@ -209,6 +211,7 @@ texture_compression = off ; on: large textures without transparency (mod cars, t
                          ;   (tried on the GPU first: one that draws them wrong keeps them uncompressed)
 render_scale = auto      ; auto | 0.5 .. 4.0
 dynamic_resolution = off ; on | off
+smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller
 menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
 gpu = auto               ; auto | gles | gles_driver | off
 texture_packs = on       ; on | off

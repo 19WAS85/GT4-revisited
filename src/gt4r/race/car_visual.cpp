@@ -1417,7 +1417,15 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
             const gt3r::race::Occluder& cover = has_rim_cover_ ? rim_cover_ : occluder_;
             if (turning && !rim_hidden(cover, rim_discs_[size_t(w)], *to_body * m, to_body->transform_point(eye)))
                 it.spin_turn = std::clamp(s.wheels[w].spin_rate * step * ((w & 1) ? -1.0f : 1.0f), -6.2831853f, 6.2831853f);
+            // The off-screen particles' depth: the race wheel and its tyre at the level this view would draw, in place of
+            // the showroom wheel (drawn as turned copies there, which that depth leaves out).
+            it.offscreen_depth = 2;
             items.push_back(it);
+            if (wheel) {
+                render::DrawItem d{wheel, m, std::min(lod, kWheelLevels - 1)};
+                d.offscreen_depth = 1;
+                items.push_back(d);
+            }
             // Its filter's mask, for the face towards the eye.
             const float eye_x = render::inverse(m).transform_point(eye).x;
             if (const auto& mask = spin_masks_[size_t(w)][eye_x < 0 ? 0 : 1]; it.spin_turn != 0 && mask) {
