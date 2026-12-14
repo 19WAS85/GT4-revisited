@@ -556,8 +556,11 @@ dial maximum:
 | any (the limit is 0x7FFFFFFF, which this processor compares as the largest number) | `rev_18000` | 2000 - 18000 |
 
 **Red zone**: a ring sector behind the face from the red line's angle to a1, between radii
-0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in steps of about 10 degrees (at least 2),
-drawn twice at alpha opacity / 3. No sector when the red line is at or past the dial's end.
+0.6833 r and 0.6833 r + 0.3109 r, color 0x80000099, in (its sweep in degrees x 36 / 360, whole)
+equal steps, at least 2, drawn twice at alpha opacity / 3. No sector when the red line is at or
+past the dial's end. ✔ Seen: the Ford Ka '01's zone in the original's in-car view at Tsukuba
+averages (101, 19, 24) over the dark road, as two passes at a third make it (one pass at two
+thirds would be about 15 brighter); the needle's middle likewise matches copies at a sixth.
 
 **Speedometer face** (0x3EB860; tables 0x6A3C88 for km/h, four rows, and 0x6A3C50 for mph,
 three; rows of 12 bytes: `f32` limit, `f32` range maximum, `u32 ->` the picture's name): from the dial's top speed S, the first of `speed_80km`
@@ -573,9 +576,14 @@ rings only (the "km" / "mph" in their names is not a unit); the unit is the sepa
   program would use the car's own red line value / 100.
 - Dial maximum (rpm) = `ENGINE` row +0x6E (u8) x 1000 when not 0; **it is 0 in every row of
   the US disc**, and then the maximum is ((the car's rev limit in rpm + 900) / 1000, whole)
-  x 1000. 🔎 The rev limit there is a u16 of the car's run-time state (+0x200), most likely
-  `ENGINE` +0x51 x 100 after the tuning parts: with that, the faces come out as 8000 for 282
-  engines, 7000 for 210, 9000 for 149, 10000 for 33, 6000 for 26.
+  x 1000. The rev limit there is a u16 of the car's run-time state (+0x200), the engine
+  block's (+0x134) rev limit +0xCC: the spec's rev limit x 100, at least its shift limit x 100
+  + 200 ([specs/physics.md](../specs/physics.md), Engine), after the tuning parts. So the Lister
+  Storm V12 Race Car '99, 7000 for both in its `ENGINE` row, runs to 7200 and shows `rev_8000`
+  with its red zone from 7000; the `ENGINE` rev limit alone would give it `rev_7000` with the red
+  line at the dial's end and no red zone. The program keeps both results in the car's run-time
+  state as bytes: +0x1074 the red line / 100, +0x1075 the dial maximum / 1000
+  (`RaceWorld::car_rev_dial`).
 - Dial top speed: N x 80 km/h, or N x 50 mph, with N = int(top speed x 1.1 / 22.2222) + 1
   kept within 2 .. 4, where the top speed (m/s) is a float of the car's run-time state
   (+0xFD8, 🔎 the estimate the program makes from the gearing). So the faces used are 160,
@@ -869,7 +877,7 @@ picture from the front at an angle (RaceDisplay +0x8 + 8 x the car, from RaceDis
 0's car at half its scale, ❓ judged against the original's picture, the car whole and clear of the gap's words), the box's left 89 units (a lap gap 82) left of the event line and its
 middle 22 below it, 2.85 s with fades of 0.15 s. ✔ The original's section time following the Peugeot (the same reference). Here
 (`screen_race.cpp`, after the display): beside a section time's or a lap line's gap, the car first through that split or line
-on that lap, with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
+on that lap, every car's picture made once into a texture of the box's size on the screen as the race loads (`RaceWorld::prepare_gap_pictures`), with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
 chase race: the Beetle's picture by "+ 0'14.384" at lap 1 and by "+ 0'25.374" over FINISH); ❓ the car's state test is not made.
 
 ## The two-player halves

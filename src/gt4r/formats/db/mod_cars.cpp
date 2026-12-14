@@ -1439,7 +1439,13 @@ std::optional<ModCars::Picture> ModCars::picture(std::string_view path) const {
     Picture out;
     if (folder == "car_mini") out.disc = stand_in, out.png = own(d->thumb);
     else if (folder == "car_pict") out.disc = stand_in, out.png = own(d->picture);
-    else if (folder == "car_logo" || folder == "car_logo2") out.png = own(d->logo);
+    else if (folder == "car_logo" || folder == "car_logo2") {
+        out.png = own(d->logo);
+        // Arcade Mode asks the page pack for "image/piece/car_logo2/<label>.png" without a disk fallback:
+        // point pack lookups at the mod's own label so pack_image can resolve VFS piece/car_logo2/<label>.img
+        // (never the donor's logo).
+        if (pack && out.png.empty()) out.disc = "image/piece/" + folder + "/" + d->label + ".png";
+    }
     else return std::nullopt;
     return out;
 }

@@ -341,13 +341,23 @@ std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options
         if (std::find(layers.begin(), layers.end(), layer) == layers.end()) continue;
         auto opt = options;
         opt.layer = layer;
+        // (Only the levels the file holds: generated levels are simplified from each pose's own shape, so they never pair.)
+        opt.generate_lods = false;
         scene::Model end = gt3r::load_glb(glb, opt);
         // split_band pairs the vertices by index, including those of the reflection passes.
-        if (end.meshes.size() != rest.meshes.size()) throw FormatError(layer + ": different mesh count");
-        for (size_t i = 0; i < rest.meshes.size(); ++i) {
+        if (end.meshes.size() > rest.meshes.size()) throw FormatError(layer + ": different mesh count");
+        for (size_t i = 0; i < end.meshes.size(); ++i) {
             const auto &a = rest.meshes[i], &b = end.meshes[i];
             if (a.lod != b.lod || a.name != b.name || a.vertices.size() != b.vertices.size() || a.indices != b.indices)
                 throw FormatError(layer + ": different mesh topology");
+        }
+        // The rest pose's levels past the pose's: those the loader generated (after the file's), drawn at rest. An empty
+        // mesh in their place pairs with none of their vertices.
+        if (end.meshes.size() < rest.meshes.size()) {
+            const bool generated = options.generate_lods && std::all_of(end.meshes.begin(), end.meshes.end(), [](const scene::Mesh& m) { return m.lod <= 0; }) &&
+                                   std::all_of(rest.meshes.begin() + ptrdiff_t(end.meshes.size()), rest.meshes.end(), [](const scene::Mesh& m) { return m.lod > 0; });
+            if (!generated) throw FormatError(layer + ": different mesh count");
+            end.meshes.resize(rest.meshes.size());
         }
         end.textures.clear();
         poses.push_back({slot, std::move(end)});

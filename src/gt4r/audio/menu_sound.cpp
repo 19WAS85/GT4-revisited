@@ -35,7 +35,30 @@ bool MenuSound::play(const std::string& name) {
 void MenuSound::load(const std::string& group) {
     unload();
     const int g = library_->music_group(group);
-    if (g >= 0 && library_->music_bank(g)) group_ = g;
+    if (g < 0) return;
+    if (async_banks_) { // (read ahead on the library's thread)
+        const std::vector<MusicPiece> pieces = library_->music_pieces(g);
+        if (pieces.empty()) return;
+        group_ = g;
+        library_->load_music_bank(pieces.front().file, [](MusicBank) {});
+    } else if (library_->music_bank(g)) {
+        group_ = g;
+    }
+}
+
+void MenuSound::update() {
+    if (!pending_ || !pending_->state.load()) return;
+    const std::shared_ptr<Pending> p = std::move(pending_);
+    if (p->state.load() != 1) return;
+    const std::optional<MusicBank> bank = library_->loaded_music_bank(p->file);
+    if (!bank || !*bank) return;
+    play_piece(*bank, p->number);
+    if (p->fade > 0) driver_.fade_music(SoundDriver::Fade::Up, 1.0f, 1.0f / std::max(p->fade * float(SoundDriver::kUpdateRate), 1.0f));
+}
+
+void MenuSound::play_piece(const MusicBank& bank, int number) {
+    driver_.set_volume(SoundDriver::Kind::Music, music_volume_ * music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
+    driver_.play_music(bank.bank, bank.sequences, number);
 }
 
 void MenuSound::unload() { stop_music(); }
@@ -45,6 +68,7 @@ void MenuSound::stop(bool remember) {
         if (size_t(group_) >= next_.size()) next_.resize(size_t(group_) + 1, 0);
         next_[size_t(group_)] = number() + 1;
     }
+    pending_.reset();
     driver_.stop_music(true);
     if (!recording_.empty()) {
         recording_.clear();
@@ -59,10 +83,16 @@ bool MenuSound::start(int group, int number, bool restart) {
     // The same group still playing plays on.
     if (!restart && group == group_ && active()) return true;
     if (active()) stop(true);
-    const MusicBank bank = library_->music_bank(group);
-    if (!bank) return false;
-    group_ = group;
     const std::vector<MusicPiece> pieces = library_->music_pieces(group);
+    MusicBank bank;
+    if (async_banks_) { // (a bank not read yet: read on the library's thread, below)
+        if (pieces.empty()) return false;
+        if (const std::optional<MusicBank> b = library_->loaded_music_bank(pieces.front().file)) bank = *b;
+    } else {
+        bank = library_->music_bank(group);
+        if (!bank) return false;
+    }
+    group_ = group;
     if (number < 0) number = size_t(group) < next_.size() ? next_[size_t(group)] : 0;
     if (!pieces.empty()) {
         const MusicPiece& piece = pieces[size_t(number) % pieces.size()];
@@ -76,8 +106,14 @@ bool MenuSound::start(int group, int number, bool restart) {
             }
         }
     }
-    driver_.set_volume(SoundDriver::Kind::Music, music_volume_ * music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
-    driver_.play_music(bank.bank, bank.sequences, number);
+    if (!bank) {
+        pending_ = std::make_shared<Pending>();
+        pending_->file = pieces.front().file;
+        pending_->number = number;
+        library_->load_music_bank(pending_->file, [p = pending_](MusicBank b) { p->state.store(b ? 1 : 2); });
+        return true;
+    }
+    play_piece(bank, number);
     return true;
 }
 
@@ -104,6 +140,10 @@ void MenuSound::fade_out_music(float seconds) {
         if (size_t(group_) >= next_.size()) next_.resize(size_t(group_) + 1, 0);
         next_[size_t(group_)] = number() + 1;
     }
+    if (pending_) { // (a piece whose bank is still being read: not heard yet)
+        pending_.reset();
+        return;
+    }
     if (!recording_.empty()) { // (a recording stops at once: nothing steps its level down)
         recording_.clear();
         if (recordings_.stop) recordings_.stop();
@@ -123,7 +163,8 @@ bool MenuSound::fade_in_music(const std::string& group, float seconds) {
     if (!start(g, -1, false)) return false;
     // The game raises the volume from where the sequence's is: a sequence just started is at
     // full volume already, so nothing is heard to rise.
-    if (starting && recording_.empty()) driver_.fade_music(SoundDriver::Fade::Up, 1.0f, 1.0f / std::max(seconds * float(SoundDriver::kUpdateRate), 1.0f));
+    if (starting && recording_.empty() && pending_) pending_->fade = seconds;
+    else if (starting && recording_.empty()) driver_.fade_music(SoundDriver::Fade::Up, 1.0f, 1.0f / std::max(seconds * float(SoundDriver::kUpdateRate), 1.0f));
     return true;
 }
 

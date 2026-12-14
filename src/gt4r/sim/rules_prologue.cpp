@@ -1085,7 +1085,10 @@ void pad_pedals(ex::Car& c, const ex::PadFrame& f, const Tables& t) {
         if (released && c.speed < -walk) c.reverse_req = 1;
         return;
     }
-    pad_clutch(c, f, style);
+    // (a bound clutch pedal only where it works the clutch: not a gearbox without steps nor layout 7's motors; rules_drive.h)
+    ex::PadFrame pf = f;
+    if (u8(c.p.d.kind - 1) < 4 || c.p.d.layout == 7) pf.flags = u8(pf.flags & ~gt3r::sim::exact::kPadClutch);
+    pad_clutch(c, pf, style);
     if (!stepless(c.p.d)) return;
     if (!(c.handbrake < F::raw(0x3F4CCCCC)) && !(walk <= gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed))) return;
     // (the throttle at least what holds the engine 500 rpm above its idle)
