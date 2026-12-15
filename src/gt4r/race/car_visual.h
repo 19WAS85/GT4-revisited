@@ -272,6 +272,10 @@ public:
     struct ShadowView {
         render::Vec3 eye;
         float near = 0;
+        // Ours, a video export's render: a point of the unit disc (0, 0: none), the place on the light's own disc the flattened
+        // shadow is thrown from (the sun's size, a lamp's), so the renders' mean has its soft edge, sharp where the car meets
+        // the road.
+        float spread_u = 0, spread_v = 0;
     };
     static constexpr float kShadowDepthBias = 0.008f;
     // `light`: the light it stands in (null: the course's, in full). `view`: a race's view (null: no depth bias).

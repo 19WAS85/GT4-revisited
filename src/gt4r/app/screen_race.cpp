@@ -5992,9 +5992,11 @@ private:
             if (s.t > 0) break; // (a later step's: in time order, earliest first)
             now.push_back(s);
         }
+        const int first_sample = e.next;
         e.next += int(now.size());
         for (size_t i = 0; i < now.size(); ++i) {
             const gt3r::race::PhotoSample& s = now[i];
+            RaceWorld::soft_points(lens, first_sample + int(i)); // (the gloss, the shadows' light, the smoke's depth)
             lens.accumulate = A::Add;
             lens.jitter_x = s.dx, lens.jitter_y = s.dy;
             lens.quiet = i + 1 < now.size(); // (the step's last shows the mean)

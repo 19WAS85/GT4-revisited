@@ -271,6 +271,7 @@ void RaceFreePhoto::render(App& app, Ui& ui, const SDL_FRect& screen) {
         eye = l.eye, view = l.view;
         lens.after = l.shear;
         lens.jitter_x = s.dx, lens.jitter_y = s.dy;
+        RaceWorld::soft_points(lens, race_.world->accumulated()); // (the wet road's gloss, the shadows' light, the smoke's depth)
     }
     race_.draw(ui, f, pose(eye, view, aspect), lens, t, opened);
     if (save_ && finished()) save(app); // (the mean just drawn)

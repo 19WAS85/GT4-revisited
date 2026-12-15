@@ -12,11 +12,17 @@
 
 namespace gt4r::race {
 
+// Ours (the soft shadows of a video export and of our photo mode): the sun's half-width seen from the ground (radians; 2 degrees
+// across, about four times the real sun's, a hazy sky's softness) and a road lamp's head (metres across) whose half-width a
+// lamp's distance gives.
+constexpr float kSunRadius = 0.0175f, kRoadLampSize = 1.0f;
+
 struct CarLight {
     struct Cast { // a shadow a lamp throws
         gt3r::render::Vec3 shear;
         float alpha = 1;
         int type = 0; // the lamp's car-light record (its shadow's color: Env0 +0xD0 + 0x80 x type, +0x60)
+        float radius = kSunRadius; // ours: the lamp's half-width seen from the car (radians)
     };
     bool own = false;                // `lights`, not the course's scaled
     bool lamps = false;              // the lamps': `casts` in place of the course's shadow (two or more lamps on the car)

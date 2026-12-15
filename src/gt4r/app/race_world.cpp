@@ -2122,14 +2122,16 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (i != focus) race::keep_two_casts(m.lights[i]);
         // A car's shadows go with its body: the in-car view's own car has none (docs/formats/camera.md "In-car view").
         if (int(i) == hidden) continue;
-        const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
+        race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
+        if (lens_) shadow_view.spread_u = lens_->shadow_u, shadow_view.spread_v = lens_->shadow_v; // (a video export's soft shadows)
         car_visuals_[i]->add_shadow_items(m.items, cars[i], &m.lights[i], &shadow_view, skip_headlamp_pool, skip_cast_shadow);
     }
     if (ghost_state_ && !cars_hidden_ && !car_visuals_.empty()) {
         const RVec at{ghost_state_->position.x, ghost_state_->position.y, ghost_state_->position.z};
         m.ghost_light = race::car_light(course_->road(), env, at, at.y + 1.0f);
         race::keep_two_casts(m.ghost_light);
-        const race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
+        race::CarVisual::ShadowView shadow_view{pose.eye, pose.near};
+        if (lens_) shadow_view.spread_u = lens_->shadow_u, shadow_view.spread_v = lens_->shadow_v;
         const size_t first = m.items.size();
         car_visuals_[0]->add_shadow_items(m.items, *ghost_state_, &m.ghost_light, &shadow_view, skip_headlamp_pool, skip_cast_shadow);
         set_ghost_share(m.items, first, ghost_share_, v.frame);
@@ -2262,6 +2264,13 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         const size_t smoke_first = m.items.size();
         m.smoke.add_items(m.items, pose.eye, cam_right, cam_up, sv);
         for (size_t k = smoke_first; k < m.items.size(); ++k) m.items[k].cinema_class = 4;
+        // Ours, a video export's render: the puffs scaled about the eye (the same on the screen, nearer or farther by a tenth of
+        // their distance), so where a puff cuts through a model moves from render to render and the mean fades it.
+        if (lens_ && lens_->smoke_depth != 0) {
+            const render::Mat4 at = render::translate(pose.eye) * render::scale({1 + 0.1f * lens_->smoke_depth, 1 + 0.1f * lens_->smoke_depth, 1 + 0.1f * lens_->smoke_depth}) *
+                                    render::translate({-pose.eye.x, -pose.eye.y, -pose.eye.z});
+            for (size_t k = smoke_first; k < m.items.size(); ++k) m.items[k].transform = at * m.items[k].transform;
+        }
     }
 
     render::DrawOptions& o = s.options;
@@ -2299,6 +2308,54 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     return s;
 }
 
+void RaceWorld::soft_points(Lens& lens, int render) {
+    const auto disc = [render](float a, float b) {
+        const float u = std::fmod(0.5f + float(render) * a, 1.0f), v = std::fmod(0.5f + float(render) * b, 1.0f);
+        const float r = std::sqrt(u), th = 6.2831853f * v;
+        return std::pair<float, float>{r * std::cos(th), r * std::sin(th)};
+    };
+    std::tie(lens.gloss_u, lens.gloss_v) = disc(0.7548777f, 0.5698403f);
+    std::tie(lens.shadow_u, lens.shadow_v) = disc(0.6180340f, 0.4142136f);
+    lens.smoke_depth = 2 * std::fmod(0.5f + float(render) * 0.7071068f, 1.0f) - 1;
+}
+
+void RaceWorld::gloss_reflection(std::vector<render::DrawItem>& items, size_t sky_end, const std::vector<std::array<float, 3>>& car_mirrors,
+                                 const RVec& eye) const {
+    // A road's tiny faces tilted by up to kGloss (the tangent) the same way for the whole picture: a
+    // point d under the mirror plane (as far over the road in the scene) slides 2 x the tilt x d, a point on the road not at
+    // all; the sky, far off, turns by twice the tilt.
+    constexpr float kGloss = 0.07f; // (about 4 degrees: High)
+    const float kx = 2 * kGloss * lens_->gloss_u, kz = 2 * kGloss * lens_->gloss_v;
+    auto shear = [&](float y0) {
+        render::Mat4 s = render::Mat4::identity();
+        s.at(0, 1) = -kx, s.at(0, 3) = kx * y0;
+        s.at(2, 1) = -kz, s.at(2, 3) = kz * y0;
+        return s;
+    };
+    float y0 = eye.y - 1.5f;
+    course_->road().height_at(eye.x, eye.z, eye.y + 0.5f, y0);
+    std::vector<bool> car_item(items.size(), false);
+    for (const auto& c : car_mirrors) {
+        const render::Mat4 s = shear(c[2]);
+        for (size_t k = size_t(c[0]); k < size_t(c[1]) && k < items.size(); ++k) items[k].transform = s * items[k].transform, car_item[k] = true;
+    }
+    const render::Mat4 ground = shear(y0);
+    for (size_t k = sky_end; k < items.size(); ++k)
+        if (!car_item[k]) items[k].transform = ground * items[k].transform;
+    // The sky: turned about the eye, on the axis across the tilt.
+    const float turn = std::sqrt(kx * kx + kz * kz);
+    if (turn > 0 && sky_end > 0) {
+        const RVec a = render::normalize(RVec{kz, 0, -kx});
+        const float c = std::cos(turn), s = std::sin(turn), t = 1 - c;
+        render::Mat4 r = render::Mat4::identity();
+        r.at(0, 0) = t * a.x * a.x + c, r.at(0, 1) = t * a.x * a.y - s * a.z, r.at(0, 2) = t * a.x * a.z + s * a.y;
+        r.at(1, 0) = t * a.x * a.y + s * a.z, r.at(1, 1) = t * a.y * a.y + c, r.at(1, 2) = t * a.y * a.z - s * a.x;
+        r.at(2, 0) = t * a.x * a.z - s * a.y, r.at(2, 1) = t * a.y * a.z + s * a.x, r.at(2, 2) = t * a.z * a.z + c;
+        const render::Mat4 sky = render::translate(eye) * r * render::translate({-eye.x, -eye.y, -eye.z});
+        for (size_t k = 0; k < sky_end && k < items.size(); ++k) items[k].transform = sky * items[k].transform;
+    }
+}
+
 void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose,
                           const render::Mat4& proj, const render::Frustum& frustum, const Scene& scene) {
     Impl& m = *impl_;
@@ -2311,10 +2368,18 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     if (scene.wet) {
         m.wet_items.clear();
         course_->add_reflection_sky_items(m.wet_items, pose.eye);
+        const size_t sky_end = m.wet_items.size();
+        std::vector<std::array<float, 3>> car_mirrors; // (ours, the gloss: each car's mirrored items, first and end, and its road's height)
         // The cars mirrored in the wet road when the course asks for them (Env0 +0x10 bit 16).
         if (m.wet.params().cars && !cars_hidden_)
             for (size_t i = 0; i < std::min(cars.size(), car_visuals_.size()); ++i)
-                if (int(i) != hidden) car_visuals_[i]->add_mirror_items(m.wet_items, cars[i], pose.eye, m.motion(i), all_nearest());
+                if (int(i) != hidden) {
+                    const size_t first = m.wet_items.size();
+                    car_visuals_[i]->add_mirror_items(m.wet_items, cars[i], pose.eye, m.motion(i), all_nearest());
+                    float gy = cars[i].position.y;
+                    course_->road().height_at(cars[i].position.x, cars[i].position.z, cars[i].position.y + 1.0f, gy);
+                    car_mirrors.push_back({float(first), float(m.wet_items.size()), gy});
+                }
         m.wet.add_buffer_items(m.wet_items, pose.view, pose.eye);
         // The cars' lamp streaks, each car mirrored in the plane under its wheels (RacePS2Base::vf114, after the mirrored cars).
         if (m.streaks.active() && !cars_hidden_) {
@@ -2328,6 +2393,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             }
             m.streaks.add_items(m.wet_items, pose.view, m.streak_cars);
         }
+        if (lens_ && (lens_->gloss_u != 0 || lens_->gloss_v != 0)) gloss_reflection(m.wet_items, sky_end, car_mirrors, pose.eye);
         // (GT4's at full strength: the composite's color weighs it, Env0 +0xC10..+0xC1C. Prologue's at the engine's composite.)
         if (!m.wet.gt4())
             for (render::DrawItem& it : m.wet_items) it.tint = course_->reflection_gain();
@@ -2480,7 +2546,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // +0x914 / +0x91C: `ss_gion` and `tsukuba_wet`) with [video] smoke_picture smaller (automatic: on phones and tablets): a quarter
     // of the view's width and height whenever any puff is alive (none: no off-screen pass, View3D's offscreen_far 0); the depth
     // only of what may lie in front of the farthest puff. Drawn straight into the view elsewhere, and with smoke_picture full.
-    const int osp = course_->smoke_division() > 1 && settings::smaller_smoke(app_.video().smoke_picture, gt3r::platform::is_mobile()) ? 4 : 0;
+    // (Ours: not in the renders a video export or a photo adds up, whose time is not the frame's: the puffs at the picture's own
+    // size, its jitter's.)
+    const bool adding = lens_ && (lens_->video || lens_->accumulate == render::DrawOptions::Accumulate::Add);
+    const int osp = course_->smoke_division() > 1 && settings::smaller_smoke(app_.video().smoke_picture, gt3r::platform::is_mobile()) && !adding ? 4 : 0;
     o.offscreen_particles = osp;
     o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
     if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate, o.accumulate_quiet = lens_->quiet;
