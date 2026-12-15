@@ -2487,10 +2487,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.bokeh_dof = false, o.cinema.auto_dof_focus = 0, o.cinema.motion_blur = false;
         o.trail = 0, o.keep_last = keep_last_;
     }
-    if (export_height_ > 0 && &view3d == m.views[0].view.get() && rect.h > 0) {
-        o.fixed_height = export_height_;
-        o.fixed_width = (int(std::lround(double(export_height_) * rect.w / rect.h)) + 1) & ~1;
-    }
+    if (export_width_ > 0 && export_height_ > 0 && &view3d == m.views[0].view.get()) o.fixed_width = export_width_, o.fixed_height = export_height_;
     view3d.draw(ui.renderer(), rect, pose.view, proj, pose.eye, m.items, o);
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
 }

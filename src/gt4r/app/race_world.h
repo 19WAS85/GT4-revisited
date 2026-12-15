@@ -500,9 +500,9 @@ public:
         bool still_wheels = true;
     };
     void set_lens(std::optional<Lens> lens) { lens_ = std::move(lens); }
-    // The main view's picture `height` lines tall whatever the screen's size, as wide as its rectangle's shape asks (rounded to
-    // an even width); 0: the screen's own. A video export's frames (screen_race.cpp), read back with read_picture.
-    void set_export_height(int height) { export_height_ = height; }
+    // The main view's picture `width` x `height` whatever the screen's size (0: the screen's own), drawn over a rectangle of its
+    // shape: a video export's frames (screen_race.cpp), read back with read_picture.
+    void set_export_size(int width, int height) { export_width_ = width, export_height_ = height; }
     // The main view's running mean of pictures (the free photo mode's): how many it holds, a new one, its target freed, and the
     // last picture read back (View3D::read_picture).
     int accumulated() const;
@@ -779,7 +779,7 @@ private:
     Uint64 cinema_prev_ns_ = 0;
     float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
-    int export_height_ = 0;
+    int export_width_ = 0, export_height_ = 0;
     std::unique_ptr<Impl> impl_;
 };
 
