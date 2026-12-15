@@ -402,6 +402,16 @@ void Blinker::step(float dt) {
 Blinker suggested_gear_blinker() { return Blinker(0.15f, 0.33f, 0.02f, 0.06f); }
 Blinker shift_lamp_blinker() { return Blinker(0.15f, 0.2f, 0.02f, 0.15f); }
 Blinker hybrid_lamp_blinker() { return Blinker(0.2f, 0.5f, 1e-6f, 0.07f); }
+Blinker wrong_way_blinker() { return Blinker(0.2f, 0.3f, 0.05f, 0.1f); }
+
+void step_wrong_way(bool& active, float& prev_v, float cur_v, float lap_length, float speed_mps, u8 contact_kind, bool holding, bool blocked) {
+    const float half = lap_length * 0.5f, was = prev_v;
+    prev_v = cur_v;
+    if (was < 0 || holding) return;
+    const bool back = was <= cur_v ? cur_v - was > half : was - cur_v < half;
+    if (!back || speed_mps < 0.8333333f) active = false;
+    else if (speed_mps > 1.3888888f && contact_kind == 0 && !blocked) active = true;
+}
 
 int odometer_figure(u32 meters, bool miles) {
     const u32 tenths = std::min<u32>(meters / (miles ? 160u : 100u), 999'999'999);

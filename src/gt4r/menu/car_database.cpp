@@ -39,18 +39,7 @@ std::string one_line(std::string s) {
 }
 
 // The name tables of a menus' language (CAR_NAME_<language>; as the menus' database picks them).
-std::string database_language(const std::string& code) {
-    if (code == "JP") return "japanese";
-    if (code == "GB" || code == "PT") return "british";
-    if (code == "FR") return "french";
-    if (code == "DE") return "german";
-    if (code == "IT") return "italian";
-    if (code == "ES") return "spanish";
-    if (code == "KR") return "korean";
-    if (code == "CN") return "chinese";
-    if (code == "TW") return "big5";
-    return "american";
-}
+std::string database_language(const std::string& code) { return db::names_language(code); }
 
 const char* const kDrivetrains[] = {"FR", "FF", "4WD", "MR", "RR"};
 

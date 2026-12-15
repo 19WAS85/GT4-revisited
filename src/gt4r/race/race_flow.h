@@ -326,4 +326,18 @@ struct BestRunRecord {
 // The results page's time for a row: " M'SS.mmm" for the winner (`plus` false), "+M'SS.mmm" for a gap.
 std::string result_time(s64 milliseconds, bool plus);
 
+// The race display's middle message at the start (0x39D390, 0x39E9B0): the count's digits, or START. `left`: the car's steps
+// still held, the race's count and the car's own start count together (0x34C1C8; a mission's car waits after the race's
+// count has run out); `total` the same at the run's start. `display_full`: the display is fully in and the opening shots
+// are over (the digits 4 and more show only then). `steps_since_start`: since the car's release (-1 before it);
+// `start_signal`: the start has one (not a run without a start).
+struct CountdownMessage {
+    bool start = false; // START (the race text's RaceStart)
+    int seconds = 0;    // else the digits: whole seconds left (0: nothing shown)
+    int steps = 0;      // steps since the message came up
+    float hold = 0;     // seconds shown in full, then
+    float fade = 0;     // seconds of its fade out (0: gone at once)
+};
+CountdownMessage countdown_message(int left, int total, bool display_full, int steps_since_start, bool start_signal);
+
 } // namespace gt4r::race

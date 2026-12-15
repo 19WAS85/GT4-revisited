@@ -102,6 +102,10 @@ AppSound::AppSound(gt3r::AudioEngine& audio, gt3r::Vfs& vfs)
     : audio_(audio), vfs_(vfs), driver_(audio.voices()), stream_voices_(audio.voices(), vfs), library_(std::make_shared<SoundLibrary>(vfs)),
       menu_(library_, driver_, stream_player(audio, vfs, &stream_voices_, recording_, true)), narration_(audio.voices(), vfs, library_->region()) {
     menu_.set_recordings(music_recordings(audio, vfs, library_->region(), recording_));
+    // The menus' banks read ahead, and a page's music bank on the library's thread: no frame waits for the disc.
+    menu_.set_async_banks(true);
+    stream_voices_.set_async_start(true);
+    library_->preload();
     // The game's output level on the app's mixer while a disc is open (the shared engine's own
     // screens keep its half level).
     with_output_level(audio_.voices());

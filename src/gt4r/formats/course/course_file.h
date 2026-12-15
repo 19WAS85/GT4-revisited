@@ -81,6 +81,16 @@ float scenery_color_scale(ByteSpan env);
 // weight of it (0x342580 -> 0x4A2808: trunc(min(max(f x 128, 0), 255))). The files hold 0.9999977 (0x3F7FFFDA), so 127; 128 (none)
 // when the block has none.
 int scenery_multiply_fix(ByteSpan env);
+// The division of the course's smaller picture of the tire smoke: the larger of Env0 +0x914 and +0x91C, its width's and height's
+// divisors (0x3E7CC8 reads each as 1 when it is under 1 or over 64). 2 on `ss_gion` and `tsukuba_wet` of the Gran Turismo 4 discs and
+// on Prologue's `route5` and `route5r`, 1 on every other course; 1 when the block has none. The program draws the puffs into a
+// picture of the target's size over those divisors, added to the target, only when the target is at most 256 lines high; the
+// one-view race's 640 x 448 frame gets them straight at every divisor.
+int smoke_picture_division(ByteSpan env);
+// The tire smoke's blend, Env0 +0x918 (0x3E7F08, in every view): 0x48 adds the puffs weighted by their alpha (ALPHA 0x48:
+// Cs x As + Cd) and leaves them unsorted; any other value blends them normally (ALPHA 0x44) after ordering them. 0x48 on
+// `tsukuba_wet`, 0x44 on every other course of the Gran Turismo 4 discs; 0x44 when the block has none.
+s32 smoke_blend(ByteSpan env);
 // The course's scenery as one model, a mesh per model of each set ("world/...", "far/...").
 gt3r::scene::Model build_course_model(ByteSpan data, const ModelOptions& opt = {}, const std::string& name = {});
 

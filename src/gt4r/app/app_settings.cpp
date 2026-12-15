@@ -77,6 +77,10 @@ std::string App::music_folder() const {
 
 bool App::music_folder_chosen() const { return !config_.get("music", "folder").value_or("").empty(); }
 
+void App::prepare_rendering_passes() {
+    if (gpu_ && race::ReplayEffectSettings::load(config_).use_engine_passes()) gpu_->prepare_cinema();
+}
+
 void App::set_music_folder(const std::string& path) {
     // The game's own folder picked in a picker (Android's shows it) is the default.
     if (path.empty() || gt3r::race::same_folder(path, default_music_dir())) config_.remove("music", "folder");

@@ -60,6 +60,8 @@ public:
     std::string preview(const std::string& path);
     // Stops the music, the effects, the notes and the narration.
     void stop();
+    // Each frame: what waited for the disc on another thread starts (MenuSound::update).
+    void update() { menu_.update(); }
 
 private:
     gt3r::AudioEngine& audio_;
