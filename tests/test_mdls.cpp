@@ -3,6 +3,7 @@
 #include "test_framework.h"
 
 #include "formats/model/gtm1.h"
+#include "render/view3d.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/db/specdb.h"
@@ -1204,6 +1205,50 @@ TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
             CHECK(frame >= 3);
             CHECK(soft == frame);
         }
+        ran = true;
+    }
+    if (!ran) SKIP("needs the US disc");
+}
+
+// Nordschleife's 512 x 512 guardrail texture packs four horizontal rail bands along V;
+// primitives using the top band [0, 128/512] sit beside primitives spanning [0, 1] on the same
+// barrier. Its top edge (v = 0) lies on the clamped texture border and must stay unclamped at
+// grazing views so adjacent barrier segments do not jump from bright top lip to dark groove.
+TEST(disc_nurburgring_barriers_region_uv) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    bool ran = false;
+    for (const auto& disc : test::discs()) {
+        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+        const gt3r::Volume::Entry* fe = disc->volume().find("crs/nurburgring");
+        CHECK(fe != nullptr);
+        if (!fe) continue;
+        const Bytes data = disc->volume().read(*fe);
+        const course::CourseFile cf = course::CourseFile::parse(data);
+        mdls::Scene sc;
+        sc.color_scale = course::scenery_color_scale(cf.section(data, course::kSlotEnv));
+        gt3r::gtm1::Options o;
+        o.reflection = o.road_sheen = o.frame_alpha = o.course_env_maps = o.alpha_test = o.gs_state = true;
+        const gt3r::scene::Model m = mdls::build_model(cf.section(data, course::kSlotWorld), o, sc, "nurburgring");
+        size_t top_band_regions = 0;
+        const float dx[2] = {16.0f / 512.0f, 1.5f / 512.0f}, dy[2] = {0.0f, 10.0f / 512.0f};
+        for (const gt3r::scene::Mesh& mesh : m.meshes)
+            for (const gt3r::scene::Primitive& p : mesh.primitives) {
+                if (p.texture < 0 || size_t(p.texture) >= m.textures.size()) continue;
+                const gt3r::scene::Texture& t = m.textures[size_t(p.texture)];
+                if (t.width != 512 || t.height != 512 || !t.clamp_v) continue;
+                if (p.uv_region[1] == 0.0f && std::fabs(p.uv_region[3] - 0.25f) < 1e-4f) {
+                    ++top_band_regions;
+                    const float size[2] = {float(t.width), float(t.height)};
+                    const float top[2] = {0.5f, 0.0f}, bot[2] = {0.5f, 0.25f};
+                    for (float aniso : {1.0f, 4.0f, 16.0f}) {
+                        const auto ct = gt3r::render::region_uv(top, p.uv_region, size, dx, dy, aniso);
+                        const auto cb = gt3r::render::region_uv(bot, p.uv_region, size, dx, dy, aniso);
+                        CHECK(std::fabs(ct[1]) < 1e-6f);
+                        CHECK(cb[1] < 0.25f && cb[1] >= 0.0f);
+                    }
+                }
+            }
+        CHECK(top_band_regions >= 50);
         ran = true;
     }
     if (!ran) SKIP("needs the US disc");

@@ -28,6 +28,7 @@
 
 namespace gt4r::race {
 
+struct CarLight;
 namespace render = gt3r::render;
 
 // Per-node bounds and triangle count used to detect mutually exclusive LOD proxy meshes
@@ -124,6 +125,8 @@ public:
     // weight (null: the list as it is). False when the course has neither.
     bool add_env_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, const render::Mat4& sky_rotation,
                        gt3r::race::SceneryFade* fade = nullptr, float dt = 0) const;
+    // The course lamps' highlights in the cars' reflection picture (0x38F5D0): up to six additive radial discs from `light`.
+    void add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const;
 
     // The course's animated models (flags, people who step back from the road): the start of a
     // race, a step of it, and once per drawn frame their shapes as they are now (with the colors below).
@@ -234,6 +237,7 @@ private:
     float reflection_gain_ = 1;
     std::unique_ptr<render::GpuModel> reflection_sky_;
     std::unique_ptr<render::GpuModel> scenery_, line_, after_, backdrop_, sky_, mirror_sky_, env_scenery_, env_sky_;
+    std::array<std::unique_ptr<render::GpuModel>, 4> env_highlight_models_;
     bool line_shown_ = false, line_in_mirror_ = false;
     Gadgets gadgets_;
     const class GadgetBodies* gadget_bodies_ = nullptr;
