@@ -811,13 +811,13 @@ void Runtime::queue_call(LiveWidget& w, const std::string& name, std::vector<Val
     const auto it = w.members.find(name);
     if (it == w.members.end() || it->second->value.kind != Kind::Function) return;
     Event e;
-    e.kind = Event::Kind::Call, e.widget = w.self(), e.callee = it->second->value, e.args = std::move(args), e.what = w.path() + "::" + name;
+    e.kind = Event::Kind::Call, e.callee = it->second->value, e.args = std::move(args), e.what = w.path() + "::" + name;
     enqueue(std::move(e));
 }
 
 void Runtime::queue_function(const Value& callee, std::vector<Value> args, std::string what, int priority, std::weak_ptr<LiveWidget> widget) {
     Event e;
-    e.kind = Event::Kind::Call, e.priority = priority, e.widget = std::move(widget), e.callee = callee, e.args = std::move(args), e.what = std::move(what);
+    e.kind = Event::Kind::Call, e.priority = priority, e.targeted = !widget.expired(), e.widget = std::move(widget), e.callee = callee, e.args = std::move(args), e.what = std::move(what);
     enqueue(std::move(e));
 }
 
@@ -965,6 +965,7 @@ void Runtime::pump() {
         }
         Event e = std::move(events_.front());
         events_.pop_front();
+        if (e.targeted && e.widget.expired()) continue; // its widget gone
         dispatch(e);
     }
 }

@@ -355,6 +355,7 @@ private:
         int priority = 0;                          // mEvent +0x14: lower runs first (0 default, 10 visible/focus, 20 update)
         u64 seq = 0;                               // mEvent +0x10: FIFO within equal priority
         std::weak_ptr<LiveWidget> widget;          // mEvent +0x1C: target widget (0x28EA70)
+        bool targeted = false;                     // queued with a target widget
         script::Value value;                       // an MScriptEvent / MFunctionEvent
         script::Value callee;                      // a Call's
         std::vector<script::Value> args;

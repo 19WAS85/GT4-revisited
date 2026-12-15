@@ -480,7 +480,7 @@ TEST(disc_menu_title_card_replays) {
 // Replay Theater with an unreadable / older-format ("GT4RRPL1") replay in the list: its row's
 // isInfoValid() stays 0 so the list keeps rescheduling update_callback every 3 frames. Playing a
 // valid replay (commandPlay: sync(0.5), start_page(context, nil), manager = nil) and returning to
-// / exiting the theater must not run a stale update_callback with manager == nil (#520).
+// / exiting the theater must not run a stale update_callback with manager == nil.
 TEST(disc_menu_replay_theater_old_replay_no_script_error) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
