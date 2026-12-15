@@ -131,6 +131,7 @@ void MenuCars::release_target(Target& t) {
 
 void MenuCars::release_pictures() {
     faces_.clear();
+    spare_views_.clear();
     ++shown_, keep_cars(); // (no face drawn now: only the last few cars stay while another screen is up)
     for (render::View3D* v : {view_.get(), mirror_view_.get(), stage_view_.get(), shadow_view_.get()})
         if (v) v->release_picture_targets();
@@ -140,6 +141,7 @@ void MenuCars::release_pictures() {
     for (Target& t : focus_targets_) release_target(t);
     release_target(shadow_target_);
     fading_ = fading_now_ = false;
+    waiting_ = waiting_now_ = any_face_ = loading_now_ = false;
 }
 
 void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
@@ -150,10 +152,17 @@ void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
 
 void MenuCars::end_frame() {
     fading_ = fading_now_;
-    if (!fading_ && behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
+    waiting_ = waiting_now_, waiting_now_ = false;
     for (auto it = faces_.begin(); it != faces_.end();)
-        if (!it->second.seen || it->second.widget.expired()) it = faces_.erase(it);
-        else ++it;
+        if (!it->second.seen || it->second.widget.expired()) {
+            if (it->second.view && spare_views_.size() < 2) spare_views_.push_back(std::move(it->second.view));
+            it = faces_.erase(it);
+        } else
+            ++it;
+    any_face_ = waiting_ || loading_now_ || !faces_.empty();
+    loading_now_ = false;
+    if (!any_face_) spare_views_.clear();
+    if (!fading_ && !any_face_ && behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
     keep_cars();
 }
 
@@ -179,7 +188,11 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
         if (c->building) {
             const Uint64 t0 = SDL_GetTicksNS();
             bool more = true;
-            while (more && SDL_GetTicksNS() - t0 < 3000000) more = c->building->upload_one();
+            // A piece a picture, more while they have taken under 2 ms: a piece is a texture's creation (on Vulkan a submit
+            // each, a few of them some ms on a phone), so a car comes in over some tens of pictures.
+            do more = c->building->upload_one();
+            while (more && SDL_GetTicksNS() - t0 < 2000000);
+            c->building->flush_upload();
             if (more) return nullptr;
             c->visual = std::move(c->building);
             LOG_INFO("Menu car %s ready %.1f ms after it was asked for", code.c_str(), double(SDL_GetTicksNS() - c->asked) / 1e6);
@@ -207,13 +220,11 @@ void MenuCars::start(Car& c) {
         for (const db::CarEntry& e : db->cars()) models_[e.label] = e.model;
     const auto model = models_.find(code);
     try {
-        // The files and the database here (their readers are this thread's); the models are
-        // built on a worker so that the menus go on moving while a car loads.
+        // The database here (its tables are read when first asked for, by this thread); the files are read and the models
+        // built on a worker, so that the menus go on moving while a car loads (a car's showroom model is some hundred KB:
+        // its read held the frame, flipping through the arcade's cars or the license tests).
         if (model == models_.end()) throw FormatError("no such car in the database");
         const std::string path = "car/menu/" + model->second;
-        std::optional<Bytes> file = app_.vfs()->read(path);
-        if (!file || !(car::CarFile::is_car(*file) || race::CarVisual::is_gt3_car(*file))) throw FormatError("no showroom model " + path); // (Prologue's: Gran Turismo 3's car files)
-        std::optional<Bytes> pat = app_.vfs()->read(path + ".pat");
         c.spec = race::read_car_spec(*db, code);
         const std::vector<u32> paints = race::car_paints(*db, code);
         race::CarVisual::Options o;
@@ -221,21 +232,24 @@ void MenuCars::start(Car& c) {
         o.frame_alpha = app_.gpu()->stencil();
         const u32 pick = u32(std::max(c.color, 0));
         o.paint = paints.empty() ? pick : paints[pick % paints.size()];
-        if (car::CarFile::is_car(*file))
-            if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) // (a mod car's body: mod_car_body.h)
-                o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
-        // A fitted wing: its showroom model set (wing/menu/<label>).
-        std::optional<Bytes> wing_file = wing.empty() || !car::CarFile::is_car(*file) ? std::nullopt : app_.vfs()->read("wing/menu/" + wing);
-        if (!wing.empty() && !wing_file) LOG_WARN("Menu car %s: no wing model wing/menu/%s", code.c_str(), wing.c_str());
-        // A fitted wheel: its showroom model set (wheel/menu/<label>).
-        std::optional<Bytes> wheel_file = wheel.empty() || !car::CarFile::is_car(*file) ? std::nullopt : app_.vfs()->read("wheel/menu/" + wheel);
-        if (!wheel.empty() && !wheel_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), wheel.c_str());
+        // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
+        if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
         render::GpuContext* gpu = app_.gpu();
-        c.loading = std::async(std::launch::async, [gpu, f = std::move(*file), p = pat ? std::move(*pat) : Bytes{}, w = wing_file ? std::move(*wing_file) : Bytes{},
-                                                    wh = wheel_file ? std::move(*wheel_file) : Bytes{}, spec = c.spec, o, code]() mutable {
-            o.wing = w;
-            o.wheel = wh;
-            return race::CarVisual::make_unuploaded(*gpu, f, p, spec, o, code);
+        c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel]() mutable {
+            std::optional<Bytes> file = vfs->read(path);
+            if (!file || !(car::CarFile::is_car(*file) || race::CarVisual::is_gt3_car(*file))) throw FormatError("no showroom model " + path); // (Prologue's: Gran Turismo 3's car files)
+            const bool gt4_car = car::CarFile::is_car(*file);
+            if (!gt4_car) o.mod_body.reset();
+            std::optional<Bytes> pat = vfs->read(path + ".pat");
+            // A fitted wing: its showroom model set (wing/menu/<label>).
+            std::optional<Bytes> wing_file = wing.empty() || !gt4_car ? std::nullopt : vfs->read("wing/menu/" + wing);
+            if (!wing.empty() && !wing_file) LOG_WARN("Menu car %s: no wing model wing/menu/%s", code.c_str(), wing.c_str());
+            // A fitted wheel: its showroom model set (wheel/menu/<label>).
+            std::optional<Bytes> wheel_file = wheel.empty() || !gt4_car ? std::nullopt : vfs->read("wheel/menu/" + wheel);
+            if (!wheel.empty() && !wheel_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), wheel.c_str());
+            if (wing_file) o.wing = *wing_file; // (views of the files, which last until the model is made)
+            if (wheel_file) o.wheel = *wheel_file;
+            return race::CarVisual::make_unuploaded(*gpu, *file, pat ? ByteSpan(*pat) : ByteSpan{}, spec, o, code);
         });
         LOG_INFO("Menu car %s%s%s%s%s asked for (%.1f ms on the drawing thread, %.1f ms after it was first asked for)", code.c_str(), wing.empty() ? "" : ", wing ",
                  wing.c_str(), wheel.empty() ? "" : ", wheel ", wheel.c_str(), double(SDL_GetTicksNS() - t0) / 1e6, double(t0 - c.asked) / 1e6);
@@ -766,6 +780,8 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
             if (const auto held = cars_.find(it->second.car); held != cars_.end() && held->second && held->second->visual)
                 c = held->second.get(), key = it->second.car;
     if (!c) {
+        if (!s.advanced) waiting_now_ = true; // (its fade comes next: fading())
+        loading_now_ = true;
         // (The stage stands there while a car loads.)
         Mat4 view, proj;
         Vec3 eye;
@@ -857,6 +873,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     render::View3D* v3 = view_.get();
     render::DrawOptions o;
     if (f.drawn != shown_ && page_scale_ == 1) {
+        if (!f.view && !spare_views_.empty()) f.view = std::move(spare_views_.back()), spare_views_.pop_back();
         if (!f.view) f.view = std::make_unique<render::View3D>(*app_.gpu());
         v3 = f.view.get(), f.drawn = shown_;
     } else
