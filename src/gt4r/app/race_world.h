@@ -179,6 +179,14 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
+    // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
+    // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
+    // back whole by load_state; the steps from there run as they ran. Null when the race is not a record playing back on the
+    // game's simulation.
+    struct Saved;
+    std::shared_ptr<const Saved> save_state() const;
+    bool load_state(const Saved& s);
+    static size_t saved_bytes(const Saved& s); // its memory, bytes (about)
     // A check of the replays (`GT4R_RACE` `check=1`): while on, every logged step's car places are kept as the race runs
     // (from its last restart), and a record played back after is compared with them step by step. `compared`: the steps
     // compared so far; `apart_step`: the first step (from 1) where a car's place differs in any bit, 0 none (that car, how
