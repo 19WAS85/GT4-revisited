@@ -1570,8 +1570,13 @@ at its alpha x 88 / 128 (🔎 `shadowDarkness0` at that moment), then come the s
 
 **The soft focus** (0x1D56B0) of the backdrops' picture: a copy at half the frame's size, a running average over 7 pixels
 across and then down (weights exp(-j^2 / (2 x 2.5^2)), each shifted copy laid over the last at its part of the sum so far in
-128ths), put over the picture at 0.6 (in 128ths). Here the backdrops are drawn into a picture of their own, softened with a
-320 x 224 copy, and the car and its shadow are put over it at the car's alpha (0x1D6378); while a car loads the stage stands.
+128ths), put over the picture at 0.6 (in 128ths). Here the backdrops are drawn into a picture of their own (the page's size
+with MSAA; with `[video] menu_car_stage` smaller, the default on phones and tablets, at most 640 x 480, one sample), box-averaged down to 320 x 224 and blurred there across and
+then down with a 7-tap Gaussian (sigma 2.5 pixels, weights normalized to sum to 1), and the blurred copy is put over the
+picture at 76 / 128. The car and its shadow are put over it at the car's alpha (0x1D6378); while a car loads the stage stands.
+With `menu_car_stage` smaller the stage's shadow layers are drawn into a 640 x 480 picture of their own, one sample, laid over
+the page at the car's alpha squared, and the floor's reflection of the car is drawn at most 640 x 480, one sample; otherwise
+both are drawn at the page's size with MSAA, the shadow layers with the car.
 
 **The reflection** (env.mdl, 0x44EB10; `menu/stage_env.*`): a sphere map seen from 0.8 m above the car, the disc's middle the
 direction back toward the camera turned down 15 degrees about the view's x axis (the sign by the captures: the Ka's 20 frames

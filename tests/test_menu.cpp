@@ -8,6 +8,7 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 
+#include "gt4r/menu/faces_model.h"
 #include "gt4r/menu/font.h"
 #include "gt4r/menu/image_pack.h"
 #include "gt4r/menu/layout.h"
@@ -391,4 +392,26 @@ TEST(font_texture_pack_picture_large) {
     CHECK(k[0] > 4.0f && k[0] < 8.0f);
     CHECK(std::abs(k[0] - k[1]) < 0.02f);
     CHECK(f.atlas[1].rgba == font.atlas[1].rgba);
+}
+
+// Leaving a GT Mode map icon (target_mode = 1) settles onto its exact home angle in ~2.5 s
+// instead of decaying forever in float and forcing its cached 3D icon picture to redraw.
+TEST(menu_model_face_target_mode_snaps_home) {
+    const menu::Widget layout = menu::parse_layout(std::string_view(R"(ModelFace {
+	name string {"bg"}
+	model_set_path string {"image/gtmode/map/panel.mdl"}
+	model_rotate [3] { digit {0} digit {0} digit {0} }
+	model_rotate_v [3] { digit {0} digit {0} digit {0} }
+	target_mode digit {1}
+})"));
+    script::Vm vm;
+    const std::shared_ptr<menu::LiveWidget> w = menu::LiveWidget::build(layout, vm.root());
+    w->model_turn.path = "image/gtmode/map/panel.mdl";
+    w->model_turn.rotate[1] = 137.5f;
+    for (int i = 0; i < 200; ++i) menu::step_model_face(*w);
+    CHECK(w->model_turn.rotate[1] == 0.0f);
+    // Once home, further steps leave the float bit-identical (no cache invalidation).
+    const float settled = w->model_turn.rotate[1];
+    menu::step_model_face(*w);
+    CHECK(std::memcmp(&settled, &w->model_turn.rotate[1], sizeof settled) == 0);
 }

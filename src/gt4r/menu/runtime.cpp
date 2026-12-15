@@ -14,6 +14,7 @@
 #include "gt4r/menu/runtime_internal.h"
 #include "gt4r/save/host_files.h"
 
+#include "base/flight_recorder.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -568,6 +569,7 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
     }
     unload_project();
     if (!language.empty()) config_.language = language;
+    gt3r::flight_recorder::record("page", "%s (project)", name.c_str()); // (before its files load)
     project_ = load_project_files(name, config_.language);
     project_name_ = name;
     root_widget_ = LiveWidget::build(project_->layout(), vm_->root(), this);
@@ -1079,9 +1081,14 @@ LiveWidget* Runtime::focused() {
 }
 
 void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, std::function<void()> then) {
-    if (replace)
+    if (replace) {
+        replacing_ = true;
         while (!pages_.empty()) close_page(pages_.back());
+        replacing_ = false;
+    }
     if (std::find(pages_.begin(), pages_.end(), page) != pages_.end()) return;
+    // A recent event (base/flight_recorder.h) before the page runs, so a crash while it loads names it.
+    gt3r::flight_recorder::record("page", "%s/%s", project_name_.c_str(), page->name.c_str());
     pages_.push_back(page);
     autosave_due_ = true;
     note("page " + page->name);
@@ -1174,6 +1181,7 @@ void Runtime::close_page(const std::shared_ptr<LiveWidget>& page) {
     if (again != pages_.end()) pages_.erase(again);
     autosave_due_ = true;
     note("page " + page->name + " closed");
+    if (!replacing_ && !pages_.empty()) gt3r::flight_recorder::record("page", "%s/%s (back)", project_name_.c_str(), pages_.back()->name.c_str());
 }
 
 void Runtime::focus_first(LiveWidget& page) {
