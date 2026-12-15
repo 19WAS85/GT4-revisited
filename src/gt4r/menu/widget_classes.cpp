@@ -686,17 +686,21 @@ void arrange_list(Runtime& rt, LiveWidget& list, bool) {
         int& u = list.list_items[size_t(i)].update;
         if (u > 0 && --u == 0) updates.push_back(Value::integer(i));
     }
-    auto queue = [&](const char* name, std::vector<Value> args) {
+    // mListBox::vf70 (0x2B335C, 0x2B33F4, 0x2B3474): visible_callback and focus_callback at
+    // priority 10 (0x0A), update_callback at priority 20 (0x14), each targeting the list widget
+    // (0x28EA70) so higher-priority script events (like start_page at 0) run first and removing
+    // the list purges stale callbacks.
+    auto queue = [&](const char* name, std::vector<Value> args, int priority) {
         const Value fn = list_callback(list, name);
-        if (fn.p && fn.p->callable()) rt.queue_function(fn, std::move(args), list.path() + "::" + name);
+        if (fn.p && fn.p->callable()) rt.queue_function(fn, std::move(args), list.path() + "::" + name, priority, list.self());
     };
-    if (!changed.empty()) queue("visible_callback", {rt.context(), Value::array(std::move(changed))});
+    if (!changed.empty()) queue("visible_callback", {rt.context(), Value::array(std::move(changed))}, 10);
     if (focus != list.list_told) {
         const int was = list.list_told;
         list.list_told = focus;
-        queue("focus_callback", {rt.context(), Value::integer(focus), Value::integer(was)});
+        queue("focus_callback", {rt.context(), Value::integer(focus), Value::integer(was)}, 10);
     }
-    if (!updates.empty()) queue("update_callback", {rt.context(), Value::array(std::move(updates))});
+    if (!updates.empty()) queue("update_callback", {rt.context(), Value::array(std::move(updates))}, 20);
     // The rows drawn: each in range at its item's place, shown as its item says.
     const bool has_focus = list.page() && list.page()->focus.lock().get() == &list;
     for (int i = first; i <= last; ++i) {
