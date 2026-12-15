@@ -135,7 +135,8 @@ void MenuCars::end_frame() {
 
 MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::string& wing, const std::string& fitted_wheel) {
     const std::string wheel = app_.db() ? race::mod_car_wheel(*app_.db(), code, fitted_wheel) : fitted_wheel;
-    const std::string key = code + "#" + std::to_string(color) + "#" + wing + "#" + wheel;
+    const bool per_pixel = app_.per_pixel_reflections(); // (a changed setting builds the car again)
+    const std::string key = code + "#" + std::to_string(color) + "#" + wing + "#" + wheel + (per_pixel ? "#p" : "");
     std::unique_ptr<Car>& c = cars_[key];
     if (c) {
         c->used = shown_;
@@ -168,7 +169,7 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
     }
     c = std::make_unique<Car>();
     c->asked = SDL_GetTicksNS(), c->used = shown_;
-    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel;
+    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel, c->per_pixel = per_pixel;
     return nullptr;
 }
 
@@ -196,7 +197,7 @@ void MenuCars::start(Car& c) {
         const std::vector<u32> paints = race::car_paints(*db, code);
         race::CarVisual::Options o;
         o.reflection_by_draw = true;
-        o.frame_alpha = app_.gpu()->stencil();
+        o.frame_alpha = c.per_pixel;
         const u32 pick = u32(std::max(c.color, 0));
         o.paint = paints.empty() ? pick : paints[pick % paints.size()];
         // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
@@ -740,7 +741,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         if (const s64 part = menu::car_face_wheel(face); part != db::kNoPart && db::part_table(part) == u32(db::PartTable::Wheel) && app_.db())
             if (const db::Labels* l = app_.db()->labels("WHEEL"))
                 if (const std::string* name = l->label(db::part_row_id(part))) wheel = *name;
-    std::string key = s.car_code + "#" + std::to_string(s.car_color) + "#" + wing + "#" + wheel;
+    std::string key = s.car_code + "#" + std::to_string(s.car_color) + "#" + wing + "#" + wheel + (app_.per_pixel_reflections() ? "#p" : "");
     Car* c = car(s.car_code, s.car_color, wing, wheel);
     if (!c)
         // Another paint, wing or wheel of the car the face shows: the face keeps showing the one it has until this one is ready.

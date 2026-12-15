@@ -20,6 +20,8 @@
 //   dynamic_resolution = off ; on: lowered to keep the frame rate (phones and tablets: on)
 //   smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller: the tire smoke on the courses whose data divides
 //                            ; its picture (course::smoke_picture_division), at the view's size or a quarter of its width and height
+//   car_reflection_weight = auto ; auto (phones and tablets: triangle) | pixel | triangle: the cars' reflections weighted by
+//                            ; the frame alpha per pixel (a stencil) or per triangle (render/car_reflections.h)
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
 //   menu_models = screen     ; screen (the 3D resolution, render_scale) | console (640x448): the cars and prizes in the menus
 //   gpu = auto               ; auto | gles | gles_driver | off (the 2D pages only); taken at the start
@@ -31,6 +33,7 @@
 //   showroom_wheels = on     ; on: cars up close in races get the car menus' rims and tires (phones and tablets: off)
 
 #include "platform/aspect.h"
+#include "render/car_reflections.h"
 #include "render/detail_budget.h"
 #include "platform/render_scale.h"
 
@@ -55,6 +58,10 @@ using CarDetail = gt3r::render::CarDetail;
 // smoke covers the picture). Automatic: Smaller on phones and tablets, Full elsewhere (smaller_smoke).
 enum class SmokePicture { Automatic, Full, Smaller };
 bool smaller_smoke(SmokePicture s, bool mobile);
+// The cars' reflections weighted by the frame alpha per pixel or per triangle (the shared engine's render::CarReflections,
+// render/car_reflections.h). Automatic: per pixel on computers, per triangle on phones and tablets; without a stencil
+// (OpenGL ES) per triangle.
+using CarReflections = gt3r::render::CarReflections;
 // Course draw distance in races: Original follows the disc's Vls0 visibility lists and far plane;
 // Unlimited draws all active-course static scenery nodes (with mutually exclusive LOD proxies
 // suppressed) and raises the far plane and gadget cull distance.
@@ -77,6 +84,8 @@ struct Video {
     int msaa = gt3r::platform::default_msaa(gt3r::platform::is_mobile()), anisotropy = 4;
     std::optional<float> render_scale; // none: automatic
     SmokePicture smoke_picture = SmokePicture::Automatic; // (taken at each picture)
+    // (taken as cars load; the GPU context's stencil at the start: App::per_pixel_reflections)
+    CarReflections car_reflections = CarReflections::Automatic;
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
     // A two-player race's halves: one above the other, or side by side (a picture narrower than 16:9: above each other all the same).

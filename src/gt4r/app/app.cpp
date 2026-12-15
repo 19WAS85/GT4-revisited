@@ -271,7 +271,8 @@ bool App::init(int argc, char** argv) {
     // ignores it).
     gpu.pipeline_cache = user_data_dir() + "vulkan_pipelines.cache";
     gpu.angle = video_.gpu != settings::Gpu::GlesDriver;
-    gpu.stencil = true; // the cars' reflections on the frame alpha (CarVisual::Options::frame_alpha), where the device has one
+    // A stencil for the cars' reflections per pixel (CarVisual::Options::frame_alpha), where the setting asks for it
+    gpu.stencil = gt3r::render::wants_per_pixel(video_.car_reflections, gt3r::platform::is_mobile());
     bool use_gpu = video_.gpu != settings::Gpu::Off;
     for (int i = 1; i < argc; ++i)
         if (std::string(argv[i]) == "--no-gpu") use_gpu = false;

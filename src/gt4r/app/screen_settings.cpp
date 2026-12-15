@@ -316,6 +316,16 @@ private:
         rows_.choice("Tire smoke on some courses", {smoke_auto, "Full size", "Smaller picture"}, size_t(v.smoke_picture),
                      [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
             .enabled = app.gpu() != nullptr;
+        // The cars' reflections weighted per pixel or per triangle (render/car_reflections.h): the Automatic choice names what it
+        // draws here, the tag what Per pixel draws where that is not per pixel now.
+        {
+            const bool mobile = gt3r::platform::is_mobile();
+            const bool stencil = app.gpu() && app.gpu()->stencil(), supported = app.gpu() && app.gpu()->stencil_supported();
+            PageRow& r = rows_.choice("Car reflections", gt3r::render::car_reflections_choices(mobile, stencil, supported), size_t(v.car_reflections),
+                                      [set](size_t i) { set([&](auto& n) { n.car_reflections = settings::CarReflections(i); }); });
+            r.enabled = app.gpu() != nullptr;
+            if (const std::string note = gt3r::render::car_reflections_note(v.car_reflections, mobile, stencil, supported); !note.empty()) r.tag = note;
+        }
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
 
         rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
