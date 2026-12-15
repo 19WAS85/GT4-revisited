@@ -2288,6 +2288,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             for (float& c : eo.clear) c = 0;
             eo.clear[3] = 1;
             const int size = lens_ && lens_->photo_map ? 256 : 128;
+            if (!m.eyes) v.view->begin_batch();
             if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
@@ -2332,7 +2333,6 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         race::draw_below_picture_scale(wo, course_->color_scale());
         view3d.begin_batch();
         SDL_GPUTexture* wet_t = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo);
-        view3d.flush_batch();
         if (wet_t) {
             std::vector<render::DrawItem> frame;
             m.wet.add_frame_items(frame, pose.view, frustum, wet_t, pose.near);

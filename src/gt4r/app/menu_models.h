@@ -121,6 +121,9 @@ private:
     std::map<const menu::LiveWidget*, Face> faces_;
     std::map<u64, SDL_GPUTexture*> env_; // by image_key
     std::vector<gt3r::render::DrawItem> items_;
+    // Dirty kept pictures within a frame share one command buffer, submitted once in end_frame().
+    SDL_GPUCommandBuffer* batch_cmd_ = nullptr;
+    void flush_batch();
     u64 shown_ = 0; // the pictures shown (begin_frame calls)
 };
 
