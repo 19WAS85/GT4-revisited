@@ -360,6 +360,7 @@ struct RaceHud::Impl {
     void draw_dial(const DisplayRect& at, const std::string& face, const DialShape& shape, float value, float min, float max, float a0,
                    float a1, float red_from, float& last_angle, float opacity);
     void draw_gear(const DisplayRect& box, const HudState& s);
+    void draw_clutch(const DisplayRect& box, const HudState& s);
     void draw_small_parts(const HudState& s, bool driver);
     void draw_shift_lamp(const HudState& s, bool driver);
     void draw_odometer(const HudState& s);
@@ -532,7 +533,8 @@ bool RaceHud::event_line_at(const HudState& s, float& x, float& y) const {
     return true;
 }
 
-void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals) {
+void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals,
+                         const std::function<void(std::span<const MovieExternal>)>& on_externals) {
     Impl& m = *impl_;
     // A colour of the movie (0xAABBGGRR) through a draw's colour change. A shape without a picture is drawn in its
     // colour as the GS takes a vertex colour (RGB 0xFF full, alpha 0x80 opaque: the Race Monitor's lit row
@@ -611,7 +613,23 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
         }
         return t;
     };
-    for (const race::StrobePlayer::Draw& d : player.draw_list()) {
+    const std::vector<race::StrobePlayer::Draw> draws = player.draw_list();
+    size_t last_external = draws.size();
+    if (on_externals)
+        for (size_t i = 0; i < draws.size(); ++i)
+            if (!draws[i].external.empty()) last_external = i;
+    std::vector<MovieExternal> collected;
+    for (size_t i = 0; i < draws.size(); ++i) {
+        const race::StrobePlayer::Draw& d = draws[i];
+        if (!d.external.empty()) {
+            MovieExternal ext{d.external, d.m[4], d.m[5], std::hypot(d.m[0], d.m[1]), std::clamp(d.mul[3], 0.0f, 1.0f)};
+            if (externals) externals->push_back(ext);
+            if (on_externals) {
+                collected.push_back(std::move(ext));
+                if (i == last_external) on_externals(collected);
+            }
+            continue;
+        }
         // A mask's box (a track of a clip depth): what is drawn only inside it.
         struct ClipScope {
             SDL_Renderer* r;
@@ -627,10 +645,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                 if (on) SDL_SetRenderClipRect(r, nullptr);
             }
         } clip_scope(m.r, d, [](float x, float y) { return to_ui(x, y); });
-        if (!d.external.empty()) {
-            if (externals) externals->push_back({d.external, d.m[4], d.m[5], std::hypot(d.m[0], d.m[1]), std::clamp(d.mul[3], 0.0f, 1.0f)});
-            continue;
-        }
         if (d.group && !d.group->triangles.empty() && d.group->fill < movie.fills.size()) {
             const race::StrobeMovie::Fill& fill = movie.fills[d.group->fill];
             const std::array<float, 16>* mat = fill.value < movie.matrices.size() ? &movie.matrices[fill.value] : nullptr;
@@ -1017,6 +1031,14 @@ void RaceHud::draw_map_box(float cx, float cy, float size, std::span<const Lette
     }
 }
 
+// Ours: the bound clutch's bar (HudState::clutch_shown), a dark track filled left to right in the meters' blue as far as
+// the pedal is pressed in.
+void RaceHud::Impl::draw_clutch(const DisplayRect& box, const HudState& s) {
+    fill(box, 0x30, 0x30, 0x30, s.opacity);
+    const float clutch = std::clamp(s.clutch, 0.0f, 1.0f);
+    fill({box.x, box.y, box.w * clutch, box.h}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), s.opacity);
+}
+
 // The gear in its pale box (RaceShiftPositionDisplay::vf5 0x3A6DE0, vf11 0x3A6D60): in the meters' font, black, the meters'
 // blue x 1.5 x the flash of a new gear (a ramp of 0.15 s); at half while the clutch is open ("R" reverse, "C" a stepless
 // gearbox; the font's "K" draws N).
@@ -1065,6 +1087,7 @@ void RaceHud::Impl::draw_chase_panel(const HudState& s) {
     const FontSpec meter = font("GT4meter", 100, 1);
     const DisplayPlace speed{0, R - 59, B - 26, 0, 0, right, 1};
     draw_text(meter, race::place_x(speed, true), float(speed.y), kEndsAtPen, kMeterBlue, o, speed_text(s));
+    if (s.clutch_shown) draw_clutch(race::place_rect({0, 320, B - 14, 38, 3, 2, 1}, 38, 3, true), s);
     draw_gear(race::place_rect({0, R - 114, B - 44, 24, 26, right, 0}, 24, 26, true), s);
     draw_suggested_gear(race::place_rect({0, R - 143, B - 45, 44, 32, right, 0}, 44, 32, true), s);
     // The rev bar: the unlit bar in black at half strength, the lit part over it, and a red line
@@ -1312,6 +1335,7 @@ void RaceHud::Impl::draw_driver_panel(const HudState& s) {
     // The tire diagram (the panel's member 0xB0C) left of the plate, in a race that wears its tires.
     draw_tires(s, {0, C - 294, B + 13, 40, 68, 0, 1});
     draw_at(mph ? "mph" : "kmph", {0, C, B - 24, 28, 9, 2, 1}, kNeutral, o);
+    if (s.clutch_shown) draw_clutch({float(C - 19), float(B - 14), 38, 3}, s);
     draw_small_parts(s, true);
     draw_bars(s, float(C - 168), float(B - 100));
 }

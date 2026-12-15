@@ -23,6 +23,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <future>
+#include <map>
+#include <mutex>
 #include <set>
 #include <thread>
 
@@ -1174,4 +1177,106 @@ TEST(sound_stream_voices_on_disc) {
     CHECK(streams.play("bgm/us/gt4jg-12a.ads", false, 0.3f));
     render(20.0, rendered, length_of(jingle, gt3r::AdsHeader::parse(jingle)));
     CHECK(!streams.playing() && late == 0);
+}
+
+// An async start (set_async_start): the voices are keyed on the loader once the piece's start is read; a piece stopped
+// before that keys none, and its loader ends on its own and is joined.
+TEST(sound_stream_voices_async_stop_on_disc) {
+    Disc* gt4 = nullptr;
+    for (Disc* d : test::reference_discs()) // (the US disc: its bgm/us pieces)
+        if (d->info().game == Game::GT4 && d->volume().find("bgm/us/gt4qm-02.ads")) gt4 = d;
+    if (!gt4) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Vfs vfs(&gt4->volume());
+    audio::OfflineSound s(false);
+    const auto until = [](const std::function<bool()>& done) {
+        for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5); !done();)
+            if (std::chrono::steady_clock::now() > end) return false;
+            else std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return true;
+    };
+    {
+        audio::StreamVoices streams(s.mixer(), vfs);
+        streams.set_async_start(true);
+        // Started: its voices keyed a little later, on the loader.
+        CHECK(streams.play("bgm/us/gt4qm-02.ads", false, 0.3f) && streams.playing());
+        CHECK(until([&s] { return s.mixer().active_voices() == 2; }));
+        streams.stop();
+        CHECK(!streams.playing() && s.mixer().active_voices() == 0);
+        // Stopped while its start is being read: held there until the stop is in.
+        std::promise<void> reached, release;
+        std::shared_future<void> go = release.get_future().share();
+        std::future<void> at_key = reached.get_future();
+        std::atomic<int> starts{0};
+        streams.set_start_hook([&] {
+            if (starts++ == 0) reached.set_value();
+            go.wait();
+        });
+        CHECK(streams.play("bgm/us/gt4qm-02.ads", false, 0.3f) && streams.playing());
+        CHECK(at_key.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        streams.stop();
+        CHECK(!streams.playing());
+        release.set_value();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50)); // (the loader's turn)
+        CHECK(s.mixer().active_voices() == 0);
+        // Another started and dropped at once with the player: its loader joined.
+        streams.set_start_hook({});
+        CHECK(streams.play("bgm/us/gt4qm-02.ads", false, 0.3f));
+    }
+    CHECK(s.mixer().active_voices() == 0);
+    s.advance_seconds(0.5);
+    CHECK(peak(s.pcm, 0.0, 0.5) == 0);
+}
+
+// The library's banks asked for on two threads at once (the menus' and the library's own): one read, the same bank to both.
+TEST(sound_library_shared_reads_on_disc) {
+    Disc* gt4 = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (d->info().game == Game::GT4 && !gt4) gt4 = d;
+    if (!gt4) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Vfs vfs(&gt4->volume());
+    audio::SoundLibrary lib(vfs);
+    const int group = lib.music_group("map");
+    CHECK(group >= 0 && !lib.music_pieces(group).empty());
+    if (group < 0 || lib.music_pieces(group).empty()) return;
+    const std::string music = lib.music_pieces(group).front().file;
+    (void)lib.effects();
+    // Each read counted; the first of each file held until the other thread has asked.
+    std::mutex m;
+    std::map<std::string, int> reads;
+    std::promise<void> first_in, release;
+    std::shared_future<void> go = release.get_future().share();
+    std::future<void> first = first_in.get_future();
+    lib.set_read_hook([&](const std::string& path) {
+        bool hold = false;
+        {
+            std::lock_guard lock(m);
+            hold = reads.empty();
+            ++reads[path];
+        }
+        if (hold) first_in.set_value(), go.wait();
+    });
+    const auto both = [&](const std::function<void()>& ask) {
+        reads.clear();
+        first_in = {}, release = {};
+        first = first_in.get_future(), go = release.get_future().share();
+        std::thread a(ask);
+        CHECK(first.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        std::thread b(ask);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100)); // (b waiting for a's read)
+        release.set_value();
+        a.join(), b.join();
+    };
+    audio::MusicBank got[2];
+    std::atomic<int> k{0};
+    both([&] { got[k++] = lib.music_bank(music); });
+    std::printf("  %s: %d .ins read, %d .sqt read\n", music.c_str(), reads[music + ".ins"], reads[music + ".sqt"]);
+    CHECK(reads.size() == 2 && reads[music + ".ins"] == 1 && reads[music + ".sqt"] == 1);
+    CHECK(got[0] && got[0].bank == got[1].bank && got[0].sequences == got[1].sequences);
+    CHECK(lib.loaded_music_bank(music) && lib.loaded_music_bank(music)->bank == got[0].bank);
+    std::shared_ptr<const sound::InstBank> effect[2];
+    k = 0;
+    both([&] { effect[k++] = lib.effect_bank(0); });
+    CHECK(reads.size() == 1 && reads.begin()->second == 1);
+    CHECK(effect[0] && effect[0] == effect[1]);
+    lib.set_read_hook({});
 }

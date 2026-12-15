@@ -77,6 +77,53 @@ TEST(strobe_external_pictures_disc) {
     }
 }
 
+// On result.strb's exit fade-out, every _EXT_CARICON external sits beneath the final full-screen fade curtain:
+// the fade is drawn over the car icons.
+TEST(result_movie_fadeout_layers_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+        const gt3r::Volume::Entry* e = disc->volume().find("menu/US/result.strb");
+        CHECK(e != nullptr);
+        if (!e) continue;
+        auto m = std::make_shared<race::StrobeMovie>(race::StrobeMovie::parse(disc->volume().read(*e)));
+        race::StrobePlayer::Host host = [](const std::string& n, const std::vector<race::StrobePlayer::Value>&) {
+            using V = race::StrobePlayer::Value;
+            if (n == "cb_isvisible" || n == "cb_EnableExit") return V::boolean(true);
+            if (n == "cb_playerrank") return V::number(1);
+            if (n == "cb_getname") return V::string("Car");
+            if (n == "cb_gettime") return V::string("1'00.000");
+            return V{};
+        };
+        race::StrobePlayer p(m, host);
+        p.navigate(true, true);
+        for (int step = 0; step < 500; ++step) p.advance(1.0f / 60.0f);
+        CHECK(p.frame() == 20);
+        p.key(0x20);
+        for (int k = 0; k < 6; ++k) p.advance(1.0f / 12.0f);
+        const std::vector<race::StrobePlayer::Draw> dl = p.draw_list();
+        size_t last_icon = 0, icon_count = 0;
+        bool curtain_after_icons = false;
+        for (size_t i = 0; i < dl.size(); ++i) {
+            const auto& d = dl[i];
+            if (d.external.rfind("_EXT_CARICON", 0) == 0) {
+                last_icon = i;
+                ++icon_count;
+            } else if (icon_count > 0 && i > last_icon && d.group && d.mul[3] > 0.1f) {
+                float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                for (const auto& pt : d.group->triangles) {
+                    const float x = d.m[0] * pt.x + d.m[2] * pt.y + d.m[4];
+                    const float y = d.m[1] * pt.x + d.m[3] * pt.y + d.m[5];
+                    x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                }
+                if (x0 <= 0.5f && x1 >= 639.5f && y0 <= 0.5f && y1 >= 479.5f) curtain_after_icons = true;
+            }
+        }
+        CHECK(icon_count == 6);
+        CHECK(curtain_after_icons);
+    }
+}
+
 // The license results page's places: the menus' language, the disc's, the US one, each once; Prologue's own last, on its disc only.
 TEST(license_results_paths) {
     using Paths = std::vector<std::string>;

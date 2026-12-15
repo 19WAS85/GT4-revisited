@@ -80,6 +80,23 @@ int scenery_multiply_fix(ByteSpan env) {
     return int(std::min(std::max(f * 128.0f, 0.0f), 255.0f)); // (cvt.w.s: toward zero)
 }
 
+int smoke_picture_division(ByteSpan env) {
+    if (env.size() < 0x920 || !gt3r::has_magic(env, "Env0")) return 1;
+    auto divisor = [&](size_t o) {
+        s32 v;
+        std::memcpy(&v, env.data() + o, 4);
+        return v < 1 || v > 64 ? 1 : int(v);
+    };
+    return std::max(divisor(0x914), divisor(0x91C));
+}
+
+s32 smoke_blend(ByteSpan env) {
+    if (env.size() < 0x91C || !gt3r::has_magic(env, "Env0")) return 0x44;
+    s32 v;
+    std::memcpy(&v, env.data() + 0x918, 4);
+    return v;
+}
+
 gt3r::scene::Model build_course_model(ByteSpan data, const ModelOptions& opt, const std::string& name) {
     const CourseFile file = CourseFile::parse(data);
     gt3r::scene::Model model;

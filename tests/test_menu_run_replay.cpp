@@ -12,6 +12,7 @@
 #include "gt4r/save/replay_list.h"
 #include "gt4r/menu/game_internal.h"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -472,6 +473,62 @@ TEST(disc_menu_title_card_replays) {
     CHECK(list.save({}, "Replay list") == save::Result::Ok);
     seen = timeout();
     CHECK(seen.size() == 3 && seen[0].rfind("replay/Rdemo", 0) == 0);
+    CHECK(f.clean());
+    std::filesystem::remove_all(dir);
+}
+
+// Replay Theater with an unreadable / older-format ("GT4RRPL1") replay in the list: its row's
+// isInfoValid() stays 0 so the list keeps rescheduling update_callback every 3 frames. Playing a
+// valid replay (commandPlay: sync(0.5), start_page(context, nil), manager = nil) and returning to
+// / exiting the theater must not run a stale update_callback with manager == nil.
+TEST(disc_menu_replay_theater_old_replay_no_script_error) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-menu-test-old-replay";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "replays");
+    const std::filesystem::path old_path = dir / "replays" / "0001-old.gt4rrep";
+    {
+        std::ofstream out(old_path, std::ios::binary);
+        const char header[16] = {'G', 'T', '4', 'R', 'R', 'P', 'L', '1', 0, 0, 0, 0, 0, 0, 0, 0};
+        out.write(header, sizeof header);
+    }
+    const std::filesystem::path good_path = dir / "replays" / "9999-good.gt4rrep";
+    write_replay(good_path, "tsukuba", "panda_super_ie_90");
+    // Ensure good_path sorts first (newer mtime/name) so row 0 is good and row 1 is the old replay.
+    const auto now = std::filesystem::file_time_type::clock::now();
+    std::filesystem::last_write_time(old_path, now - std::chrono::hours(1));
+    std::filesystem::last_write_time(good_path, now);
+
+    Flow f(*disc, "US", dir.string());
+    CHECK(f.boot_to_title());
+    f.press({menu::Key::Down, menu::Key::Down, menu::Key::Accept});
+    CHECK(f.rt->finished() && f.rt->advance());
+    f.rt->settle();
+    CHECK(f.page() == "ReplayTheaterRoot");
+    // Let the list run several frames so the old replay row schedules update_callback.
+    for (int i = 0; i < 12; ++i) f.rt->update();
+    f.press({menu::Key::Right, menu::Key::Accept, menu::Key::Right});
+    CHECK(f.focus() == "Play");
+    f.press({menu::Key::Accept});
+    for (const auto& line : f.rt->log())
+        if (line.find("script error") != std::string::npos) std::printf("  %s\n", line.c_str());
+    const std::optional<menu::RaceRequest> replay = f.rt->race_request();
+    CHECK(f.rt->finished() && replay && replay->sequence == "replay");
+    if (replay) CHECK(replay->replay_file == good_path.string());
+    CHECK(f.clean());
+    // Return from the replay to Replay Theater, then exit to the title.
+    menu::GameState& g = f.rt->game();
+    g.next_sequence.clear(), g.last_sequence = "replay";
+    CHECK(f.rt->advance());
+    f.rt->settle();
+    CHECK(f.page() == "ReplayTheaterRoot");
+    for (int i = 0; i < 12; ++i) f.rt->update();
+    CHECK(f.focus_on("Exit"));
+    f.press({menu::Key::Accept});
+    CHECK(f.rt->finished() && f.rt->advance());
+    f.rt->settle();
+    CHECK(f.page() == "TopRoot");
     CHECK(f.clean());
     std::filesystem::remove_all(dir);
 }

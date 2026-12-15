@@ -8,6 +8,7 @@
 #include "gt4r/race/race_display.h"
 #include "gt4r/race/strobe.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -71,7 +72,8 @@ struct HudState {
     float opacity = 1;                // of the whole display
     // The panels' smaller parts.
     float lateral_g = 0;              // the G meter's value in g: the sideways push felt (+ right: the point to the right)
-    float throttle = 0, brake = 0;    // the pedals, 0..1
+    float throttle = 0, brake = 0, clutch = 0; // the pedals, 0..1 (the clutch: how far it is pressed in)
+    bool clutch_shown = false;        // a clutch is bound and the gearbox is manual: its bar under the speed
     int suggested_gear = -1;          // the gear the car's driver would take for the corner ahead (-1 none)
     bool suggested_blink = false;     // the driver is braking for it (D +0x41): the suggested gear blinks
     bool shift_lamp = false;          // the engine past the gearbox's up-shift revolutions: the shift lamp blinks
@@ -157,7 +159,10 @@ public:
         float scale = 1;    // the placed picture's scale
         float opacity = 1;
     };
-    void draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals = nullptr);
+    // `on_externals`, if set, is called with the movie's external pictures (such as the result rows' car icons) at its
+    // last external's place in the draw list: what the movie draws after it (its fade-out) is drawn over them.
+    void draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals = nullptr,
+                    const std::function<void(std::span<const MovieExternal>)>& on_externals = {});
     // A movie's text field whose words are cut to its box's width with "..." (the Race Monitor's car names: 0x3DA668
     // fits them with 0x48F790 to the field's width).
     void fit_field(const race::StrobeMovie::TextField* field) { fitted_fields_.insert(field); }

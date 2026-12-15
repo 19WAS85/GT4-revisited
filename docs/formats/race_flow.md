@@ -53,6 +53,9 @@ speed (K +0xF884 distance < 0 and K +0xF886 km/h != 0; `DynamicsConductorSingleP
   start: the camera swinging round the player's car while 3, 2, 1 appear).
 - At the signal the middle message `RaceStart` (the race text table's word +0x12C) in font
   `FC_48`, shown 1.0 s with a 0.15 s fade (`RaceDisplay::vf40` 0x3A1488).
+- The count follows the race's count plus the car's own start count (0x34C1C8; below, "The held starts"), so a
+  mission's car that waits on after the race's count keeps counting its seconds; the beeps, START and the racing
+  music follow the player's own release.
 
 ### Which start a course has (`race/start_rule.*`)
 
@@ -94,6 +97,9 @@ is 3 s at the start's speed short of the line; a car already past the line (a se
 between 3.68 and 4.18 s in the original's picture, 3.85 s here; mission 1 has none. ✔ Against the original's Tsukuba start (the field at 50 mph,
 the clock starting during the last shot, the player's view about 1.5 s later, the line 4.2 s after the clock's
 start at 56 mph): here (the Ford Ka '01, 6 cars) the view at 1.62 s, the line at 4.47 s and 55 mph.
+The view button does nothing while the opening shots run (✔ the original's night Special Stage Route 5,
+reference/19-courses3 `ssr5_night_start_chase.mp4`: Select pressed under the shots, the race came up in the
+nose view all the same).
 **The held starts** (missions): K +0xCBFC + 4 i, car i's start count,
 is set by vf28 to 60 x the event's seconds for the place (CFG +0x60 + 2 i, K +0xF878; 0 in a rolling start);
 the conductor's step (0x34DB30) holds every car while the start's count runs (0x34C210: F +0x4BC = 1, the
@@ -226,8 +232,10 @@ field it draws (`menu::record_championship_field`), `GameState::suspend_series` 
 mode 2, the replay of the last run: the replay's start shots round the car, then the course's replay cameras, with no race
 display; before the first run, the test's demonstration under the same cameras (✔ the original on a console: the B-1 page,
 Best 0'00.000, over the Demio on the Test Course). In PCSX2 that page is black, and "View a demo run" does nothing before a
-run: the demonstration's recording is not there to play under the emulator. Ours plays the recording again from its start
-when it ends, not heard. The license's camera (RaceLicense::vf40
+run: the demonstration's recording is not there to play under the emulator. The demonstration runs in mode 2 as well,
+under the replay's opening shots (slot 53, `replay_start_camera1`), and the test's staff at the stopping box are drawn
+only in the modes below 2 (`RaceLicense::vf141` 0x3BC868), so neither the replay nor the demonstration shows them. Ours
+plays the recording again from its start when it ends, not heard; the page's music keeps playing. The license's camera (RaceLicense::vf40
 0x3BC350) is put in mode 5 (the scenic shots) only while the demonstration's flag (+0x24EE0, set by 0x3BC5A8 from
 0x11D270's `quick` page, which runs the race in mode 4) is up. ✔ The original's B-1 page after a run (05-gtmode `license_b1_test_run_fail.mp4` from 124 s: close-ups
 of the car on its start, then the shot from the stopping box up the straight; 11-license-tt `b1_page_after_pass.png`).
@@ -796,4 +804,4 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | 2 Player Battle: the sound | `audio/race_sound.*` `set_more_cameras` | GT4's rule (0x398B70, 0x3B5E80) in the engine's mixer | |
 | A-spec points | `race/aspec_points.*`, `RaceWorld::aspec_points`, `fill` | GT4 (0x3C0FF8, 0x3C1220, 0x39C570, 0x39C6D0) | |
 | A standing start's opening: the course's logo, the display held back | `screen_race.cpp` `opening_display`, `opening_logo`; `race_hud.cpp` | GT4 (RaceDisplay::vf29 0x39BE08 → 0x39C188, race_display.md "The race's opening") | the middle message's and the timed lines' parts of it; B-spec's display |
-| Not built | | cone shadows | |
+| Cone and board shadows | `course_scene.cpp` `CourseScene::add_items` | GT4 (0x3E4A28, 0x3E4968, 0x3E50E0; [course.md](course.md) "Cones and boards") | how the shadow factor becomes opacity |

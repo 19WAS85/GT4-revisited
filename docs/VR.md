@@ -66,9 +66,16 @@ The engine's `car_windows` (its game's tinted glass) has nothing to do here.
 The engine's `xr::Settings` (its docs/dev/VR.md "Settings"): Races (on the screen / in 3D), In-car view (turns with the car /
 level horizon), Your car in the in-car view, Steering (thumbstick / both grips as a wheel) and its rotation, the screen's and
 the race display's size and distance, In-car seat (middle, left, right, the car's driver's) and how far aside, the seat's
-height and reach, the refresh rate, the eyes' resolution, Recenter view (F9). On a PC with more than one kind of VR software,
+height and reach, the refresh rate, the eyes' resolution, Window during a race (desktops: `window_crop`, below), Recenter
+view (F9). On a PC with more than one kind of VR software,
 Headset software. In a headset the display's rows a headset decides (Screen, VSync, Frame rate, Gamma, 3D resolution, Dynamic
 resolution) show "The headset's".
+
+In a race in 3D, the computer's window shows the left eye's picture under the race display. An eye's lens is off center,
+so the middle of that picture points to the left (about 14 degrees on a Valve Index). **Window during a race** (`[vr]
+window_crop`): Centered where you look (the default) puts the direction the head faces at the window's center and shows the
+widest view about it that the eye's picture holds, worked out from the headset's own lens each frame; The left eye's whole
+picture shows all of it. Near things (the dashboard, the wheel) still sit a little to the side, as the left eye sees them.
 
 ## Building
 

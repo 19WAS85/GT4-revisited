@@ -57,7 +57,7 @@ class DriverModels {
 public:
     // `keep`: the models are handed to it instead of being sent to the GPU now (a car built away from
     // the GPU's thread); otherwise null.
-    using Keep = std::vector<std::pair<std::unique_ptr<render::GpuModel>*, gt3r::scene::Model>>;
+    using Keep = std::vector<std::pair<std::unique_ptr<render::GpuModel>*, render::GpuModel::Prepared>>;
     // Throws FormatError.
     DriverModels(render::GpuContext& ctx, ByteSpan set, const std::string& name, Keep* keep = nullptr);
     const std::vector<DriverPart>& parts() const { return parts_; }

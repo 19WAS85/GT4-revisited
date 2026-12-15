@@ -18,6 +18,8 @@
 //   texture_compression = off ; on: GPU block-compress large (>= 512x512) static model textures (BC7 / ASTC 4x4 / BC3)
 //   render_scale = auto      ; auto | 0.5 .. 4.0, the 3D views' size beside the screen's
 //   dynamic_resolution = off ; on: lowered to keep the frame rate (phones and tablets: on)
+//   smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller: the tire smoke on the courses whose data divides
+//                            ; its picture (course::smoke_picture_division), at the view's size or a quarter of its width and height
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
 //   menu_models = screen     ; screen (the 3D resolution, render_scale) | console (640x448): the cars and prizes in the menus
 //   gpu = auto               ; auto | gles | gles_driver | off (the 2D pages only); taken at the start
@@ -48,6 +50,11 @@ enum class Stretch { Automatic, On, Off };
 // The race cars' models: the game's choice by their size on screen, more than that while the frame rate holds, or every car's
 // nearest model in every view (the shared engine's render::CarDetail, render/detail_budget.h).
 using CarDetail = gt3r::render::CarDetail;
+// The tire smoke's picture on the courses whose data divides it (Env0 +0x914 / +0x91C over 1, course::smoke_picture_division): drawn
+// straight into the view (Full), or off screen at a quarter of the view's width and height (Smaller, less work for the GPU where the
+// smoke covers the picture). Automatic: Smaller on phones and tablets, Full elsewhere (smaller_smoke).
+enum class SmokePicture { Automatic, Full, Smaller };
+bool smaller_smoke(SmokePicture s, bool mobile);
 // Course draw distance in races: Original follows the disc's Vls0 visibility lists and far plane;
 // Unlimited draws all active-course static scenery nodes (with mutually exclusive LOD proxies
 // suppressed) and raises the far plane and gadget cull distance.
@@ -69,6 +76,7 @@ struct Video {
     DrawDistance draw_distance = DrawDistance::Original; // (taken at each picture)
     int msaa = gt3r::platform::default_msaa(gt3r::platform::is_mobile()), anisotropy = 4;
     std::optional<float> render_scale; // none: automatic
+    SmokePicture smoke_picture = SmokePicture::Automatic; // (taken at each picture)
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
     // A two-player race's halves: one above the other, or side by side (a picture narrower than 16:9: above each other all the same).

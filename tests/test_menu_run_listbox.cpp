@@ -119,3 +119,74 @@ TEST(menu_list_box_rows_scroll_and_callbacks) {
     for (const std::string& t : told) updated = updated || t == "update 18";
     CHECK(updated);
 }
+
+// Event queue priority (0x28EB38) and widget-removal event purging (mWidget::vf65, 0x263428 -> 0x250BF8):
+// a default-priority (0) script event pushed while update_callback (priority 20) is queued runs first,
+// and removing the list widget or closing its page drops any pending list callbacks before they run.
+TEST(menu_list_box_callback_priority_and_purge) {
+    // 1. Default-priority (0) event preempts an already-queued update_callback (priority 20) and,
+    //    when it removes the list via removeChild, the stale update_callback never runs.
+    {
+        menu::Runtime rt(no_files());
+        const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(kLayout)))->child("Top");
+        script::Vm& vm = rt.vm();
+        rt.open_page(top, true);
+        const std::shared_ptr<menu::LiveWidget> list = top->child("List");
+        const Value lv = menu::widget_value(list);
+        std::vector<std::string> order;
+        assign(vm, lv, "update_callback", native([&](script::Vm&, script::Args) {
+                   order.push_back("update");
+                   return Value{};
+               }));
+        call(vm, lv, "setItemTemplate", {rt.context(), menu::widget_value(top->child("Row"))});
+        call(vm, lv, "setItemCount", {Value::integer(3)});
+        rt.settle();
+        // Queue update_callback (priority 20) before a normal-priority (0) event, and test order.
+        rt.queue_function(vm.attribute(lv, "update_callback"), {rt.context(), Value::array({Value::integer(0)})}, "update", 20, list);
+        rt.queue_function(native([&](script::Vm&, script::Args) {
+                              order.push_back("high-1");
+                              return Value{};
+                          }),
+                          {}, "high-1");
+        rt.queue_function(native([&](script::Vm&, script::Args) {
+                              order.push_back("high-2");
+                              return Value{};
+                          }),
+                          {}, "high-2");
+        rt.settle();
+        CHECK(order.size() == 3 && order[0] == "high-1" && order[1] == "high-2" && order[2] == "update");
+
+        // Same setup, except the priority-0 event removes the list widget before update_callback runs.
+        order.clear();
+        rt.queue_function(vm.attribute(lv, "update_callback"), {rt.context(), Value::array({Value::integer(0)})}, "update", 20, list);
+        rt.queue_function(native([&](script::Vm& v, script::Args) {
+                              order.push_back("remove");
+                              call(v, menu::widget_value(top), "removeChild", {rt.context(), lv});
+                              return Value{};
+                          }),
+                          {}, "remove");
+        rt.settle();
+        CHECK(order.size() == 1 && order[0] == "remove");
+    }
+    // 2. Closing a page (close_page) drops pending list callbacks targeting widgets on that page.
+    {
+        menu::Runtime rt(no_files());
+        const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(kLayout)))->child("Top");
+        script::Vm& vm = rt.vm();
+        rt.open_page(top, true);
+        const std::shared_ptr<menu::LiveWidget> list = top->child("List");
+        const Value lv = menu::widget_value(list);
+        bool ran = false;
+        assign(vm, lv, "update_callback", native([&](script::Vm&, script::Args) {
+                   ran = true;
+                   return Value{};
+               }));
+        call(vm, lv, "setItemTemplate", {rt.context(), menu::widget_value(top->child("Row"))});
+        call(vm, lv, "setItemCount", {Value::integer(3)});
+        rt.settle();
+        rt.queue_function(vm.attribute(lv, "update_callback"), {rt.context(), Value::array({Value::integer(0)})}, "update", 20, list);
+        rt.close_page(top);
+        rt.settle();
+        CHECK(!ran);
+    }
+}

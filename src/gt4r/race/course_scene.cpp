@@ -1,4 +1,5 @@
 #include "gt4r/race/course_scene.h"
+#include "gt4r/race/car_light.h"
 #include "gt4r/race/gadget_bodies.h"
 #include "gt4r/race/picture_scale.h"
 
@@ -29,6 +30,42 @@ float rd_float(ByteSpan d, size_t o) {
     float f;
     std::memcpy(&f, &v, 4);
     return f;
+}
+
+std::unique_ptr<render::GpuModel> make_env_highlight_model(render::GpuContext& ctx, const std::array<float, 4>& rgba, float color_scale) {
+    if (rgba[3] <= 0 || (rgba[0] <= 0 && rgba[1] <= 0 && rgba[2] <= 0)) return nullptr;
+    const float gain = engine_multiplies_picture() ? 1.0f : color_scale;
+    auto byte = [&](float v) { return u32(std::clamp(int(std::lround(std::clamp(v, 0.0f, 1.0f) * gain * 255.0f)), 0, 255)); };
+    const u32 rgb = byte(rgba[0]) | (byte(rgba[1]) << 8) | (byte(rgba[2]) << 16);
+    scene::Model m;
+    m.name = "env_car_light";
+    scene::Mesh mesh;
+    constexpr int kSegments = 10; // matches 0x38F408's 10-sided radial fan
+    constexpr float kTwoPi = 6.283185307f;
+    mesh.vertices.reserve(kSegments + 1);
+    mesh.indices.reserve(kSegments * 3);
+    scene::Vertex center{};
+    center.normal[2] = 1.0f;
+    center.color = rgb | (255u << 24);
+    mesh.vertices.push_back(center);
+    for (int i = 0; i < kSegments; ++i) {
+        const float a = kTwoPi * float(i) / float(kSegments);
+        scene::Vertex v{};
+        v.pos[0] = std::cos(a), v.pos[1] = std::sin(a);
+        v.normal[2] = 1.0f;
+        v.color = rgb; // alpha = 0 at rim
+        mesh.vertices.push_back(v);
+        mesh.indices.push_back(0);
+        mesh.indices.push_back(u32(i + 1));
+        mesh.indices.push_back(u32((i + 1) % kSegments + 1));
+    }
+    scene::Primitive p;
+    p.first_index = 0;
+    p.index_count = u32(mesh.indices.size());
+    p.flags = scene::kUnlit | scene::kAdditive | scene::kNoDepthWrite | scene::kDoubleSided;
+    mesh.primitives.push_back(p);
+    m.meshes.push_back(std::move(mesh));
+    return std::make_unique<render::GpuModel>(ctx, m);
 }
 } // namespace
 
@@ -184,6 +221,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     env_ = gt3r::race::SunParams::from_env0(env);
     color_scale_ = course::scenery_color_scale(env);
     scenery_fix_ = course::scenery_multiply_fix(env);
+    smoke_division_ = course::smoke_picture_division(env);
     if (std::optional<course::Runway> road = course::course_road(file_, data_)) road_ = std::move(*road); // (RNW4, or Prologue's GTRW)
 
     scene::Model scenery;
@@ -297,6 +335,9 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     }
     env_scenery_ = build(ctx, course::kSlotEnvironment, name + "/env", false, false, nullptr, nullptr, true);
     env_sky_ = build(ctx, course::kSlotEnvSky, name + "/env_sky", false, false, nullptr, nullptr, false, reflection_sky_lids_first);
+    if (!road_.lamps.empty())
+        for (size_t i = 0; i < 4; ++i)
+            if (env_.lamps[i].disc_size > 0) env_highlight_models_[i] = make_env_highlight_model(ctx, env_.lamps[i].disc_rgba, color_scale_);
 
     vis_[size_t(View::Race)] = gt3r::course::Visibility::parse(file_.section(data_, course::kSlotWorldVis));
     vis_[size_t(View::Mirror)] = gt3r::course::Visibility::parse(file_.section(data_, course::kSlotWorldVis + 1));
@@ -1048,9 +1089,16 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
         it.guard_band = true;
         items.push_back(it);
     }
-    // The cones and boards near the camera (lit by the course's lights, 🔎 scene light 0 in the
+    // The cones and boards near the camera (lit by the course's lights, scene light 0 in the
     // program), each kind's shape at its place and turn.
-    if (gadget_model_ && !mirror)
+    if (gadget_model_ && !mirror) {
+        // Cone shadows: gated by scene light 0 (Env0 +0x10 bit 11: 0x33ED2C, 0x340174) and projected along
+        // -scene_light0_dir (Env0 +0xAD0 -> 0x3E50E0 -> 0x3E4968). Normalize L so grazing threshold -0.05 is
+        // scale-invariant (e.g. Laguna's |scene_light0_dir| ~= 0.047).
+        const bool cone_shadows = (env_.scene_light_mask & 1) != 0 && !gadget_shadow_nodes_.empty();
+        const render::Vec3 raw_l{-env_.scene_light0_dir[0], -env_.scene_light0_dir[1], -env_.scene_light0_dir[2]};
+        const float l_len = render::length(raw_l);
+        const render::Vec3 shadow_l = l_len > 1e-6f ? raw_l * (1.0f / l_len) : render::Vec3{0, -1, 0};
         for (size_t g = 0; g < gadgets_.placements.size(); ++g) {
             const Gadgets::Placement& p = gadgets_.placements[g];
             if (p.kind < 0 || size_t(p.kind) >= gadget_nodes_.size()) continue;
@@ -1088,17 +1136,14 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
                         for (const course::Vec3& h : k.hull) low = std::min(low, h.y);
                 if (l.plane[0] * pos.x + l.plane[1] * (pos.y + low) + l.plane[2] * pos.z + l.plane[3] > 0.3f) l.plane = {0, 1, 0, -(pos.y + low)};
             }
-            if (env_.has_shadow && size_t(p.kind) < gadget_shadow_nodes_.size()) {
+            if (cone_shadows && size_t(p.kind) < gadget_shadow_nodes_.size()) {
                 // Its shadow: the kind's second model thrown onto the road's plane along the light (0x3E4968), as strong as the
-                // light there makes it (0x3983E0).
-                constexpr float kRad = 3.14159265f / 180;
-                const float el = -env_.shadow_elev * kRad, az = -env_.shadow_az * kRad;
-                const render::Vec3 L{std::sin(az) * std::cos(el) * env_.shadow_len, -1, std::cos(az) * std::cos(el) * env_.shadow_len};
-                const float nl = l.plane[0] * L.x + l.plane[1] * L.y + l.plane[2] * L.z;
+                // light there makes it (0x3983E0 -> 0x4A60E0).
+                const float nl = l.plane[0] * shadow_l.x + l.plane[1] * shadow_l.y + l.plane[2] * shadow_l.z;
                 if (nl < -0.05f) {
                     // p - L (n . p + d) / (n . L)
                     render::Mat4 flat;
-                    const float Lv[3] = {L.x, L.y, L.z};
+                    const float Lv[3] = {shadow_l.x, shadow_l.y, shadow_l.z};
                     for (int i = 0; i < 3; ++i) {
                         for (int j = 0; j < 3; ++j) flat.at(i, j) = (i == j ? 1.0f : 0.0f) - Lv[i] * l.plane[size_t(j)] / nl;
                         flat.at(i, 3) = -Lv[i] * l.plane[3] / nl;
@@ -1106,7 +1151,7 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
                     flat.at(1, 3) += 0.005f;
                     render::DrawItem sh{gadget_model_.get(), flat * at, 0};
                     sh.nodes = &gadget_shadow_nodes_[size_t(p.kind)];
-                    sh.alpha = std::min(env_.shadow_factor(l.sun, l.sky) / std::max(color_scale_, 1.0f), 1.0f);
+                    sh.alpha = std::max(env_.shadow_factor(l.sun, l.sky), 0.0f);
                     items.push_back(sh);
                 }
             }
@@ -1117,6 +1162,7 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
                 for (int k = 0; k < 3; ++k) it.light_scale[k] = env_.light_scale(l.sun, l.sky)[size_t(k)];
             items.push_back(it);
         }
+    }
     if (fade)
         for (const gt3r::race::SceneryFade::Group& g : fade->faded()) {
             if (g.nodes.empty()) continue;
@@ -1176,6 +1222,42 @@ bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const rend
             }
     }
     return true;
+}
+
+void CourseScene::add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const {
+    if (light.highlight_count <= 0) return;
+    constexpr float kPlaceDist = 2.0f; // > 0.1 m env-cube near plane and nearer than overhead lamps
+    for (int i = 0; i < light.highlight_count; ++i) {
+        const CarLight::Highlight& h = light.highlights[size_t(i)];
+        if (h.type < 0 || h.type >= 4 || h.alpha <= 0 || h.size <= 0) continue;
+        const render::GpuModel* model = env_highlight_models_[size_t(h.type)].get();
+        if (!model) continue;
+        const float weight = std::clamp(env_.lamps[size_t(h.type)].disc_rgba[3] * h.alpha, 0.0f, 255.0f / 128.0f);
+        if (weight <= 0) continue;
+        const render::Vec3 delta = render::Vec3{h.pos.x, h.pos.y, h.pos.z} - eye;
+        const float dist = render::length(delta);
+        if (dist < 1e-3f) continue;
+        const render::Vec3 dir = delta * (1.0f / dist);
+        // 0x38F5D0 / 0x38F408 draws a disc of radius disc_size / dist in the sphere map (r = sin(theta / 2)).
+        const float half_angle = std::min(2.0f * std::asin(std::min(h.size / dist, 0.85f)), 1.4f);
+        const float rad = kPlaceDist * std::sin(half_angle);
+        const render::Vec3 c = eye + dir * (kPlaceDist * std::cos(half_angle));
+        const render::Vec3 ref = std::fabs(dir.y) < 0.9f ? render::Vec3{0, 1, 0} : render::Vec3{1, 0, 0};
+        const render::Vec3 right = render::normalize(render::cross(ref, dir));
+        const render::Vec3 up = render::cross(dir, right);
+        render::Mat4 xform;
+        for (int r = 0; r < 3; ++r) {
+            xform.at(r, 0) = (&right.x)[r] * rad;
+            xform.at(r, 1) = (&up.x)[r] * rad;
+            xform.at(r, 2) = (&dir.x)[r] * rad;
+            xform.at(r, 3) = (&c.x)[r];
+        }
+        render::DrawItem it{model, xform, 0};
+        it.no_fog = true;
+        it.alpha = std::min(weight, 1.0f);
+        it.tint = weight > 1.0f ? weight : 1.0f;
+        items.push_back(it);
+    }
 }
 
 } // namespace gt4r::race

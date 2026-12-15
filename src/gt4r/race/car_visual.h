@@ -160,8 +160,12 @@ public:
     static std::unique_ptr<CarVisual> make_unuploaded(render::GpuContext& ctx, ByteSpan car_file, ByteSpan pat, const CarSpec& spec,
                                                       const Options& opt, const std::string& name);
     void upload();
-    // One model of them; true while more are left (the menus send a few a picture).
+    // A piece of them (a model's buffers or one of its textures: GpuModel::step); true while more are left (the menus
+    // send what fits in a few ms a picture).
     bool upload_one();
+    // Submits what upload_one() has staged of the model under way (GpuModel::flush): after the last upload_one() of a
+    // picture, so that a texture another car shares from it already has its texels.
+    void flush_upload();
 
     // The shadow's look on this course (the environment block's values).
     struct Shadow {
@@ -192,6 +196,9 @@ public:
     void set_shadow_shear(const render::Vec3& shear) { shadow_look_.shear = shear; }
     // The thrown shape writing depth only (Shadow::depth_pass; null without it): drawn with the cast shadow's transform.
     const render::GpuModel* shadow_depth_model() const { return shadow_depth_.get(); }
+    // The car's caster in the optional lighting's shadow maps (null: none): the most detailed level's body, windows and
+    // wing in one mesh, without antennas, wires and mirrors.
+    const render::GpuModel* csm_body_model() const { return csm_body_.get(); }
     // The road the car drives on (null: none, as on the menus' stage). With it the shadows, the exhaust flames' glow and a
     // wet road's reflection lie on the road under the wheels, a car in the air too; without it on the plane through the
     // tires' lowest points. It must outlive the drawing.
@@ -272,8 +279,11 @@ public:
     };
     static constexpr float kShadowDepthBias = 0.008f;
     // `light`: the light it stands in (null: the course's, in full). `view`: a race's view (null: no depth bias).
+    // `skip_headlamp_pool`: without the headlamps' light on the road. `skip_cast_shadow`: without the body's thrown
+    // shape (the shadow maps stand in for it), the shadow under the car at 0.85.
     void add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light = nullptr,
-                          const ShadowView* view = nullptr) const;
+                          const ShadowView* view = nullptr, bool skip_headlamp_pool = false,
+                          bool skip_cast_shadow = false) const;
 
     // The model's frame in course space for a state: the body as drawn.
     render::Mat4 body_matrix(const CarState& s) const;
@@ -333,7 +343,9 @@ private:
     // A model to the GPU now, or kept for upload() when made by make_unuploaded. `prepared`: its reflections weighed and
     // its textures shared already.
     void to_gpu(std::unique_ptr<render::GpuModel>& slot, gt3r::scene::Model m, bool prepared = false);
-    std::vector<std::pair<std::unique_ptr<render::GpuModel>*, gt3r::scene::Model>> unuploaded_;
+    // (made ready for the GPU where the car is built: GpuModel::prepare)
+    std::vector<std::pair<std::unique_ptr<render::GpuModel>*, render::GpuModel::Prepared>> unuploaded_;
+    std::unique_ptr<render::GpuModel> uploading_; // the first of them, while upload_one() sends it
     CarSpec spec_;
     std::array<std::unique_ptr<render::GpuModel>, 2> body_;        // [brake lamps lit]
     std::array<std::unique_ptr<render::GpuModel>, 4> brakes_;      // the brake parts per wheel
@@ -360,6 +372,7 @@ private:
     std::array<gt3r::scene::Model, 3> shadow_src_;
     std::array<std::unique_ptr<render::GpuModel>, 3> shadow_;
     std::unique_ptr<render::GpuModel> shadow_depth_;
+    std::unique_ptr<render::GpuModel> csm_body_;
     // The thrown shape in each lamp record's shadow color (Shadow::lamps): `lamp_shadow_of_[type]` indexes `lamp_shadows_`
     // (-1: the course's own, shadow_[0]).
     std::vector<std::unique_ptr<render::GpuModel>> lamp_shadows_;

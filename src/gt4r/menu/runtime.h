@@ -208,6 +208,8 @@ public:
     // when it did not settle.
     bool settle(int max_frames = 600);
     bool idle() const;
+    // True while any non-looping script task is still running or waiting (ignores queued events/watchers).
+    bool script_running() const;
 
     // After the scripts ended the project (`context.finish()`):
     bool finished() const { return finished_; }
@@ -295,8 +297,11 @@ public:
     // A widget's script function queued as an event (run after the event being dispatched);
     // nothing when the widget has no such function.
     void queue_call(LiveWidget& w, const std::string& name, std::vector<script::Value> args);
-    // A function value queued the same way (a list box's callbacks).
-    void queue_function(const script::Value& callee, std::vector<script::Value> args, std::string what);
+    // A function value queued the same way (a list box's callbacks, with their priority and target widget).
+    void queue_function(const script::Value& callee, std::vector<script::Value> args, std::string what,
+                        int priority = 0, std::weak_ptr<LiveWidget> widget = {});
+    // Drops queued events targeting `w` or any of its descendants (mWidget::vf65, 0x263428 -> 0x250BF8).
+    void remove_events_for(const LiveWidget& w);
     void flush_key_events();
     void enter_event_loop();
     void leave_event_loop();
@@ -349,11 +354,16 @@ private:
         Key key = Key::Accept;
         bool release = false;                      // a Key let go
         bool repeat = false;                       // a Key still held
+        int priority = 0;                          // mEvent +0x14: lower runs first (0 default, 10 visible/focus, 20 update)
+        u64 seq = 0;                               // mEvent +0x10: FIFO within equal priority
+        std::weak_ptr<LiveWidget> widget;          // mEvent +0x1C: target widget (0x28EA70)
+        bool targeted = false;                     // queued with a target widget
         script::Value value;                       // an MScriptEvent / MFunctionEvent
         script::Value callee;                      // a Call's
         std::vector<script::Value> args;
         std::string what;
     };
+    void enqueue(Event e);
     void install_natives();
     void mark_focus(LiveWidget& page);
     void queue_focus_events();
@@ -396,6 +406,7 @@ private:
     std::vector<std::shared_ptr<LiveWidget>> pages_;
     script::Value render_context_, update_context_;
     std::deque<Event> events_;
+    u64 next_event_seq_ = 0;
     std::vector<Running> running_; // the event thread's calls: the last is the one running
     std::vector<std::weak_ptr<script::Heap>> actors_;
     std::vector<std::shared_ptr<Object>> watchers_;

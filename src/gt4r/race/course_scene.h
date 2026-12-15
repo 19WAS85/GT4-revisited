@@ -28,6 +28,7 @@
 
 namespace gt4r::race {
 
+struct CarLight;
 namespace render = gt3r::render;
 
 // Per-node bounds and triangle count used to detect mutually exclusive LOD proxy meshes
@@ -124,6 +125,8 @@ public:
     // weight (null: the list as it is). False when the course has neither.
     bool add_env_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, const render::Mat4& sky_rotation,
                        gt3r::race::SceneryFade* fade = nullptr, float dt = 0) const;
+    // The course lamps' highlights in the cars' reflection picture (0x38F5D0): up to six additive radial discs from `light`.
+    void add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const;
 
     // The course's animated models (flags, people who step back from the road): the start of a
     // race, a step of it, and once per drawn frame their shapes as they are now (with the colors below).
@@ -174,6 +177,9 @@ public:
     // The weight of the frame's second multiply, on the sky, the backdrop, the scenery and the road's reflection (Env0 +0x3C,
     // course::scenery_multiply_fix): 127 on the disc's courses.
     int scenery_fix() const { return scenery_fix_; }
+    // The division of the course's smaller picture of the tire smoke (course::smoke_picture_division, Env0 +0x914 / +0x91C): 2 on
+    // `ss_gion` and `tsukuba_wet`, 1 elsewhere. Over 1, [video] smoke_picture smaller draws the smoke at a quarter of the view's size.
+    int smoke_division() const { return smoke_division_; }
     const course::Runway& road() const { return road_; }
     // The cones and boards where the road file puts them (still: ❓ the program knocks them about).
     const Gadgets& gadgets() const { return gadgets_; }
@@ -223,6 +229,7 @@ private:
     gt3r::race::SunParams env_;
     float color_scale_ = 1;
     int scenery_fix_ = 128;
+    int smoke_division_ = 1;
     mutable AnimatedSet animated_; // the scenery's (its shapes made as views ask for them: make_animated)
     AnimatedSet animated_sky_;     // the sky's (aeroplanes and their trails)
     gt3r::race::ClutAnimations clut_animations_; // the scenery's, the backdrop's, the sky's and the reflection picture's
@@ -230,6 +237,7 @@ private:
     float reflection_gain_ = 1;
     std::unique_ptr<render::GpuModel> reflection_sky_;
     std::unique_ptr<render::GpuModel> scenery_, line_, after_, backdrop_, sky_, mirror_sky_, env_scenery_, env_sky_;
+    std::array<std::unique_ptr<render::GpuModel>, 4> env_highlight_models_;
     bool line_shown_ = false, line_in_mirror_ = false;
     Gadgets gadgets_;
     const class GadgetBodies* gadget_bodies_ = nullptr;

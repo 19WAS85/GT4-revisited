@@ -66,7 +66,4 @@ private:
     std::vector<Status> statuses_;
 };
 
-// A maker's name as a car file's `maker` is matched (lower case, no spaces, dashes, dots or underscores).
-std::string maker_match_key(std::string_view name);
-
 } // namespace gt4r::db
