@@ -2045,9 +2045,11 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     s.far = far;
 
     m.pit_shown = int(focus);
-    if (first_view) {
+    if (first_view && !(lens_ && lens_->same_frame)) {
         course_->upload_animations(cars);
         m.billboards.clut_animations().upload(), m.wet.clut_animations().upload();
+    }
+    if (first_view) {
         for (Impl::MovingDriver& d : m.drivers) d.posed = false;
     }
     // (A photo's pictures take their lists whole: a step of the fade's whole time.) Unlimited draw distance fades its own lists
@@ -2350,6 +2352,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     const gt3r::race::Occluder& occluder = course_->occluder();
     const size_t n = cars_hidden_ ? 0 : std::min(cars.size(), car_visuals_.size());
     effects_.apply(o, pose, proj, effect_view_, effect_settings_, far);
+    const gt3r::render::ScreenBatch* const effects_vignette = o.vignette;
     // The optional passes once their pipelines are built (App::prepare_rendering_passes); the original's picture until then.
     if (o.cinema.any() && app_.gpu()) app_.gpu()->prepare_cinema();
     if (!app_.gpu() || !app_.gpu()->cinema_ready())
@@ -2478,7 +2481,12 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     const int osp = course_->smoke_division() > 1 && settings::smaller_smoke(app_.video().smoke_picture, gt3r::platform::is_mobile()) ? 4 : 0;
     o.offscreen_particles = osp;
     o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
-    if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate;
+    if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate, o.accumulate_quiet = lens_->quiet;
+    if (lens_ && lens_->video) {
+        o.vignette = effects_vignette; // (the replay's own: not a lens's)
+        o.cinema.bokeh_dof = false, o.cinema.auto_dof_focus = 0, o.cinema.motion_blur = false;
+        o.trail = 0, o.keep_last = keep_last_;
+    }
     if (export_height_ > 0 && &view3d == m.views[0].view.get() && rect.h > 0) {
         o.fixed_height = export_height_;
         o.fixed_width = (int(std::lround(double(export_height_) * rect.w / rect.h)) + 1) & ~1;

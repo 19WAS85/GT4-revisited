@@ -484,6 +484,16 @@ public:
         gt3r::render::Mat4 after = gt3r::render::Mat4::identity();
         float jitter_x = 0, jitter_y = 0;
         gt3r::render::DrawOptions::Accumulate accumulate = gt3r::render::DrawOptions::Accumulate::Off;
+        // Add only: the picture joins the mean and nothing goes to the screen (DrawOptions::accumulate_quiet): a video export's
+        // renders but the frame's last.
+        bool quiet = false;
+        // A video export's render (screen_race.cpp): its renders' own shutter and lens make the motion blur and the depth of
+        // field, so the passes that fake them are off (the depth of field's, the bokeh one, the shutter blur, the trail).
+        bool video = false;
+        // A video export's renders after its frame's first: the course's animated models keep the pose of the frame's first
+        // render, their draw scripts (the people's and flags' loops) run once a frame as the game's drawing runs them, not once
+        // a render.
+        bool same_frame = false;
         bool full_detail = false;
         // The wheels drawn still, without their turning pictures or a showroom rim's turned copies (CarVisual::add_items at
         // step 0): the photo's own shutter blurs them, by the cars' places across its time (ours, both photo modes).
