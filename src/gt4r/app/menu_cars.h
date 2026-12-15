@@ -131,7 +131,7 @@ private:
     SDL_Texture* behind_ = nullptr;
     std::unique_ptr<gt3r::render::View3D> view_;
     std::unique_ptr<gt3r::render::View3D> mirror_view_; // the cars' mirrored copies (`mirror`)
-    Target mirror_target_; // its picture, added to the page (no render-target switch; 640x480 1-sample on mobile)
+    Target mirror_target_; // its picture, added to the page (on phones and tablets at most 640 x 480, one sample)
     std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel
     std::map<const menu::LiveWidget*, Face> faces_;
     u64 frame_ = 0, motion_frame_ = 0;
@@ -158,9 +158,9 @@ private:
     std::vector<u32> env_pixels_;
     SDL_GPUTexture* env_picture_ = nullptr;
     u64 env_made_ = 0; // the picture it was last made in
-    Target stage_target_;        // the backdrops' picture (640x480 1-sample on mobile, full resolution + MSAA on desktop)
+    Target stage_target_;        // the backdrops' picture (the page's size with MSAA; on phones and tablets at most 640 x 480, one sample)
     Target focus_targets_[2];    // its blurred 320x224 copies (1-sample)
-    Target shadow_target_;       // the stage's soft thrown shadow on mobile (640x480, 1-sample)
+    Target shadow_target_;       // the stage's thrown shadow on phones and tablets (640 x 480, one sample)
     std::vector<gt3r::render::DrawItem> shadow_items_;
     // The car-selection stage: its backdrops (menu/select/bg.mdl's models), camera and light
     // motions, and its time.

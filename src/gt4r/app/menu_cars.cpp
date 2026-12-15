@@ -697,9 +697,9 @@ bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
                               const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd) {
     if (!app_.gpu()) return false;
     if (!stage_view_) stage_view_ = std::make_unique<render::View3D>(*app_.gpu());
-    // The backdrop is soft-focused behind the car: rendered without breaking the 2D swapchain render pass, then
-    // box-downsampled and blurred in GPU passes (320 x 224, 7-tap Gaussian sigma 2.5). On mobile, cap the sharp
-    // backdrop at the original's 640 x 480 and 1-sample; on desktop keep full page resolution and MSAA.
+    // The soft focus: the backdrops drawn into a picture of their own, box-downsampled to 320 x 224 and blurred there
+    // across and then down (7 taps, Gaussian sigma 2.5 pixels), all in GPU passes. The sharp picture is the page's size
+    // with MSAA on desktop; on phones and tablets at most 640 x 480, one sample.
     const bool mobile = gt3r::platform::is_mobile();
     constexpr int kW = 320, kH = 224;
     const int rw = std::max(1, int(page_rect.w + 0.5f));
@@ -928,12 +928,13 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     c->visual->set_shadow_shear(shear);
     items_.clear();
     // The backdrops' picture stands under the car's, whose own alpha fades only the car and its shadow (0x1D6378).
-    // Record the backdrop + blur passes and the 1-sample stage shadow into one command buffer, submit it once,
-    // and only then queue the 2D SDL_RenderTexture composites so the GPU textures are always submitted first.
+    // The backdrop and blur passes and the stage's shadow go into one command buffer, submitted before the 2D
+    // composites that show them are queued. (Without that buffer draw_backdrops submits and composites on its own.)
     SDL_GPUCommandBuffer* stage_cmd =
         s.advanced && !stage_.empty() && app_.gpu() ? SDL_AcquireGPUCommandBuffer(app_.gpu()->device()) : nullptr;
     const bool backdrop_drawn =
         s.advanced && !stage_.empty() && draw_backdrops(backdrops(), view, proj, eye, page_rect, opacity, stage_cmd);
+    const bool backdrop_pending = backdrop_drawn && stage_cmd; // (composited below, after stage_cmd is submitted)
     // The page's other models (loadModelSet: a mechanic, a shadow), moved by their motions.
     std::vector<render::DrawItem> sets;
     if (!s.advanced && fade >= 0.02f) add_model_motions(f, s, m, project, page, placed, c->spec, fade, sets);
@@ -1013,10 +1014,13 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         for (size_t i = first; i < items_.size(); ++i) items_[i].in_order = true;
     }
     else {
-        // The stage's shadow (0x1D6378, 0x1D6968): built into shadow_items_. On mobile it renders consistently into
-        // its own 1-sample 640 x 480 offscreen target batched onto stage_cmd (avoiding 20 layers of full-resolution
-        // MSAA overdraw and removing depth_reset from the car's pass); on desktop it stays in the car's full-res
-        // MSAA pass.
+        // The stage's shadow (0x1D6378, 0x1D6968): per sample, five throws of the shape along the light tilted
+        // sideways by the blur, weighing 1/2, 1/4 .. 1/32 (the alpha bits they write), all the samples averaged. Here
+        // each is a layer over the last, at the alpha that leaves the sum where they all cover; each is the body's
+        // shape and the four tires' (tire.mdl at each wheel's width and radius, 0x452808), drawn once where it covers:
+        // the layer's shapes go to the depth buffer first, each point of them lower by kStageShadowDrop per meter it
+        // stands above the floor and the tires a hair above the body, then in color, which the depth test lets through
+        // only from the top surface over each point. The layers go into shadow_items_.
         shadow_items_.clear();
         std::vector<render::DrawItem> thrown;
         c->visual->set_shadow_shear(shear);
@@ -1087,9 +1091,9 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                 shadow_items_.push_back(d);
             }
         }
-        // On mobile, render the 20-layer stage shadow into a 1-sample 640 x 480 target on every frame (batched into
-        // stage_cmd, no method switch at the end of fade-in; alpha^2 fades it smoothly under a fading car). On
-        // desktop, keep it in items_ at full resolution and MSAA.
+        // On phones and tablets the layers are drawn every frame into a 640 x 480 picture of their own, one sample
+        // (in stage_cmd), laid over the page at the car's alpha squared; elsewhere they are drawn in the car's own
+        // view, at its size and MSAA.
         constexpr int kShadowW = 640, kShadowH = 480;
         bool shadow_drawn = false;
         if (gt3r::platform::is_mobile() && !shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
@@ -1101,7 +1105,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         }
         if (!shadow_drawn) items_.insert(items_.end(), shadow_items_.begin(), shadow_items_.end());
         if (stage_cmd) SDL_SubmitGPUCommandBuffer(stage_cmd), stage_cmd = nullptr;
-        if (backdrop_drawn) composite_backdrops(page_rect, opacity);
+        if (backdrop_pending) composite_backdrops(page_rect, opacity);
         if (shadow_drawn) {
             SDL_SetTextureBlendMode(shadow_target_.texture, SDL_BLENDMODE_BLEND);
             SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha * o.composite_alpha);
@@ -1110,7 +1114,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     }
     if (stage_cmd) {
         SDL_SubmitGPUCommandBuffer(stage_cmd);
-        if (backdrop_drawn) composite_backdrops(page_rect, opacity);
+        if (backdrop_pending) composite_backdrops(page_rect, opacity);
     }
     c->visual->add_items(items_, state, eye);
     if (const SDL_Point px = app_.menu_model_size(page_rect); px.x > 0) o.fixed_width = px.x, o.fixed_height = px.y;
