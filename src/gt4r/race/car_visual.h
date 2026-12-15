@@ -163,6 +163,9 @@ public:
     // A piece of them (a model's buffers or one of its textures: GpuModel::step); true while more are left (the menus
     // send what fits in a few ms a picture).
     bool upload_one();
+    // Submits what upload_one() has staged of the model under way (GpuModel::flush): after the last upload_one() of a
+    // picture, so that a texture another car shares from it already has its texels.
+    void flush_upload();
 
     // The shadow's look on this course (the environment block's values).
     struct Shadow {

@@ -159,6 +159,7 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
             // each, a few of them some ms on a phone), so a car comes in over some tens of pictures.
             do more = c->building->upload_one();
             while (more && SDL_GetTicksNS() - t0 < 2000000);
+            c->building->flush_upload();
             if (more) return nullptr;
             c->visual = std::move(c->building);
             LOG_INFO("Menu car %s ready %.1f ms after it was asked for", code.c_str(), double(SDL_GetTicksNS() - c->asked) / 1e6);

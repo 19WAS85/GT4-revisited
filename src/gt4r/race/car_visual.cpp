@@ -1459,6 +1459,10 @@ bool CarVisual::upload_one() {
     return !unuploaded_.empty();
 }
 
+void CarVisual::flush_upload() {
+    if (uploading_) uploading_->flush();
+}
+
 void CarVisual::set_shadow(const Shadow& s) {
     shadow_look_ = s;
     shadow_depth_.reset();
