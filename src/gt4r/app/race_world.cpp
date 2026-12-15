@@ -2275,7 +2275,9 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // 15 degrees, three panels to 200 m warped at 0.9 into a sphere map, so the engine's lookup is GT4's; the map is 128 pixels
     // across (race + 0xE330: 256 / 2), twice that for a photo's pictures (512: 0x333808, back to 256 after them, 0x333900), and
     // 32 bits a pixel (its frame's format 0, PSMCT32), not GT3's 16: no 5-bit steps.
-    {
+    if (lens_ && lens_->keep_env && v.env_ready) {
+        o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true;
+    } else {
         m.env_items.clear();
         const RVec at{me.position.x, me.position.y + 0.8f, me.position.z};
         const render::Mat4 sky_rot = render::rotate_x(env.sky_pitch * kPi / 180) * render::rotate_y(env.sky_yaw * kPi / 180);

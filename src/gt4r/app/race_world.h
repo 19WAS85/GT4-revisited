@@ -494,6 +494,9 @@ public:
         // render, their draw scripts (the people's and flags' loops) run once a frame as the game's drawing runs them, not once
         // a render.
         bool same_frame = false;
+        // A video export's renders between its environment map's updates (every few renders): the cars reflect the map
+        // the last one drew (its scenery fade not stepped again either).
+        bool keep_env = false;
         bool full_detail = false;
         // The wheels drawn still, without their turning pictures or a showroom rim's turned copies (CarVisual::add_items at
         // step 0): the photo's own shutter blurs them, by the cars' places across its time (ours, both photo modes).

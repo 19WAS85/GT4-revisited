@@ -208,13 +208,25 @@ void App::set_unpaced(bool on) {
         SDL_SetRenderVSync(renderer_, 0);
         SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
         frame_limit_ = 0;
-        LOG_INFO("Video export: vsync and the frame limit off");
+        // No multisampling: the export's own jittered renders smooth every edge, and each render's targets are a quarter
+        // the size (the sample count is part of every pipeline: they are built again, as the setting's change does).
+        if (gpu_ && gpu_->msaa() > 1) {
+            gt4_pipelines_.stop();
+            gpu_->set_msaa(1);
+            gt4_pipelines_.start(*gpu_);
+        }
+        LOG_INFO("Video export: vsync, the frame limit and multisampling off");
     } else {
         SDL_SetRenderVSync(renderer_, video_.vsync ? 1 : 0);
         frame_limit_ = -1; // (apply_frame_limit sets the rate again)
         unjudged_frames_ = 2; // (the export's last frame and the one after it: not the car detail's or the resolution's to judge)
         apply_frame_limit();
-        LOG_INFO("Video export done: vsync and the frame limit put back");
+        if (gpu_ && gpu_->msaa() != video_.msaa) {
+            gt4_pipelines_.stop();
+            gpu_->set_msaa(video_.msaa);
+            gt4_pipelines_.start(*gpu_);
+        }
+        LOG_INFO("Video export done: vsync, the frame limit and multisampling put back");
     }
 }
 

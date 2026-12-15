@@ -5605,6 +5605,8 @@ private:
         int width() const { return (int(std::lround(double(height) * (wide ? 16.0 / 9.0 : 4.0 / 3.0))) + 1) & ~1; }
     };
     static constexpr int kExportHeights[] = {480, 720, 1080, 2160};
+    static constexpr size_t kExportQueued = 4;   // (export_frame)
+    static constexpr size_t kExportEnvEvery = 4; // the cars' environment map drawn every this many renders
     static constexpr int kExportShutters[] = {0, 45, 90, 180, 270, 360};
     static constexpr int kExportSampleChoices[] = {8, 16, 32, 64};
     enum ExportRow { kRowSize, kRowAspect, kRowFps, kRowShutter, kRowSamples, kRowSound, kRowMusic, kRowRecord, kRowBack, kExportRows };
@@ -5825,7 +5827,10 @@ private:
             app.audio().capture(pcm.data(), size_t(a1 - a0), e.s.music);
             if (e.s.sound && !e.failed) e.mp4.push_audio(std::move(pcm));
         }
-        const SDL_FRect rect = export_rect(screen, e.s);
+        // The preview: the video's shape at half the size that would fit, in the middle (the video's own size is drawn
+        // off the screen whatever it is; only the shown picture is smaller).
+        SDL_FRect rect = export_rect(screen, e.s);
+        rect = {rect.x + rect.w / 4, rect.y + rect.h / 4, rect.w / 2, rect.h / 2};
         ui.fill(screen.x, screen.y, screen.w, screen.h, Color{0, 0, 0, 255});
         RaceWorld::Lens lens;
         lens.photo_lists = false, lens.photo_map = false; // (the race's own lists and reflections, as the replay draws them)
@@ -5848,7 +5853,15 @@ private:
             lens.jitter_x = s.dx, lens.jitter_y = s.dy;
             lens.quiet = i + 1 < now.size(); // (the step's last shows the mean)
             lens.same_frame = i > 0;         // (the course's animations: a step a picture)
+            lens.keep_env = i % kExportEnvEvery != 0;
             race_->render_export(ui, rect, std::max(s.t, -1.0f), lens, s.lens_x, s.lens_y);
+            // At most kExportQueued renders waiting on the GPU: each render takes fresh copies of the view's targets
+            // (the multisampled color, the depth, the optional passes' own) while the last ones are still queued, so a
+            // frame's 16 to 64 renders submitted together kept as many full sets alive at once (at 1080p several GB:
+            // out of memory on a phone, and a PC's VRAM spilled until its driver gave up). Waiting lets the next renders
+            // reuse the finished ones.
+            if ((i + 1) % kExportQueued == 0 && i + 1 < now.size())
+                if (gt3r::render::GpuContext* gpu = app.gpu()) SDL_WaitForGPUIdle(gpu->device());
         }
         if (now.empty()) { // (none in this step: the mean so far shown, or the step as it is)
             lens.accumulate = world.accumulated() > 0 ? A::Show : A::Off;
