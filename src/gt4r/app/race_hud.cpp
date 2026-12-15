@@ -533,7 +533,8 @@ bool RaceHud::event_line_at(const HudState& s, float& x, float& y) const {
     return true;
 }
 
-void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals) {
+void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals,
+                         const std::function<void(std::span<const MovieExternal>)>& on_externals) {
     Impl& m = *impl_;
     // A colour of the movie (0xAABBGGRR) through a draw's colour change. A shape without a picture is drawn in its
     // colour as the GS takes a vertex colour (RGB 0xFF full, alpha 0x80 opaque: the Race Monitor's lit row
@@ -612,7 +613,23 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
         }
         return t;
     };
-    for (const race::StrobePlayer::Draw& d : player.draw_list()) {
+    const std::vector<race::StrobePlayer::Draw> draws = player.draw_list();
+    size_t last_external = draws.size();
+    if (on_externals)
+        for (size_t i = 0; i < draws.size(); ++i)
+            if (!draws[i].external.empty()) last_external = i;
+    std::vector<MovieExternal> collected;
+    for (size_t i = 0; i < draws.size(); ++i) {
+        const race::StrobePlayer::Draw& d = draws[i];
+        if (!d.external.empty()) {
+            MovieExternal ext{d.external, d.m[4], d.m[5], std::hypot(d.m[0], d.m[1]), std::clamp(d.mul[3], 0.0f, 1.0f)};
+            if (externals) externals->push_back(ext);
+            if (on_externals) {
+                collected.push_back(std::move(ext));
+                if (i == last_external) on_externals(collected);
+            }
+            continue;
+        }
         // A mask's box (a track of a clip depth): what is drawn only inside it.
         struct ClipScope {
             SDL_Renderer* r;
@@ -628,10 +645,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                 if (on) SDL_SetRenderClipRect(r, nullptr);
             }
         } clip_scope(m.r, d, [](float x, float y) { return to_ui(x, y); });
-        if (!d.external.empty()) {
-            if (externals) externals->push_back({d.external, d.m[4], d.m[5], std::hypot(d.m[0], d.m[1]), std::clamp(d.mul[3], 0.0f, 1.0f)});
-            continue;
-        }
         if (d.group && !d.group->triangles.empty() && d.group->fill < movie.fills.size()) {
             const race::StrobeMovie::Fill& fill = movie.fills[d.group->fill];
             const std::array<float, 16>* mat = fill.value < movie.matrices.size() ? &movie.matrices[fill.value] : nullptr;

@@ -473,7 +473,10 @@ bottom; `spacing` between two.
   and they are given to `visible_callback(context, [indexes])`; a row's countdown
   (`setItemUpdate(i, n)`) falls by one a picture while in range and at 0 the row goes to
   `update_callback(context, [indexes])`; a focus other than the last one told goes to
-  `focus_callback(context, new, old)`. All three are queued as events (visible, focus, update).
+  `focus_callback(context, new, old)`. All three are queued as events targeting the list
+  (visible and focus at priority 10, 0x2B335C / 0x2B33F4; update at priority 20, 0x2B3474 — lower
+  priority runs first, 0x28EB38, and removing the widget or closing its page drops its queued
+  events, 0x263428 -> 0x250BF8).
   The three are the box's own attributes before the names of its script: the music list's
   `list_box.visible_callback = visible_callback` gives the box the script function of that name.
 - **Drawn** (slot 93, 0x2B3848 / 0x2B3670): each row in range, its widget at the item's place and
