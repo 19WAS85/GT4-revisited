@@ -2336,10 +2336,23 @@ public:
     void set_custom_cameras(std::vector<gt3r::race::CustomCamera> cams) { customs_ = std::move(cams); }
     void set_mount(int view) { mount_ = view; }
     void set_replay_style(race::ReplayStyle s) { replay_style_ = s; }
+    void set_replay_display(bool on) { replay_display_ = on; }
+    // A video export's replay camera (ours): Dive (true) or the normal replay's (false, the display as the options have it), over
+    // the options' replay mode while it records; nullopt the options'.
+    void set_export_dive(std::optional<bool> dive) { export_dive_ = dive; }
+    // Dive can be played: not Prologue's (its program has no Dive), its tables read from the disc's program.
+    bool dive_available() {
+        if (db_ && db_->prologue()) return false;
+        if (!dive_tried_) dive_tried_ = true, dive_loaded_ = world_->load_dive(dive_);
+        return dive_loaded_;
+    }
     const race::ReplayView& view() const { return view_; }
     void begin_view() {
+        race::ReplayStyle style = replay_style_;
+        if (export_dive_ && *export_dive_) style = race::ReplayStyle::Dive;
+        else if (export_dive_ && style == race::ReplayStyle::Dive) style = replay_display_ ? race::ReplayStyle::Display : race::ReplayStyle::Plain;
         if (db_ && db_->prologue()) view_.begin_prologue();
-        else view_.begin(replay_style_);
+        else view_.begin(style);
         if (view_.style() == race::ReplayStyle::Dive) begin_dive();
         replay_focus_ = 0, view_pad_ = {}, mode_time_ = -1, music_off_ = false, view_time_ = 0, name_time_ = -1;
         replay_camera_.set_zoom(1);
@@ -3977,6 +3990,8 @@ private:
     race::ReplayEffectSettings effect_settings_;
     race::ReplayView view_; // watching a replay
     race::ReplayStyle replay_style_ = race::ReplayStyle::Plain;
+    bool replay_display_ = false;     // the options' display on (a normal replay's, when their mode is Dive)
+    std::optional<bool> export_dive_; // a video export's replay camera (set_export_dive)
     race::ReplayPad view_pad_;
     race::DiveDirector dive_;
     race::DiveClock dive_clock_;
@@ -4594,7 +4609,7 @@ public:
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";
-        if (race_) race_->set_effect_settings(race::ReplayEffectSettings::load(app.config())), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain);
+        if (race_) race_->set_effect_settings(race::ReplayEffectSettings::load(app.config())), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
         if (!playing()) feedback_.stop(app.input(), 0);
         if (online_) {
             online_->frame(dt);
@@ -5644,6 +5659,7 @@ private:
         bool wide = true;
         int fps = 30, shutter = 360, samples = 32;
         bool sound = true, music = true;
+        bool dive = false; // the replay camera: Dive (the director's cameras, cut to the music), else the normal replay's
         int width() const { return (int(std::lround(double(height) * (wide ? 16.0 / 9.0 : 4.0 / 3.0))) + 1) & ~1; }
     };
     static constexpr int kExportHeights[] = {480, 720, 1080, 2160};
@@ -5651,7 +5667,7 @@ private:
     static constexpr size_t kExportEnvEvery = 4; // the cars' environment map drawn every this many renders
     static constexpr int kExportShutters[] = {0, 45, 90, 180, 270, 360};
     static constexpr int kExportSampleChoices[] = {8, 16, 32, 64};
-    enum ExportRow { kRowSize, kRowAspect, kRowFps, kRowShutter, kRowSamples, kRowSound, kRowMusic, kRowRecord, kRowBack, kExportRows };
+    enum ExportRow { kRowCamera, kRowSize, kRowAspect, kRowFps, kRowShutter, kRowSamples, kRowSound, kRowMusic, kRowRecord, kRowBack, kExportRows };
     struct VideoExport {
         gt3r::Mp4Writer mp4;
         std::string path;
@@ -5711,6 +5727,7 @@ private:
         if (export_index(kExportSampleChoices, s.samples) < 0) s.samples = def_samples;
         s.sound = c.get("video_export", "sound").value_or("on") != "off";
         s.music = c.get("video_export", "music").value_or("on") != "off";
+        s.dive = c.get("video_export", "replay_camera").value_or("normal") == "dive";
         export_setup_ = int(kRowRecord);
         if (audio::AppSound* sound = app.sound()) sound->menu().play("ok");
     }
@@ -5718,6 +5735,13 @@ private:
         ExportSettings& s = export_settings_;
         auto step_in = [&](std::span<const int> list, int v) { return list[size_t(std::clamp(std::max(0, export_index(list, v)) + dir, 0, int(list.size()) - 1))]; };
         switch (row) {
+        case kRowCamera:
+            if (!race_->dive_available()) { // (Prologue: no Dive)
+                if (audio::AppSound* sound = app.sound()) sound->menu().play("disable");
+                return;
+            }
+            s.dive = !s.dive;
+            break;
         case kRowSize: s.height = step_in(kExportHeights, s.height); break;
         case kRowAspect: s.wide = !s.wide; break;
         case kRowFps: s.fps = s.fps == 30 ? 60 : 30; break;
@@ -5738,6 +5762,7 @@ private:
         c.set("video_export", "samples", std::to_string(s.samples));
         c.set("video_export", "sound", s.sound ? "on" : "off");
         c.set("video_export", "music", s.music ? "on" : "off");
+        c.set("video_export", "replay_camera", s.dive ? "dive" : "normal");
         app.save_config();
         if (audio::AppSound* sound = app.sound()) sound->menu().play("cursor");
     }
@@ -5784,7 +5809,7 @@ private:
         ui.fill(p.x, p.y, p.w, p.h, Color{0, 0, 0, 200});
         ui.frame(p.x, p.y, p.w, p.h, colors::kOutline);
         ui.text(p.x + 10, p.y + 9, "VIDEO EXPORT", colors::kAccent);
-        static const char* const kNames[] = {"Size", "Aspect", "Frame rate", "Shutter angle", "Samples", "Sound", "Music"};
+        static const char* const kNames[] = {"Replay camera", "Size", "Aspect", "Frame rate", "Shutter angle", "Samples", "Sound", "Music"};
         const char* size = s.height == 2160 ? "4K" : s.height == 1080 ? "1080p" : s.height == 720 ? "720p" : "480p";
         char v_size[48], v_fps[16], v_shutter[24], v_samples[48];
         std::snprintf(v_size, sizeof v_size, "%s  (%d x %d)", size, s.width(), s.height);
@@ -5792,13 +5817,14 @@ private:
         if (s.shutter == 0) std::snprintf(v_shutter, sizeof v_shutter, "0 (no blur)");
         else std::snprintf(v_shutter, sizeof v_shutter, "%d deg", s.shutter);
         std::snprintf(v_samples, sizeof v_samples, "%d a frame", s.samples);
-        const std::string values[] = {v_size, s.wide ? "16:9" : "4:3", v_fps, v_shutter, v_samples, s.sound ? "On" : "Off", !s.sound ? "-" : s.music ? "On" : "Off"};
+        const bool dive_ok = race_->dive_available();
+        const std::string values[] = {dive_ok && s.dive ? "Dive" : "Normal", v_size, s.wide ? "16:9" : "4:3", v_fps, v_shutter, v_samples, s.sound ? "On" : "Off", !s.sound ? "-" : s.music ? "On" : "Off"};
         for (int i = 0; i < kExportRows; ++i) {
             const float ry = p.y + kExportRowTop + float(i) * kExportRowStep;
             if (i == export_setup_.value_or(0)) ui.fill(p.x + 4, ry - 4, p.w - 8, kExportRowStep - 2, colors::kHighlight);
             if (i < kRowRecord) {
                 ui.text(p.x + 12, ry, kNames[i], colors::kText);
-                ui.text(p.x + kExportValueX, ry, "< " + values[i] + " >", i == kRowMusic && !s.sound ? colors::kDim : colors::kText);
+                ui.text(p.x + kExportValueX, ry, "< " + values[i] + " >", (i == kRowMusic && !s.sound) || (i == kRowCamera && !dive_ok) ? colors::kDim : colors::kText);
             } else {
                 const char* t = i == kRowRecord ? "RECORD" : "Back";
                 ui.text(p.x + std::floor((p.w - Ui::text_width(t)) / 2), ry, t, i == kRowRecord ? colors::kAccent : colors::kText);
@@ -5853,8 +5879,9 @@ private:
         e->start_ns = SDL_GetTicksNS();
         replay_paused_ = false;
         race_->pause_sound(false);
+        race_->set_export_dive(s.dive && race_->dive_available()); // (the replay camera chosen, as the replay starts again)
         race_->restart_replay();
-        if (!race_->replaying()) return;
+        if (!race_->replaying()) return race_->set_export_dive(std::nullopt);
         race_->world().set_export_size(int(w), int(h));
         race_->world().reset_accumulation();
         if (audio::RaceSound* sound = race_->world().sound(); sound && !s.music) sound->set_music_muted(true); // (the race's music plays on the game's own voices)
@@ -5992,6 +6019,7 @@ private:
     }
     void finish_export(App& app, bool stopped) {
         if (!export_) return;
+        race_->set_export_dive(std::nullopt); // (the options' replay mode again, the next time the replay starts)
         VideoExport& e = *export_;
         bool failed = e.failed;
         e.mp4.finish();
