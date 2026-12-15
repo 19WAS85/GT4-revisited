@@ -448,6 +448,11 @@ std::string App::open_disc(const std::string& path) {
         LOG_WARN("Could not open %s: %s", path.c_str(), e.what());
         return e.what();
     }
+    // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
+    // their destruction waits for.
+    gt3r::flight_recorder::record("screen", "clear (another disc)");
+    screens_.clear();
+    pending_.clear();
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
@@ -716,9 +721,6 @@ SDL_AppResult App::iterate() {
     if (!chosen.empty()) {
         last_error_ = open_disc(chosen);
         if (last_error_.empty()) {
-            gt3r::flight_recorder::record("screen", "clear (another disc)");
-            screens_.clear();
-            pending_.clear();
             push(make_hub_screen());
             if (config_.get("game", "start").value_or("game") != "hub") push(make_game_screen(*this)); // the game from power on
         }
