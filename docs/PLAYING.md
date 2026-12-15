@@ -165,15 +165,17 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
   race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; the frame rate (the display's, or about 60 on a faster one); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
-  whether it is lowered while the GPU is too slow; the tire smoke on the few courses whose data divides its picture (Tsukuba
-  Circuit in the wet among them): Full size, or Smaller picture (a quarter of the view's width and height, less work for
-  the GPU while smoke covers the screen), Automatic by default (the smaller picture on phones and tablets); the car reflections: Per pixel (each spot of the paint
+  whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
+  Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
+  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); *Car reflections*: Per pixel (each spot of the paint
   and glass reflects as strongly as the game's own weight there says, for a little more GPU time; not on OpenGL ES, where they
   are drawn per triangle and the row says so) or Per triangle (that weight estimated over each triangle as the car loads),
   Automatic by default (per pixel on computers, per triangle on phones and tablets; the choice shows which). The cars in
   races and in the menus take it as they load; Per pixel chosen after a start with Per triangle takes effect at the next
   start; the menus' cars and prizes at the 3D resolution or the
-  console's 640x448; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
+  console's 640x448; *Menu car reflections* (the floor's reflection of the car, its shadow on the stage and the Arcade
+  backdrop): Enhanced (the page's size, anti-aliased) or Original (at most 640x480, without anti-aliasing, as the console
+  draws them: less work for the GPU), Automatic by default (Original on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 - *Audio*: the output device; the music's and the effects' volume, on top of the game's own options (both at 100% to start, so the
@@ -216,9 +218,10 @@ texture_compression = off ; on: large textures without transparency (mod cars, t
                          ;   (tried on the GPU first: one that draws them wrong keeps them uncompressed)
 render_scale = auto      ; auto | 0.5 .. 4.0
 dynamic_resolution = off ; on | off
-smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller
+smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller (Tire smoke quality: Full, Reduced)
 car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle
 menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
+menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (Menu car reflections: Enhanced, Original)
 gpu = auto               ; auto | gles | gles_driver | off
 texture_packs = on       ; on | off
 car_detail = original    ; original (the game's own rule) | high (more while the frame rate holds) | full (every car's nearest model)

@@ -18,8 +18,11 @@
 //   texture_compression = off ; on: GPU block-compress large (>= 512x512) static model textures (BC7 / ASTC 4x4 / BC3)
 //   render_scale = auto      ; auto | 0.5 .. 4.0, the 3D views' size beside the screen's
 //   dynamic_resolution = off ; on: lowered to keep the frame rate (phones and tablets: on)
-//   smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller: the tire smoke on the courses whose data divides
-//                            ; its picture (course::smoke_picture_division), at the view's size or a quarter of its width and height
+//   smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller (Tire smoke quality): the tire smoke on the
+//                            ; courses whose data divides its picture (course::smoke_picture_division), at the view's size or a
+//                            ; quarter of its width and height
+//   menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (Menu car reflections): the car pages' floor
+//                            ; reflection, stage shadow and Arcade backdrop at the page's size with MSAA, or at most 640x480, one sample
 //   car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle: the cars' reflections weighted by
 //                            ; the frame alpha per pixel (a stencil) or per triangle (render/car_reflections.h)
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
@@ -53,11 +56,20 @@ enum class Stretch { Automatic, On, Off };
 // The race cars' models: the game's choice by their size on screen, more than that while the frame rate holds, or every car's
 // nearest model in every view (the shared engine's render::CarDetail, render/detail_budget.h).
 using CarDetail = gt3r::render::CarDetail;
-// The tire smoke's picture on the courses whose data divides it (Env0 +0x914 / +0x91C over 1, course::smoke_picture_division): drawn
-// straight into the view (Full), or off screen at a quarter of the view's width and height (Smaller, less work for the GPU where the
-// smoke covers the picture). Automatic: Smaller on phones and tablets, Full elsewhere (smaller_smoke).
+// The tire smoke's picture on the courses whose data divides it (Env0 +0x914 / +0x91C over 1, course::smoke_picture_division), shown
+// as Tire smoke quality: drawn straight into the view (Full), or off screen at a quarter of the view's width and height (Smaller,
+// shown as Reduced: less work for the GPU where the smoke covers the picture). Automatic: Smaller on phones and tablets, Full
+// elsewhere (smaller_smoke).
 enum class SmokePicture { Automatic, Full, Smaller };
 bool smaller_smoke(SmokePicture s, bool mobile);
+// The car pages' stage pictures (the floor's reflection of the car, the stage's shadow, the Arcade stage's backdrop before its
+// soft focus), shown as Menu car reflections: at the page's size with MSAA, the shadow drawn with the car (Full, shown as
+// Enhanced), or each at most 640 x 480, one sample, the shadow in a picture of its own (Smaller, shown as Original: the console's
+// frame is 640 x 448 without anti-aliasing; less work for the GPU). Automatic: Smaller on phones and tablets, Full elsewhere
+// (smaller_menu_car_stage).
+enum class MenuCarStage { Automatic, Full, Smaller };
+bool smaller_menu_car_stage(MenuCarStage s, bool mobile);
+
 // The cars' reflections weighted by the frame alpha per pixel or per triangle (the shared engine's render::CarReflections,
 // render/car_reflections.h). Automatic: per pixel on computers, per triangle on phones and tablets; without a stencil
 // (OpenGL ES) per triangle.
@@ -86,6 +98,7 @@ struct Video {
     SmokePicture smoke_picture = SmokePicture::Automatic; // (taken at each picture)
     // (taken as cars load; the GPU context's stencil at the start: App::per_pixel_reflections)
     CarReflections car_reflections = CarReflections::Automatic;
+    MenuCarStage menu_car_stage = MenuCarStage::Automatic; // (taken at each picture)
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
     // A two-player race's halves: one above the other, or side by side (a picture narrower than 16:9: above each other all the same).

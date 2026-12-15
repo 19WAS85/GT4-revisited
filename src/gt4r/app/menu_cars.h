@@ -120,6 +120,14 @@ private:
     bool stream_view(const menu::LiveWidget& face, menu::CarFaceSettings& s);
     SDL_GPUTexture* env_texture(menu::Project* project, const std::string& page, const std::string& path);
 
+    struct Target {
+        SDL_GPUTexture* gpu = nullptr;
+        SDL_Texture* texture = nullptr;
+        int w = 0, h = 0;
+    };
+    bool ensure_target(Target& t, int w, int h, bool wrap = true);
+    void release_target(Target& t);
+
     App& app_;
     bool still_ = false;
     float page_scale_ = 1;
@@ -135,8 +143,8 @@ private:
     SDL_Texture* behind_ = nullptr;
     std::unique_ptr<gt3r::render::View3D> view_;
     std::unique_ptr<gt3r::render::View3D> mirror_view_; // the cars' mirrored copies (`mirror`)
-    SDL_Texture* mirror_target_ = nullptr; // its picture, added to the page
-    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel, #p with the reflections per pixel
+    Target mirror_target_; // its picture, added to the page (on phones and tablets at most 640 x 480, one sample)
+    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel, #p: with the reflections per pixel
     std::map<const menu::LiveWidget*, Face> faces_;
     u64 frame_ = 0, motion_frame_ = 0;
     u64 shown_ = 0; // the pictures shown (begin_frame calls): a menu frame can be shown more than once
@@ -145,19 +153,27 @@ private:
     std::vector<gt3r::render::DrawItem> items_;
     void load_stage();
     // The stage's backdrops at their weights over the page, softened (0x1D5588, 0x1D5620, 0x1D56B0).
-    void draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
-                        const gt3r::render::Vec3& eye, const SDL_FRect& page_rect, float opacity);
+    // When `batch_cmd` is given, records GPU passes into it without compositing yet; call composite_backdrops()
+    // after submitting `batch_cmd`.
+    bool draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
+                        const gt3r::render::Vec3& eye, const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd = nullptr);
+    void composite_backdrops(const SDL_FRect& page_rect, float opacity);
     std::unique_ptr<gt3r::render::View3D> stage_view_;
+    std::unique_ptr<gt3r::render::View3D> shadow_view_;
     // The stage's reflection picture (menu/select/env.mdl) at its time: each model's sphere map made once on a worker, added
     // at the backdrops' weights (0x1D5AE8). Null until made.
     SDL_GPUTexture* stage_environment();
     using SphereMap = std::vector<std::array<float, 3>>;
     std::future<std::vector<SphereMap>> env_loading_;
     std::vector<SphereMap> env_maps_;
+    std::vector<float> env_weights_;
+    std::vector<u32> env_pixels_;
     SDL_GPUTexture* env_picture_ = nullptr;
     u64 env_made_ = 0; // the picture it was last made in
-    SDL_Texture* stage_target_ = nullptr;         // the backdrops' picture
-    SDL_Texture* focus_targets_[2] = {};          // its blurred half-size copies
+    Target stage_target_;        // the backdrops' picture (the page's size with MSAA; on phones and tablets at most 640 x 480, one sample)
+    Target focus_targets_[2];    // its blurred 320x224 copies (1-sample)
+    Target shadow_target_;       // the stage's thrown shadow on phones and tablets (640 x 480, one sample)
+    std::vector<gt3r::render::DrawItem> shadow_items_;
     // The car-selection stage: its backdrops (menu/select/bg.mdl's models), camera and light
     // motions, and its time.
     std::vector<std::unique_ptr<gt3r::render::GpuModel>> stage_;
