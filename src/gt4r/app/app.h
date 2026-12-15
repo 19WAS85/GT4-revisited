@@ -357,6 +357,7 @@ private:
     settings::RunMode run_;
     bool scripted_ = false; // run_'s
     double frame_limit_ = 0;
+    int unjudged_frames_ = 0; // frames after a video export the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
     std::string display_logged_; // (log_display's last)
     PerformanceHint performance_hint_;

@@ -212,6 +212,7 @@ void App::set_unpaced(bool on) {
     } else {
         SDL_SetRenderVSync(renderer_, video_.vsync ? 1 : 0);
         frame_limit_ = -1; // (apply_frame_limit sets the rate again)
+        unjudged_frames_ = 2; // (the export's last frame and the one after it: not the car detail's or the resolution's to judge)
         apply_frame_limit();
         LOG_INFO("Video export done: vsync and the frame limit put back");
     }

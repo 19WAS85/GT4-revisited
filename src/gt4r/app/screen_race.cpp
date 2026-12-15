@@ -5792,6 +5792,7 @@ private:
         if (!race_->replaying()) return;
         race_->world().set_export_size(int(w), int(h));
         race_->world().reset_accumulation();
+        if (audio::RaceSound* sound = race_->world().sound(); sound && !s.music) sound->set_music_muted(true); // (the race's music plays on the game's own voices)
         app.set_unpaced(true);
         app.audio().begin_capture();
         clock_ = 0;
@@ -5924,6 +5925,7 @@ private:
         race_->post_notice(msg);
         export_.reset();
         race_->world().set_export_size(0, 0);
+        if (audio::RaceSound* sound = race_->world().sound()) sound->set_music_muted(false);
         race_->world().reset_accumulation();
         race_->world().release_accumulation(); // (the video's size, maybe 4K: off the GPU)
         app.audio().end_capture();

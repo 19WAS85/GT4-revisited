@@ -279,7 +279,7 @@ bool RaceSound::play_song(const RaceSong& s) {
     }
     if (!ok) return false;
     // (a song changed on the pause waits there, silent)
-    if ((paused_ || music_held_) && music_.pause) music_.pause(true);
+    if ((paused_ || music_held_ || music_muted_) && music_.pause) music_.pause(true);
     if (yours_) {
         yours_->started(s);
         if (remember_song_) yours_->set_last_song(s);
@@ -412,13 +412,18 @@ void RaceSound::contact(size_t car, int kind, float force) {
 
 void RaceSound::set_music_on(bool on) {
     music_held_ = !on;
-    if (music_.pause) music_.pause(paused_ || music_held_);
+    if (music_.pause) music_.pause(paused_ || music_held_ || music_muted_);
+}
+
+void RaceSound::set_music_muted(bool muted) {
+    music_muted_ = muted;
+    if (music_.pause) music_.pause(paused_ || music_held_ || music_muted_);
 }
 
 void RaceSound::pause(bool paused) {
     if (paused == paused_) return;
     paused_ = paused;
-    if (music_.pause) music_.pause(paused || music_held_);
+    if (music_.pause) music_.pause(paused || music_held_ || music_muted_);
     if (paused) {
         for (auto& c : cars_) c->stop();
         quiet_course();
@@ -500,7 +505,7 @@ void RaceSound::update(std::span<const CarSoundState> states, const SoundListene
     mixer_.set_reverb_depth(depth, depth);
 
     // The racing music: the playlist's next piece when one ends.
-    if (racing_ && !music_held_ && music_.playing && !music_.playing()) play_racing();
+    if (racing_ && !music_held_ && !music_muted_ && music_.playing && !music_.playing()) play_racing();
     // Ours: one of the player's songs eased to its measured gain once that lands (6 dB a second).
     if (racing_ && song_.yours() && yours_ && music_.set_trim) {
         if (const float target = yours_->gain(song_.id); target != trim_) {

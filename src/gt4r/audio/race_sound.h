@@ -183,6 +183,8 @@ public:
     void pause(bool paused);
     // A replay's music switched off and on (Circle: RaceBGM +0x34, 0x33C438): the piece waits.
     void set_music_on(bool on);
+    // Ours: the music held whatever the replay's switch says (a video export without music); its piece waits as it does there.
+    void set_music_muted(bool muted);
     void stop();
     // The master's fade: toward `target` over `seconds`.
     void fade(float target, float seconds);
@@ -238,7 +240,7 @@ private:
     std::unique_ptr<sim::RoadGround> ground_;
     Held ambience_[CourseSound::kChannels], tunnel_[4], heri_, refueling_;
     std::vector<SoundListener> more_cameras_;
-    bool helicopter_ = false, refueling_on_ = false, paused_ = false, music_held_ = false, racing_ = false, started_ = false;
+    bool helicopter_ = false, refueling_on_ = false, paused_ = false, music_held_ = false, music_muted_ = false, racing_ = false, started_ = false;
     float fade_ = 0, fade_target_ = 1, fade_step_ = 1.0f / 18.0f;
     RaceSong song_;       // the racing song last started
     RaceSong first_song_; // the race's first racing song (a replay plays it again)
