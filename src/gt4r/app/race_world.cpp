@@ -2377,7 +2377,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The road's reflection: the mirrored scenery and its sky drawn into a small picture, which
     // goes on the road (where the road's mask lets it) after the scenery and before the cars.
     size_t wet_items = 0;
-    if (scene.wet) {
+    if (scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye)) {
         m.wet_items.clear();
         course_->add_reflection_sky_items(m.wet_items, pose.eye);
         // The cars mirrored in the wet road when the course asks for them (Env0 +0x10 bit 16).
