@@ -110,7 +110,7 @@ DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::str
             stored_[i] = m;
             if (parts_[i].node < 0 && !skin_.empty()) bound_[i] = mdls::BoundSkin(m.meshes, skin_);
         }
-        if (keep) keep->emplace_back(&models_[i], std::move(m));
+        if (keep) keep->emplace_back(&models_[i], render::GpuModel::prepare(ctx, m));
         else models_[i] = std::make_unique<render::GpuModel>(ctx, m);
     }
 }

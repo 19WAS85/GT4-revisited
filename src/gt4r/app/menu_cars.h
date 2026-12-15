@@ -48,9 +48,13 @@ public:
     // How much a transition grows the pages this picture (1 none): the faces' 3D pictures are made at the size they have
     // once the page is in and stretched, so their targets are not made anew picture by picture while the page grows.
     void set_page_scale(float k) { page_scale_ = k > 0 ? k : 1; }
-    // Whether a car was fading in in the last picture: the pages are then drawn into a picture of their own, so the car's
-    // face can read what is behind it (draw).
-    bool fading() const { return fading_; }
+    // Whether a car was fading in in the last picture, or a normal face's car was loading (its fade comes next): the pages
+    // are then drawn into a picture of their own, so the car's face can read what is behind it (draw). (Through a new
+    // car's loading too: the pages' drawing does not change between two cars, and nothing is made again for the next.)
+    bool fading() const { return fading_ || waiting_; }
+    // Whether a car face was drawn in the last picture: the pictures fading in takes are kept while one is (each a
+    // full-screen target, a new one some tens of ms on a phone's Vulkan driver, a stall as each new car came in).
+    bool has_faces() const { return any_face_; }
     // Whether a car of a face drawn in the last picture is still being built (it goes on only while its face is
     // drawn; a car whose face is no longer drawn is not waited for).
     bool loading() const {
@@ -119,6 +123,13 @@ private:
     bool still_ = false;
     float page_scale_ = 1;
     bool fading_ = false, fading_now_ = false; // a car fading in: in the last picture, in this one
+    bool waiting_ = false, waiting_now_ = false; // a normal face's car loading: in the last picture, in this one
+    bool loading_now_ = false; // any face's car loading in this picture (an "advanced" one's too)
+    bool any_face_ = false; // a car face drawn in the last picture
+    // The views of faces no longer drawn, for the next face's (a face is let go while its new car loads, and a new view's
+    // targets, the picture's colour, multisampled and depth textures, took 30-50 ms on a phone's Vulkan driver as each
+    // new car came in). Kept while a car face is drawn (has_faces()).
+    std::vector<std::unique_ptr<gt3r::render::View3D>> spare_views_;
     // A car fading in (a normal face): what the page shows behind its face, read before the car is drawn, laid back over it.
     SDL_Texture* behind_ = nullptr;
     std::unique_ptr<gt3r::render::View3D> view_;
