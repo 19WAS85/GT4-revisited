@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <algorithm>
 
 namespace gt4r::input {
 
@@ -63,12 +64,32 @@ enum class Mode : u8 { Drive, Watch, DriveNoDirections };
 // The controller's answer (the 0x24 bytes at RaceInput +0x170, its frame at +0x150).
 struct RaceInput {
     sim::rules::PadFrame frame;
+    u8 gear_gates = 0; // H-pattern gates: bit 0 reverse, bits 1..7 forward gears
+    bool has_clutch = false;
     u32 views = 0;   // +0x04: kBackView | kPlayView | kLeftView ..
     u32 menu = 0;    // +0x18: the menu's buttons (bits 0 .. 15); kPause
     u32 special = 0; // +0x20: kBestLine | kGhost
     static constexpr u32 kBackView = 1, kPlayView = 2, kLeftView = 0x4000, kRightView = 0x8000, kFrontView = 0x10000, kRearView = 0x20000;
     static constexpr u32 kPause = 0x40, kBestLine = 1, kGhost = 2;
     std::array<float, 4> stick{}; // +0x08: the left stick's x and y, the right's (right and up positive)
+};
+
+// Ours: the H-pattern gates (RaceInput::gear_gates; Settings -> Controls' Gear R, Gear 1 .. 7) on the race's frame: a gear's
+// gate shifts one gear a step, a step's release between, until the car is in that gear (a gate above the top gear selects
+// the top gear; the gear stays chosen after the gate is let go); the reverse gate makes the throttle the back axis while it
+// is held. Nothing changes with an automatic gearbox. It works on the frame the controller made, not on the race pad as
+// gt3r::race::HShifter does: a layout here reads the pad through its own assignments (the game's port configurations, a
+// wheel's paddles, the modern layout), so no fixed button of the pad is the shift on every layout.
+class HShifter {
+public:
+    // `in` as the gates change it; `gear` the car's gear after the last step (race::CarState::gear: -1 reverse),
+    // `max_gear` its forward gears.
+    RaceInput apply(RaceInput in, int gear, int max_gear, bool automatic);
+    void reset() { target_ = 0; release_ = false; }
+    int target() const { return target_; }
+private:
+    int target_ = 0;
+    bool release_ = false;
 };
 
 // 0x43CF90: the frame and the words cleared, then what the port and the settings give.

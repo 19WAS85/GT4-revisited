@@ -69,6 +69,13 @@ struct Strings {
     }
 };
 
+// The name tables (CAR_NAME_<language>, <language>_StrDB) of a game language's code ("JP": "japanese"; Europe's disc has
+// british, french, german, italian and spanish; Portuguese has none and takes the British English ones ❓).
+std::string names_language(const std::string& code);
+// The name tables Prologue's cars are named from, the disc's language's whatever the language chosen (0x4087A8): "big5" on
+// the Traditional Chinese disc (region "tw"), else "japanese".
+std::string prologue_names_language(const std::string& region);
+
 // A car as the car list needs it.
 struct CarEntry {
     u32 id = 0;
@@ -110,6 +117,9 @@ public:
     const Labels* labels(const std::string& name);
     const Strings* strings(const std::string& name);
 
+    // Whether the disc (with the mods' files) has a file at `path`.
+    bool has_file(const std::string& path) const { return read_(path).has_value(); }
+
     std::vector<CarEntry> cars();
     // The row of table `table_id` among the parts a car has as sold (DEFAULT_PARTS, the row
     // labelled "df_pt_<car label>": pairs of u32 row id, u32 table id); nullopt when it has none.
@@ -117,6 +127,11 @@ public:
     // The number of a car's description (CAR_NAME_<language> +0x0C, the same in every language's table): its entry in the
     // descriptions' pack and its narration on Japan's disc (audio/narration.h). 0 for a car without one or one the set lacks.
     u32 description_id(const std::string& car_label);
+    // A car's short name as the race shows it ("VW Beetle 1100 ..."), from `language`'s name tables (names_language) by the
+    // car's id: +0x08, Prologue's +0x0C (its +0x08 is the whole name again); a blank one (" ": 23 rows of CAR_NAME_american on
+    // Japan's GT4 disc) gives that table's whole name. A car without a row there (a mod car): the +0x08 of the first table
+    // whose whole name is `name`. Empty when there is none.
+    std::string short_car_name(u32 car_id, const std::string& name, const std::string& language);
     // A car's wheel layout from its chassis and tire rows (car_model.h Wheels); false when a row
     // is missing.
     struct WheelLayout {
@@ -130,16 +145,23 @@ public:
     // maker; set them before anything is read.
     void set_makers(std::map<int, std::string> makers) { makers_ = std::move(makers); }
     const std::map<int, std::string>& makers() const { return makers_; }
+    const std::map<int, std::string>& tuners() const { return tuners_; } // (a car file's maker may name one: "Nismo")
     // The program's tuners and countries (menu::ProgramTables) beside its makers: what the mods' makers are numbered after.
     void set_names(std::map<int, std::string> makers, std::map<int, std::string> tuners, std::map<int, std::string> countries) {
         makers_ = std::move(makers), tuners_ = std::move(tuners), countries_ = std::move(countries);
     }
+    // Gran Turismo mode's dealers' lists (DealerLists, mod_cars.h: "projects/gtmode/US_carlist.adc", the game zone's): with
+    // them, the mods' cars sold at no dealer of their brand get the warning on their status as the cars are worked out, before
+    // the menus make their lists. Set it before anything is read.
+    void set_dealer_lists(std::string path) { dealer_lists_ = std::move(path); }
     // The mods' makers (mod_makers.h) of the files the reader lists, numbered after the program's lists (read once; a mod
     // installed since adds its makers when add_mod_cars() runs).
     const ModMakers& mod_makers();
     // A mod car's or a mod maker's picture the menus ask for by its path (ModCars::picture, ModMakers::picture).
     std::optional<ModPicture> mod_picture(std::string_view path);
     const ModCars& mod_cars();
+    // A warning on a mod car's status (ModCars::warn): what the mods' page shows for it.
+    void warn_mod_car(const std::string& label, const std::string& warning);
     // The mods' wheels (mod_wheels.h), worked out with the mods' cars: their rows and labels in WHEEL, their tiles.
     const ModWheels& mod_wheels();
     // The mods' events (mod_events.h): their RACE rows and labels and their pools of opponents.
@@ -178,6 +200,8 @@ private:
     std::unique_ptr<ModWheels> wheels_;
     std::unique_ptr<ModEvents> events_;
     void read_mod_makers(bool more);
+    std::string dealer_lists_;
+    void warn_dealers(); // the mods' cars' dealer warnings (set_dealer_lists)
     int mods_state_ = 0; // 0 not worked out, 1 being worked out (the tables read as the disc has them), 2 done
 };
 

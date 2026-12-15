@@ -10,6 +10,7 @@
 #include "gt4r/base/types.h"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -19,6 +20,8 @@ class SpecDb;
 }
 
 namespace gt4r::race {
+
+enum class StartType : int;
 
 struct CourseStart {
     bool known = false;     // the course has a row
@@ -104,5 +107,14 @@ void arcade_rules(std::vector<u8>& row, int penalty, int tire_damage);
 // The tread wear's curve by a tire damage option (virtual 11, 0x354F30: none but 1 and 2; rule block +0x2C .. +0x34, here the
 // row's +0x6B .. +0x73 they come from).
 void put_tire_damage(std::vector<u8>& row, int level);
+
+// ---- a championship's races ----------------------------------------------------------------------------------------------
+
+// A championship's race `number` (1 .. 99): the series' code ("<series>_0200", or any of its races' codes) with the number in
+// its last two digits ("<series>_0202").
+std::string championship_race_code(const std::string& series, int number);
+// The start a mod event's race asks for (db::ModRaceRules): a standing start from the grid (StartType::Ten) or a rolling one
+// at the course's speed; none where the race keeps its course's start, or is not a mod event's.
+std::optional<StartType> mod_race_start(db::SpecDb& db, const std::string& race);
 
 } // namespace gt4r::race

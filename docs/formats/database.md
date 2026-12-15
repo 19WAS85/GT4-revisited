@@ -178,18 +178,18 @@ follows a 0x10-byte header, so the methods' offsets are the row's + 0x10.
 | +0x08, +0x0C | The cars allowed: an `ALLOW_ENTRY` row and its table (0x2D); -1 none (`getAllowedCarList`, below) |
 | +0x10 u32 | 532 or 533 on the rows seen ❓ |
 | +0x14 u32 | Kept by the race as a u16 ❓ |
-| +0x18 u16 | `getLimitTime` ❓ unit |
+| +0x18 u16 | `getLimitTime`: the time limit, minutes (0 none); a timed race has 0 laps at +0x43 (✔ the US disc's eight: `en_nur24h_0001` 1440, `en_nur4h_0001` 240, `en_infinion_alms_0001` 165; the race's limit is this x 60,000 ms, race_flow.md "The time limit") |
 | +0x1A, +0x1C, +0x1E u16 | The gold, silver and bronze times' milliseconds (with the minutes and seconds at +0x76 / +0x77, +0x78 / +0x79, +0x7A / +0x7B) |
 | +0x20 u16 x 6 | `getPrize`: the prize by place (✔ Sunday Cup 6, 5, 4, 3, 2, 1; ❓ the unit) |
 | +0x2C s16 | `getPrizeGC` (x 100) ❓ |
 | +0x2E s16 x 5 | Kept by the race (0x4477D0) ❓ |
-| +0x38, +0x3A s16 | `getNeedYearRange`: the model years allowed |
+| +0x38, +0x3A s16 | `getNeedYearRange`: the model years allowed, from and to (0: open; ✔ `jprjp_70_0001` 1970, 1979, `pr_classic_0500` 0, 1970) |
 | +0x3E u8 | `entry_num`: the cars on the grid, the player's included (✔ 6 on the races, 1 on the license tests) |
 | +0x40, +0x41 u8 | The start: its type (0 a hold of +0x41 seconds, 1 and 2 the opening shots over 8 and 10 s, 3 none) and its seconds (race_flow.md "The start") |
 | +0x42 u8 | Kept by the race ❓ |
 | +0x43 u8 | `getNumberOfLaps` (✔ 2 on the Sunday Cup) |
 | +0x44 u8 | Kept by the race with the laps ❓ |
-| +0x45, +0x46, +0x48, +0x49, +0x4A u8 | `getNeedLicense`, `getNeedDrivetrain`, `getNeedAspiration`, `getNeedCarType`, `getNeedTire` |
+| +0x45, +0x46, +0x48, +0x49, +0x4A u8 | `getNeedLicense`, `getNeedDrivetrain`, `getNeedAspiration`, `getNeedCarType`, `getNeedTire` (1 standard tires, 2 standard or sports, 3 dirt, 4 snow: the event page's `TireRequired_<n>`; ✔ the Sunday Cup 2, rally courses 3 and 4) |
 | +0x4B .. +0x52 | Kept by the race ❓ |
 | +0x53 .. +0x56 | Kept by the race per driveline class ❓ |
 | +0x57 .. +0x5A, +0x5B .. +0x5E, +0x5F .. +0x62 | The computer drivers' arcs' speed, braking and throttle percents per driveline class (0 = 100; ✔ the amateur FF events 90 / 85 / 100) |
@@ -198,9 +198,11 @@ follows a 0x10-byte header, so the methods' offsets are the row's + 0x10.
 | +0x65 .. +0x67 | Slowing the cars ahead: percent, from (m), full at (x 10 m) (✔ 50 % on the 12 license-test events that have it; 0 on every race) |
 | +0x68 .. +0x6A | Hurrying the cars behind: the same |
 | +0x6B .. +0x75, +0x80 .. +0x8B, +0x91 .. +0x96 | Kept by the race ❓ (+0x85 its first byte, +0x89 a signed byte) |
-| +0x92 | `getNeedPs`: power, x 10 PS |
-| +0x93, +0x94, +0x95 | `getNeedPrice`, `getLimitedWeight`, `getLimitedLength` ❓ units |
-| +0x96 | `getNeedCountryID` |
+| +0x92 | `getNeedPs`: the least power, x 10 PS (✔ `pr_supercar_0001` 50, 500 PS) |
+| +0x93 | `getNeedPrice` x 10,000 (the program's scale) ❓ no race of the US disc sets it |
+| +0x94 | `getLimitedWeight`: the most weight, x 10 kg (✔ `eurbritish_light_0001` 100, 1,000 kg) |
+| +0x95 | `getLimitedLength`: the most length, x 100 mm (✔ `am_kcar_0001` 34, 3,400 mm) |
+| +0x96 | `getNeedCountryID`: 1 Japan, 2 USA, 3 UK, 4 Italy, 5 France, 6 Germany, 7 Europe (`getNeedCountry`'s lists; ✔ `eurbritish_gt_0500` 3, `eureurope_0500` 7) |
 
 **An event's opponents**: the file `specdb/<set>/RACES/<table><row>`, named by the event as a
 part, 16 hex digits (table 35, the row: `RACES/00000023000008A4` is `preview_entry_6`). 828
@@ -284,7 +286,12 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   the car adds them under the car's label: a row whose label the disc has in that table is the disc's (a `RACE` row by its
   label, none when it lacks it), every other row new, the references (sets, tire rows, `CARS/` codes, texts, the paint
   group) made to the rows as added; the names and paints per language from the same language, else American; the paint
-  group's label the renamed model's.
+  group's label the renamed model's. The car file's `maker`: a maker's name sets +0x0F and keeps the record's brand; a
+  tuner's (Spoon) sets the brand, and the maker and country most of that brand's cars have, as for a car of a donor.
+- The dealers' warning: with Gran Turismo mode's dealers' lists file (`SpecDb::set_dealer_lists`,
+  `projects/gtmode/<zone>_carlist.adc`, read for its `<key>_carlist` names in NewCarData, LegendCarData and CompleteCarData,
+  not run), a car for sale whose brand has none of them gets "no dealer sells <brand>'s cars: sold at <maker>'s" on its
+  status when the cars are worked out; the menus choose its list by the same rule (`db::mod_car_dealer`).
 - A mod installed while the game runs: its cars are worked out on the tables as they are then (their ids kept clear of the
   cars in) and added to every table, list and pool already read (`SpecDb::add_mod_cars`); the menus add them to the makers'
   lists they have read (`menu::refresh_mod_cars`).

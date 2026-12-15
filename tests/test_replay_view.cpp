@@ -168,6 +168,27 @@ TEST(replay_effect_settings) {
     d.set("video", "heat_haze", "on"), d.set("video", "replay_vignette", "off"), d.set("video", "depth_of_field", "standard");
     const race::ReplayEffectSettings t = race::ReplayEffectSettings::load(d);
     CHECK(t.haze && !t.vignette && t.depth_of_field == race::ReplayEffectSettings::DepthOfField::Standard);
+    CHECK(t.lighting_shading == race::ReplayEffectSettings::LightingShading::Original);
+    CHECK(t.tire_spray == race::ReplayEffectSettings::TireSpray::Original);
+    CHECK(t.use_ps2_trail() && !t.use_shutter_blur());
+
+    // Lighting & shading and Tire spray & dust, and the motion blur under each.
+    d.set("video", "lighting_shading", "hdr"), d.set("video", "tire_spray", "volumetric");
+    const race::ReplayEffectSettings hdr = race::ReplayEffectSettings::load(d);
+    CHECK(hdr.use_hdr() && !hdr.use_full_lighting() && hdr.use_volumetric_spray());
+    CHECK(hdr.use_ps2_trail() && !hdr.use_shutter_blur());
+
+    d.set("video", "lighting_shading", "full"), d.set("video", "replay_trail", "on");
+    const race::ReplayEffectSettings full = race::ReplayEffectSettings::load(d);
+    CHECK(full.use_hdr() && full.use_full_lighting() && full.use_shutter_blur() && !full.use_ps2_trail());
+
+    d.set("video", "replay_trail", "trail");
+    const race::ReplayEffectSettings classic_trail = race::ReplayEffectSettings::load(d);
+    CHECK(classic_trail.trail && classic_trail.use_ps2_trail() && !classic_trail.use_shutter_blur());
+
+    d.set("video", "replay_trail", "off");
+    const race::ReplayEffectSettings no_mb = race::ReplayEffectSettings::load(d);
+    CHECK(!no_mb.trail && !no_mb.use_ps2_trail() && !no_mb.use_shutter_blur());
 }
 
 // A frame's passes: what the camera asks for, in the views the player does not drive in.
@@ -181,17 +202,36 @@ TEST(replay_effects_gates) {
     gt3r::render::Mat4 proj;
     gt3r::render::DrawOptions live, replay, plain;
     fx.apply(live, pose, proj, {}, {}, 5000);
-    CHECK(!live.dof.on && !live.vignette);
+    CHECK(!live.dof.on && !live.vignette && !live.cinema.any());
     race::EffectView v;
     v.replay = true;
     fx.apply(replay, pose, proj, v, {}, 5000);
-    CHECK(replay.dof.on && replay.vignette);
+    CHECK(replay.dof.on && replay.vignette && !replay.cinema.any());
     CHECK_NEAR(replay.dof.focus, 4, 1e-6);
     CHECK_NEAR(replay.dof.focal_mm, 24, 1e-6);
     CHECK_NEAR(replay.dof.f_number, 2.8, 1e-6);
     pose.depth_of_field = false;
     fx.apply(plain, pose, proj, v, {}, 5000);
     CHECK(!plain.dof.on && plain.vignette);
+
+    // Full lighting in races and replays alike, and the depth of field and motion blur under it.
+    race::ReplayEffectSettings full;
+    full.lighting_shading = race::ReplayEffectSettings::LightingShading::Full;
+    full.tire_spray = race::ReplayEffectSettings::TireSpray::Volumetric;
+    pose.on_board = false, pose.focus = 18.0f, pose.depth_of_field = false;
+    gt3r::render::DrawOptions live_full, replay_full, replay_nodof, replay_stddof;
+    fx.apply(live_full, pose, proj, {}, full, 5000);
+    CHECK(live_full.cinema.tier1 && live_full.cinema.tier2 && live_full.cinema.tier3 && live_full.cinema.tier4);
+    CHECK(live_full.cinema.motion_blur && !live_full.cinema.bokeh_dof);
+    fx.apply(replay_full, pose, proj, v, full, 5000);
+    CHECK(replay_full.cinema.bokeh_dof && replay_full.cinema.auto_dof_focus > 0);
+    full.depth_of_field = race::ReplayEffectSettings::DepthOfField::Standard;
+    fx.apply(replay_stddof, pose, proj, v, full, 5000);
+    CHECK(replay_stddof.cinema.bokeh_dof && replay_stddof.cinema.auto_dof_focus == 0);
+    full.depth_of_field = race::ReplayEffectSettings::DepthOfField::Off;
+    full.motion_blur = race::ReplayEffectSettings::MotionBlur::Off;
+    fx.apply(replay_nodof, pose, proj, v, full, 5000);
+    CHECK(!replay_nodof.cinema.bokeh_dof && !replay_nodof.cinema.motion_blur && !replay_nodof.dof.on);
 }
 
 // Looking aside and the in-car view's shake.

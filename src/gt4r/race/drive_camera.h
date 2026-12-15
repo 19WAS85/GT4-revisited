@@ -52,6 +52,7 @@ struct ViewPose {
     float near = kScreenNear; // the projection's near plane, metres (lens_near for the cameras other than the on-board ones)
     bool on_board = false;    // one of a car's places (the on-board camera, DriveCamera): the screen's near plane as it is
     bool body_hidden = false; // the camera's own car is not drawn (the in-car view)
+    bool cars_hidden = false; // no cars are drawn (the scenic shots, camera mode 5: CameraDesigner +0x16D, vf30 0x37CA2C)
     // The car is heard as from inside it (its sound's in-car view): every place of the car's but the chase view's, 1 and 20
     // (CameraOnBoard::vf21 0x37BA90), so the roof and bumper views too.
     bool heard_in_car = false;

@@ -145,6 +145,31 @@ void press(RaceInput& in, ButtonAction action) {
     }
 }
 
+RaceInput HShifter::apply(RaceInput in, int gear, int max_gear, bool automatic) {
+    const int selected = [&] {
+        for (int i = 1; i <= 7; ++i) if (in.gear_gates & (1u << i)) return std::min(i, std::max(1, max_gear));
+        return in.gear_gates & 1 ? -1 : 0;
+    }();
+    if (automatic) { target_ = 0; release_ = false; return in; }
+    if (selected) target_ = selected;
+    else if (target_ == -1) target_ = 0;
+    if (target_ > 0 && gear == target_ && !selected) target_ = 0;
+    if (!target_) { release_ = false; return in; }
+    if (target_ == -1) {
+        // The throttle becomes the reverse input, analog or a button as it is.
+        in.frame.shift = 0;
+        if (in.frame.throttle) in.frame.back = in.frame.throttle, in.frame.flags = u8((in.frame.flags & ~8u) | (in.frame.flags & 2u ? 8u : 0u));
+        in.frame.throttle = 0;
+        in.frame.flags = u8(in.frame.flags & ~2u);
+        release_ = false;
+    } else if (gear == target_ || release_) { in.frame.shift = 0; release_ = false; }
+    else {
+        in.frame.shift = gear < target_ ? 1 : -1;
+        release_ = true;
+    }
+    return in;
+}
+
 void move(RaceInput& in, u8 kind, AxisAction action, s32 value) {
     sim::rules::PadFrame& f = in.frame;
     switch (action) {

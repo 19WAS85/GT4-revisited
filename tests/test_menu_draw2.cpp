@@ -228,6 +228,61 @@ TEST(menu_transition_holds_keys_and_music) {
     }
 }
 
+// Queued script events (e.g. a dialog a page's onInitialize queues) stay held while a fade transition covers the page
+// (phases 0 and 1), so the dialog and its sound do not come up mid-fade.
+TEST(menu_transition_holds_queued_events) {
+    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
+    script::Vm& vm = rt.vm();
+    const std::shared_ptr<menu::LiveWidget> project = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
+    name string {"TestProject"}
+    children [3] {
+        RootWindow { name string {"Dialog"} bgm string {"keep"} }
+        RootWindow { name string {"Map"} bgm string {"MAP"} }
+        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
+    }
+})")));
+    auto phase = [&] { return menu::transition_phase(vm.attribute(rt.context(), "transition")); };
+    int fired = 0;
+    const std::shared_ptr<menu::LiveWidget> dialog = project->child("Dialog");
+    project->define(
+        "delay_open_cb",
+        script::Vm::native("delay_open_cb", [&](script::Vm&, const script::Value&, script::Args) {
+            ++fired;
+            rt.open_page(dialog, false);
+            return script::Value{};
+        }));
+    const script::Value proj_mod = vm.lookup("TestProject");
+    auto queue_popup = [&] {
+        const script::Value ev = call(vm, vm.lookup("menu"), "MScriptEvent", {rt.context(), proj_mod, script::Value::string("delay_open_cb")});
+        rt.push_event(ev);
+    };
+
+    for (const char* kind : {"MCrossTransition", "MColorTransition", "MBlockTransition"}) {
+        fired = 0;
+        rt.open_page(project->child("Map"), true);
+        for (int i = 0; i < 120; ++i) rt.update();
+        CHECK(phase() == -1);
+        bool ready = false;
+        rt.transition_ready = [&ready] { return ready; };
+        const script::Value t = call(vm, vm.lookup("menu"), kind);
+        assign(vm, rt.context(), "transition", t);
+        call(vm, t, "panOutIn", {rt.context()});
+        for (int i = 0; i < 20; ++i) rt.update();
+        CHECK(phase() == 1);
+        rt.open_page(project->child("Shop"), true);
+        queue_popup();
+        for (int i = 0; i < 15; ++i) rt.update();
+        CHECK(phase() == 1 && fired == 0 && rt.current_page()->name == "Shop");
+        CHECK(!rt.script_running()); // transition_ready does not stall on held events when no script is running
+        ready = true;
+        rt.update();
+        CHECK(phase() == 2 && fired == 1 && rt.current_page()->name == "Dialog");
+        for (int i = 0; i < 120; ++i) rt.update();
+        CHECK(phase() == -1);
+        rt.transition_ready = nullptr;
+    }
+}
+
 // The text: a pair's spacing, the space, the first glyph of a word, each line aligned by itself;
 // measured against the original's first dialog (US disc, its font hn_14).
 TEST(disc_menu_text_layout) {

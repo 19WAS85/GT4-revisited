@@ -503,7 +503,10 @@ void brakes_and_clutch(ex::Car& c, DriveExtra& x, const WheelLayout& l) {
     if (d.kind == 3) { // 0x351178: a one-speed box
         c.clutch = c.clutch_req == k0 ? 0 : 1;
     } else { // 0x350FB8
-        if (c.clutch == 0) {
+        const bool pedal = c.pedal.on && style_of(c) == 1 && clutch_pedal_works(d);
+        if (pedal && c.pedal.engage == k0) c.clutch = 0;
+        else if (pedal && c.pedal.engage < kOne) c.clutch = 2;
+        else if (c.clutch == 0) {
             if (!(c.clutch_req == k0)) {
                 const F v = c.speed;
                 const bool moving = (kKmh10 < v && c.gear != 0) || (v < -kKmh10 && c.gear == 0);
@@ -640,6 +643,7 @@ void axle_step(ex::Car& c, DriveExtra& x, const WheelLayout& l, const DriveTable
             else {
                 tc = c.torque_wot * F::raw(0x3D4CCCCC);
                 if (k0 < te) tc = tc + clutch_slip_factor(c.clutch_engine - c.clutch_wheel) * te;
+                if (c.pedal.on && style_of(c) == 1 && clutch_pedal_works(d)) tc = tc * c.pedal.engage;
             }
             if (c.clutch_engine < c.clutch_wheel) tc = -tc;
             c.omega = c.omega + ((te - tc) * d.inv_engine_inertia) * dt;

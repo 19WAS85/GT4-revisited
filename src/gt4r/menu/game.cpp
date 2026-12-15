@@ -62,6 +62,10 @@ std::string game_zone_of(const std::string& region) {
     return region == "us" ? "US" : region == "uk" ? "EU" : region == "kr" ? "KR" : region == "cn" ? "CN" : "JP";
 }
 
+std::string dealer_lists_file(const std::string& region) {
+    return "projects/gtmode/" + game_zone_of(region) + "_carlist.adc";
+}
+
 void GameState::option_defaults(const std::string& region) {
     options.clear();
     for (const Default& d : kDefaults) options[d.name] = d.value;

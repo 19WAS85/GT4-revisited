@@ -175,7 +175,10 @@ file of it, in a section `RPLD`: the scrambled `ReplayData` a card's replay file
 - **The records**: the player's frame each step from the race's first, as the input phase read it, with the step's mail at +0x10 (the count
   6): B-spec's commands and the pit menu's choice (0x35BFE8, post_mail). Both take effect a step after they are asked, here as there. A
   B-spec car's pit wait that runs out (300 steps, 0x35C0B8) posts its choice by itself (0x35BF08: 1, 0xFE, 0xFE, 0xFE); a run played from
-  records takes its choices from them alone.
+  records takes its choices from them alone. Ours: a step driven with a bound clutch pedal has the flag 0x20 at +0, the count 16
+  at +3 and the pedal at +0x1F (0 let out .. 255 pressed home), so a saved replay or best lap of such a run keeps the pedal; without one
+  the records are as above. A best lap's folder stays in the data folder's `memorycard/`: Export to PS2 puts only the game's folder
+  on the card.
 - Not kept so (states only): runs of other races (events, missions, free runs, time trials), a run whose driver was changed in the pit (command 10), a scripted run driven by the
   computer.
 

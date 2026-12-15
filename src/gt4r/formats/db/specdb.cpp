@@ -254,6 +254,7 @@ const ModMakers& SpecDb::mod_makers() {
 }
 
 std::optional<ModPicture> SpecDb::mod_picture(std::string_view path) {
+    if (mods_state_ == 1) return std::nullopt; // (the mods being worked out read the disc's pictures: has_file)
     if (const std::optional<ModPicture> p = mod_events().picture(path)) return p;
     if (const std::optional<ModCars::Picture> p = mod_cars().picture(path)) return ModPicture{p->disc, p->png};
     if (const std::optional<ModCars::Picture> p = mod_makers().picture(path)) return ModPicture{p->disc, p->png};
@@ -317,6 +318,41 @@ void SpecDb::prepare_mods() {
     for (auto& [name, l] : labels_)
         if (l) events_->extend(name, *l);
     mods_state_ = 2;
+    warn_dealers();
+}
+
+// Each mod car for sale whose brand no dealer's list has: the warning the menus give it as they put it on its maker's
+// (mod_car_dealer), from the dealers' lists file alone (one script file read, not run).
+void SpecDb::warn_dealers() {
+    if (dealer_lists_.empty() || !mods_ || mods_->empty()) return;
+    const std::optional<Bytes> file = read_(dealer_lists_);
+    if (!file) return;
+    DealerLists lists;
+    try {
+        lists = DealerLists::read(*file);
+    } catch (const std::exception& e) {
+        LOG_WARN("Mod cars' dealers: %s: %s", dealer_lists_.c_str(), e.what());
+        return;
+    }
+    std::map<int, std::string> makers = makers_, brands = tuners_;
+    for (const ModMakerDef& m : mod_makers().makers()) makers[m.maker] = m.key, brands[m.tuner] = m.key;
+    const Table* cars = table("GENERIC_CAR");
+    const Labels* labels = this->labels("GENERIC_CAR");
+    if (!cars || !labels) return;
+    for (const std::string& label : mods_->labels()) {
+        const ModCarDef* def = mods_->def(label);
+        const std::optional<u32> id = labels->id(label);
+        const ByteSpan row = id ? cars->row(*id) : ByteSpan();
+        if (!def || !def->for_sale || row.size() < 0x18) continue;
+        const auto m = makers.find(row[0x0F]);
+        const auto b = brands.find(row[0x10]);
+        const std::string maker = m != makers.end() ? m->second : std::string();
+        const std::string brand = b != brands.end() ? b->second : std::string();
+        const gt3r::data::DealerChoice c = mod_car_dealer(
+            brand, maker, [&](const std::string& key) { return lists.new_or_legend.count(key) > 0; },
+            [&](const std::string& key) { return lists.complete.count(key) > 0; });
+        if (!c.warning.empty()) mods_->warn(label, c.warning);
+    }
 }
 
 const ModEvents& SpecDb::mod_events() {
@@ -332,6 +368,10 @@ const ModWheels& SpecDb::mod_wheels() {
 const ModCars& SpecDb::mod_cars() {
     prepare_mods();
     return *mods_;
+}
+
+void SpecDb::warn_mod_car(const std::string& label, const std::string& warning) {
+    if (mods_) mods_->warn(label, warning);
 }
 
 std::vector<std::string> SpecDb::add_mod_cars() {
@@ -359,6 +399,7 @@ std::vector<std::string> SpecDb::add_mod_cars() {
     std::vector<std::string> added = more.labels();
     mods_->merge(std::move(more));
     mods_state_ = 2;
+    warn_dealers();
     return added;
 }
 
@@ -571,5 +612,44 @@ std::vector<CourseEntry> SpecDb::courses() {
     std::sort(out.begin(), out.end(), [](const CourseEntry& a, const CourseEntry& b) { return a.id < b.id; });
     return out;
 }
+
+std::string SpecDb::short_car_name(u32 car_id, const std::string& name, const std::string& language) {
+    const auto blank = [](const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; };
+    std::string short_name;
+    const size_t at = prologue() ? 12 : 8;
+    const Table* t = table("CAR_NAME_" + language);
+    const Strings* pool = strings(language + "_StrDB");
+    if (t && pool)
+        if (const ByteSpan row = t->row(car_id); row.size() >= at + 4) {
+            short_name = pool->at(rd32(row, at));
+            if (blank(short_name)) short_name = pool->at(rd32(row, 0));
+        }
+    if (!blank(short_name)) return short_name;
+    for (const char* lang : {"american", "british", "japanese", "french", "german", "italian", "spanish"}) {
+        const Table* other = table(std::string("CAR_NAME_") + lang);
+        const Strings* other_pool = strings(std::string(lang) + "_StrDB");
+        if (!other || !other_pool) continue;
+        const ByteSpan row = other->row(car_id);
+        if (row.size() < 12 || other_pool->at(rd32(row, 0)) != name) continue;
+        short_name = other_pool->at(rd32(row, 8));
+        return blank(short_name) ? std::string() : short_name;
+    }
+    return {};
+}
+
+std::string names_language(const std::string& code) {
+    if (code == "JP") return "japanese";
+    if (code == "GB" || code == "PT") return "british";
+    if (code == "FR") return "french";
+    if (code == "DE") return "german";
+    if (code == "IT") return "italian";
+    if (code == "ES") return "spanish";
+    if (code == "KR") return "korean";
+    if (code == "CN") return "chinese";
+    if (code == "TW") return "big5";
+    return "american";
+}
+
+std::string prologue_names_language(const std::string& region) { return region == "tw" ? "big5" : "japanese"; }
 
 } // namespace gt4r::db
