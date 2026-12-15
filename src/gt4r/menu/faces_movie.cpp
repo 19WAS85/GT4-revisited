@@ -18,6 +18,8 @@ MovieFaceSettings movie_face_settings(const Widget& face) {
 
 std::string movie_path(const std::string& root, const std::string& name) { return "mpeg/" + (root.empty() ? std::string("preview") : root) + "/" + name + ".pss"; }
 
+double movie_frame_rate(const std::string& root) { return root == "main_pal" ? 25.0 : 30000.0 / 1001.0; }
+
 std::string movie_stills_path(const std::string& root) { return "mpeg/" + (root.empty() ? std::string("preview") : root) + "/course.ipic"; }
 
 MovieFaceEvents movie_face_events(const MovieFaceSettings& s, long frame, long hook_frame, bool ended, bool finish_told) {

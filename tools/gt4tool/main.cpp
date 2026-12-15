@@ -55,6 +55,7 @@ namespace tool { int cmd_sweep(Disc& disc, const std::vector<std::string>& args)
 namespace tool { int cmd_textures(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_pcsx2_pack(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_photo(Disc& disc, const std::vector<std::string>& args); } // cmd_photo.cpp
+namespace tool { int cmd_movies(Disc& disc, const std::vector<std::string>& args); } // cmd_movies.cpp
 namespace tool { int cmd_looks(Disc& disc, const std::vector<std::string>& args); } // cmd_looks.cpp
 namespace tool { int cmd_carscripts(Disc& disc, const std::vector<std::string>& args); } // cmd_carscripts.cpp
 namespace tool { int cmd_state_hash(Disc& disc, const std::vector<std::string>& args); } // cmd_platform.cpp
@@ -636,6 +637,7 @@ const Command kCommands[] = {
     {"pcsx2-pack", "<disc> <PCSX2 textures/<serial> folder> <mod dir> (cmd_textures.cpp)", 2, [](Disc& d, const Args& a) { return gt4r::tool::cmd_pcsx2_pack(d, a); }},
     {"car-scripts", "<disc> [folder...] (cmd_carscripts.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_carscripts(d, a); }},
     {"looks", "<disc> materials [prefix] (cmd_looks.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_looks(d, a); }},
+    {"movies", "<disc> [prefix] [max-frames]: every movie's size, rate and field layout (cmd_movies.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_movies(d, a); }},
     {"photo", "<disc> locations | location <course> | card <card folder> [outdir] | check <card folder> (cmd_photo.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_photo(d, a); }},
     {"state-hash", "<disc> <course> [cars] [seconds=60] [every=10] (cmd_platform.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_state_hash(d, a); }},
     {"car-digests", "<disc> [all] (cmd_platform.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_car_digests(d, a); }},

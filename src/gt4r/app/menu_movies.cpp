@@ -92,23 +92,11 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
         } else {
             try {
                 m->player.set_audio_device(device_);
-                auto first = gt4r::open_movie(vfs_, path);
-                video::MenuMovieOptions opts;
-                opts.mode = stacked ? video::FieldMode::Stacked : video::FieldMode::Woven;
-                opts.audio = s.audio;
-                opts.volume = s.audio ? volume_ : 0.0f;
-                opts.rate_override = video::effective_frame_rate(first->info(), root_);
-                if (s.repeat) {
-                    auto held = std::make_shared<std::unique_ptr<gt3r::video::Movie>>(std::move(first));
-                    m->player.start_loop(
-                        [this, path, held]() mutable {
-                            if (*held) return std::move(*held);
-                            return gt4r::open_movie(vfs_, path);
-                        },
-                        opts);
-                } else {
-                    m->player.start(std::move(first), opts);
-                }
+                m->player.set_field_layout(stacked ? gt3r::video::FieldLayout::Stacked : gt3r::video::FieldLayout::Woven);
+                m->player.set_frame_rate(menu::movie_frame_rate(root_));
+                const float volume = s.audio ? volume_ : 0.0f;
+                if (s.repeat) m->player.start_loop([this, path] { return gt4r::open_movie(vfs_, path); }, volume);
+                else m->player.start(gt4r::open_movie(vfs_, path), volume);
             } catch (const std::exception& e) {
                 LOG_WARN("Menu movie %s: %s", path.c_str(), e.what());
                 m->failed = true;

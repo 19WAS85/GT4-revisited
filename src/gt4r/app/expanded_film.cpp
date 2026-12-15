@@ -12,7 +12,7 @@ bool ExpandedFilm::target(SDL_Texture*& t, int w, int h) {
     return t && SDL_SetRenderTarget(r_, t);
 }
 
-void ExpandedFilm::part(const video::MenuMoviePlayer& film, float x, float y, float w, float h, const SDL_FRect& dst, SDL_BlendMode blend) const {
+void ExpandedFilm::part(const gt3r::video::MoviePlayer& film, float x, float y, float w, float h, const SDL_FRect& dst, SDL_BlendMode blend) const {
     SDL_Texture* t = film.texture();
     SDL_FRect src, whole;
     if (film.field_split()) film.picture_rects(dst, src, whole);
@@ -28,7 +28,7 @@ void ExpandedFilm::part(const video::MenuMoviePlayer& film, float x, float y, fl
     SDL_RenderTexture(r_, t, &from, &whole);
 }
 
-void ExpandedFilm::draw_whole(const video::MenuMoviePlayer& film, const SDL_FRect& dst, float opacity) {
+void ExpandedFilm::draw_whole(const gt3r::video::MoviePlayer& film, const SDL_FRect& dst, float opacity) {
     SDL_Texture* t = film.texture();
     if (!t) return;
     SDL_Texture* before = SDL_GetRenderTarget(r_);
@@ -39,7 +39,7 @@ void ExpandedFilm::draw_whole(const video::MenuMoviePlayer& film, const SDL_FRec
     SDL_SetTextureColorModFloat(t, 1, 1, 1);
 }
 
-void ExpandedFilm::draw_masked(const video::MenuMoviePlayer& film, const SDL_FRect& dst, float opacity) {
+void ExpandedFilm::draw_masked(const gt3r::video::MoviePlayer& film, const SDL_FRect& dst, float opacity) {
     if (!film.texture() || opacity <= 0) return;
     SDL_Texture* before = SDL_GetRenderTarget(r_);
     const SDL_FRect all{0, 0, 640, 448};

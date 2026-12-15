@@ -7,7 +7,7 @@
 #include "gt4r/app/expanded_film.h"
 #include "gt4r/menu/faces_movie.h"
 #include "gt4r/menu/runtime.h"
-#include "gt4r/video/menu_movie_player.h"
+#include "video/movie_player.h"
 
 #include <SDL3/SDL_render.h>
 
@@ -52,8 +52,8 @@ private:
     struct Playing {
         std::weak_ptr<script::Heap> face;
         std::string name;
-        bool stacked = true;
-        video::MenuMoviePlayer player;
+        bool stacked = true; // the frames hold their fields as halves (`interlace`, or a film)
+        gt3r::video::MoviePlayer player;
         bool finish_told = false, seen = false, failed = false;
         long shown = -1; // the picture shown the last time
     };
