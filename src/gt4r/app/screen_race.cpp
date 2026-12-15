@@ -5728,6 +5728,7 @@ private:
         s.sound = c.get("video_export", "sound").value_or("on") != "off";
         s.music = c.get("video_export", "music").value_or("on") != "off";
         s.dive = c.get("video_export", "replay_camera").value_or("normal") == "dive";
+        export_song_at_.reset(); // (the replay's own song)
         export_setup_ = int(kRowRecord);
         if (audio::AppSound* sound = app.sound()) sound->menu().play("ok");
     }
@@ -5781,8 +5782,16 @@ private:
             if (audio::AppSound* sound = app.sound()) sound->menu().play("cancel");
         };
         if (m.pressed(PadButton::Circle) || m.pressed(PadButton::Triangle) || m.pressed(PadButton::Select)) return back();
+        // The song the video starts with (Music on: the box under the panel): L1 / R1, or its left or right half tapped.
+        const bool songs = export_settings_.sound && export_settings_.music;
+        if (songs && (m.pressed(PadButton::L1) || m.pressed(PadButton::R1))) step_export_song(app, m.pressed(PadButton::R1) ? 1 : -1);
         for (const gt3r::PointerInput::Action& a : app.pointer()) {
             if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
+            const SDL_FRect q = export_song_box_;
+            if (songs && q.w > 0 && a.x >= q.x && a.x < q.x + q.w && a.y >= q.y && a.y < q.y + q.h) {
+                step_export_song(app, a.x < q.x + q.w / 2 ? -1 : 1);
+                continue;
+            }
             const SDL_FRect p = export_panel_;
             if (a.x < p.x || a.x >= p.x + p.w) continue;
             const int r = int(std::floor((a.y - (p.y + kExportRowTop - 4)) / kExportRowStep));
@@ -5802,6 +5811,31 @@ private:
             else if (row == kRowRecord) start_export(app);
             else step_export_setting(app, row, 1);
         }
+    }
+    // The video's first song: the run's racing songs in the order heard (the replay's own first), past them the list's next.
+    size_t export_song_index() {
+        audio::RaceSound* sound = race_->world().sound();
+        return export_song_at_.value_or(sound ? sound->first_song_at() : 0);
+    }
+    void step_export_song(App& app, int dir) {
+        audio::RaceSound* sound = race_->world().sound();
+        const size_t at = export_song_index();
+        if (!sound || (dir < 0 && at == 0) || !sound->song_at(dir > 0 ? at + 1 : at - 1).valid()) {
+            if (audio::AppSound* s = app.sound()) s->menu().play("disable");
+            return;
+        }
+        export_song_at_ = dir > 0 ? at + 1 : at - 1;
+        if (audio::AppSound* s = app.sound()) s->menu().play("cursor");
+    }
+    void render_export_song(Ui& ui, const SDL_FRect& p) {
+        export_song_box_ = {};
+        audio::RaceSound* sound = race_->world().sound();
+        if (!sound || !export_settings_.sound || !export_settings_.music) return;
+        const audio::RaceSong song = sound->song_at(export_song_index());
+        std::string title, artist;
+        if (!song.valid() || !sound->song_info(song, title, artist)) title = "(no song)", artist.clear();
+        if (title.empty()) title = artist, artist.clear();
+        export_song_box_ = draw_song_box(ui, title, artist, p.y + p.h + 8, Ui::expand_prompts("{L1}  Previous"), Ui::expand_prompts("Next  {R1}"));
     }
     void render_export_setup(Ui& ui) {
         const ExportSettings& s = export_settings_;
@@ -5840,6 +5874,7 @@ private:
             std::snprintf(info, sizeof info, "%zu frames, %s of video, from the replay's start", (steps + size_t(k) - 1) / size_t(k), export_clock(double(steps) * double(kStep)).c_str());
         ui.text(p.x + 12, p.y + p.h - 30, info, colors::kDim);
         ui.text(p.x + 12, p.y + p.h - 16, Ui::expand_prompts("{Cross} choose   {Circle} back"), colors::kDim);
+        render_export_song(ui, p);
     }
     void start_export(App& app) {
         export_setup_.reset();
@@ -5880,7 +5915,10 @@ private:
         replay_paused_ = false;
         race_->pause_sound(false);
         race_->set_export_dive(s.dive && race_->dive_available()); // (the replay camera chosen, as the replay starts again)
+        audio::RaceSound* song_sound = race_->world().sound();
+        if (song_sound && s.sound && s.music) song_sound->set_replay_song(export_song_index()); // (the song chosen to start with)
         race_->restart_replay();
+        if (song_sound) song_sound->set_replay_song(std::nullopt);
         if (!race_->replaying()) return race_->set_export_dive(std::nullopt);
         race_->world().set_export_size(int(w), int(h));
         race_->world().reset_accumulation();
@@ -6290,13 +6328,19 @@ private:
         std::string title, artist;
         if (!song.valid() || !sound->song_info(song, title, artist)) return;
         if (title.empty()) title = artist, artist.clear();
-        const float W = ui.width();
         const std::string prev = controls ? Ui::expand_prompts("{L1}  Previous") : "", next = controls ? Ui::expand_prompts("Next  {R1}") : "";
+        draw_song_box(ui, title, artist, std::floor(controls ? Ui::kHeight * 0.78f : Ui::kHeight * 0.2f), prev, next);
+    }
+    // A song's box (the pause's, the video export's): its title and artist in the middle, `prev` and `next` (the keys) at its
+    // sides; centred, its top `py`. Its place.
+    static SDL_FRect draw_song_box(Ui& ui, const std::string& title, const std::string& artist, float py, const std::string& prev,
+                                   const std::string& next) {
+        const bool controls = !prev.empty() || !next.empty();
+        const float W = ui.width();
         const float side = controls ? std::ceil(std::max(Ui::text_width(prev), Ui::text_width(next))) + 14 : 0;
         const float text_w = std::max(Ui::text_width(title), Ui::text_width(artist));
         const float pw = std::min(W - 24, std::max(controls ? 300.0f : 160.0f, std::ceil(text_w) + 2 * side + 32));
         const float ph = artist.empty() ? 22.0f : 32.0f, px = std::floor((W - pw) / 2);
-        const float py = std::floor(controls ? Ui::kHeight * 0.78f : Ui::kHeight * 0.2f);
         ui.fill_round(px, py, pw, ph, 6, Color{12, 14, 20, 215});
         ui.frame_round(px, py, pw, ph, 6, 1, Color{255, 255, 255, 40});
         const float ty = std::floor(py + ph / 2 - Ui::kChar / 2.0f);
@@ -6311,6 +6355,7 @@ private:
             ui.text_center_in(cx, cw, py + 5, Ui::elide(title, cw), colors::kText);
             ui.text_center_in(cx, cw, py + 18, Ui::elide(artist, cw), colors::kDim);
         }
+        return {px, py, pw, ph};
     }
 
     // ---- The pause: the game's pause movie (menu/common/pause.strb) and its entries.
@@ -7921,6 +7966,8 @@ private:
     std::unique_ptr<VideoExport> export_;       // ours: a replay's video export under way (start_export)
     ExportSettings export_settings_;            // its setup panel's choices ([video_export])
     std::optional<int> export_setup_;           // its setup panel open over a held replay: the row chosen
+    std::optional<size_t> export_song_at_; // the video's first song chosen (export_song_index), none: the replay's own
+    SDL_FRect export_song_box_{};          // where its box was drawn (its taps)
     mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it

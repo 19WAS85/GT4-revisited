@@ -296,6 +296,24 @@ bool RaceSound::skip_song(int direction) {
     return play_song(heard_[at_]);
 }
 
+RaceSong RaceSound::song_at(size_t i) {
+    constexpr size_t kMost = 150; // (heard_ keeps its last 200)
+    if (i >= kMost) return {};
+    const size_t keep = at_;
+    while (heard_.size() <= i) {
+        at_ = heard_.empty() ? 0 : heard_.size() - 1; // (next_racing: a new one, not one heard again)
+        if (!next_racing().valid()) break;
+    }
+    at_ = heard_.empty() ? 0 : std::min(keep, heard_.size() - 1);
+    return i < heard_.size() ? heard_[i] : RaceSong{};
+}
+
+size_t RaceSound::first_song_at() const {
+    for (size_t i = 0; i < heard_.size(); ++i)
+        if (heard_[i] == first_song_) return i;
+    return 0;
+}
+
 bool RaceSound::song_info(const RaceSong& s, std::string& title, std::string& artist) const {
     title.clear(), artist.clear();
     if (s.yours()) {
@@ -379,6 +397,9 @@ void RaceSound::replay() {
     racing_ = false;
     if (music_.stop) music_.stop();
     replay_piece_step_ = SIZE_MAX;
+    // (ours: a video export's song chosen to start with, as set_replay_song gives it; the songs after it in the order heard)
+    replay_first_ = first_song_;
+    if (replay_song_at_ && *replay_song_at_ < heard_.size()) replay_first_ = heard_[*replay_song_at_], at_ = *replay_song_at_;
     // A run that started from a hold (standing; a moving start too): its start again (Prologue's recording of a replay after
     // a standing start: str01j as the replay begins, the racing piece about 0.45 s after the replay's START, at 0.9): the
     // start's jingle, the count's beeps and the start's sound (count(), start()), the race's first piece from the step the run
@@ -386,10 +407,10 @@ void RaceSound::replay() {
     if (start_step_ != SIZE_MAX) {
         started_ = false;
         if (intro_) intro();
-        if (first_song_.valid()) replay_piece_step_ = start_step_;
+        if (replay_first_.valid()) replay_piece_step_ = start_step_;
         return;
     }
-    if (first_song_.valid()) racing_ = play_song(first_song_);
+    if (replay_first_.valid()) racing_ = play_song(replay_first_);
 }
 
 void RaceSound::finish() {
@@ -522,7 +543,7 @@ void RaceSound::replay_piece() {
     if (!replay_ || replay_piece_step_ == SIZE_MAX || replay_step_ + 1 < replay_piece_step_) return;
     replay_piece_step_ = SIZE_MAX;
     if (music_.stop) music_.stop();
-    racing_ = play_song(first_song_);
+    racing_ = play_song(replay_first_);
 }
 
 void RaceSound::update(const sim::Session& session, const SoundListener& camera, int target) {

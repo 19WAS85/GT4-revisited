@@ -27,6 +27,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
@@ -173,6 +174,12 @@ public:
     // The run's first racing song (a replay plays it again; a recorded race's, chosen at its beginning); none before.
     RaceSong first_song() const { return first_song_; }
     bool song_info(const RaceSong& s, std::string& title, std::string& artist) const;
+    // Ours, a video export's music: this run's racing songs in the order heard, song_at(first_song_at()) the run's first; an
+    // index past those heard takes the list's next, as a skip does, without playing it (none: no song). set_replay_song: the
+    // one of them the next replay() starts with (nullopt: the run's first).
+    RaceSong song_at(size_t i);
+    size_t first_song_at() const;
+    void set_replay_song(std::optional<size_t> at) { replay_song_at_ = at; }
     // The race's start jingle (before the count) and finish jingle (0x3A0228; the license tests' display, 0x3BD330, plays
     // none at their finish).
     void intro();
@@ -244,6 +251,8 @@ private:
     float fade_ = 0, fade_target_ = 1, fade_step_ = 1.0f / 18.0f;
     RaceSong song_;       // the racing song last started
     RaceSong first_song_; // the race's first racing song (a replay plays it again)
+    RaceSong replay_first_;                // the song a replay starts with (replay(): the first, or set_replay_song's)
+    std::optional<size_t> replay_song_at_; // (set_replay_song)
     YourMusic* yours_ = nullptr;
     bool remember_song_ = true;
     float trim_ = 1.0f; // one of the player's songs: its gain now (eased toward its measured one)
