@@ -2615,6 +2615,14 @@ public:
         if (m[0] == 1) world_->pit_choose(0, m[1], m[2], m[3] != 0);
         else if (m[0] == 2) world_->stop_refuel(0);
     }
+    // Ours (a video export of a memory card's replay): its recorded race run to the recording's end, unseen, and ended as a
+    // demonstration ends, its record kept, so start_replay plays all of it.
+    bool demo_to_replay() {
+        if (!demo_run_) return false;
+        for (int i = 0; i < 60 * 60 * 60 && !demo_over(); ++i) step({}, false);
+        end_demo();
+        return has_run();
+    }
     void end_demo() {
         if (live_demo_) live_demo_ = false, world_->set_computer_player(false);
         if (!demo_run_) return;
@@ -4391,7 +4399,7 @@ public:
                 if (!read) throw FormatError("cannot open " + setup_.replay_file);
                 const Bytes b = std::move(*read);
                 // (a replay of the original's, from its memory card: run again from its records)
-                if (!race::ReplayFile::is_replay(b)) saved_replay_ = load_recorded_race(app, setup_, b);
+                if (!race::ReplayFile::is_replay(b)) saved_replay_ = card_replay_ = load_recorded_race(app, setup_, b);
                 else {
                     saved = race::ReplayFile::decode(b);
                     const Bytes* record = saved->world_record();
@@ -5578,7 +5586,8 @@ private:
     // ---- Ours: the free photo mode (app/race_free_photo.h): R3 in a replay held still, in the photo pause and in the race's
     // pause of an offline race; never online, in a demonstration, the race's menus or a film's development.
     bool free_photo_allowed() const {
-        if (!race_ || online_ || quick_ || demo_ || attract_ || race_->demonstrating() || !race_->has_run()) return false;
+        if (!race_ || online_ || quick_ || attract_ || !race_->has_run()) return false;
+        if ((demo_ || race_->demonstrating()) && !card_replay_) return false;
         if (photo_) return false; // (Gran Turismo 4's photo pause: as the original; [replays] gt4_photo_pause off gives ours instead)
         return race_->viewing() ? replay_paused_ : paused_;
     }
@@ -5635,7 +5644,7 @@ private:
         const auto it = std::find(list.begin(), list.end(), v);
         return it == list.end() ? -1 : int(it - list.begin());
     }
-    bool export_allowed() const { return free_photo_allowed() && !photo_ && race_->replaying(); }
+    bool export_allowed() const { return free_photo_allowed() && !photo_ && (race_->replaying() || (card_replay_ && race_->demonstrating())); }
     static std::string export_clock(double seconds) {
         const long s = long(std::max(0.0, seconds) + 0.5);
         char b[32];
@@ -5772,7 +5781,10 @@ private:
         const int k = 60 / s.fps;
         const size_t steps = race_->run_steps();
         char info[96];
-        std::snprintf(info, sizeof info, "%zu frames, %s of video, from the replay's start", (steps + size_t(k) - 1) / size_t(k), export_clock(double(steps) * double(kStep)).c_str());
+        if (card_replay_ && race_->demonstrating()) // (its length known once its race has run to the recording's end)
+            std::snprintf(info, sizeof info, "%d fps, the whole replay from its start", s.fps);
+        else
+            std::snprintf(info, sizeof info, "%zu frames, %s of video, from the replay's start", (steps + size_t(k) - 1) / size_t(k), export_clock(double(steps) * double(kStep)).c_str());
         ui.text(p.x + 12, p.y + p.h - 30, info, colors::kDim);
         ui.text(p.x + 12, p.y + p.h - 16, Ui::expand_prompts("{Cross} choose   {Circle} back"), colors::kDim);
     }
@@ -5790,6 +5802,16 @@ private:
         e->s = s;
         e->ticks_per_frame = 60 / s.fps;
         e->shutter_steps = float(s.shutter) / 360.0f * float(e->ticks_per_frame);
+        // (A memory card's replay played from its recording: its race run to the recording's end first, unseen, and kept as a
+        // replay, so the video has all of it from its start.)
+        if (card_replay_ && race_->demonstrating()) {
+            const Uint64 t0 = SDL_GetTicksNS();
+            if (!race_->demo_to_replay()) {
+                race_->post_notice("Video export could not start");
+                return;
+            }
+            LOG_INFO("Video export: the recorded race run to its end in %.1f s, %zu steps", double(SDL_GetTicksNS() - t0) / 1e9, race_->run_steps());
+        }
         e->total = u32((race_->run_steps() + size_t(e->ticks_per_frame) - 1) / size_t(e->ticks_per_frame));
         // The output first: when it cannot start, the replay stays held where it was.
         const u32 w = u32(s.width()), h = u32(s.height);
@@ -7830,6 +7852,10 @@ private:
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
     bool saved_replay_ = false; // the screen plays a saved replay (then leaves)
+    // ...one of the original's, from the memory card (a time trial's best lap: save::write_best_lap), its race run again
+    // from its recording as a demonstration is: our photo mode and the video export as a replay's (not a disc's
+    // demonstrations).
+    bool card_replay_ = false;
     bool replay_quit_ = false;  // the player ended it (Start)
     std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them
