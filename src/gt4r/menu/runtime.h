@@ -403,6 +403,7 @@ private:
     };
     std::map<std::string, Borrowed> borrowed_; // borrowed_page's, by project
     std::string project_name_;
+    bool replacing_ = false; // open_page closing the pages it replaces (no "back" event for them)
     std::vector<std::shared_ptr<LiveWidget>> pages_;
     script::Value render_context_, update_context_;
     std::deque<Event> events_;
