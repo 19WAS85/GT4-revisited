@@ -692,10 +692,9 @@ std::vector<render::DrawItem> MenuCars::backdrops() const {
     return out;
 }
 
-void MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, const Mat4& view, const Mat4& proj, const Vec3& eye,
+bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, const Mat4& view, const Mat4& proj, const Vec3& eye,
                               const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd) {
-    SDL_Renderer* r = app_.renderer();
-    if (!app_.gpu()) return;
+    if (!app_.gpu()) return false;
     if (!stage_view_) stage_view_ = std::make_unique<render::View3D>(*app_.gpu());
     // The backdrop is soft-focused behind the car: cap at the original's 640 x 480 and render 1-sample, then blur
     // in two GPU passes (320 x 224, 7-tap Gaussian sigma 2.5) without breaking the 2D swapchain render pass.
@@ -704,7 +703,7 @@ void MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
     const int sh = std::clamp(int(page_rect.h + 0.5f), 1, 480);
     if (!ensure_target(stage_target_, sw, sh, true) || !ensure_target(focus_targets_[0], kW, kH, true) ||
         !ensure_target(focus_targets_[1], kW, kH, false))
-        return;
+        return false;
     render::DrawOptions o;
     o.clear[0] = o.clear[1] = o.clear[2] = 0, o.clear[3] = 1;
     o.repeated = true;
@@ -712,12 +711,20 @@ void MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
     o.gt3_lighting = true;
     if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o);
     SDL_GPUCommandBuffer* cmd = batch_cmd ? batch_cmd : SDL_AcquireGPUCommandBuffer(app_.gpu()->device());
-    if (!cmd) return;
+    if (!cmd) return false;
     const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, true) &&
                     stage_view_->blur_to(stage_target_.gpu, sw, sh, focus_targets_[1].gpu, focus_targets_[0].gpu, kW, kH, 7, 2.5f, cmd);
-    if (!batch_cmd) SDL_SubmitGPUCommandBuffer(cmd);
-    if (!ok) return;
+    if (!batch_cmd) {
+        SDL_SubmitGPUCommandBuffer(cmd);
+        if (ok) composite_backdrops(page_rect, opacity);
+    }
+    return ok;
+}
+
+void MenuCars::composite_backdrops(const SDL_FRect& page_rect, float opacity) {
+    SDL_Renderer* r = app_.renderer();
     for (SDL_Texture* t : {stage_target_.texture, focus_targets_[0].texture}) {
+        if (!t) continue;
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
         SDL_SetTextureAlphaModFloat(t, t == stage_target_.texture ? opacity : opacity * 76.0f / 128);
         SDL_RenderTexture(r, t, nullptr, &page_rect);
@@ -916,10 +923,12 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     c->visual->set_shadow_shear(shear);
     items_.clear();
     // The backdrops' picture stands under the car's, whose own alpha fades only the car and its shadow (0x1D6378).
-    // Batch the backdrop + blur passes with the half-resolution stage shadow into one command buffer.
+    // Record the backdrop + blur passes and the 1-sample stage shadow into one command buffer, submit it once,
+    // and only then queue the 2D SDL_RenderTexture composites so the GPU textures are always submitted first.
     SDL_GPUCommandBuffer* stage_cmd =
         s.advanced && !stage_.empty() && app_.gpu() ? SDL_AcquireGPUCommandBuffer(app_.gpu()->device()) : nullptr;
-    if (s.advanced && !stage_.empty()) draw_backdrops(backdrops(), view, proj, eye, page_rect, opacity, stage_cmd);
+    const bool backdrop_drawn =
+        s.advanced && !stage_.empty() && draw_backdrops(backdrops(), view, proj, eye, page_rect, opacity, stage_cmd);
     // The page's other models (loadModelSet: a mechanic, a shadow), moved by their motions.
     std::vector<render::DrawItem> sets;
     if (!s.advanced && fade >= 0.02f) add_model_motions(f, s, m, project, page, placed, c->spec, fade, sets);
@@ -1069,22 +1078,32 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                 shadow_items_.push_back(d);
             }
         }
-        constexpr int kShadowW = 320, kShadowH = 240;
-        if (!shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
+        // Split the 20-layer stage shadow into its own 1-sample 640x480 target once the car is opaque
+        // (o.composite_alpha >= 0.999f): avoids 20 layers of full-resolution MSAA overdraw and removes depth_reset
+        // from the car's pass. While the car fades in, draw the shadow in the car's pass so the car occludes its
+        // own shadow before fading instead of letting the shadow bleed through the translucent car.
+        constexpr int kShadowW = 640, kShadowH = 480;
+        bool shadow_drawn = false;
+        if (!shadow_items_.empty() && o.composite_alpha >= 0.999f && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
             if (!shadow_view_) shadow_view_ = std::make_unique<render::View3D>(*app_.gpu());
             render::DrawOptions so;
             for (float& k : so.clear) k = 0;
             so.sort_blended = false;
-            if (shadow_view_->draw_to(shadow_target_.gpu, kShadowW, kShadowH, view, proj, eye, shadow_items_, so, stage_cmd, true)) {
-                SDL_SetTextureBlendMode(shadow_target_.texture, SDL_BLENDMODE_BLEND);
-                SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha);
-                SDL_RenderTexture(r2d, shadow_target_.texture, nullptr, &page_rect);
-            }
-        } else {
-            items_.insert(items_.end(), shadow_items_.begin(), shadow_items_.end());
+            shadow_drawn = shadow_view_->draw_to(shadow_target_.gpu, kShadowW, kShadowH, view, proj, eye, shadow_items_, so, stage_cmd, true);
+        }
+        if (!shadow_drawn) items_.insert(items_.end(), shadow_items_.begin(), shadow_items_.end());
+        if (stage_cmd) SDL_SubmitGPUCommandBuffer(stage_cmd), stage_cmd = nullptr;
+        if (backdrop_drawn) composite_backdrops(page_rect, opacity);
+        if (shadow_drawn) {
+            SDL_SetTextureBlendMode(shadow_target_.texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha);
+            SDL_RenderTexture(r2d, shadow_target_.texture, nullptr, &page_rect);
         }
     }
-    if (stage_cmd) SDL_SubmitGPUCommandBuffer(stage_cmd);
+    if (stage_cmd) {
+        SDL_SubmitGPUCommandBuffer(stage_cmd);
+        if (backdrop_drawn) composite_backdrops(page_rect, opacity);
+    }
     c->visual->add_items(items_, state, eye);
     if (const SDL_Point px = app_.menu_model_size(page_rect); px.x > 0) o.fixed_width = px.x, o.fixed_height = px.y;
     else if (page_scale_ != 1) {

@@ -141,9 +141,11 @@ private:
     std::vector<gt3r::render::DrawItem> items_;
     void load_stage();
     // The stage's backdrops at their weights over the page, softened (0x1D5588, 0x1D5620, 0x1D56B0).
-    // Records GPU work into `batch_cmd` when given (so the half-resolution shadow shares the submit).
-    void draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
+    // When `batch_cmd` is given, records GPU passes into it without compositing yet; call composite_backdrops()
+    // after submitting `batch_cmd`.
+    bool draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
                         const gt3r::render::Vec3& eye, const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd = nullptr);
+    void composite_backdrops(const SDL_FRect& page_rect, float opacity);
     std::unique_ptr<gt3r::render::View3D> stage_view_;
     std::unique_ptr<gt3r::render::View3D> shadow_view_;
     // The stage's reflection picture (menu/select/env.mdl) at its time: each model's sphere map made once on a worker, added
