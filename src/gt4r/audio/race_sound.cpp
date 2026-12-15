@@ -211,7 +211,8 @@ float RaceSound::stream_level(bool racing) const {
     // race (its races are run without music), 0.9 in a replay (RaceBGMPS2::vf5 0x37E168); its other pieces play at 1.
     if (mix_->tables.prologue) return !racing ? 1.0f : replay_levels() ? 0.9f : 0.0f;
     const float table = library_ ? library_->levels().level(int(options_.mode), sound::VolumeTable::Stream) : 1.0f;
-    return racing ? table * float(replay_levels() ? options_.replay_music : options_.music) / 128.0f : table;
+    const float share = previewing_ ? preview_share_ : 1.0f; // (ours: preview_song)
+    return share * (racing ? table * float(replay_levels() ? options_.replay_music : options_.music) / 128.0f : table);
 }
 
 bool RaceSound::play_stream(const char* group, int number, bool racing) {
@@ -294,6 +295,22 @@ bool RaceSound::skip_song(int direction) {
     if (heard_.empty()) return false;
     if (at_ > 0) --at_;
     return play_song(heard_[at_]);
+}
+
+void RaceSound::preview_song(const RaceSong& s, float share) {
+    if (!previewing_) preview_back_ = racing_ ? song_ : RaceSong{}, preview_racing_ = racing_;
+    previewing_ = true, preview_share_ = share;
+    if (music_.stop) music_.stop();
+    racing_ = s.valid() && play_song(s);
+    if (music_.pause) music_.pause(false); // (heard though the race's sound is held)
+}
+
+void RaceSound::end_preview(bool resume) {
+    if (!previewing_) return;
+    previewing_ = false, preview_share_ = 1.0f;
+    if (music_.stop) music_.stop();
+    racing_ = resume && preview_racing_ && preview_back_.valid() && play_song(preview_back_);
+    if (music_.pause) music_.pause(paused_ || music_held_ || music_muted_);
 }
 
 RaceSong RaceSound::song_at(size_t i) {

@@ -180,6 +180,12 @@ public:
     RaceSong song_at(size_t i);
     size_t first_song_at() const;
     void set_replay_song(std::optional<size_t> at) { replay_song_at_ = at; }
+    // Ours, the video export's song box: `s` heard from its start at `share` of its level, though the race's sound is held;
+    // end_preview: its level back, and with `resume` the song that played before it started again (from its start, held as the
+    // race's sound is), else nothing (a replay about to start its own).
+    void preview_song(const RaceSong& s, float share);
+    void end_preview(bool resume);
+    bool previewing() const { return previewing_; }
     // The race's start jingle (before the count) and finish jingle (0x3A0228; the license tests' display, 0x3BD330, plays
     // none at their finish).
     void intro();
@@ -252,6 +258,9 @@ private:
     RaceSong song_;       // the racing song last started
     RaceSong first_song_; // the race's first racing song (a replay plays it again)
     RaceSong replay_first_;                // the song a replay starts with (replay(): the first, or set_replay_song's)
+    bool previewing_ = false, preview_racing_ = false; // (preview_song; whether a racing song played before it, and which)
+    float preview_share_ = 1.0f;
+    RaceSong preview_back_;
     std::optional<size_t> replay_song_at_; // (set_replay_song)
     YourMusic* yours_ = nullptr;
     bool remember_song_ = true;

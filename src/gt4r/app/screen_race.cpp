@@ -4648,6 +4648,7 @@ public:
             }
             return;
         }
+        sync_export_preview();
         if (free_photo_) {
             // The video export's setup over it (the photo mode kept as it was: back from the setup goes back to it).
             if (export_setup_) {
@@ -5827,6 +5828,22 @@ private:
         export_song_at_ = dir > 0 ? at + 1 : at - 1;
         if (audio::AppSound* s = app.sound()) s->menu().play("cursor");
     }
+    // The song box's song heard while the box shows, at half its level; the replay's own music back when it goes (none when a
+    // recording starts: start_export ends it first, the replay starting its own).
+    void sync_export_preview() {
+        audio::RaceSound* sound = race_ ? race_->world().sound() : nullptr;
+        if (!sound) return;
+        const bool want = export_setup_ && export_settings_.sound && export_settings_.music;
+        if (!want) {
+            if (sound->previewing()) sound->end_preview(!export_);
+            export_heard_.reset();
+            return;
+        }
+        const size_t at = export_song_index();
+        if (export_heard_ == at && sound->previewing()) return;
+        export_heard_ = at;
+        sound->preview_song(sound->song_at(at), 0.5f);
+    }
     void render_export_song(Ui& ui, const SDL_FRect& p) {
         export_song_box_ = {};
         audio::RaceSound* sound = race_->world().sound();
@@ -5916,6 +5933,7 @@ private:
         race_->pause_sound(false);
         race_->set_export_dive(s.dive && race_->dive_available()); // (the replay camera chosen, as the replay starts again)
         audio::RaceSound* song_sound = race_->world().sound();
+        if (song_sound) song_sound->end_preview(false), export_heard_.reset(); // (the song box's: the replay starts its own)
         if (song_sound && s.sound && s.music) song_sound->set_replay_song(export_song_index()); // (the song chosen to start with)
         race_->restart_replay();
         if (song_sound) song_sound->set_replay_song(std::nullopt);
@@ -7968,6 +7986,7 @@ private:
     std::optional<int> export_setup_;           // its setup panel open over a held replay: the row chosen
     std::optional<size_t> export_song_at_; // the video's first song chosen (export_song_index), none: the replay's own
     SDL_FRect export_song_box_{};          // where its box was drawn (its taps)
+    std::optional<size_t> export_heard_;   // the song heard from the box now (sync_export_preview)
     mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it
