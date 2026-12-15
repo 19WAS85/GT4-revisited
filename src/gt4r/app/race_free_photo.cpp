@@ -156,6 +156,12 @@ void RaceFreePhoto::focus() {
     say(t);
 }
 
+float RaceFreePhoto::ui_alpha(App& app) const {
+    const TouchControls& tc = app.touch_controls();
+    if (tc.visible() && tc.layout() == TouchLayout::Photo) return std::clamp(tc.alpha(), 0.0f, 1.0f);
+    return legend_ && (!finished() || input_idle_ < kLegendIdleHide) ? 1.0f : 0.0f;
+}
+
 void RaceFreePhoto::update(App& app, const MenuInput& m, double dt) {
     TouchControls& touch = app.touch_controls();
     message_time_ = std::max(0.0, message_time_ - dt);

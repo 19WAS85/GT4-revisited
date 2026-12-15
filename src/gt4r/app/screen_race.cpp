@@ -4935,7 +4935,8 @@ public:
             free_photo_->render(app, ui, {0, 0, ui.width(), float(Ui::kHeight)});
             if (!photo_buttons_hidden()) {
                 const bool gt4 = gt4_switch_allowed();
-                draw_free_photo_hint(app, ui, gt4 ? "{R3} GT4 photo pause" : nullptr, "GT4 photo pause", export_allowed());
+                draw_free_photo_hint(app, ui, gt4 ? "{R3} GT4 photo pause" : nullptr, "GT4 photo pause", export_allowed(),
+                                     free_photo_->ui_alpha(app)); // (fading as the photo mode's own UI fades when idle)
             }
             last_frame_ns_ = 0;
             return;
@@ -6018,8 +6019,9 @@ private:
     // (Ours: in either photo mode of the Replay Theater and the photo drive, the same button switches to the other one; none
     // where there is no other, `pad_text` null.) In the free photo mode over a replay that can be filmed (`video`), "Video
     // export" beside it: a button for a tap or a click alone, with no pad button.
+    // (`alpha`: in our photo mode, its own UI's fade: RaceFreePhoto::ui_alpha.)
     void draw_free_photo_hint(const App& app, Ui& ui, const char* pad_text = "{R3} photo mode", const char* touch_text = "Photo mode",
-                              bool video = false) const {
+                              bool video = false, float alpha = 1.0f) const {
         const bool touch = app.touch_ui(); // (its size: a finger's)
         const bool first = pad_text != nullptr;
         const std::string hint = !first ? std::string() : !pad_hints_ ? std::string(touch_text) : Ui::expand_prompts(pad_text);
@@ -6027,7 +6029,8 @@ private:
         const float pad = touch ? 32 : 16, gap = touch ? 8 : 6, h = touch ? 28.0f : 18.0f;
         const float w = first ? std::ceil(Ui::text_width(hint)) + pad : 0, w2 = video ? std::ceil(Ui::text_width(video_hint)) + pad : 0;
         const float all = w + (first && video ? gap : 0) + w2, x = std::floor((ui.width() - all) / 2), x2 = x + w + (first ? gap : 0);
-        if (all <= 0) return;
+        if (all <= 0 || alpha <= 0.01f) return;
+        const auto faded = [&](Color c) { return Color{c.r, c.g, c.b, u8(std::lround(float(c.a) * alpha))}; };
         float y = 6;
         for (bool moved = touch; moved;) {
             moved = false;
@@ -6036,9 +6039,9 @@ private:
         }
         const float slack = touch ? 4.0f : 0.0f; // (a tap a little off the button still counts)
         const auto button = [&](float bx, float bw, const std::string& text) {
-            ui.fill(bx, y, bw, h, Color{0, 0, 0, 150});
-            if (touch) ui.frame(bx, y, bw, h, colors::kDim);
-            ui.text(bx + pad / 2, y + std::floor((h - 8) / 2), text, colors::kText);
+            ui.fill(bx, y, bw, h, faded(Color{0, 0, 0, 150}));
+            if (touch) ui.frame(bx, y, bw, h, faded(colors::kDim));
+            ui.text(bx + pad / 2, y + std::floor((h - 8) / 2), text, faded(colors::kText));
             const gt3r::UiRect r{bx - slack, y - slack, bw + 2 * slack, h + 2 * slack};
             ui.touch_first(r); // (before the on-screen controls, should any reach it)
             return r;

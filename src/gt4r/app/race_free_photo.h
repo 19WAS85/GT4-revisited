@@ -67,6 +67,9 @@ public:
     // Triangle + the D-pad's Right this frame: the video export asked for (the screen opens it where a replay can be filmed).
     bool video_asked() const { return video_asked_; }
     bool menu_open() const { return menu_; } // its camera menu up
+    // How much of its own UI shows now (0 to 1), for what the screen lays over it: on a touch screen the on-screen controls'
+    // fade, on a pad (or keys) its legend's (shown, or gone once the photo is finished and nothing was pressed a while).
+    float ui_alpha(App& app) const;
 
 private:
     static constexpr int kMenuRows = 6;
