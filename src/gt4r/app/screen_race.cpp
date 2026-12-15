@@ -76,6 +76,7 @@
 #include "gt4r/app/race_free_photo.h"
 #include "base/file.h"
 #include "formats/mp4_writer.h"
+#include "platform/render_scale.h"
 #include "gt4r/app/race_photo.h"
 #include "gt4r/photo/film.h"
 #include "gt4r/photo/picture.h"
@@ -4533,6 +4534,7 @@ public:
     // The driving controls while the player drives, the pad over the race's menus and pauses, none over Drive's lists (tapped).
     gt3r::TouchLayout touch_layout() const override {
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
+        if (export_) return gt3r::TouchLayout::None;  // (a video export: its panel is tapped to stop it)
         if (race_ && free_photo_) return gt3r::TouchLayout::Photo;
         return !race_ ? gt3r::TouchLayout::None : playing() ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
     }
@@ -4944,8 +4946,14 @@ public:
             // recorded run.)
             ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 255});
         } else {
-            if (export_) export_frame(app, ui, {0, 0, ui.width(), float(Ui::kHeight)}); // (its own renders of the race)
-            else race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_);
+            if (export_) {
+                // (Its own renders of the race, the preview and its panel alone: none of the race's 2D, the replay's
+                // display, the notices or the hints over it.)
+                export_frame(app, ui, {0, 0, ui.width(), float(Ui::kHeight)});
+                last_frame_ns_ = 0;
+                return;
+            }
+            race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_);
             // (As the menus come up after a run, before they are drawn: the picture a saved replay shows.)
             if (menus_ && replay_picture_.empty() && quick_ && race_->has_run() && !race_->replaying())
                 replay_picture_ = replay_picture(app.renderer());
@@ -5600,7 +5608,7 @@ private:
     struct ExportSettings {
         int height = 1080;
         bool wide = true;
-        int fps = 60, shutter = 180, samples = 16;
+        int fps = 30, shutter = 360, samples = 32;
         bool sound = true, music = true;
         int width() const { return (int(std::lround(double(height) * (wide ? 16.0 / 9.0 : 4.0 / 3.0))) + 1) & ~1; }
     };
@@ -5621,6 +5629,7 @@ private:
         u64 steps = 0; // the steps whose sound is captured
         Uint64 start_ns = 0;
         u64 render_ns = 0, read_ns = 0, push_ns = 0; // where the time went (finish_export's log)
+        bool touch = false;                          // the touch UI: its panel says a tap stops it
     };
     static int export_index(std::span<const int> list, int v) {
         const auto it = std::find(list.begin(), list.end(), v);
@@ -5652,14 +5661,18 @@ private:
             return v ? std::atoi(v->c_str()) : def;
         };
         ExportSettings& s = export_settings_;
-        s.height = num("height", 1080);
-        if (export_index(kExportHeights, s.height) < 0) s.height = 1080;
+        // The defaults: on phones and tablets 720p and 16 samples (a render there costs several times a PC's), elsewhere
+        // 1080p and 32; 30 fps and a 360 degree shutter on both.
+        const bool phone = gt3r::platform::is_mobile();
+        const int def_height = phone ? 720 : 1080, def_samples = phone ? 16 : 32, def_shutter = 360;
+        s.height = num("height", def_height);
+        if (export_index(kExportHeights, s.height) < 0) s.height = def_height;
         s.wide = c.get("video_export", "aspect").value_or("16:9") != "4:3";
-        s.fps = num("fps", 60) == 30 ? 30 : 60;
-        s.shutter = num("shutter", 180);
-        if (export_index(kExportShutters, s.shutter) < 0) s.shutter = 180;
-        s.samples = num("samples", 16);
-        if (export_index(kExportSampleChoices, s.samples) < 0) s.samples = 16;
+        s.fps = num("fps", 30) == 60 ? 60 : 30;
+        s.shutter = num("shutter", def_shutter);
+        if (export_index(kExportShutters, s.shutter) < 0) s.shutter = def_shutter;
+        s.samples = num("samples", def_samples);
+        if (export_index(kExportSampleChoices, s.samples) < 0) s.samples = def_samples;
         s.sound = c.get("video_export", "sound").value_or("on") != "off";
         s.music = c.get("video_export", "music").value_or("on") != "off";
         export_setup_ = int(kRowRecord);
@@ -5882,12 +5895,14 @@ private:
             e.sub = 0, e.next = 0;
         }
         e.render_ns += t1 - t0, e.read_ns += t2 - t1, e.push_ns += SDL_GetTicksNS() - t2;
+        e.touch = app.touch_ui();
         render_export_panel(ui);
     }
     // The panel along the bottom: the video's settings, the frame, the time left, Circle to cancel.
     void render_export_panel(Ui& ui) const {
         const VideoExport& e = *export_;
         const float pw = std::min(380.0f, ui.width() - 40), ph = 74, x = std::floor((ui.width() - pw) / 2), y = float(Ui::kHeight) - ph - 16;
+        export_panel_ = {x, y, pw, ph};
         ui.fill(x, y, pw, ph, Color{0, 0, 0, 190});
         ui.text(x + 10, y + 8, "VIDEO EXPORT", colors::kAccent);
         char what[80];
@@ -5904,13 +5919,18 @@ private:
         ui.text(x + 10, y + 42, left + "   (" + export_clock(elapsed) + " so far)", colors::kText);
         ui.fill(x + 10, y + ph - 12, pw - 20, 6, Color{60, 60, 60, 220});
         ui.fill(x + 10, y + ph - 12, (pw - 20) * frac, 6, colors::kAccent);
-        const std::string cancel = Ui::expand_prompts("{Circle} cancel");
+        const std::string cancel = e.touch ? std::string("Tap here to cancel") : Ui::expand_prompts("{Circle} cancel");
         ui.text(x + pw - 10 - Ui::text_width(cancel), y + 8, cancel, colors::kDim);
     }
-    // Circle or Start stops it (the replay held still there); the replay's end finishes it.
+    // Circle or Start (or a tap on its panel) stops it (the replay held still there); the replay's end finishes it.
     bool update_export(App& app, const MenuInput& m) {
         if (!export_) return false;
-        const bool stopped = m.pressed(PadButton::Circle) || m.pressed(PadButton::Start);
+        bool tapped = false;
+        for (const gt3r::PointerInput::Action& a : app.pointer())
+            if (a.kind == gt3r::PointerInput::Action::Kind::Click && a.x >= export_panel_.x && a.x < export_panel_.x + export_panel_.w &&
+                a.y >= export_panel_.y && a.y < export_panel_.y + export_panel_.h)
+                tapped = true;
+        const bool stopped = m.pressed(PadButton::Circle) || m.pressed(PadButton::Start) || tapped;
         if (stopped || export_->failed || !race_->replaying()) {
             finish_export(app, stopped);
             replay_paused_ = race_->replaying() && !race_->replay_done();
@@ -7783,7 +7803,7 @@ private:
     std::unique_ptr<VideoExport> export_;       // ours: a replay's video export under way (start_export)
     ExportSettings export_settings_;            // its setup panel's choices ([video_export])
     std::optional<int> export_setup_;           // its setup panel open over a held replay: the row chosen
-    SDL_FRect export_panel_{};                  // where that panel was drawn (its taps)
+    mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it
     std::unique_ptr<gt3r::CameraEditor> editor_; // Settings -> Cameras: the camera editor's race
