@@ -69,7 +69,15 @@ MenuModels::MenuModels(App& app) : app_(app) {
     if (app.gpu()) view_ = std::make_unique<render::View3D>(*app.gpu());
 }
 
+void MenuModels::flush_batch() {
+    if (batch_cmd_) {
+        SDL_SubmitGPUCommandBuffer(batch_cmd_);
+        batch_cmd_ = nullptr;
+    }
+}
+
 MenuModels::~MenuModels() {
+    flush_batch();
     for (auto& [w, f] : faces_) release(f.picture);
     for (Spare& s : spare_) release(s.picture);
     models_.clear();
@@ -88,6 +96,7 @@ void MenuModels::release(Picture& p) {
 }
 
 void MenuModels::release_pictures() {
+    flush_batch();
     for (auto& [w, f] : faces_) release(f.picture);
     for (Spare& s : spare_) release(s.picture);
     faces_.clear(), spare_.clear();
@@ -101,6 +110,7 @@ void MenuModels::begin_frame() {
 }
 
 void MenuModels::end_frame() {
+    flush_batch();
     for (auto it = faces_.begin(); it != faces_.end();)
         if (it->second.widget.expired() || (!it->second.seen && ++it->second.unseen > kUnseenPictures))
             keep_spare(it->second.picture), keep_spare_view(it->first, it->second.shown), it = faces_.erase(it);
@@ -179,7 +189,7 @@ bool MenuModels::draw_kept(Face& f, const SDL_FRect& shown, const SDL_FRect& src
 #endif
     render::GpuContext& gpu = *app_.gpu();
     Picture& p = f.picture;
-    if (p.gpu && (p.width != width || p.height != height)) release(p);
+    if (p.gpu && (p.width != width || p.height != height)) flush_batch(), release(p);
     if (!p.gpu) {
         SDL_GPUTextureCreateInfo ti{};
         ti.type = SDL_GPU_TEXTURETYPE_2D;
@@ -204,7 +214,8 @@ bool MenuModels::draw_kept(Face& f, const SDL_FRect& shown, const SDL_FRect& src
         if (!pv.view) pv.view = std::make_unique<render::View3D>(gpu);
         pv.used = true;
         p.valid = false;
-        if (!pv.view->draw_to(p.gpu, width, height, view, proj, eye, items_, o)) return false;
+        if (!batch_cmd_) batch_cmd_ = SDL_AcquireGPUCommandBuffer(gpu.device());
+        if (!pv.view->draw_to(p.gpu, width, height, view, proj, eye, items_, o, batch_cmd_)) return false;
         p.key = key, p.valid = true;
     }
     // As View3D lays its picture over the page: a transparent clear, so blended, at the face's opacity.
