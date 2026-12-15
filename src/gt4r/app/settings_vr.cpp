@@ -6,6 +6,7 @@
 #if GT3R_XR
 
 #include "base/config.h"
+#include "platform/render_scale.h"
 
 #include <cmath>
 #include <cstdio>
@@ -89,6 +90,12 @@ void vr_display_rows(App& app, PageRows& rows) {
             if (std::fabs(kScales[i] - s.eye_scale) < std::fabs(kScales[si] - s.eye_scale)) si = i;
         vr.choice("Eyes' resolution", {"70 %", "80 %", "90 %", "100 %", "110 %", "120 %", "130 %"}, si, [set](size_t i) { set([&](Settings& n) { n.eye_scale = kScales[i]; }); })
             .tag = "of the headset's; after a restart";
+        // [vr] window_crop: the window shows a race from the left eye, whose picture's middle points to the left (its lens
+        // is off center); centered, the window shows the view about where the head looks (xr::fit_eye_centered).
+        if (!gt3r::platform::is_mobile())
+            vr.choice("Window during a race", {"The left eye's whole picture", "Centered where you look"}, s.window_crop,
+                      [set](size_t i) { set([&](Settings& n) { n.window_crop = i == 1; }); })
+                .tag = "the computer's window";
         vr.action("Recenter view", std::to_string(x->eye(0).width) + " x " + std::to_string(x->eye(0).height) + " an eye", "here, where you look now (F9)",
                   [x] { x->recenter(); });
     }
