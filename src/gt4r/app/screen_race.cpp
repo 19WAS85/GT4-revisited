@@ -4543,7 +4543,7 @@ public:
     gt3r::TouchLayout touch_layout() const override {
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
         if (export_) return gt3r::TouchLayout::None;  // (a video export: its panel is tapped to stop it)
-        if (race_ && free_photo_) return gt3r::TouchLayout::Photo;
+        if (race_ && free_photo_ && !export_setup_) return gt3r::TouchLayout::Photo;
         return !race_ ? gt3r::TouchLayout::None : playing() ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
     }
     bool touch_nitrous() const override { return playing() && race_->world().nitrous_share(0).has_value(); } // (its meter shown)
@@ -4581,6 +4581,8 @@ public:
     void update(App& app, double dt) override {
         // (The time from the last frame's drawing to this update: its present and the events.)
         if (render_end_ns_) outside_ns_ = SDL_GetTicksNS() - render_end_ns_;
+        // The photo modes' and the video export's hints: a pad's buttons where player 1 plays with one (a phone's too).
+        pad_hints_ = !app.touch_ui() || app.input().kind(0) != gt3r::DeviceKind::Keyboard;
         const MenuInput& m = app.menu();
         if (editor_) return update_camera_editor(app, dt);
         // (a race that can come to the results page: not the menus' scene, a demonstration or a replay; results_shown's)
@@ -4632,8 +4634,23 @@ public:
             return;
         }
         if (free_photo_) {
+            // The video export's setup over it (the photo mode kept as it was: back from the setup goes back to it).
+            if (export_setup_) {
+                if (!race_->replaying() || !replay_paused_) export_setup_.reset();
+                else return update_export_setup(app, m);
+            }
+            // R3 (or its button tapped): Gran Turismo 4's photo pause instead, kept as the setting.
+            if (gt4_switch_allowed() && !photo_buttons_hidden() && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app)))
+                return switch_photo_pause(app, true);
+            // Its "Video export" button (a tap or a click; on a pad Triangle + Right): the setup over the replay held still.
+            if (export_allowed() && export_hint_tapped(app)) return open_export_setup(app);
             free_photo_->update(app, m, dt);
-            if (free_photo_->closed()) free_photo_.reset();
+            if (free_photo_->video_asked() && export_allowed() && !photo_buttons_hidden()) return open_export_setup(app);
+            if (free_photo_->closed()) {
+                free_photo_.reset();
+                // (a replay goes on, as after Gran Turismo 4's photo pause; the race's pause comes back)
+                if (race_->viewing() && !paused_ && !race_->replay_done()) replay_paused_ = false, race_->pause_sound(false);
+            }
             return;
         }
         if (export_setup_) {
@@ -4647,14 +4664,17 @@ public:
         if (export_) {
             // (a video export: no replay keys meanwhile, update_export's own)
         } else if (race_->viewing() && !paused_ && !results_shown()) {
-            if (m.pressed(PadButton::Select) && !race_->replay_done() && photo_pause_here() && !replay_paused_) return open_photo(app);
+            // (Ours: with [replays] gt4_photo_pause off, our photo mode there instead, the replay held still while it is up.)
+            if (m.pressed(PadButton::Select) && !race_->replay_done() && photo_pause_place() && !replay_paused_) {
+                if (gt4_photo_pause_) return open_photo(app);
+                return open_free_photo_held(app);
+            }
             // (SimplePause::vf4 0x3C3A90: Select or cancel ends it)
             if ((m.pressed(PadButton::Select) || (replay_paused_ && m.pressed(PadButton::Triangle))) && !race_->replay_done()) {
                 replay_paused_ = !replay_paused_;
                 race_->pause_sound(replay_paused_);
             }
             if (replay_paused_ && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
-            if (replay_paused_ && (m.pressed(PadButton::Square) || export_hint_tapped(app)) && export_allowed()) return open_export_setup(app);
             if (replay_paused_) return;
             race::ReplayPad pad;
             const int v = m.pressed(PadButton::Up) ? -1 : m.pressed(PadButton::Down) ? 1 : 0;
@@ -4911,15 +4931,19 @@ public:
             return;
         }
         const Uint64 t0 = SDL_GetTicksNS();
-        if (free_photo_) {
+        if (free_photo_ && !export_setup_) {
             free_photo_->render(app, ui, {0, 0, ui.width(), float(Ui::kHeight)});
+            if (!photo_buttons_hidden()) {
+                const bool gt4 = gt4_switch_allowed();
+                draw_free_photo_hint(app, ui, gt4 ? "{R3} GT4 photo pause" : nullptr, "GT4 photo pause", export_allowed());
+            }
             last_frame_ns_ = 0;
             return;
         }
         if (photo_) {
             // The photo pause: its finder and movie; the photo's page over them.
             photo_->render(ui);
-            if (!photo_saving_ && !photo_->developing() && free_photo_allowed()) draw_free_photo_hint(app, ui);
+            if (free_switch_allowed()) draw_free_photo_hint(app, ui, "{R3} free photo mode", "Free photo mode");
             if (photo_saving_ && menus_) {
                 const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
                 if (!painter_) painter_ = make_menu_painter(app);
@@ -5599,8 +5623,8 @@ private:
         }
         free_photo_ = std::make_unique<RaceFreePhoto>(app, race_->free_photo_race(), race_->free_photo_from());
     }
-    // ---- Ours: a replay's video export. Its entry sits beside our photo mode's: Square (or a tap on its half of the hint) in a
-    // replay held still opens the setup panel over it (export_setup_: size, aspect, frame rate, shutter angle, samples, sound,
+    // ---- Ours: a replay's video export. Its entry is the free photo mode's "Video export" button over a replay held still (a tap
+    // or a click; no pad button): it opens the setup panel over the replay (export_setup_: size, aspect, frame rate, shutter angle, samples, sound,
     // music; the choices kept in [video_export]); Record plays the replay again from its start, a step a frame with vsync and the
     // frame limit off (App::set_unpaced). A frame of the video is a 60th or a 30th of a second (one or two steps), built as the
     // free photo mode builds a photo: `samples` renders, each at its own time while the shutter is open (the angle's share of the
@@ -5721,7 +5745,7 @@ private:
         return {std::floor((ui.width() - kExportPanelW) / 2), std::floor(std::max(10.0f, (float(Ui::kHeight) - h) / 2)), kExportPanelW, h};
     }
     // Up / Down a row, Left / Right its value (Cross: the next one), Cross on Record records, Circle (Triangle, Select or Back)
-    // back to the held replay. A tap or a click: a row's left half steps its value down, its right half up.
+    // back to the photo mode it was opened from. A tap or a click: a row's left half steps its value down, its right half up.
     void update_export_setup(App& app, const MenuInput& m) {
         int& row = *export_setup_;
         const auto back = [&] {
@@ -5790,6 +5814,7 @@ private:
     }
     void start_export(App& app) {
         export_setup_.reset();
+        free_photo_.reset(); // (the photo mode it was opened from: the export ends on the replay held still)
         const ExportSettings& s = export_settings_;
         const std::string dir = app.data_dir() + "videos";
         SDL_CreateDirectory(dir.c_str());
@@ -5917,7 +5942,7 @@ private:
             e.sub = 0, e.next = 0;
         }
         e.render_ns += t1 - t0, e.read_ns += t2 - t1, e.push_ns += SDL_GetTicksNS() - t2;
-        e.touch = app.touch_ui();
+        e.touch = !pad_hints_;
         render_export_panel(ui);
     }
     // The panel along the bottom: the video's settings, the frame, the time left, Circle to cancel.
@@ -5990,15 +6015,19 @@ private:
     // Where it opens from: "R3 photo mode" at the top's middle (clear of the race display's corners and its time). It is a button
     // too: a tap or a click on it opens the photo mode (a touch screen has no R3). On a touch screen it reads "Photo mode", a
     // finger's height, just below the on-screen controls at the top's middle (L1, SEL, START, R1).
-    // Beside it, where a replay can be filmed (export_allowed), "Square video export": a second button, its own half.
-    void draw_free_photo_hint(const App& app, Ui& ui) const {
-        const bool touch = app.touch_ui();
-        const std::string hint = touch ? std::string("Photo mode") : Ui::expand_prompts("{R3} photo mode");
-        const bool video = export_allowed();
-        const std::string video_hint = touch ? std::string("Video export") : Ui::expand_prompts("{Square} video export");
+    // (Ours: in either photo mode of the Replay Theater and the photo drive, the same button switches to the other one; none
+    // where there is no other, `pad_text` null.) In the free photo mode over a replay that can be filmed (`video`), "Video
+    // export" beside it: a button for a tap or a click alone, with no pad button.
+    void draw_free_photo_hint(const App& app, Ui& ui, const char* pad_text = "{R3} photo mode", const char* touch_text = "Photo mode",
+                              bool video = false) const {
+        const bool touch = app.touch_ui(); // (its size: a finger's)
+        const bool first = pad_text != nullptr;
+        const std::string hint = !first ? std::string() : !pad_hints_ ? std::string(touch_text) : Ui::expand_prompts(pad_text);
+        const std::string video_hint = !pad_hints_ ? std::string("Video export") : Ui::expand_prompts("{Triangle}+{Right} video export");
         const float pad = touch ? 32 : 16, gap = touch ? 8 : 6, h = touch ? 28.0f : 18.0f;
-        const float w = std::ceil(Ui::text_width(hint)) + pad, w2 = video ? std::ceil(Ui::text_width(video_hint)) + pad : 0;
-        const float all = w + (video ? gap + w2 : 0), x = std::floor((ui.width() - all) / 2), x2 = x + w + gap;
+        const float w = first ? std::ceil(Ui::text_width(hint)) + pad : 0, w2 = video ? std::ceil(Ui::text_width(video_hint)) + pad : 0;
+        const float all = w + (first && video ? gap : 0) + w2, x = std::floor((ui.width() - all) / 2), x2 = x + w + (first ? gap : 0);
+        if (all <= 0) return;
         float y = 6;
         for (bool moved = touch; moved;) {
             moved = false;
@@ -6014,7 +6043,7 @@ private:
             ui.touch_first(r); // (before the on-screen controls, should any reach it)
             return r;
         };
-        free_photo_hint_ = button(x, w, hint);
+        if (first) free_photo_hint_ = button(x, w, hint);
         if (video) export_hint_ = button(x2, w2, video_hint);
     }
     bool export_hint_tapped(const App& app) const {
@@ -6041,7 +6070,45 @@ private:
     }
     // (Ours: [replays] gt4_photo_pause off, Select holds these replays still as every other's, with our photo mode and the video
     // export instead.)
-    bool photo_pause_here() const { return gt4_photo_pause_ && (sequence_ == "replay" || sequence_ == "photo_drive" || setup_.photo_pause) && !online_ && !prologue_hud_; }
+    bool photo_pause_here() const { return gt4_photo_pause_ && photo_pause_place(); }
+    bool photo_pause_place() const { return (sequence_ == "replay" || sequence_ == "photo_drive" || setup_.photo_pause) && !online_ && !prologue_hud_; }
+    // Ours: the switch between the two photo modes where Gran Turismo 4's photo pause can open, in a replay (the setting
+    // [replays] gt4_photo_pause changed with it, as Settings changes it). From Gran Turismo 4's photo pause (not while a photo
+    // is saved or a film developed) to the free photo mode, the replay held still...
+    bool free_switch_allowed() const {
+        if (!photo_ || photo_saving_ || photo_->developing() || !photo_pause_place() || !race_->viewing() || paused_) return false;
+        if (online_ || quick_ || attract_ || !race_->has_run()) return false;
+        return !((demo_ || race_->demonstrating()) && !card_replay_);
+    }
+    // ...and back from the free photo mode over a replay held still.
+    bool gt4_switch_allowed() const {
+        return free_photo_ && race_ && photo_pause_place() && race_->viewing() && replay_paused_ && !paused_ && !race_->replay_done() &&
+               !results_shown() && !export_;
+    }
+    void switch_photo_pause(App& app, bool gt4) {
+        gt4_photo_pause_ = gt4;
+        app.config().set("replays", "gt4_photo_pause", gt4 ? "on" : "off");
+        app.save_config();
+        if (audio::AppSound* sound = app.sound()) sound->menu().play("ok");
+        if (gt4) {
+            free_photo_.reset();
+            replay_paused_ = false; // (as Select opens it from the replay going on)
+            open_photo(app);
+            if (!photo_) replay_paused_ = true; // (refused: the replay stays held)
+            return;
+        }
+        photo_.reset();
+        open_free_photo_held(app);
+    }
+    // Our photo mode's two buttons (GT4 photo pause, video export) are hidden and do nothing while its camera menu is up.
+    bool photo_buttons_hidden() const { return free_photo_ && free_photo_->menu_open(); }
+    // Our photo mode in place of Gran Turismo 4's photo pause: the replay held while it is up, going on when it closes.
+    void open_free_photo_held(App& app) {
+        replay_paused_ = true;
+        race_->pause_sound(true);
+        open_free_photo(app);
+        if (!free_photo_) replay_paused_ = false, race_->pause_sound(false); // (refused: the replay goes on)
+    }
     void open_photo(App& app) {
         // The pause's first step (PhotoPause::vf4 0x3C4A48) refuses, and the pause ends at once: while the race's B-spec panel
         // (race +0xE424) shows the Race Monitor (its state +0x28 at 1, 0x3D8AB0: the state its fade switched to, 0x3DA380; the
@@ -6104,13 +6171,9 @@ private:
         photo_saving_ = false;
     }
     void update_photo(App& app, const MenuInput& m, double dt) {
-        // R3: the free photo mode instead (the replay then held still, as Select holds it).
-        if (!photo_saving_ && !photo_->developing() && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) {
-            photo_.reset();
-            replay_paused_ = true;
-            race_->pause_sound(true);
-            return open_free_photo(app);
-        }
+        // Ours: R3 (or its button tapped) the free photo mode instead, the replay then held still as Select holds it, kept as
+        // the setting ([replays] gt4_photo_pause off).
+        if (free_switch_allowed() && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app))) return switch_photo_pause(app, false);
         if (photo_saving_) {
             // The photo's page (photo_save with "filmphoto": START saves it, Square goes back to the camera).
             try {
@@ -7828,6 +7891,7 @@ private:
     mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it
+    bool pad_hints_ = true;                     // the hints show a pad's buttons (not a touch screen's words)
     std::unique_ptr<gt3r::CameraEditor> editor_; // Settings -> Cameras: the camera editor's race
     double rock_time_ = 0;
     float ui_w_ = 640; // the UI's width at the last frame (the editor's picture)
