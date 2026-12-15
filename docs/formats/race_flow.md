@@ -796,4 +796,4 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | 2 Player Battle: the sound | `audio/race_sound.*` `set_more_cameras` | GT4's rule (0x398B70, 0x3B5E80) in the engine's mixer | |
 | A-spec points | `race/aspec_points.*`, `RaceWorld::aspec_points`, `fill` | GT4 (0x3C0FF8, 0x3C1220, 0x39C570, 0x39C6D0) | |
 | A standing start's opening: the course's logo, the display held back | `screen_race.cpp` `opening_display`, `opening_logo`; `race_hud.cpp` | GT4 (RaceDisplay::vf29 0x39BE08 → 0x39C188, race_display.md "The race's opening") | the middle message's and the timed lines' parts of it; B-spec's display |
-| Cone and board shadows | `course_scene.cpp` `CourseScene::add_items` | GT4 (`0x3E4968`, `0x3E50E0`, `0x33ED28`: gated by `Env0 +0x10` bit 11 `scene_light_mask & 1`, thrown along `-scene_light0_dir` from `Env0 +0xAD0`, alpha `shadow_factor(sun, sky)` `0x3983E0` -> `0x4A60E0`) | |
+| Cone and board shadows | `course_scene.cpp` `CourseScene::add_items` | GT4 (0x3E4A28, 0x3E4968, 0x3E50E0; [course.md](course.md) "Cones and boards") | how the shadow factor becomes opacity |
