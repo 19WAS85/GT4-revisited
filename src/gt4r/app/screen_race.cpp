@@ -37,6 +37,7 @@
 #include "gt4r/audio/race_sound.h"
 #include "gt4r/audio/sound_library.h"
 
+#include "base/flight_recorder.h"
 #include "base/log.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_labels.h"
@@ -1535,6 +1536,14 @@ public:
             if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
         }
         if (ev.start && demonstrating()) free_run_start();
+        // The run's start (the player's car let go, a rolling start's line) and the player's finish: recent events, once a run.
+        if (!demonstrating() && !menu_scene_) {
+            if ((player_released || ev.start) && !start_recorded_) {
+                start_recorded_ = true;
+                gt3r::flight_recorder::record("race", "start %s / %s (%zu cars)", setup_.course.c_str(), world_->car_label(0).c_str(), flow_.car_count());
+            }
+            if (ev.player_finished) gt3r::flight_recorder::record("race", "end, place %d%s", int(flow_.place(0)), license_failed_ ? " (failed)" : "");
+        }
         if (ev.clock_started) LOG_INFO("Drive: the rolling start's clock starts (the first car takes the line); the player %.1f m from it", double(to_line_raw()));
         if (opening_was_ && !opening_tv()) {
             LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
@@ -2260,6 +2269,7 @@ public:
         start_driving_line(false);
         world_->set_license_scene_shown(false);
         replaying_ = true, replay_done_ = false, page_replay_ = page, replay_sounded_ = false;
+        gt3r::flight_recorder::record("replay", "start %s / %s (%zu steps)", setup_.course.c_str(), world_->car_label(0).c_str(), history_.size());
         begin_view();
         menu_scene_ = false; // (asked for from the race's menus: the scene behind them ends)
         prev_cars_.clear();
@@ -4090,6 +4100,7 @@ private:
     std::string notice_;      // a line of the race's text on the event line (the photo pause's refusal)
     double notice_time_ = -1; // seconds it has been up
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
+    bool start_recorded_ = false; // (the run's start a recent event)
     bool page_replay_ = false; // the replay runs behind a license test's page (stand)
     bool page_demo_ = false;   // the test's demonstration runs behind a license test's page (stand)
     std::string page_demo_label_;
@@ -5087,25 +5098,27 @@ public:
         result_rows_up_ = false;
         if (results_shown()) {
             if (result_ && hud_) {
-                // The rows' car icons (_EXT_CARICON<row + 1>) over the page.
-                std::vector<RaceHud::MovieExternal> ext;
-                hud_->draw_movie(license_page() && license_movie_ ? *license_movie_ : *result_movie_, *result_, &ext);
-                std::vector<RaceWorld::Icon> icons;
+                // The rows' car icons (_EXT_CARICON<row + 1>) and the license trophies at their place among the movie's
+                // layers: the movie's fade-out covers them.
                 const auto& rows = race_->board().rows();
                 if (license_page()) inset_shown_ = false;
-                for (const RaceHud::MovieExternal& e : ext) {
-                    if (e.name == "screen" || e.name == "_EXT") inset_ = e, inset_shown_ = true; // the license page's live inset
-                    if (e.name == "TropyPanel" && license_page()) draw_trophy(app, ui, e);
-                    if (e.name == "BRONZ" && license_page() && prologue_license_) draw_trophy(app, ui, e);
-                    if (e.name.rfind("_EXT_CARICON", 0) == 0) {
-                        if (e.opacity > 0) result_rows_up_ = true;
-                        int row = std::atoi(e.name.c_str() + 12) - 1;
-                        // (a points page's row: the car whose name it shows)
-                        if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
-                        if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
-                    }
-                }
-                race_->draw_icons(ui, RaceHud::canvas(), icons);
+                hud_->draw_movie(license_page() && license_movie_ ? *license_movie_ : *result_movie_, *result_, nullptr,
+                                 [&](std::span<const RaceHud::MovieExternal> ext) {
+                                     std::vector<RaceWorld::Icon> icons;
+                                     for (const RaceHud::MovieExternal& e : ext) {
+                                         if (e.name == "screen" || e.name == "_EXT") inset_ = e, inset_shown_ = true; // the license page's live inset
+                                         if (e.name == "TropyPanel" && license_page()) draw_trophy(app, ui, e);
+                                         if (e.name == "BRONZ" && license_page() && prologue_license_) draw_trophy(app, ui, e);
+                                         if (e.name.rfind("_EXT_CARICON", 0) == 0) {
+                                             if (e.opacity > 0) result_rows_up_ = true;
+                                             int row = std::atoi(e.name.c_str() + 12) - 1;
+                                             // (a points page's row: the car whose name it shows)
+                                             if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
+                                             if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
+                                         }
+                                     }
+                                     race_->draw_icons(ui, RaceHud::canvas(), icons);
+                                 });
             }
             // The plain page only where the disc has no results movie: the frame the car finishes in, its movie is not open
             // yet (the next update opens it), and nothing is drawn in its place.
@@ -7801,6 +7814,12 @@ private:
                 std::erase_if(setup_.custom_cameras, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
             }
             race_ = std::make_unique<Race>(app, setup_, cars_);
+            { // a recent event: the kind of run (the Discord status's words), its course and the player's car
+                net::RacePresence r;
+                r.sequence = sequence_.empty() ? setup_.sequence : sequence_;
+                r.online = setup_.online != nullptr, r.replay = saved_replay_, r.demonstration = demo_ || race_->demonstrating();
+                gt3r::flight_recorder::record("race", "load %s: %s / %s", net::race_kind(r).c_str(), setup_.course.c_str(), race_->world().car_label(0).c_str());
+            }
             remember_editor_scene(app);
             if (setup_.online) {
                 online_ = std::make_unique<net::NetRace>(gt3r::net::online(), *setup_.online);

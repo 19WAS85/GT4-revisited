@@ -108,7 +108,7 @@ public:
     void shutdown();
 
     // Opens a disc image and makes it the current one; an error message for the player on
-    // failure (the open disc stays), empty on success.
+    // failure (the open disc stays), empty on success (every screen closed: the caller opens the next).
     std::string open_disc(const std::string& path);
     void show_open_dialog();
     // A disc to open on the next frame (the dialog's answer, a dropped file).

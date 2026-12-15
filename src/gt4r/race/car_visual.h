@@ -160,8 +160,12 @@ public:
     static std::unique_ptr<CarVisual> make_unuploaded(render::GpuContext& ctx, ByteSpan car_file, ByteSpan pat, const CarSpec& spec,
                                                       const Options& opt, const std::string& name);
     void upload();
-    // One model of them; true while more are left (the menus send a few a picture).
+    // A piece of them (a model's buffers or one of its textures: GpuModel::step); true while more are left (the menus
+    // send what fits in a few ms a picture).
     bool upload_one();
+    // Submits what upload_one() has staged of the model under way (GpuModel::flush): after the last upload_one() of a
+    // picture, so that a texture another car shares from it already has its texels.
+    void flush_upload();
 
     // The shadow's look on this course (the environment block's values).
     struct Shadow {
@@ -343,7 +347,9 @@ private:
     // A model to the GPU now, or kept for upload() when made by make_unuploaded. `prepared`: its reflections weighed and
     // its textures shared already.
     void to_gpu(std::unique_ptr<render::GpuModel>& slot, gt3r::scene::Model m, bool prepared = false);
-    std::vector<std::pair<std::unique_ptr<render::GpuModel>*, gt3r::scene::Model>> unuploaded_;
+    // (made ready for the GPU where the car is built: GpuModel::prepare)
+    std::vector<std::pair<std::unique_ptr<render::GpuModel>*, render::GpuModel::Prepared>> unuploaded_;
+    std::unique_ptr<render::GpuModel> uploading_; // the first of them, while upload_one() sends it
     CarSpec spec_;
     std::array<std::unique_ptr<render::GpuModel>, 2> body_;        // [brake lamps lit]
     std::array<std::unique_ptr<render::GpuModel>, 4> brakes_;      // the brake parts per wheel

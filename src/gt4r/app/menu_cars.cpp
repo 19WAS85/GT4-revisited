@@ -17,6 +17,7 @@
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/showroom.h"
+#include "platform/render_scale.h"
 #include "render/gpu_context.h"
 
 #include <algorithm>
@@ -86,11 +87,12 @@ MenuCars::~MenuCars() {
     view_.reset();
     mirror_view_.reset();
     stage_view_.reset();
-    if (mirror_target_) SDL_DestroyTexture(mirror_target_);
+    shadow_view_.reset();
+    release_target(mirror_target_);
     if (behind_) SDL_DestroyTexture(behind_);
-    if (stage_target_) SDL_DestroyTexture(stage_target_);
-    for (SDL_Texture* t : focus_targets_)
-        if (t) SDL_DestroyTexture(t);
+    release_target(stage_target_);
+    for (Target& t : focus_targets_) release_target(t);
+    release_target(shadow_target_);
     if (app_.gpu())
     {
         for (auto& [k, t] : env_)
@@ -99,14 +101,47 @@ MenuCars::~MenuCars() {
     }
 }
 
+bool MenuCars::ensure_target(Target& t, int w, int h, bool wrap) {
+    if (!app_.gpu() || w <= 0 || h <= 0) return false;
+    if (t.gpu && t.w == w && t.h == h && (!wrap || t.texture)) return true;
+    release_target(t);
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = render::GpuContext::kColorFormat;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ti.width = u32(w), ti.height = u32(h);
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    t.gpu = SDL_CreateGPUTexture(app_.gpu()->device(), &ti);
+    if (t.gpu && wrap) t.texture = render::wrap_texture(app_.renderer(), t.gpu, w, h);
+    if (!t.gpu || (wrap && !t.texture)) {
+        release_target(t);
+        return false;
+    }
+    t.w = w, t.h = h;
+    return true;
+}
+
+void MenuCars::release_target(Target& t) {
+    if (t.texture) SDL_DestroyTexture(t.texture), t.texture = nullptr;
+    if (t.gpu && app_.gpu()) SDL_ReleaseGPUTexture(app_.gpu()->device(), t.gpu), t.gpu = nullptr;
+    t.w = t.h = 0;
+}
+
 void MenuCars::release_pictures() {
     faces_.clear();
+    spare_views_.clear();
     ++shown_, keep_cars(); // (no face drawn now: only the last few cars stay while another screen is up)
-    for (render::View3D* v : {view_.get(), mirror_view_.get(), stage_view_.get()})
+    for (render::View3D* v : {view_.get(), mirror_view_.get(), stage_view_.get(), shadow_view_.get()})
         if (v) v->release_picture_targets();
-    for (SDL_Texture** t : {&mirror_target_, &behind_, &stage_target_, &focus_targets_[0], &focus_targets_[1]})
-        if (*t) SDL_DestroyTexture(*t), *t = nullptr;
+    if (behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
+    release_target(mirror_target_);
+    release_target(stage_target_);
+    for (Target& t : focus_targets_) release_target(t);
+    release_target(shadow_target_);
     fading_ = fading_now_ = false;
+    waiting_ = waiting_now_ = any_face_ = loading_now_ = false;
 }
 
 void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
@@ -117,10 +152,17 @@ void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
 
 void MenuCars::end_frame() {
     fading_ = fading_now_;
-    if (!fading_ && behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
+    waiting_ = waiting_now_, waiting_now_ = false;
     for (auto it = faces_.begin(); it != faces_.end();)
-        if (!it->second.seen || it->second.widget.expired()) it = faces_.erase(it);
-        else ++it;
+        if (!it->second.seen || it->second.widget.expired()) {
+            if (it->second.view && spare_views_.size() < 2) spare_views_.push_back(std::move(it->second.view));
+            it = faces_.erase(it);
+        } else
+            ++it;
+    any_face_ = waiting_ || loading_now_ || !faces_.empty();
+    loading_now_ = false;
+    if (!any_face_) spare_views_.clear();
+    if (!fading_ && !any_face_ && behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
     keep_cars();
 }
 
@@ -146,7 +188,11 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
         if (c->building) {
             const Uint64 t0 = SDL_GetTicksNS();
             bool more = true;
-            while (more && SDL_GetTicksNS() - t0 < 3000000) more = c->building->upload_one();
+            // A piece a picture, more while they have taken under 2 ms: a piece is a texture's creation (on Vulkan a submit
+            // each, a few of them some ms on a phone), so a car comes in over some tens of pictures.
+            do more = c->building->upload_one();
+            while (more && SDL_GetTicksNS() - t0 < 2000000);
+            c->building->flush_upload();
             if (more) return nullptr;
             c->visual = std::move(c->building);
             LOG_INFO("Menu car %s ready %.1f ms after it was asked for", code.c_str(), double(SDL_GetTicksNS() - c->asked) / 1e6);
@@ -174,13 +220,11 @@ void MenuCars::start(Car& c) {
         for (const db::CarEntry& e : db->cars()) models_[e.label] = e.model;
     const auto model = models_.find(code);
     try {
-        // The files and the database here (their readers are this thread's); the models are
-        // built on a worker so that the menus go on moving while a car loads.
+        // The database here (its tables are read when first asked for, by this thread); the files are read and the models
+        // built on a worker, so that the menus go on moving while a car loads (a car's showroom model is some hundred KB:
+        // its read held the frame, flipping through the arcade's cars or the license tests).
         if (model == models_.end()) throw FormatError("no such car in the database");
         const std::string path = "car/menu/" + model->second;
-        std::optional<Bytes> file = app_.vfs()->read(path);
-        if (!file || !(car::CarFile::is_car(*file) || race::CarVisual::is_gt3_car(*file))) throw FormatError("no showroom model " + path); // (Prologue's: Gran Turismo 3's car files)
-        std::optional<Bytes> pat = app_.vfs()->read(path + ".pat");
         c.spec = race::read_car_spec(*db, code);
         const std::vector<u32> paints = race::car_paints(*db, code);
         race::CarVisual::Options o;
@@ -188,21 +232,24 @@ void MenuCars::start(Car& c) {
         o.frame_alpha = app_.gpu()->stencil();
         const u32 pick = u32(std::max(c.color, 0));
         o.paint = paints.empty() ? pick : paints[pick % paints.size()];
-        if (car::CarFile::is_car(*file))
-            if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) // (a mod car's body: mod_car_body.h)
-                o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
-        // A fitted wing: its showroom model set (wing/menu/<label>).
-        std::optional<Bytes> wing_file = wing.empty() || !car::CarFile::is_car(*file) ? std::nullopt : app_.vfs()->read("wing/menu/" + wing);
-        if (!wing.empty() && !wing_file) LOG_WARN("Menu car %s: no wing model wing/menu/%s", code.c_str(), wing.c_str());
-        // A fitted wheel: its showroom model set (wheel/menu/<label>).
-        std::optional<Bytes> wheel_file = wheel.empty() || !car::CarFile::is_car(*file) ? std::nullopt : app_.vfs()->read("wheel/menu/" + wheel);
-        if (!wheel.empty() && !wheel_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), wheel.c_str());
+        // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
+        if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
         render::GpuContext* gpu = app_.gpu();
-        c.loading = std::async(std::launch::async, [gpu, f = std::move(*file), p = pat ? std::move(*pat) : Bytes{}, w = wing_file ? std::move(*wing_file) : Bytes{},
-                                                    wh = wheel_file ? std::move(*wheel_file) : Bytes{}, spec = c.spec, o, code]() mutable {
-            o.wing = w;
-            o.wheel = wh;
-            return race::CarVisual::make_unuploaded(*gpu, f, p, spec, o, code);
+        c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel]() mutable {
+            std::optional<Bytes> file = vfs->read(path);
+            if (!file || !(car::CarFile::is_car(*file) || race::CarVisual::is_gt3_car(*file))) throw FormatError("no showroom model " + path); // (Prologue's: Gran Turismo 3's car files)
+            const bool gt4_car = car::CarFile::is_car(*file);
+            if (!gt4_car) o.mod_body.reset();
+            std::optional<Bytes> pat = vfs->read(path + ".pat");
+            // A fitted wing: its showroom model set (wing/menu/<label>).
+            std::optional<Bytes> wing_file = wing.empty() || !gt4_car ? std::nullopt : vfs->read("wing/menu/" + wing);
+            if (!wing.empty() && !wing_file) LOG_WARN("Menu car %s: no wing model wing/menu/%s", code.c_str(), wing.c_str());
+            // A fitted wheel: its showroom model set (wheel/menu/<label>).
+            std::optional<Bytes> wheel_file = wheel.empty() || !gt4_car ? std::nullopt : vfs->read("wheel/menu/" + wheel);
+            if (!wheel.empty() && !wheel_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), wheel.c_str());
+            if (wing_file) o.wing = *wing_file; // (views of the files, which last until the model is made)
+            if (wheel_file) o.wheel = *wheel_file;
+            return race::CarVisual::make_unuploaded(*gpu, *file, pat ? ByteSpan(*pat) : ByteSpan{}, spec, o, code);
         });
         LOG_INFO("Menu car %s%s%s%s%s asked for (%.1f ms on the drawing thread, %.1f ms after it was first asked for)", code.c_str(), wing.empty() ? "" : ", wing ",
                  wing.c_str(), wheel.empty() ? "" : ", wheel ", wheel.c_str(), double(SDL_GetTicksNS() - t0) / 1e6, double(t0 - c.asked) / 1e6);
@@ -323,23 +370,36 @@ SDL_GPUTexture* MenuCars::stage_environment() {
     }
     if (env_maps_.empty() || !light_motion_) return nullptr;
     if (env_picture_ && frame_ - env_made_ < 4 && frame_ >= env_made_) return env_picture_;
-    env_made_ = frame_;
-    std::vector<u32> px(size_t(kEnvSize) * kEnvSize, 0xFF000000u);
     std::vector<float> w;
+    w.reserve(env_maps_.size());
     for (size_t i = 0; i < env_maps_.size(); ++i)
         w.push_back(std::clamp(light_motion_->named_at("Alpha" + std::to_string(i), stage_time_, i == 0 ? 1.0f : 0.0f), 0.0f, 1.0f));
-    for (size_t k = 0; k < px.size(); ++k) {
-        u32 c = 0xFF000000u;
-        for (int b = 0; b < 3; ++b) {
-            float v = 0;
-            for (size_t i = 0; i < env_maps_.size(); ++i) v += w[i] * env_maps_[i][k][size_t(b)];
-            c |= u32(std::clamp(v, 0.0f, 255.0f)) << (8 * b);
+    if (env_picture_ && env_weights_.size() == w.size()) {
+        bool same = true;
+        for (size_t i = 0; i < w.size() && same; ++i) same = std::fabs(w[i] - env_weights_[i]) < 0.5f / 255.0f;
+        if (same) {
+            env_made_ = frame_;
+            return env_picture_;
         }
-        px[k] = c;
+    }
+    env_made_ = frame_;
+    env_weights_ = w;
+    std::vector<std::pair<size_t, float>> active;
+    for (size_t i = 0; i < w.size(); ++i)
+        if (w[i] > 1e-4f) active.push_back({i, w[i]});
+    env_pixels_.resize(size_t(kEnvSize) * kEnvSize);
+    for (size_t k = 0; k < env_pixels_.size(); ++k) {
+        float r = 0, g = 0, b = 0;
+        for (const auto& [i, wi] : active) {
+            const auto& px = env_maps_[i][k];
+            r += wi * px[0], g += wi * px[1], b += wi * px[2];
+        }
+        env_pixels_[k] = 0xFF000000u | u32(std::clamp(r, 0.0f, 255.0f)) | (u32(std::clamp(g, 0.0f, 255.0f)) << 8) |
+                         (u32(std::clamp(b, 0.0f, 255.0f)) << 16);
     }
     render::Uploader up(app_.gpu()->device());
-    if (!env_picture_) env_picture_ = up.texture_rgba(kEnvSize, kEnvSize, px.data(), false);
-    else up.update_rgba(env_picture_, kEnvSize, kEnvSize, px.data(), false, true);
+    if (!env_picture_) env_picture_ = up.texture_rgba(kEnvSize, kEnvSize, env_pixels_.data(), false);
+    else up.update_rgba(env_picture_, kEnvSize, kEnvSize, env_pixels_.data(), false, true);
     up.submit();
     return env_picture_;
 }
@@ -647,59 +707,45 @@ std::vector<render::DrawItem> MenuCars::backdrops() const {
     return out;
 }
 
-void MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, const Mat4& view, const Mat4& proj, const Vec3& eye,
-                              const SDL_FRect& page_rect, float opacity) {
-    SDL_Renderer* r = app_.renderer();
+bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, const Mat4& view, const Mat4& proj, const Vec3& eye,
+                              const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd) {
+    if (!app_.gpu()) return false;
     if (!stage_view_) stage_view_ = std::make_unique<render::View3D>(*app_.gpu());
-    auto target = [r](SDL_Texture*& t, int w, int h) {
-        if (t && (t->w != w || t->h != h)) SDL_DestroyTexture(t), t = nullptr;
-        if (!t && (t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h))) SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-        return t != nullptr;
-    };
-    // The frame buffer's 640 x 448 reduced 2:1 (0x1D56B0's targets).
+    // The soft focus: the backdrops drawn into a picture of their own, box-downsampled to 320 x 224 and blurred there
+    // across and then down (7 taps, Gaussian sigma 2.5 pixels), all in GPU passes. The sharp picture is the page's size
+    // with MSAA; with [video] menu_car_stage smaller (automatic: on phones and tablets) at most 640 x 480, one sample.
+    const bool smaller = settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile());
     constexpr int kW = 320, kH = 224;
-    if (!target(stage_target_, std::max(1, int(page_rect.w + 0.5f)), std::max(1, int(page_rect.h + 0.5f))) || !target(focus_targets_[0], kW, kH) ||
-        !target(focus_targets_[1], kW, kH))
-        return;
-    SDL_Texture* before = SDL_GetRenderTarget(r);
+    const int rw = std::max(1, int(page_rect.w + 0.5f));
+    const int rh = std::max(1, int(page_rect.h + 0.5f));
+    const int sw = smaller ? std::min(rw, 640) : rw;
+    const int sh = smaller ? std::min(rh, 480) : rh;
+    if (!ensure_target(stage_target_, sw, sh, true) || !ensure_target(focus_targets_[0], kW, kH, true) ||
+        !ensure_target(focus_targets_[1], kW, kH, false))
+        return false;
     render::DrawOptions o;
     o.clear[0] = o.clear[1] = o.clear[2] = 0, o.clear[3] = 1;
     o.repeated = true;
     o.sort_blended = true;
     o.gt3_lighting = true;
-    if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o); // (the cars' glints seen from the camera)
-    SDL_SetRenderTarget(r, stage_target_);
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-    SDL_RenderClear(r);
-    stage_view_->draw(r, SDL_FRect{0, 0, float(stage_target_->w), float(stage_target_->h)}, view, proj, eye, backdrops, o);
-    // The soft focus: a copy at half the frame's size, a running average over 7 pixels across and then down
-    // (weights exp(-j^2 / (2 x 2.5^2)), each shifted copy laid over the last at its part of the sum so far, in 128ths),
-    // put over the picture at 0.6.
-    auto over = [r](SDL_Texture* from, SDL_Texture* to, float dx, float dy, float alpha, bool first = false) {
-        SDL_SetRenderTarget(r, to);
-        SDL_SetTextureBlendMode(from, first ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
-        SDL_SetTextureAlphaModFloat(from, std::floor(alpha * 128) / 128);
-        const SDL_FRect src{std::max(-dx, 0.0f), std::max(-dy, 0.0f), kW - std::fabs(dx), kH - std::fabs(dy)};
-        const SDL_FRect dst{std::max(dx, 0.0f), std::max(dy, 0.0f), src.w, src.h};
-        if (first) SDL_RenderTexture(r, from, nullptr, nullptr);
-        else SDL_RenderTexture(r, from, &src, &dst);
-    };
-    over(stage_target_, focus_targets_[0], 0, 0, 1, true);
-    for (int pass = 0; pass < 2; ++pass) {
-        SDL_Texture *from = focus_targets_[pass], *to = focus_targets_[1 - pass];
-        float sum = 0;
-        for (int j = 0; j < 7; ++j) { // 0 .. 3 to the right, then 1 .. 3 to the left
-            const int step = j <= 3 ? j : -(j - 3);
-            const float w = std::exp(-float(step * step) / (2 * 2.5f * 2.5f));
-            sum += w;
-            over(from, to, pass == 0 ? float(step) : 0.0f, pass == 0 ? 0.0f : float(step), w / sum, j == 0);
-        }
+    if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o);
+    SDL_GPUCommandBuffer* cmd = batch_cmd ? batch_cmd : SDL_AcquireGPUCommandBuffer(app_.gpu()->device());
+    if (!cmd) return false;
+    const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, smaller) &&
+                    stage_view_->blur_to(stage_target_.gpu, sw, sh, focus_targets_[1].gpu, focus_targets_[0].gpu, kW, kH, 7, 2.5f, cmd);
+    if (!batch_cmd) {
+        SDL_SubmitGPUCommandBuffer(cmd);
+        if (ok) composite_backdrops(page_rect, opacity);
     }
-    SDL_SetRenderTarget(r, before);
-    for (SDL_Texture* t : {stage_target_, focus_targets_[0]}) {
+    return ok;
+}
+
+void MenuCars::composite_backdrops(const SDL_FRect& page_rect, float opacity) {
+    SDL_Renderer* r = app_.renderer();
+    for (SDL_Texture* t : {stage_target_.texture, focus_targets_[0].texture}) {
+        if (!t) continue;
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureAlphaModFloat(t, t == stage_target_ ? opacity : opacity * 76.0f / 128);
+        SDL_SetTextureAlphaModFloat(t, t == stage_target_.texture ? opacity : opacity * 76.0f / 128);
         SDL_RenderTexture(r, t, nullptr, &page_rect);
     }
 }
@@ -734,6 +780,8 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
             if (const auto held = cars_.find(it->second.car); held != cars_.end() && held->second && held->second->visual)
                 c = held->second.get(), key = it->second.car;
     if (!c) {
+        if (!s.advanced) waiting_now_ = true; // (its fade comes next: fading())
+        loading_now_ = true;
         // (The stage stands there while a car loads.)
         Mat4 view, proj;
         Vec3 eye;
@@ -825,6 +873,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     render::View3D* v3 = view_.get();
     render::DrawOptions o;
     if (f.drawn != shown_ && page_scale_ == 1) {
+        if (!f.view && !spare_views_.empty()) f.view = std::move(spare_views_.back()), spare_views_.pop_back();
         if (!f.view) f.view = std::make_unique<render::View3D>(*app_.gpu());
         v3 = f.view.get(), f.drawn = shown_;
     } else
@@ -896,8 +945,13 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     c->visual->set_shadow_shear(shear);
     items_.clear();
     // The backdrops' picture stands under the car's, whose own alpha fades only the car and its shadow (0x1D6378).
-    // (A disc without the stage's files, Prologue's, has the page's own behind.)
-    if (s.advanced && !stage_.empty()) draw_backdrops(backdrops(), view, proj, eye, page_rect, opacity);
+    // The backdrop and blur passes and the stage's shadow go into one command buffer, submitted before the 2D
+    // composites that show them are queued. (Without that buffer draw_backdrops submits and composites on its own.)
+    SDL_GPUCommandBuffer* stage_cmd =
+        s.advanced && !stage_.empty() && app_.gpu() ? SDL_AcquireGPUCommandBuffer(app_.gpu()->device()) : nullptr;
+    const bool backdrop_drawn =
+        s.advanced && !stage_.empty() && draw_backdrops(backdrops(), view, proj, eye, page_rect, opacity, stage_cmd);
+    const bool backdrop_pending = backdrop_drawn && stage_cmd; // (composited below, after stage_cmd is submitted)
     // The page's other models (loadModelSet: a mechanic, a shadow), moved by their motions.
     std::vector<render::DrawItem> sets;
     if (!s.advanced && fade >= 0.02f) add_model_motions(f, s, m, project, page, placed, c->spec, fade, sets);
@@ -952,20 +1006,18 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
             if (SDL_GetRenderLogicalPresentation(r, &lw, &lh, &mode) && lw > 0 && lh > 0 && SDL_GetRenderLogicalPresentationRect(r, &lr))
                 px = std::max(lr.w / float(lw), 1.0f), py = std::max(lr.h / float(lh), 1.0f);
         }
-        const int tw = std::max(1, int(page_rect.w / page_scale_ * px + 0.5f)), th = std::max(1, int(page_rect.h / page_scale_ * py + 0.5f));
-        SDL_Texture*& target = mirror_target_;
-        if (target && (target->w != tw || target->h != th)) SDL_DestroyTexture(target), target = nullptr;
-        if (!target) target = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, tw, th);
-        SDL_Texture* before = SDL_GetRenderTarget(r);
-        if (target && SDL_SetRenderTarget(r, target)) {
-            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-            SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
-            SDL_RenderClear(r);
-            mirror_view_->draw(r, SDL_FRect{0, 0, float(tw), float(th)}, view * flip, proj, under, mirrored, mo);
-            SDL_SetRenderTarget(r, before);
-            SDL_SetTextureBlendMode(target, SDL_BLENDMODE_ADD);
-            SDL_SetTextureAlphaModFloat(target, o.composite_alpha * 0.3f);
-            SDL_RenderTexture(r, target, nullptr, &page_rect);
+        // With [video] menu_car_stage smaller (automatic: on phones and tablets) at most 640 x 480, one sample.
+        const bool smaller = settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile());
+        const int rw = std::max(1, int(page_rect.w / page_scale_ * px + 0.5f));
+        const int rh = std::max(1, int(page_rect.h / page_scale_ * py + 0.5f));
+        const int tw = smaller ? std::min(rw, 640) : rw;
+        const int th = smaller ? std::min(rh, 480) : rh;
+        mo.clear[0] = mo.clear[1] = mo.clear[2] = 0, mo.clear[3] = 1;
+        if (ensure_target(mirror_target_, tw, th, true) &&
+            mirror_view_->draw_to(mirror_target_.gpu, tw, th, view * flip, proj, under, mirrored, mo, nullptr, smaller)) {
+            SDL_SetTextureBlendMode(mirror_target_.texture, SDL_BLENDMODE_ADD);
+            SDL_SetTextureAlphaModFloat(mirror_target_.texture, o.composite_alpha * 0.3f);
+            SDL_RenderTexture(r, mirror_target_.texture, nullptr, &page_rect);
         }
     }
     items_.insert(items_.end(), sets.begin(), sets.end());
@@ -980,25 +1032,28 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         for (size_t i = first; i < items_.size(); ++i) items_[i].in_order = true;
     }
     else {
-        // The stage's shadow (0x1D6378, 0x1D6968): per sample, five throws of the shape along the
-        // light tilted sideways by the blur, weighing 1/2, 1/4 .. 1/32 (the alpha bits they
-        // write), all the samples averaged. Here each is a layer over the last, at the alpha that
-        // leaves the sum where they all cover; each is the body's shape and the four tires' (tire.mdl at each wheel's width
-        // and radius, 0x452808), drawn once where it covers, as a bit of the mask is set once however many of the shape's
-        // triangles land there: the layer's shapes go to the depth buffer first, each point of them lower by kStageShadowDrop
-        // per meter it stands above the floor and the tires a hair above the body, then in color, which the depth test lets
-        // through only from the top surface over each point. ❓ Not the half resolution it is made at.
+        // The stage's shadow (0x1D6378, 0x1D6968): per sample, five throws of the shape along the light tilted
+        // sideways by the blur, weighing 1/2, 1/4 .. 1/32 (the alpha bits they write), all the samples averaged. Here
+        // each is a layer over the last, at the alpha that leaves the sum where they all cover; each is the body's
+        // shape and the four tires' (tire.mdl at each wheel's width and radius, 0x452808), drawn once where it covers:
+        // the layer's shapes go to the depth buffer first, each point of them lower by kStageShadowDrop per meter it
+        // stands above the floor and the tires a hair above the body, then in color, which the depth test lets through
+        // only from the top surface over each point. The layers go into shadow_items_.
+        shadow_items_.clear();
         std::vector<render::DrawItem> thrown;
         c->visual->set_shadow_shear(shear);
         c->visual->add_shadow_items(thrown, state);
-        if (thrown.size() < 2) items_.insert(items_.end(), thrown.begin(), thrown.end());
-        else {
+        if (thrown.size() < 2) {
+            shadow_items_.insert(shadow_items_.end(), thrown.begin(), thrown.end());
+        } else {
             const float lx = lit.lights[0].pos[0], ly = lit.lights[0].pos[1], lz = lit.lights[0].pos[2];
             const render::Vec3 n = render::normalize({lx, ly, lz}), r2 = render::normalize({-n.z, 0, n.x});
             constexpr int kSamples = 4;
             static const float kTurn[6] = {-1, 1, -2, 2, -3, 3}; // (0x6956B8)
             float before = 0;
             int layer = 0;
+            std::vector<render::DrawItem> one, tires;
+            one.reserve(2), tires.reserve(4);
             for (int p = 1; p < 6; ++p)
                 for (int i = 0; i < kSamples; ++i) {
                     const float angle = stage_blur * float(10 + p) / 16 * kDeg, phi = (float(i) + 0.125f) / kSamples + kTurn[p] / 8;
@@ -1007,12 +1062,11 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                     if (l.y < 0.1f) continue;
                     const float w = stage_dark * float(1 << (7 - p)) / 128 / kSamples;
                     c->visual->set_shadow_shear({-l.x / l.y, 0, -l.z / l.y});
-                    std::vector<render::DrawItem> one;
+                    one.clear(), tires.clear();
                     c->visual->add_shadow_items(one, state);
                     one[0].alpha = w / (1 - before);
                     one[0].in_order = true;
                     const float height = 0.0005f * float(layer++); // (each layer over the last)
-                    std::vector<render::DrawItem> tires;
                     if (stage_tire_) {
                         // Onto the floor along the light.
                         Mat4 flat;
@@ -1035,26 +1089,50 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                     if (const render::GpuModel* body_depth = c->visual->shadow_depth_model(); body_depth && stage_tire_depth_) {
                         render::DrawItem d{body_depth, one[0].transform, 0};
                         d.in_order = true;
-                        items_.push_back(d);
+                        shadow_items_.push_back(d);
                         for (const render::DrawItem& t : tires) {
                             render::DrawItem td{stage_tire_depth_.get(), t.transform, 0};
                             td.in_order = true;
-                            items_.push_back(td);
+                            shadow_items_.push_back(td);
                         }
                     }
-                    items_.insert(items_.end(), tires.begin(), tires.end());
-                    items_.push_back(one[0]);
+                    shadow_items_.insert(shadow_items_.end(), tires.begin(), tires.end());
+                    shadow_items_.push_back(one[0]);
                     before += w;
                 }
-            // The shape under the car, on the floor with the throws: drawn after them over a cleared depth (the throws' depth
-            // writes, a hair above the floor, would hide it), then the car over it.
-            if (layer > 0 && items_.back().in_order) items_.back().depth_reset = true;
+            // The shape under the car, on the floor with the throws: drawn after them over a cleared depth (the throws'
+            // depth writes, a hair above the floor, would hide it).
+            if (layer > 0 && shadow_items_.back().in_order) shadow_items_.back().depth_reset = true;
             for (auto it = thrown.begin() + 1; it != thrown.end(); ++it) {
                 render::DrawItem d = *it;
                 d.in_order = true;
-                items_.push_back(d);
+                shadow_items_.push_back(d);
             }
         }
+        // With [video] menu_car_stage smaller (automatic: on phones and tablets) the layers are drawn every frame into a
+        // 640 x 480 picture of their own, one sample (in stage_cmd), laid over the page at the car's alpha squared; otherwise
+        // they are drawn in the car's own view, at its size and MSAA.
+        constexpr int kShadowW = 640, kShadowH = 480;
+        bool shadow_drawn = false;
+        if (settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile()) && !shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
+            if (!shadow_view_) shadow_view_ = std::make_unique<render::View3D>(*app_.gpu());
+            render::DrawOptions so;
+            for (float& k : so.clear) k = 0;
+            so.sort_blended = false;
+            shadow_drawn = shadow_view_->draw_to(shadow_target_.gpu, kShadowW, kShadowH, view, proj, eye, shadow_items_, so, stage_cmd, true);
+        }
+        if (!shadow_drawn) items_.insert(items_.end(), shadow_items_.begin(), shadow_items_.end());
+        if (stage_cmd) SDL_SubmitGPUCommandBuffer(stage_cmd), stage_cmd = nullptr;
+        if (backdrop_pending) composite_backdrops(page_rect, opacity);
+        if (shadow_drawn) {
+            SDL_SetTextureBlendMode(shadow_target_.texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha * o.composite_alpha);
+            SDL_RenderTexture(r2d, shadow_target_.texture, nullptr, &page_rect);
+        }
+    }
+    if (stage_cmd) {
+        SDL_SubmitGPUCommandBuffer(stage_cmd);
+        if (backdrop_pending) composite_backdrops(page_rect, opacity);
     }
     c->visual->add_items(items_, state, eye);
     if (const SDL_Point px = app_.menu_model_size(page_rect); px.x > 0) o.fixed_width = px.x, o.fixed_height = px.y;

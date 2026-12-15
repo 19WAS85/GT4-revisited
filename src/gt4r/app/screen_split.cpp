@@ -35,6 +35,7 @@
 #include "race/controls.h"
 #include "race/interp.h"
 
+#include "base/flight_recorder.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -222,7 +223,7 @@ public:
         board_.begin(kPlayers, 0, result_words_);
         arrivals_.reset(splits_.size() + 1);
         history_.clear(), prev_cars_.clear();
-        replaying_ = false, replay_done_ = false, steps_ = 0;
+        replaying_ = false, replay_done_ = false, steps_ = 0, start_recorded_ = false;
         for (input::HShifter& h : shifter_) h.reset(); // (a gate held from the last run is taken afresh)
         if (audio::RaceSound* sound = world_->sound()) {
             sound->forget_recording();
@@ -284,10 +285,16 @@ public:
         const race::RaceFlow::Events ev = flow_.step(world_->cars());
         for (size_t i = 0; i < kPlayers; ++i) world_->set_crossings(i, flow_.car(i).counter), world_->set_back_crossings(i, flow_.car(i).back), world_->set_rank(i, flow_.place(i));
         const bool first_finish = !ev.finished.empty() && !flow_.everyone_finished() ? true : ev.finished.size() == kPlayers;
+        // The run's start and each player's finish: recent events.
+        if (!hold && !start_recorded_) {
+            start_recorded_ = true;
+            gt3r::flight_recorder::record("race", "start %s / %s, %s (split screen)", setup_.course.c_str(), world_->car_label(0).c_str(), world_->car_label(1).c_str());
+        }
         for (const size_t i : ev.finished) {
             world_->finish_car(i, false); // (the battle's conductor 0x347230: 0x343D78 with 3)
             half_[i].finish_steps = 0;
             LOG_INFO("Split: player %zu finishes, place %d, %.3f s", i + 1, flow_.place(i), double(flow_.run_ms(i)) / 1000);
+            gt3r::flight_recorder::record("race", "end, player %zu place %d", i + 1, int(flow_.place(i)));
         }
         if (!ev.finished.empty()) board_.finished(flow_, ev.finished);
         step_arrivals();
@@ -632,7 +639,7 @@ private:
     race::StartType start_type_ = race::StartType::Ten;
     int start_seconds_ = 0, steps_ = 0;
     float blend_ = 1;
-    bool ran_ = false, replaying_ = false, replay_done_ = false;
+    bool ran_ = false, replaying_ = false, replay_done_ = false, start_recorded_ = false;
     size_t replay_at_ = 0;
 };
 
@@ -685,6 +692,8 @@ public:
         if (!app.gpu() || !app.db()) error_ = "3D drawing is not available on this system.";
         else try {
                 race_ = std::make_unique<SplitRace>(app, setup_);
+                gt3r::flight_recorder::record("race", "load Split screen battle: %s / %s, %s", setup_.course.c_str(), race_->world().car_label(0).c_str(),
+                                              race_->world().car_label(1).c_str());
                 hud_ = std::make_unique<RaceHud>(app, race_->world().course().section(course::kSlotMiniMap));
                 race_->set_result_words({hud_->word("WordOfLap"), hud_->word("WordOfLaps"), hud_->word("Running")});
                 if (!setup_.options.empty()) hud_->set_mph(std::string(settings_.velocity.name).find("mph") != std::string::npos);
@@ -796,15 +805,15 @@ public:
             }
         }
         if (results && hud_) {
-            std::vector<RaceHud::MovieExternal> ext;
-            hud_->draw_movie(*result_movie_, *result_, &ext);
-            std::vector<RaceWorld::Icon> icons;
             const auto& rows = race_->board().rows();
-            for (const RaceHud::MovieExternal& e : ext)
-                if (e.name.rfind("_EXT_CARICON", 0) == 0)
-                    if (const int row = std::atoi(e.name.c_str() + 12) - 1; row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0)
-                        icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
-            race_->world().draw_icons(ui, RaceHud::canvas(), icons);
+            hud_->draw_movie(*result_movie_, *result_, nullptr, [&](std::span<const RaceHud::MovieExternal> ext) {
+                std::vector<RaceWorld::Icon> icons;
+                for (const RaceHud::MovieExternal& e : ext)
+                    if (e.name.rfind("_EXT_CARICON", 0) == 0)
+                        if (const int row = std::atoi(e.name.c_str() + 12) - 1; row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0)
+                            icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
+                race_->world().draw_icons(ui, RaceHud::canvas(), icons);
+            });
         }
         if (paused_) {
             if (pause_ && hud_) hud_->draw_movie(*pause_movie_, *pause_);

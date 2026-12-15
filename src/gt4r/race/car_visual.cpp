@@ -1242,7 +1242,7 @@ void CarVisual::to_gpu(std::unique_ptr<render::GpuModel>& slot, scene::Model m, 
         weigh_reflections(m, reflection_by_draw_, reflection_c0_, reflection_c1_);
         share_textures(m);
     }
-    if (t_unuploaded) unuploaded_.emplace_back(&slot, std::move(m));
+    if (t_unuploaded) unuploaded_.emplace_back(&slot, render::GpuModel::prepare(*ctx_, m));
     else slot = std::make_unique<render::GpuModel>(*ctx_, m);
 }
 
@@ -1452,9 +1452,15 @@ void CarVisual::upload() {
 bool CarVisual::upload_one() {
     if (unuploaded_.empty()) return false;
     auto& [slot, m] = unuploaded_.front();
-    *slot = std::make_unique<render::GpuModel>(*ctx_, m);
+    if (!uploading_) uploading_ = std::make_unique<render::GpuModel>(*ctx_, std::move(m), true);
+    if (!uploading_->step()) return true; // (a piece of it a call: GpuModel::step)
+    *slot = std::move(uploading_);
     unuploaded_.erase(unuploaded_.begin());
     return !unuploaded_.empty();
+}
+
+void CarVisual::flush_upload() {
+    if (uploading_) uploading_->flush();
 }
 
 void CarVisual::set_shadow(const Shadow& s) {
