@@ -168,7 +168,9 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   whether it is lowered while the GPU is too slow; the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full size, or Smaller picture (a quarter of the view's width and height, less work for
   the GPU while smoke covers the screen), Automatic by default (the smaller picture on phones and tablets); the menus' cars and prizes at the 3D resolution or the
-  console's 640x448; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
+  console's 640x448; the car stage in menus (the floor's reflection of the car, its shadow on the stage and the Arcade
+  backdrop): Full size (the page's size, anti-aliased) or 640x480 (at most that, without anti-aliasing: less work for the
+  GPU), Automatic by default (640x480 on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 - *Audio*: the output device; the music's and the effects' volume, on top of the game's own options (both at 100% to start, so the
@@ -213,6 +215,7 @@ render_scale = auto      ; auto | 0.5 .. 4.0
 dynamic_resolution = off ; on | off
 smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller
 menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
+menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (at most 640x480, one sample)
 gpu = auto               ; auto | gles | gles_driver | off
 texture_packs = on       ; on | off
 car_detail = original    ; original (the game's own rule) | high (more while the frame rate holds) | full (every car's nearest model)

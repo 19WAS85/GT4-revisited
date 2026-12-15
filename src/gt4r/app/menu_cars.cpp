@@ -699,13 +699,13 @@ bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
     if (!stage_view_) stage_view_ = std::make_unique<render::View3D>(*app_.gpu());
     // The soft focus: the backdrops drawn into a picture of their own, box-downsampled to 320 x 224 and blurred there
     // across and then down (7 taps, Gaussian sigma 2.5 pixels), all in GPU passes. The sharp picture is the page's size
-    // with MSAA on desktop; on phones and tablets at most 640 x 480, one sample.
-    const bool mobile = gt3r::platform::is_mobile();
+    // with MSAA; with [video] menu_car_stage smaller (automatic: on phones and tablets) at most 640 x 480, one sample.
+    const bool smaller = settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile());
     constexpr int kW = 320, kH = 224;
     const int rw = std::max(1, int(page_rect.w + 0.5f));
     const int rh = std::max(1, int(page_rect.h + 0.5f));
-    const int sw = mobile ? std::min(rw, 640) : rw;
-    const int sh = mobile ? std::min(rh, 480) : rh;
+    const int sw = smaller ? std::min(rw, 640) : rw;
+    const int sh = smaller ? std::min(rh, 480) : rh;
     if (!ensure_target(stage_target_, sw, sh, true) || !ensure_target(focus_targets_[0], kW, kH, true) ||
         !ensure_target(focus_targets_[1], kW, kH, false))
         return false;
@@ -717,7 +717,7 @@ bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
     if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o);
     SDL_GPUCommandBuffer* cmd = batch_cmd ? batch_cmd : SDL_AcquireGPUCommandBuffer(app_.gpu()->device());
     if (!cmd) return false;
-    const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, mobile) &&
+    const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, smaller) &&
                     stage_view_->blur_to(stage_target_.gpu, sw, sh, focus_targets_[1].gpu, focus_targets_[0].gpu, kW, kH, 7, 2.5f, cmd);
     if (!batch_cmd) {
         SDL_SubmitGPUCommandBuffer(cmd);
@@ -989,14 +989,15 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
             if (SDL_GetRenderLogicalPresentation(r, &lw, &lh, &mode) && lw > 0 && lh > 0 && SDL_GetRenderLogicalPresentationRect(r, &lr))
                 px = std::max(lr.w / float(lw), 1.0f), py = std::max(lr.h / float(lh), 1.0f);
         }
-        const bool mobile = gt3r::platform::is_mobile();
+        // With [video] menu_car_stage smaller (automatic: on phones and tablets) at most 640 x 480, one sample.
+        const bool smaller = settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile());
         const int rw = std::max(1, int(page_rect.w / page_scale_ * px + 0.5f));
         const int rh = std::max(1, int(page_rect.h / page_scale_ * py + 0.5f));
-        const int tw = mobile ? std::min(rw, 640) : rw;
-        const int th = mobile ? std::min(rh, 480) : rh;
+        const int tw = smaller ? std::min(rw, 640) : rw;
+        const int th = smaller ? std::min(rh, 480) : rh;
         mo.clear[0] = mo.clear[1] = mo.clear[2] = 0, mo.clear[3] = 1;
         if (ensure_target(mirror_target_, tw, th, true) &&
-            mirror_view_->draw_to(mirror_target_.gpu, tw, th, view * flip, proj, under, mirrored, mo, nullptr, mobile)) {
+            mirror_view_->draw_to(mirror_target_.gpu, tw, th, view * flip, proj, under, mirrored, mo, nullptr, smaller)) {
             SDL_SetTextureBlendMode(mirror_target_.texture, SDL_BLENDMODE_ADD);
             SDL_SetTextureAlphaModFloat(mirror_target_.texture, o.composite_alpha * 0.3f);
             SDL_RenderTexture(r, mirror_target_.texture, nullptr, &page_rect);
@@ -1091,12 +1092,12 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                 shadow_items_.push_back(d);
             }
         }
-        // On phones and tablets the layers are drawn every frame into a 640 x 480 picture of their own, one sample
-        // (in stage_cmd), laid over the page at the car's alpha squared; elsewhere they are drawn in the car's own
-        // view, at its size and MSAA.
+        // With [video] menu_car_stage smaller (automatic: on phones and tablets) the layers are drawn every frame into a
+        // 640 x 480 picture of their own, one sample (in stage_cmd), laid over the page at the car's alpha squared; otherwise
+        // they are drawn in the car's own view, at its size and MSAA.
         constexpr int kShadowW = 640, kShadowH = 480;
         bool shadow_drawn = false;
-        if (gt3r::platform::is_mobile() && !shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
+        if (settings::smaller_menu_car_stage(app_.video().menu_car_stage, gt3r::platform::is_mobile()) && !shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
             if (!shadow_view_) shadow_view_ = std::make_unique<render::View3D>(*app_.gpu());
             render::DrawOptions so;
             for (float& k : so.clear) k = 0;

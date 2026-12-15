@@ -317,6 +317,12 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
             .enabled = app.gpu() != nullptr;
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
+        // The car pages' floor reflection, stage shadow and Arcade backdrop: at the page's size with anti-aliasing, or at most
+        // 640x480 without it.
+        const std::string stage_auto = settings::smaller_menu_car_stage(settings::MenuCarStage::Automatic, gt3r::platform::is_mobile()) ? "Automatic (640x480)" : "Automatic (full size)";
+        rows_.choice("Car stage in menus", {stage_auto, "Full size", "640x480"}, size_t(v.menu_car_stage),
+                     [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
+            .enabled = app.gpu() != nullptr;
 
         rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
                      [set](size_t i) { set([&](auto& n) { n.car_detail = settings::CarDetail(i); }); });
