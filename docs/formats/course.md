@@ -344,8 +344,8 @@ and leaves them unsorted; anything else blends them normally (ALPHA 0x44) after 
 
 Ours: on the courses whose divisors are over 1 (`CourseScene::smoke_division`), the engine's off-screen particles
 (`View3D::DrawOptions::offscreen_particles`) at a quarter of the view's width and height, in every view, with Settings > Display's
-tire smoke at Smaller picture (Automatic: on phones and tablets): less work for the GPU while the smoke covers the screen, where
-the disc's division is 2. At Full size, on desktops by default, and on every other course, the smoke is drawn straight into the view. The
+Tire smoke quality at Reduced (Automatic: on phones and tablets): less work for the GPU while the smoke covers the screen, where
+the disc's division is 2. At Full, on desktops by default, and on every other course, the smoke is drawn straight into the view. The
 puffs' blend is +0x918's in every view and at either size (`course::smoke_blend`, passed to the shared engine's `TyreSmoke` as
 `LoadOptions::blend`): added weighted by their alpha on `tsukuba_wet`, blended normally on `ss_gion` and every other course,
 through the ground-line split as in the straight draw.
