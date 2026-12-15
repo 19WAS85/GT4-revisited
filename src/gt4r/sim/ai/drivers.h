@@ -12,6 +12,7 @@
 // The drivers read the cars through Session's public interface; they write only the entries of the cars
 // they drive.
 
+#include "gt4r/base/value_ptr.h"
 #include "gt4r/formats/course/ai_line.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/ai/course_lines.h"
@@ -191,6 +192,10 @@ public:
     // The same over any cars (kept by the caller while the field lives).
     Field(const Cars& cars, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace = {});
     ~Field();
+    // A field copies whole (its drivers as they are: a replay's keyframes); the course's lines and the tables are copied too.
+    Field(const Field&);
+    Field& operator=(const Field&);
+    size_t heap_bytes() const; // the memory a copy holds besides sizeof(Field), bytes (about)
     // With the course's driver file read from the disc (crs/<course>.ad). Throws std::runtime_error without one.
     static std::unique_ptr<Field> open(Disc& disc, const std::string& course, const Session& session, std::span<const size_t> computer,
                                        const Pace& pace = {});
@@ -444,11 +449,11 @@ private:
     void setup(Driver& d);
     std::array<std::optional<std::array<u8, 0x80>>, 4> sets_; // the course's driver sets by driveline class
 
-    std::unique_ptr<SessionCars> own_cars_;
+    std::shared_ptr<const SessionCars> own_cars_; // (a copy shares it: it reads the session)
     const Cars* session_;
     // A Prologue session's drivers are its own (drivers_prologue.h), each car's driver record in its Driver.
     struct PrologueDrivers;
-    std::unique_ptr<PrologueDrivers> prologue_;
+    std::shared_ptr<PrologueDrivers> prologue_; // (set at the set-up and read after it: a copy shares it)
     u32 hold_count_ = 0; // the start hold's steps left
     template <class Fn> void with_record(Driver& d, Fn fn);
     void prologue_setup(Driver& d);
@@ -459,7 +464,7 @@ private:
     bool spread_live_ = true; // the spreads' switches set (SCPS-17001 v1.05: by the race's preparation, after the set-up)
     CourseLines lines_;
     Pace pace_;
-    std::vector<std::unique_ptr<Driver>> drivers_; // by car index (null: not driven)
+    std::vector<ValuePtr<Driver>> drivers_; // by car index (null: not driven)
     std::vector<int> ranks_;
     u64 steps_ = 0;
     std::vector<std::array<bool, 2>> marks_; // per car: on the pit lane, a tire out

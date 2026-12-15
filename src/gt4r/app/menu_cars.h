@@ -48,9 +48,13 @@ public:
     // How much a transition grows the pages this picture (1 none): the faces' 3D pictures are made at the size they have
     // once the page is in and stretched, so their targets are not made anew picture by picture while the page grows.
     void set_page_scale(float k) { page_scale_ = k > 0 ? k : 1; }
-    // Whether a car was fading in in the last picture: the pages are then drawn into a picture of their own, so the car's
-    // face can read what is behind it (draw).
-    bool fading() const { return fading_; }
+    // Whether a car was fading in in the last picture, or a normal face's car was loading (its fade comes next): the pages
+    // are then drawn into a picture of their own, so the car's face can read what is behind it (draw). (Through a new
+    // car's loading too: the pages' drawing does not change between two cars, and nothing is made again for the next.)
+    bool fading() const { return fading_ || waiting_; }
+    // Whether a car face was drawn in the last picture: the pictures fading in takes are kept while one is (each a
+    // full-screen target, a new one some tens of ms on a phone's Vulkan driver, a stall as each new car came in).
+    bool has_faces() const { return any_face_; }
     // Whether a car of a face drawn in the last picture is still being built (it goes on only while its face is
     // drawn; a car whose face is no longer drawn is not waited for).
     bool loading() const {
@@ -76,12 +80,13 @@ private:
         bool waiting = false;
         std::string code, wing, wheel;
         int color = 0;
+        bool per_pixel = false; // the reflections per pixel (App::per_pixel_reflections)
         race::CarVisual::Shadow shadow;                         // the shadow's look last set
         bool shadow_set = false;
     };
     struct Face {
         std::weak_ptr<script::Heap> widget;
-        std::string car; // car_code#paint#wing#wheel: the one drawn (while another of the same car loads, the last one ready)
+        std::string car; // car_code#paint#wing#wheel[#p]: the one drawn (while another of the same car loads, the last one ready)
         bool seen = false;
         u64 stepped = 0; // the picture its motion was last stepped to
         std::string stream; // the model stream it stands in, "" : none
@@ -115,16 +120,31 @@ private:
     bool stream_view(const menu::LiveWidget& face, menu::CarFaceSettings& s);
     SDL_GPUTexture* env_texture(menu::Project* project, const std::string& page, const std::string& path);
 
+    struct Target {
+        SDL_GPUTexture* gpu = nullptr;
+        SDL_Texture* texture = nullptr;
+        int w = 0, h = 0;
+    };
+    bool ensure_target(Target& t, int w, int h, bool wrap = true);
+    void release_target(Target& t);
+
     App& app_;
     bool still_ = false;
     float page_scale_ = 1;
     bool fading_ = false, fading_now_ = false; // a car fading in: in the last picture, in this one
+    bool waiting_ = false, waiting_now_ = false; // a normal face's car loading: in the last picture, in this one
+    bool loading_now_ = false; // any face's car loading in this picture (an "advanced" one's too)
+    bool any_face_ = false; // a car face drawn in the last picture
+    // The views of faces no longer drawn, for the next face's (a face is let go while its new car loads, and a new view's
+    // targets, the picture's colour, multisampled and depth textures, took 30-50 ms on a phone's Vulkan driver as each
+    // new car came in). Kept while a car face is drawn (has_faces()).
+    std::vector<std::unique_ptr<gt3r::render::View3D>> spare_views_;
     // A car fading in (a normal face): what the page shows behind its face, read before the car is drawn, laid back over it.
     SDL_Texture* behind_ = nullptr;
     std::unique_ptr<gt3r::render::View3D> view_;
     std::unique_ptr<gt3r::render::View3D> mirror_view_; // the cars' mirrored copies (`mirror`)
-    SDL_Texture* mirror_target_ = nullptr; // its picture, added to the page
-    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel
+    Target mirror_target_; // its picture, added to the page (on phones and tablets at most 640 x 480, one sample)
+    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel, #p: with the reflections per pixel
     std::map<const menu::LiveWidget*, Face> faces_;
     u64 frame_ = 0, motion_frame_ = 0;
     u64 shown_ = 0; // the pictures shown (begin_frame calls): a menu frame can be shown more than once
@@ -133,19 +153,27 @@ private:
     std::vector<gt3r::render::DrawItem> items_;
     void load_stage();
     // The stage's backdrops at their weights over the page, softened (0x1D5588, 0x1D5620, 0x1D56B0).
-    void draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
-                        const gt3r::render::Vec3& eye, const SDL_FRect& page_rect, float opacity);
+    // When `batch_cmd` is given, records GPU passes into it without compositing yet; call composite_backdrops()
+    // after submitting `batch_cmd`.
+    bool draw_backdrops(const std::vector<gt3r::render::DrawItem>& backdrops, const gt3r::render::Mat4& view, const gt3r::render::Mat4& proj,
+                        const gt3r::render::Vec3& eye, const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd = nullptr);
+    void composite_backdrops(const SDL_FRect& page_rect, float opacity);
     std::unique_ptr<gt3r::render::View3D> stage_view_;
+    std::unique_ptr<gt3r::render::View3D> shadow_view_;
     // The stage's reflection picture (menu/select/env.mdl) at its time: each model's sphere map made once on a worker, added
     // at the backdrops' weights (0x1D5AE8). Null until made.
     SDL_GPUTexture* stage_environment();
     using SphereMap = std::vector<std::array<float, 3>>;
     std::future<std::vector<SphereMap>> env_loading_;
     std::vector<SphereMap> env_maps_;
+    std::vector<float> env_weights_;
+    std::vector<u32> env_pixels_;
     SDL_GPUTexture* env_picture_ = nullptr;
     u64 env_made_ = 0; // the picture it was last made in
-    SDL_Texture* stage_target_ = nullptr;         // the backdrops' picture
-    SDL_Texture* focus_targets_[2] = {};          // its blurred half-size copies
+    Target stage_target_;        // the backdrops' picture (the page's size with MSAA; on phones and tablets at most 640 x 480, one sample)
+    Target focus_targets_[2];    // its blurred 320x224 copies (1-sample)
+    Target shadow_target_;       // the stage's thrown shadow on phones and tablets (640 x 480, one sample)
+    std::vector<gt3r::render::DrawItem> shadow_items_;
     // The car-selection stage: its backdrops (menu/select/bg.mdl's models), camera and light
     // motions, and its time.
     std::vector<std::unique_ptr<gt3r::render::GpuModel>> stage_;

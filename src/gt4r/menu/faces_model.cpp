@@ -35,7 +35,10 @@ void step_model_face(LiveWidget& w) {
             float diff = std::fmod(home[i] - t.rotate[i], 360.0f);
             if (diff > 180) diff -= 360;
             if (diff < -180) diff += 360;
-            t.rotate[i] += diff * 0.05f;
+            // Snap once imperceptibly close so the icon's cached 3D picture stops redrawing
+            // (otherwise float decay takes ~1700 frames to underflow to 0).
+            if (std::fabs(diff) < 0.05f) t.rotate[i] = home[i];
+            else t.rotate[i] += diff * 0.05f;
         }
         return;
     }

@@ -14,8 +14,10 @@
 #include "app/online_lobby.h"
 #include "net/join_link.h"
 #include "base/file.h"
+#include "base/flight_recorder.h"
 #include "base/log.h"
 #include "base/log_file.h"
+#include "base/screen_stack.h"
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "game/gt_save.h"
@@ -160,6 +162,7 @@ bool App::init(int argc, char** argv) {
         SDL_CreateDirectory(dir.c_str());
         gt3r::log_file::open(dir);
     }
+    gt3r::flight_recorder::record("app", "init %s", GT4R_VERSION);
     if (const char* c = SDL_getenv("GT4R_CRASH_TEST")) gt3r::platform::crash_test(c); // throw | segv | abort
     const bool mobile = gt3r::platform::is_mobile();
     // Phones and tablets have no command line: <user data>/args.txt holds one argument a line (for tests), and "--env NAME=value"
@@ -271,7 +274,8 @@ bool App::init(int argc, char** argv) {
     // ignores it).
     gpu.pipeline_cache = user_data_dir() + "vulkan_pipelines.cache";
     gpu.angle = video_.gpu != settings::Gpu::GlesDriver;
-    gpu.stencil = true; // the cars' reflections on the frame alpha (CarVisual::Options::frame_alpha), where the device has one
+    // A stencil for the cars' reflections per pixel (CarVisual::Options::frame_alpha), where the setting asks for it
+    gpu.stencil = gt3r::render::wants_per_pixel(video_.car_reflections, gt3r::platform::is_mobile());
     bool use_gpu = video_.gpu != settings::Gpu::Off;
     for (int i = 1; i < argc; ++i)
         if (std::string(argv[i]) == "--no-gpu") use_gpu = false;
@@ -445,6 +449,11 @@ std::string App::open_disc(const std::string& path) {
         LOG_WARN("Could not open %s: %s", path.c_str(), e.what());
         return e.what();
     }
+    // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
+    // their destruction waits for.
+    gt3r::flight_recorder::record("screen", "clear (another disc)");
+    screens_.clear();
+    pending_.clear();
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
@@ -468,6 +477,7 @@ std::string App::open_disc(const std::string& path) {
     }
     // The disc opened at the next start, the list of the discs opened, what this one is.
     const DiscInfo& d = disc_->info();
+    gt3r::flight_recorder::record("disc", "open %s (%s%s)", d.serial.c_str(), d.region.c_str(), d.game == Game::Prologue ? ", Prologue" : "");
     const std::string before = config_.serialize();
     std::vector<std::string> recent = recent_discs();
     config_.set("game", "disc", saved);
@@ -536,10 +546,7 @@ void App::request_disc(std::string path) {
 }
 
 void App::apply_screen_changes() {
-    for (; pops_ > 0 && !screens_.empty(); --pops_) screens_.pop_back();
-    pops_ = 0;
-    for (auto& s : pending_) screens_.push_back(std::move(s));
-    pending_.clear();
+    gt3r::apply_screen_changes(screens_, pending_, pops_); // (each change a recent event)
 }
 
 // --keys: each name is a pad button held for two frames and let go for six ("select+start": both
@@ -715,8 +722,6 @@ SDL_AppResult App::iterate() {
     if (!chosen.empty()) {
         last_error_ = open_disc(chosen);
         if (last_error_.empty()) {
-            screens_.clear();
-            pending_.clear();
             push(make_hub_screen());
             if (config_.get("game", "start").value_or("game") != "hub") push(make_game_screen(*this)); // the game from power on
         }
@@ -888,7 +893,9 @@ SDL_AppResult App::iterate() {
 #endif
     // A graphics driver that gave up never comes back, and the frames that never finish fill the memory: closed with a message.
     if (gpu_ && std::strstr(SDL_GetError(), "DEVICE_LOST")) {
+        gt3r::flight_recorder::record("gpu", "device lost");
         LOG_ERROR("The graphics device was lost: %s", SDL_GetError());
+        gt3r::platform::log_recent_events();
         if (!scripted_) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kAppName, "The graphics driver stopped responding, so the game has to close.", window_);
         return SDL_APP_FAILURE;
     }
@@ -993,6 +1000,9 @@ SDL_AppResult App::event(const SDL_Event& e) {
     // Songs copied in while the game was away (the Files app on phones), music access allowed or taken back meanwhile; no songs
     // measured while a phone's game is in the background.
     if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) follow_music_folder(true);
+    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) gt3r::flight_recorder::record("app", "background");
+    else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) gt3r::flight_recorder::record("app", "foreground");
+    else if (e.type == SDL_EVENT_TERMINATING) gt3r::flight_recorder::record("app", "terminating");
     if (gt3r::platform::is_mobile() && (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_FOREGROUND))
         music_.library().set_away(e.type == SDL_EVENT_WILL_ENTER_BACKGROUND);
     SDL_Event local = e; // the pointer in UI units
@@ -1043,6 +1053,7 @@ void App::write_stats(double frame_ms) {
 }
 
 void App::shutdown() {
+    gt3r::flight_recorder::record("app", "shutdown");
     discord_status().shutdown(); // clears the Discord status
     recorder_.reset(); // (the video and its sound closed)
     screens_.clear(); // (screens stop their streams before the audio and the disc go)

@@ -84,7 +84,7 @@ std::vector<DriverPart> driver_parts(ByteSpan set) {
     return out;
 }
 
-DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::string& name, Keep* keep)
+DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::string& name, bool frame_alpha, Keep* keep)
     : ctx_(ctx), parts_(driver_parts(set)), skeleton_(driver_skeleton(set)), bones_(mdls::read_bones(set)) {
     if (const ByteSpan d = extension(set, 0x800001); d.size() >= 8)
         for (size_t k = 0; k < 2; ++k) std::memcpy(&level_size_[k], d.data() + 4 * k, 4);
@@ -101,7 +101,7 @@ DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::str
         o.weighted_reflection = true;
         o.gs_mip_levels = true;
         o.program_cull = true; // (the boards' programs draw them with culling off: seen from behind too)
-        o.frame_alpha_reflection = ctx.stencil(); // (as the cars: CarVisual::Options::frame_alpha)
+        o.frame_alpha_reflection = frame_alpha; // (as the car's: CarVisual::Options::frame_alpha)
         gt3r::scene::Model m = converted.build(o, name + "/driver");
         bool any = false;
         for (const gt3r::scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();
@@ -110,7 +110,7 @@ DriverModels::DriverModels(render::GpuContext& ctx, ByteSpan set, const std::str
             stored_[i] = m;
             if (parts_[i].node < 0 && !skin_.empty()) bound_[i] = mdls::BoundSkin(m.meshes, skin_);
         }
-        if (keep) keep->emplace_back(&models_[i], std::move(m));
+        if (keep) keep->emplace_back(&models_[i], render::GpuModel::prepare(ctx, m));
         else models_[i] = std::make_unique<render::GpuModel>(ctx, m);
     }
 }

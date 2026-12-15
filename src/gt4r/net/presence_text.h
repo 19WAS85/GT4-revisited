@@ -24,6 +24,8 @@ struct RacePresence {
     int players = 0; // online: the lobby's
 };
 PresenceText race_presence(const RacePresence& r);
+// The kind of run alone ("Arcade race", "License test", "Watching a replay"); `watching`: a run only watched.
+std::string race_kind(const RacePresence& r, bool* watching = nullptr);
 // The game's menus as a status: the project running and its page ("arcade", "TopRoot"). Empty details: nothing to say.
 PresenceText menu_presence(const std::string& project, const std::string& page);
 // The online session's code after the second line ("Hosting · Code ABCD-2345"), for friends to join with; "" adds nothing.

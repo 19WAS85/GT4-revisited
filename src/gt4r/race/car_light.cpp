@@ -56,10 +56,12 @@ CarLight car_light(const course::Runway& road, const gt3r::race::SunParams& env,
     if (first < 0) return out;
     struct Pick {
         float w = 0;
-        Vec3 dir;
+        Vec3 dir, pos;
         int type = 0;
+        bool point = true;
     };
     std::vector<Pick> picks;
+    picks.reserve(road.lamps_per_list);
     for (size_t i = 0; i < road.lamps_per_list && size_t(first) + i < road.lamp_lists.size(); ++i) {
         const int k = road.lamp_lists[size_t(first) + i];
         if (k < 0 || size_t(k) >= road.lamps.size()) continue;
@@ -68,7 +70,9 @@ CarLight car_light(const course::Runway& road, const gt3r::race::SunParams& env,
         const Vec3 pos{l.pos.x, l.pos.y, l.pos.z}, axis{l.axis.x, l.axis.y, l.axis.z};
         const gt3r::race::SunParams::LampType& type = env.lamps[size_t(l.kind)];
         Pick p;
+        p.pos = pos;
         p.type = l.kind;
+        p.point = l.point;
         if (!l.point) p.dir = pos, p.w = 1;
         else {
             const Vec3 d = pos - at;
@@ -86,16 +90,20 @@ CarLight car_light(const course::Runway& road, const gt3r::race::SunParams& env,
     out.own = out.lamps = true;
     for (int i = 0; i < 3; ++i) out.lights.ambient[i] = env.global_ambient[size_t(i)];
     for (const Pick& p : picks) {
-        if (out.lights.count >= 4) break;
         const gt3r::race::SunParams::LampType& type = env.lamps[size_t(p.type)];
-        const int k = out.lights.count++;
-        for (int i = 0; i < 3; ++i) {
-            out.lights.ambient[i] += type.ambient[size_t(i)] * p.w;
-            out.lights.dir[k][i] = (&p.dir.x)[i];
-            out.lights.diffuse[k][i] = type.diffuse[size_t(i)] * p.w;
-            out.lights.specular[k][i] = type.specular[size_t(i)] * p.w;
+        if (out.lights.count < 4) {
+            const int k = out.lights.count++;
+            for (int i = 0; i < 3; ++i) {
+                out.lights.ambient[i] += type.ambient[size_t(i)] * p.w;
+                out.lights.dir[k][i] = (&p.dir.x)[i];
+                out.lights.diffuse[k][i] = type.diffuse[size_t(i)] * p.w;
+                out.lights.specular[k][i] = type.specular[size_t(i)] * p.w;
+            }
+            out.casts.push_back({Vec3{-p.dir.x, 0, -p.dir.z} * env.shadow_len, type.shadow_alpha * p.w, p.type});
         }
-        out.casts.push_back({Vec3{-p.dir.x, 0, -p.dir.z} * env.shadow_len, type.shadow_alpha * p.w, p.type});
+        if (p.point && out.highlight_count < 6) {
+            out.highlights[size_t(out.highlight_count++)] = {p.pos, p.w > 0 ? std::sqrt(p.w) : 0.0f, type.disc_size, p.type};
+        }
     }
     // The lamps' shadows take the place of the course's only with two or more lamps on the car (RacePS2Base::vf112 0x340DC4);
     // with fewer, the course's shadow by the road's light under it (0x38F240).

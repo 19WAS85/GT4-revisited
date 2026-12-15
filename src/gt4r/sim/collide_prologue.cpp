@@ -12,7 +12,7 @@ namespace cx = gt3r::sim::collide::exact;
 namespace ex = gt3r::sim::exact;
 
 Collision::Collision(const gt3r::course::Road& road, const std::vector<ex::Car>& cars) {
-    course_ = std::make_unique<gt3r::sim::CourseCollision>(road);
+    course_ = std::make_shared<const gt3r::sim::CourseCollision>(road);
     bodies_.resize(cars.size());
     for (size_t i = 0; i < cars.size(); ++i) {
         const ex::Params& p = cars[i].p;

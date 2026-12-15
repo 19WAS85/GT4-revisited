@@ -546,18 +546,27 @@ std::shared_ptr<script::Reference> common_member(const W& w, const std::string& 
         });
     if (n == "removeChild")
         return fn([w](Vm&, const Value&, Args a) {
-            if (const W c = widget_arg(a)) w->remove(c);
+            if (const W c = widget_arg(a)) {
+                if (w->runtime) w->runtime->remove_events_for(*c);
+                w->remove(c);
+            }
             return Value{};
         });
     if (n == "replaceChild") // (new, old)
         return fn([w](Vm&, const Value&, Args a) {
             const W c = widget_arg(a), old = widget_arg(a, 1);
-            if (c && old) w->append(c, old.get()), w->remove(old);
+            if (c && old) {
+                if (w->runtime) w->runtime->remove_events_for(*old);
+                w->append(c, old.get()), w->remove(old);
+            }
             return Value{};
         });
     if (n == "clearChildren" || n == "clearWindow")
         return fn([w, n](Vm&, const Value&, Args) {
             if (n == "clearChildren") {
+                if (w->runtime)
+                    for (const auto& c : w->children)
+                        if (c) w->runtime->remove_events_for(*c);
                 w->remove_children();
                 // A select box emptied starts again at its first row (0x2DB870).
                 if (is_select_box(*w)) w->set_property("index", Value::integer(0));
@@ -566,7 +575,10 @@ std::shared_ptr<script::Reference> common_member(const W& w, const std::string& 
                 std::vector<W> gone;
                 for (const auto& c : w->children)
                     if (c->is_composite()) gone.push_back(c);
-                for (const auto& c : gone) w->remove(c);
+                for (const auto& c : gone) {
+                    if (w->runtime) w->runtime->remove_events_for(*c);
+                    w->remove(c);
+                }
             }
             if (w->runtime) widget_children_changed(*w->runtime, *w);
             return Value{};

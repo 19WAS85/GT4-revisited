@@ -473,7 +473,10 @@ bottom; `spacing` between two.
   and they are given to `visible_callback(context, [indexes])`; a row's countdown
   (`setItemUpdate(i, n)`) falls by one a picture while in range and at 0 the row goes to
   `update_callback(context, [indexes])`; a focus other than the last one told goes to
-  `focus_callback(context, new, old)`. All three are queued as events (visible, focus, update).
+  `focus_callback(context, new, old)`. All three are queued as events targeting the list
+  (visible and focus at priority 10, 0x2B335C / 0x2B33F4; update at priority 20, 0x2B3474 — lower
+  priority runs first, 0x28EB38, and removing the widget or closing its page drops its queued
+  events, 0x263428 -> 0x250BF8).
   The three are the box's own attributes before the names of its script: the music list's
   `list_box.visible_callback = visible_callback` gives the box the script function of that name.
 - **Drawn** (slot 93, 0x2B3848 / 0x2B3670): each row in range, its widget at the item's place and
@@ -1574,8 +1577,13 @@ at its alpha x 88 / 128 (🔎 `shadowDarkness0` at that moment), then come the s
 
 **The soft focus** (0x1D56B0) of the backdrops' picture: a copy at half the frame's size, a running average over 7 pixels
 across and then down (weights exp(-j^2 / (2 x 2.5^2)), each shifted copy laid over the last at its part of the sum so far in
-128ths), put over the picture at 0.6 (in 128ths). Here the backdrops are drawn into a picture of their own, softened with a
-320 x 224 copy, and the car and its shadow are put over it at the car's alpha (0x1D6378); while a car loads the stage stands.
+128ths), put over the picture at 0.6 (in 128ths). Here the backdrops are drawn into a picture of their own (the page's size
+with MSAA; with `[video] menu_car_stage` smaller, the default on phones and tablets, at most 640 x 480, one sample), box-averaged down to 320 x 224 and blurred there across and
+then down with a 7-tap Gaussian (sigma 2.5 pixels, weights normalized to sum to 1), and the blurred copy is put over the
+picture at 76 / 128. The car and its shadow are put over it at the car's alpha (0x1D6378); while a car loads the stage stands.
+With `menu_car_stage` smaller the stage's shadow layers are drawn into a 640 x 480 picture of their own, one sample, laid over
+the page at the car's alpha squared, and the floor's reflection of the car is drawn at most 640 x 480, one sample; otherwise
+both are drawn at the page's size with MSAA, the shadow layers with the car.
 
 **The reflection** (env.mdl, 0x44EB10; `menu/stage_env.*`): a sphere map seen from 0.8 m above the car, the disc's middle the
 direction back toward the camera turned down 15 degrees about the view's x axis (the sign by the captures: the Ka's 20 frames

@@ -61,6 +61,44 @@ TEST(settings_smoke_picture) {
     CHECK(Video::load(ini) == Video{});
 }
 
+// The cars' reflections: Automatic unless the config says pixel or triangle (the shared engine's words, render/car_reflections.h).
+TEST(settings_car_reflections) {
+    CHECK(Video{}.car_reflections == CarReflections::Automatic);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = pixel\n")).car_reflections == CarReflections::PerPixel);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = Triangle\n")).car_reflections == CarReflections::PerTriangle);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = mirror\n")).car_reflections == CarReflections::Automatic);
+    gt3r::IniDocument ini;
+    Video v;
+    v.car_reflections = CarReflections::PerPixel;
+    v.save(ini);
+    CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("pixel"));
+    CHECK(Video::load(ini).car_reflections == CarReflections::PerPixel);
+    Video{}.save(ini);
+    CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("auto"));
+}
+
+// The car pages' stage pictures: Automatic unless the config says full or smaller; Automatic takes the smaller pictures (at most
+// 640 x 480, one sample) on phones and tablets alone.
+TEST(settings_menu_car_stage) {
+    CHECK(Video{}.menu_car_stage == MenuCarStage::Automatic);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nmenu_car_stage = full\n")).menu_car_stage == MenuCarStage::Full);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nmenu_car_stage = Smaller\n")).menu_car_stage == MenuCarStage::Smaller);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nmenu_car_stage = tiny\n")).menu_car_stage == MenuCarStage::Automatic);
+    CHECK(smaller_menu_car_stage(MenuCarStage::Automatic, true) && !smaller_menu_car_stage(MenuCarStage::Automatic, false));
+    CHECK(!smaller_menu_car_stage(MenuCarStage::Full, true) && !smaller_menu_car_stage(MenuCarStage::Full, false));
+    CHECK(smaller_menu_car_stage(MenuCarStage::Smaller, true) && smaller_menu_car_stage(MenuCarStage::Smaller, false));
+    gt3r::IniDocument ini;
+    Video v;
+    v.menu_car_stage = MenuCarStage::Smaller;
+    v.save(ini);
+    CHECK(ini.get("video", "menu_car_stage") == std::optional<std::string>("smaller"));
+    CHECK(Video::load(ini).menu_car_stage == MenuCarStage::Smaller);
+    CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())).menu_car_stage == MenuCarStage::Smaller);
+    Video{}.save(ini);
+    CHECK(ini.get("video", "menu_car_stage") == std::optional<std::string>("auto"));
+    CHECK(Video::load(ini) == Video{});
+}
+
 // Stretch images to 16:9: Automatic unless the config says on or off.
 TEST(settings_stretch_images_to_16_9) {
     CHECK(Video{}.stretch_16_9 == Stretch::Automatic);
@@ -194,11 +232,13 @@ TEST(settings_video_round_trip) {
     v.msaa = 8, v.anisotropy = 16, v.render_scale = 1.25f, v.gamma = 1.15f, v.aspect = gt3r::platform::Aspect::Classic, v.gpu = Gpu::Gles;
     v.split_side_by_side = true;
     v.smoke_picture = SmokePicture::Smaller;
+    v.car_reflections = CarReflections::PerTriangle;
+    v.menu_car_stage = MenuCarStage::Full;
     v.save(ini);
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, menu_car_stage full, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
