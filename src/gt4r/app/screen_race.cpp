@@ -1123,6 +1123,7 @@ public:
         player_start_steps_ = -1;
         player_was_held_ = flow_.hold_left() + (car_start_initial_.empty() ? 0 : car_start_initial_[0]) > 0;
         replaying_ = page_replay_ = false, over_ = false;
+        forget_keyframes();
         event_steps_ = -1, license_line_ms_ = -1, machine_line_.clear(), machine_speed_ = gt3r::ee::F();
         release_past_line();
         // (a replay and a demonstration run in mode 2, under the replay's opening shots: 0x374720, 0x375860; a license test's
@@ -1174,6 +1175,7 @@ public:
         } else if (ran_ || preview_) world_->restart();
         ran_ = true;
         menu_scene_ = true, replaying_ = page_replay_ = false, over_ = false;
+        forget_keyframes();
         prev_cars_.clear();
         world_->quiet();
         world_->clear_effects();
@@ -1383,6 +1385,7 @@ public:
             step_gear(history_[replay_at_][car]);
             if (diving()) step_dive(history_[replay_at_]);
             else step_tv(history_[replay_at_][car], car);
+            keep_keyframe();
             // The music ducked under the course's replay-script shots (the designer's cameras).
             if (page_replay_ || seeking_) return;
             if (audio::RaceSound* sound = world_->sound()) {
@@ -2245,10 +2248,12 @@ public:
             else sound->replay();
         }
         begin_replay_count();
+        keep_keyframe(); // (its first step)
     }
     // The replay from its first step: its race built again from the record (or a race not recorded: its states), the ghost and
     // driving line off. False when there is nothing to play.
     bool rerun_from_start() {
+        forget_keyframes(); // (the race built again: the keyframes were another's)
         if (record_) {
             world_->play_record(*record_);
             world_->begin_animations(float(flow_.hold_total()) / 60);
@@ -2304,6 +2309,7 @@ public:
     void seek_restart() {
         if (!rerun_from_start()) return;
         begin_replay_count();
+        keep_keyframe();
     }
     // One step of the replay, unheard. False at its end.
     bool seek_step() {
@@ -2313,6 +2319,36 @@ public:
         seeking_ = false;
         replay_done_ = false; // (the end is the scrubbing's to show)
         return replay_at_ > before;
+    }
+    // ---- Replay keyframes (the engine's race/replay_scrub.h KeyframeStore): a replay run again from its record keeps its whole state
+    // every so often as it plays or seeks, the race's (RaceWorld::save_state) and the replay's own as one of its steps changes it (the
+    // replay's place and states, its count of laps, places and times, the display's lines, the gear shown, the cameras, the music's
+    // clock). A seek back puts back the latest kept at or before its step and steps on from there, every step as the replay plays it.
+    // Not kept: the viewer's choices (the view, the car followed, the music on or off) and the photo mode's past.
+    struct ReplayState;
+    struct ReplayKeyframe {
+        const sim::Session* session = nullptr; // (the race the world's state belongs to: a restart builds another)
+        std::shared_ptr<const RaceWorld::Saved> world;
+        std::shared_ptr<const ReplayState> screen;
+    };
+    // Keyframes are kept for a replay run again from its record (not behind a license test's page, nor a saved replay's recording run
+    // beside its states).
+    bool keeps_keyframes() const { return replaying_ && rerun_ && !page_replay_ && !behind_; }
+    void capture_keyframe();
+    bool restore_keyframe(const ReplayKeyframe& k);
+    void forget_keyframes() { keyframes_.reset(kKeyframeStride, kKeyframeEntries, kKeyframeBytes); }
+    // The replay's step put back from the latest keyframe at or before `target` when that is nearer than stepping on from the step
+    // shown (always when `target` is earlier); else from its first step when `target` is earlier. The step it is on after.
+    u32 seek_from(u32 target) {
+        const u32 at = replay_step();
+        const auto* e = keyframes_.at_or_before(target);
+        if (e && (target < at || e->frame > at) && restore_keyframe(e->state)) return replay_step();
+        if (target < at) seek_restart();
+        return replay_step();
+    }
+    // A replay's step: a keyframe kept when one is due.
+    void keep_keyframe() {
+        if (keeps_keyframes() && keyframes_.should_capture(replay_step())) capture_keyframe();
     }
     // What the replay counts and shows of its laps now: each car's laps done and its lap times, the place, the display's lines.
     u64 replay_count_hash() const {
@@ -2589,7 +2625,7 @@ public:
     bool replaying() const { return replaying_ && !page_replay_; } // (not the replay behind a license test's page)
     sim::Release release() const { return release_; } // the disc's release
     bool replay_done() const { return replay_done_; }
-    void stop_replay() { replaying_ = page_replay_ = false, replay_done_ = true; }
+    void stop_replay() { replaying_ = page_replay_ = false, replay_done_ = true, forget_keyframes(); }
 
     // A demonstration ("View a demo run", sim/ai/demo_driver.h): the race set up with the file's cars
     // (their equipment, places, gearboxes and aids) and car 0 given the recorded pad record at every
@@ -4155,6 +4191,12 @@ private:
     int preview_hold_ = 0;
     size_t replay_at_ = 0;
     bool seeking_ = false; // a seek runs the replay's steps (nothing heard)
+    // A replay's keyframes (seek_from): every kKeyframeStride steps, at most kKeyframeEntries of them and kKeyframeBytes in all (past
+    // either the store keeps every other one, its stride doubled).
+    static constexpr u32 kKeyframeStride = gt3r::race::KeyframeStore<int>::kDefaultStride;
+    static constexpr size_t kKeyframeEntries = gt3r::race::KeyframeStore<int>::kDefaultMaxEntries;
+    static constexpr size_t kKeyframeBytes = gt3r::race::KeyframeStore<int>::kDefaultMaxBytes;
+    gt3r::race::KeyframeStore<ReplayKeyframe> keyframes_;
     int event_steps_ = -1, event_lap_ = 0, beeps_ = 0;
     int name_steps_ = -1; // B-spec's Select Car: steps since the display was set up for another car (its name on the strip)
     std::map<int, std::pair<s64, size_t>> lap_first_; // laps done -> the clock (ms) when the first car completed them, and that car
@@ -4237,6 +4279,55 @@ private:
     std::optional<int> own_view_; // the player's view before a B-spec run
     std::optional<int> before_tv_; // the view before tv_view
 };
+
+// A replay keyframe's part of the race's screen (Race::capture_keyframe).
+#define GT4R_REPLAY_STATE(X)                                                                                                          \
+    X(replay_at_) X(history_) X(pit_history_) X(rerun_more_) X(prev_cars_) X(replay_flow_) X(laps_seen_) X(lap_first_) X(lap_through_)  \
+    X(split_prev_) X(split_first_) X(split_through_) X(session_best_) X(event_steps_) X(event_lap_) X(split_steps_) X(lead_gap_steps_)  \
+    X(gap_line_steps_) X(license_line_ms_) X(machine_line_) X(machine_speed_) X(event_gap_ms_) X(event_gap_car_) X(event_to_best_)     \
+    X(split_index_) X(split_ms_) X(split_timed_) X(split_gap_ms_) X(split_gap_car_) X(split_to_best_) X(lead_gap_ms_) X(lead_gap_car_) \
+    X(gear_shown_) X(gear_flash_) X(camera_) X(camera_prev_) X(start_camera_) X(start_prev_) X(replay_camera_) X(tv_pose_) X(tv_prev_)  \
+    X(tv_valid_) X(tv_prev_valid_) X(view_cut_) X(dive_) X(dive_clock_) X(dive_asked_) X(music_time_) X(music_before_) X(view_time_)   \
+    X(mode_time_) X(name_time_) X(mode_word_) X(snapshot_) X(dissolve_total_) X(dissolve_left_) X(replay_sounded_) X(ghost_prev_)       \
+    X(ghost_now_) X(fail_orbit_deg_) X(fail_orbit_prev_)
+struct Race::ReplayState {
+#define GT4R_REPLAY_MEMBER(m) std::remove_cvref_t<decltype(Race::m)> m;
+    GT4R_REPLAY_STATE(GT4R_REPLAY_MEMBER)
+#undef GT4R_REPLAY_MEMBER
+};
+
+void Race::capture_keyframe() {
+    if (!keeps_keyframes()) return;
+    ReplayKeyframe k;
+    k.session = world_->session();
+    k.world = world_->save_state();
+    if (!k.world) return;
+    auto st = std::make_shared<ReplayState>();
+#define GT4R_REPLAY_SAVE(m) st->m = m;
+    GT4R_REPLAY_STATE(GT4R_REPLAY_SAVE)
+#undef GT4R_REPLAY_SAVE
+    const size_t bytes = RaceWorld::saved_bytes(*k.world) + sizeof(ReplayState) + (replay_flow_.car_count() * sizeof(race::CarState) + sizeof(u8)) * (history_.kept.size() + 1);
+    k.screen = std::move(st);
+    const u32 stride_before = keyframes_.stride();
+    const u32 frame = replay_step();
+    keyframes_.put(frame, std::move(k), bytes);
+    if (keyframes_.size() == 1 || keyframes_.size() % 20 == 0 || keyframes_.stride() != stride_before)
+        LOG_INFO("Drive: replay keyframe at step %u, %.2f MiB; %zu keyframes, %.1f MiB in all (every %u steps, at most %.0f MiB)", frame,
+                 double(bytes) / 1048576.0, keyframes_.size(), double(keyframes_.bytes()) / 1048576.0, keyframes_.stride(),
+                 double(keyframes_.max_bytes()) / 1048576.0);
+}
+
+bool Race::restore_keyframe(const ReplayKeyframe& k) {
+    if (!keeps_keyframes() || !k.world || !k.screen || k.session != world_->session() || !world_->load_state(*k.world)) return false;
+    const ReplayState& st = *k.screen;
+#define GT4R_REPLAY_LOAD(m) m = st.m;
+    GT4R_REPLAY_STATE(GT4R_REPLAY_LOAD)
+#undef GT4R_REPLAY_LOAD
+    replay_done_ = false;
+    shown_past_.clear(); // (the photo mode's past starts again from here)
+    return true;
+}
+#undef GT4R_REPLAY_STATE
 
 class RaceScreen : public Screen {
 public:
@@ -5638,10 +5729,7 @@ private:
     struct ScrubHost {
         Race& r;
         u32 frame() const { return r.replay_step(); }
-        u32 restore_for(u32 target) {
-            if (target < r.replay_step()) r.seek_restart();
-            return r.replay_step();
-        }
+        u32 restore_for(u32 target) { return r.seek_from(target); }
         bool step() { return r.seek_step(); }
     };
     // While the replay is held still (or a seek runs): the scrub buttons, the timeline's pointer, the seek's share of this frame.
@@ -5771,12 +5859,18 @@ private:
         }
         const u32 targets[] = {last - std::min<u32>(last, 10), last / 3, 5, last / 2, last * 2 / 3, last * 2 / 3 - 1, 0, last, last / 4};
         size_t n = 0;
+        std::string times;
         for (const u32 t : targets) {
+            const auto s0 = std::chrono::steady_clock::now();
             gt3r::race::ReplaySeek seek;
             seek.request(t);
             gt3r::race::ReplaySeek::Result r;
             do r = seek.run(host, 1.0);
             while (r == gt3r::race::ReplaySeek::Result::Working);
+            char ms[48];
+            std::snprintf(ms, sizeof ms, "%s%u %.0f ms", times.empty() ? "" : ", ", t,
+                          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count());
+            times += ms;
             const u32 at = race_->replay_step();
             const std::pair<u64, u64> got{race_->shown_hash(), race_->replay_count_hash()};
             ++n;
@@ -5789,6 +5883,7 @@ private:
         LOG_INFO("Drive: replay seek check: %zu seeks back and on in %u steps (%.1f s through; the first car's laps at the end %d), every "
                  "car's state and the laps, places and lap times equal to the replay played through",
                  n, last + 1, through_s, end_laps);
+        LOG_INFO("Drive: replay seek check: each seek's steps (to step, time): %s", times.c_str());
     }
 
     void draw_free_photo_hint(const App& app, Ui& ui) const {

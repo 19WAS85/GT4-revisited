@@ -71,6 +71,18 @@ void level_steep(ex::Ground& g) {
 } // namespace
 
 Session::~Session() = default;
+Session::Session(const Session&) = default;
+Session& Session::operator=(const Session&) = default;
+
+size_t Session::heap_bytes() const {
+    auto v = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
+    size_t n = v(cars_) + v(bodies_) + v(body_cars_) + v(extra_) + v(gx_) + v(layouts_) + v(speed_tables_) + v(emits_) + v(driver_aids_) +
+               v(driver_grip_) + v(mail_) + v(wheel_options_) + v(hits_) + v(hold_heading_) + v(line_heading_) + v(pit_by_caller_) +
+               v(start_counters_) + v(pace_kmh_) + v(prologue_cars_) + v(prologue_feel_) + v(prologue_contacts_) + v(specs_) +
+               v(equipment_) + v(blocks_) + v(states_) + v(back_) + v(posed_) + v(shown_) + v(car_contacts_) + v(poses_);
+    if (prologue_collide_) n += sizeof(prologue::Collision) + cars_.size() * sizeof(gt3r::sim::collide::exact::Body);
+    return n;
+}
 
 std::unique_ptr<Session> Session::open(Disc& disc, const std::string& course, std::span<const std::string> cars) {
     gt3r::Volume* vol = &disc.volume();
@@ -157,7 +169,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
         if (!t.found) throw std::runtime_error("session: Prologue's tables are not in this build; this release is not supported yet");
         if (!road_->gtrw) throw std::runtime_error("session: a Prologue race needs its course's GTRW road");
         prologue_ = t, prologue_cars_.resize(entries.size()), prologue_feel_.resize(entries.size());
-        if (prologue_ && road_->gtrw) course_ground_ = std::make_unique<ex::CourseGround>(*road_->gtrw), course_query_ = std::make_unique<ex::CourseQuery>(*road_->gtrw);
+        if (prologue_ && road_->gtrw) course_ground_ = std::make_shared<const ex::CourseGround>(*road_->gtrw), course_query_ = std::make_shared<const ex::CourseQuery>(*road_->gtrw);
         // (the rule block's class grips and wear: a single race's wear on; a lesson's conductor has it off, and no row of the disc has any)
         if (prologue_) prologue::race_inputs(race_, *prologue_), prologue::race_rules(race_, *prologue_, options ? options->rules.data() : nullptr, true),
                        prologue_aids_ = prologue::aid_tables(program), prologue_step_ = prologue::step_tables(program), prologue_feel_tables_ = prologue::feel_tables(program, race_.sound_scales),
