@@ -167,7 +167,7 @@ static Params params_from(const std::array<u8, 0x80>& s, int cls, const Tuning& 
 }
 
 Field::Field(const Session& session, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : own_cars_(std::make_unique<SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_),
+    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_),
       pace_(pace) {
     init(data, program, computer);
 }
@@ -190,7 +190,7 @@ void Field::init(const course::AiData& data, const Program& program, std::span<c
     const size_t n = session.size();
     if (!program.known() && n > 0 && session.prologue_part(0) && session.ground().road().gtrw)
         if (const prologue::DriverTables t = prologue::driver_tables(program); t.found)
-            prologue_ = std::make_unique<PrologueDrivers>(t, *session.ground().road().gtrw, data);
+            prologue_ = std::make_shared<PrologueDrivers>(t, *session.ground().road().gtrw, data);
     if (prologue_ && session.wear_on()) prologue_->wear.max = kOne;
     drivers_.resize(n);
     ranks_.assign(n, 0);
@@ -351,6 +351,16 @@ void Field::prologue_decide(Driver& d, bool plans_only, race::CarInput& in) {
 u16 Field::seed(const Driver& d) { return u16((((d.control == 2 ? u32(d.index) + 1 : 1u) * 0x41C64E6Du + 0x3039u) >> 16) & 0x7FFF); }
 
 Field::~Field() = default;
+Field::Field(const Field&) = default;
+Field& Field::operator=(const Field&) = default;
+
+size_t Field::heap_bytes() const {
+    auto v = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
+    size_t n = v(drivers_) + v(ranks_) + v(marks_) + v(near_);
+    for (const ValuePtr<Driver>& d : drivers_)
+        if (d) n += sizeof(Driver);
+    return n;
+}
 
 void Field::set_bspec(size_t car) {
     if (car >= drivers_.size() || !drivers_[car]) return;
