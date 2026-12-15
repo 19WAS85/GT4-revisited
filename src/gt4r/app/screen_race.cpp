@@ -4841,8 +4841,10 @@ public:
             if (free_photo_->video_asked() && export_allowed() && !photo_buttons_hidden()) return open_export_setup(app);
             if (free_photo_->closed()) {
                 free_photo_.reset();
-                // (a replay goes on, as after Gran Turismo 4's photo pause; the race's pause comes back)
-                if (race_->viewing() && !paused_ && !race_->replay_done()) replay_paused_ = false, race_->pause_sound(false);
+                // Opened in place of Gran Turismo 4's photo pause: the replay goes on, as after that pause. Opened over a replay
+                // held still (R3): it stays held. The race's pause comes back.
+                if (std::exchange(free_photo_held_, false) && race_->viewing() && !paused_ && !race_->replay_done())
+                    set_replay_held(false);
             }
             return;
         }
@@ -5828,6 +5830,7 @@ private:
             race_->post_notice("Photo mode is not available in VR");
             return;
         }
+        free_photo_held_ = false;
         free_photo_ = std::make_unique<RaceFreePhoto>(app, race_->free_photo_race(), race_->free_photo_from());
     }
     // ---- Ours: a replay's video export. Its entry is the free photo mode's "Video export" button over a replay held still (a tap
@@ -6507,10 +6510,10 @@ private:
     bool photo_buttons_hidden() const { return free_photo_ && free_photo_->menu_open(); }
     // Our photo mode in place of Gran Turismo 4's photo pause: the replay held while it is up, going on when it closes.
     void open_free_photo_held(App& app) {
-        replay_paused_ = true;
-        race_->pause_sound(true);
+        set_replay_held(true);
         open_free_photo(app);
-        if (!free_photo_) replay_paused_ = false, race_->pause_sound(false); // (refused: the replay goes on)
+        free_photo_held_ = free_photo_ != nullptr;
+        if (!free_photo_) set_replay_held(false); // (refused: the replay goes on)
     }
     void open_photo(App& app) {
         // The pause's first step (PhotoPause::vf4 0x3C4A48) refuses, and the pause ends at once: while the race's B-spec panel
@@ -8320,6 +8323,7 @@ private:
     std::optional<size_t> export_heard_;   // the song heard from the box now (sync_export_preview)
     mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
+    bool free_photo_held_ = false; // the free photo mode opened in place of Gran Turismo 4's photo pause (the replay goes on when it closes)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it
     bool pad_hints_ = true;                     // the hints show a pad's buttons (not a touch screen's words)
     std::unique_ptr<gt3r::CameraEditor> editor_; // Settings -> Cameras: the camera editor's race
