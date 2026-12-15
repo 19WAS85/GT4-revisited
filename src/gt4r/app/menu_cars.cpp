@@ -17,6 +17,7 @@
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/showroom.h"
+#include "platform/render_scale.h"
 #include "render/gpu_context.h"
 
 #include <algorithm>
@@ -696,11 +697,15 @@ bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
                               const SDL_FRect& page_rect, float opacity, SDL_GPUCommandBuffer* batch_cmd) {
     if (!app_.gpu()) return false;
     if (!stage_view_) stage_view_ = std::make_unique<render::View3D>(*app_.gpu());
-    // The backdrop is soft-focused behind the car: cap at the original's 640 x 480 and render 1-sample, then blur
-    // in two GPU passes (320 x 224, 7-tap Gaussian sigma 2.5) without breaking the 2D swapchain render pass.
+    // The backdrop is soft-focused behind the car: rendered without breaking the 2D swapchain render pass, then
+    // box-downsampled and blurred in GPU passes (320 x 224, 7-tap Gaussian sigma 2.5). On mobile, cap the sharp
+    // backdrop at the original's 640 x 480 and 1-sample; on desktop keep full page resolution and MSAA.
+    const bool mobile = gt3r::platform::is_mobile();
     constexpr int kW = 320, kH = 224;
-    const int sw = std::clamp(int(page_rect.w + 0.5f), 1, 640);
-    const int sh = std::clamp(int(page_rect.h + 0.5f), 1, 480);
+    const int rw = std::max(1, int(page_rect.w + 0.5f));
+    const int rh = std::max(1, int(page_rect.h + 0.5f));
+    const int sw = mobile ? std::min(rw, 640) : rw;
+    const int sh = mobile ? std::min(rh, 480) : rh;
     if (!ensure_target(stage_target_, sw, sh, true) || !ensure_target(focus_targets_[0], kW, kH, true) ||
         !ensure_target(focus_targets_[1], kW, kH, false))
         return false;
@@ -712,7 +717,7 @@ bool MenuCars::draw_backdrops(const std::vector<render::DrawItem>& backdrops, co
     if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o);
     SDL_GPUCommandBuffer* cmd = batch_cmd ? batch_cmd : SDL_AcquireGPUCommandBuffer(app_.gpu()->device());
     if (!cmd) return false;
-    const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, true) &&
+    const bool ok = stage_view_->draw_to(stage_target_.gpu, sw, sh, view, proj, eye, backdrops, o, cmd, mobile) &&
                     stage_view_->blur_to(stage_target_.gpu, sw, sh, focus_targets_[1].gpu, focus_targets_[0].gpu, kW, kH, 7, 2.5f, cmd);
     if (!batch_cmd) {
         SDL_SubmitGPUCommandBuffer(cmd);
@@ -983,11 +988,14 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
             if (SDL_GetRenderLogicalPresentation(r, &lw, &lh, &mode) && lw > 0 && lh > 0 && SDL_GetRenderLogicalPresentationRect(r, &lr))
                 px = std::max(lr.w / float(lw), 1.0f), py = std::max(lr.h / float(lh), 1.0f);
         }
-        const int tw = std::clamp(int(page_rect.w / page_scale_ * px + 0.5f), 1, 640);
-        const int th = std::clamp(int(page_rect.h / page_scale_ * py + 0.5f), 1, 480);
+        const bool mobile = gt3r::platform::is_mobile();
+        const int rw = std::max(1, int(page_rect.w / page_scale_ * px + 0.5f));
+        const int rh = std::max(1, int(page_rect.h / page_scale_ * py + 0.5f));
+        const int tw = mobile ? std::min(rw, 640) : rw;
+        const int th = mobile ? std::min(rh, 480) : rh;
         mo.clear[0] = mo.clear[1] = mo.clear[2] = 0, mo.clear[3] = 1;
         if (ensure_target(mirror_target_, tw, th, true) &&
-            mirror_view_->draw_to(mirror_target_.gpu, tw, th, view * flip, proj, under, mirrored, mo, nullptr, true)) {
+            mirror_view_->draw_to(mirror_target_.gpu, tw, th, view * flip, proj, under, mirrored, mo, nullptr, mobile)) {
             SDL_SetTextureBlendMode(mirror_target_.texture, SDL_BLENDMODE_ADD);
             SDL_SetTextureAlphaModFloat(mirror_target_.texture, o.composite_alpha * 0.3f);
             SDL_RenderTexture(r, mirror_target_.texture, nullptr, &page_rect);
@@ -1005,9 +1013,10 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         for (size_t i = first; i < items_.size(); ++i) items_[i].in_order = true;
     }
     else {
-        // The stage's shadow (0x1D6378, 0x1D6968): drawn at half resolution (320 x 240, 1-sample, matching the original's
-        // half-res shadow buffer) into its own offscreen target and composited behind the car, avoiding 20 layers of
-        // full-resolution MSAA overdraw and removing depth_reset from the car's render pass (keeping Early-Z / LRZ on).
+        // The stage's shadow (0x1D6378, 0x1D6968): built into shadow_items_. On mobile it renders consistently into
+        // its own 1-sample 640 x 480 offscreen target batched onto stage_cmd (avoiding 20 layers of full-resolution
+        // MSAA overdraw and removing depth_reset from the car's pass); on desktop it stays in the car's full-res
+        // MSAA pass.
         shadow_items_.clear();
         std::vector<render::DrawItem> thrown;
         c->visual->set_shadow_shear(shear);
@@ -1069,8 +1078,8 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                     shadow_items_.push_back(one[0]);
                     before += w;
                 }
-            // The shape under the car, on the floor with the throws: drawn after them over a cleared depth inside the
-            // half-resolution shadow pass.
+            // The shape under the car, on the floor with the throws: drawn after them over a cleared depth (the throws'
+            // depth writes, a hair above the floor, would hide it).
             if (layer > 0 && shadow_items_.back().in_order) shadow_items_.back().depth_reset = true;
             for (auto it = thrown.begin() + 1; it != thrown.end(); ++it) {
                 render::DrawItem d = *it;
@@ -1078,13 +1087,12 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
                 shadow_items_.push_back(d);
             }
         }
-        // Split the 20-layer stage shadow into its own 1-sample 640x480 target once the car is opaque
-        // (o.composite_alpha >= 0.999f): avoids 20 layers of full-resolution MSAA overdraw and removes depth_reset
-        // from the car's pass. While the car fades in, draw the shadow in the car's pass so the car occludes its
-        // own shadow before fading instead of letting the shadow bleed through the translucent car.
+        // On mobile, render the 20-layer stage shadow into a 1-sample 640 x 480 target on every frame (batched into
+        // stage_cmd, no method switch at the end of fade-in; alpha^2 fades it smoothly under a fading car). On
+        // desktop, keep it in items_ at full resolution and MSAA.
         constexpr int kShadowW = 640, kShadowH = 480;
         bool shadow_drawn = false;
-        if (!shadow_items_.empty() && o.composite_alpha >= 0.999f && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
+        if (gt3r::platform::is_mobile() && !shadow_items_.empty() && ensure_target(shadow_target_, kShadowW, kShadowH, true)) {
             if (!shadow_view_) shadow_view_ = std::make_unique<render::View3D>(*app_.gpu());
             render::DrawOptions so;
             for (float& k : so.clear) k = 0;
@@ -1096,7 +1104,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         if (backdrop_drawn) composite_backdrops(page_rect, opacity);
         if (shadow_drawn) {
             SDL_SetTextureBlendMode(shadow_target_.texture, SDL_BLENDMODE_BLEND);
-            SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha);
+            SDL_SetTextureAlphaModFloat(shadow_target_.texture, o.composite_alpha * o.composite_alpha);
             SDL_RenderTexture(r2d, shadow_target_.texture, nullptr, &page_rect);
         }
     }
