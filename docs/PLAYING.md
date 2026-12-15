@@ -167,7 +167,7 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
   whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
-  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); *Car reflections*: Per pixel (each spot of the paint
+  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); *Car reflection method*: Per pixel (each spot of the paint
   and glass reflects as strongly as the game's own weight there says, for a little more GPU time; not on OpenGL ES, where they
   are drawn per triangle and the row says so) or Per triangle (that weight estimated over each triangle as the car loads),
   Automatic by default (per pixel on computers, per triangle on phones and tablets; the choice shows which). The cars in
