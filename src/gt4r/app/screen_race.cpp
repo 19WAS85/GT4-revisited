@@ -7663,7 +7663,7 @@ private:
     // run a moment, and the picture before it stays meanwhile.
     gt3r::ReplayScrubber scrubber_ = [] {
         gt3r::ReplayScrubber s;
-        s.set_options({.quiet_seeks = true, .hold_picture = true, .short_labels = true});
+        s.set_options({.short_labels = true}); // (the line 270 wide)
         return s;
     }();
     double scrub_steps_ = 0;   // the speed's part of a step carried to the next frame
