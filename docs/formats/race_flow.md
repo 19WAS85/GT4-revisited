@@ -548,14 +548,23 @@ kept; the Dive cameras' look ahead takes a car's speed past them), so the race r
 hits, wheels and torques heard from it; at the log's end the cars' places are checked against the record's (a log line
 says where they differ). `GT4R_RACE` `check=1` (with `replay=N`) keeps every step's car places as the race runs and plays the
 replay through unseen first, every step against the run's: a log line gives the first step and car apart, or that every place
-is equal in every bit at every step. A seek in a replay (the bar over a replay held still) steps the race on from the step shown when the target is
-later, and restarts it from the record and steps it to the target when it is earlier, so the moment reached is the one the
-replay plays through, bit for bit; the steps are spread over frames (a few milliseconds of stepping in each), the bar shows
-the share done, and a newer target replaces the one being reached. The replay's count (each car's laps, last and best lap
+is equal in every bit at every step. A replay run again from its record keeps keyframes as it plays and seeks (the engine's
+`KeyframeStore`, at GT3's spacing: every 300 steps, at most 120 of them and 256 MiB, past either every other one dropped):
+the race's whole state (`RaceWorld::save_state`: the session, the computer drivers, the pit stops, the record's reader, the
+gadgets, the animations, the license scene's run) and the replay's own (its step and states, its count, the display's lines,
+the gear shown, the cameras, the dissolve, the music's clock). A keyframe is about 210 KiB with six cars, so an
+eight-minute replay keeps about 21 MiB. A seek in a replay (the bar over a replay held still; the engine's
+`KeyframeSeekHost`) puts back the latest keyframe at or before the target when the target is earlier or that keyframe is
+nearer than the step shown, then steps the race on to the target, so the moment reached is the one the replay plays
+through, bit for bit; without keyframes (a replay of states alone) an earlier target restarts the race from the record.
+The steps are spread over frames (a few milliseconds of stepping in each) and a newer target replaces the one being
+reached; the picture shown before the seek stays, frozen, until it lands, and the bar shows the share done only once the
+seek has run a quarter of a second (before that its playhead stands at the target). A step back on the US disc takes about
+85 ms of stepping (Prologue about 45 ms), against 1.5 to 2.5 s from the record's start. The replay's count (each car's laps, last and best lap
 and place, the lap and split boards) is the one counted on the way. `scrub_check=1` (with `replay=N`) plays the replay
 through unseen, every step's cars and count kept, then seeks back and on to several steps and compares each with it: a log
 line gives the first seek apart, or that every one is equal. `scrub=` takes the bar's actions at frames of a replay for
-screenshots (`<frame>:<action>` joined by `/`; `pause`, `play`, `speed`, `touch`, `seek<step>`). Nothing bounds a run's length. A race of other players' machines (online) is not recorded: its
+screenshots (`<frame>:<action>` joined by `/`; `pause`, `play`, `speed`, `touch`, `open` (the touch buttons), `seek<step>`). Nothing bounds a run's length. A race of other players' machines (online) is not recorded: its
 replay shows its states, its first ten minutes. The world after a replay is where the replay stopped; a restart (Retry)
 logs the race anew.
 
