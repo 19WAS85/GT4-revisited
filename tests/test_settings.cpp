@@ -64,17 +64,17 @@ TEST(settings_smoke_picture) {
 // The cars' reflections: Automatic unless the config says pixel or triangle (the shared engine's words, render/car_reflections.h).
 TEST(settings_car_reflections) {
     CHECK(Video{}.car_reflections == CarReflections::Automatic);
-    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_weight = pixel\n")).car_reflections == CarReflections::PerPixel);
-    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_weight = Triangle\n")).car_reflections == CarReflections::PerTriangle);
-    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_weight = mirror\n")).car_reflections == CarReflections::Automatic);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = pixel\n")).car_reflections == CarReflections::PerPixel);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = Triangle\n")).car_reflections == CarReflections::PerTriangle);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\ncar_reflection_method = mirror\n")).car_reflections == CarReflections::Automatic);
     gt3r::IniDocument ini;
     Video v;
     v.car_reflections = CarReflections::PerPixel;
     v.save(ini);
-    CHECK(ini.get("video", "car_reflection_weight") == std::optional<std::string>("pixel"));
+    CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("pixel"));
     CHECK(Video::load(ini).car_reflections == CarReflections::PerPixel);
     Video{}.save(ini);
-    CHECK(ini.get("video", "car_reflection_weight") == std::optional<std::string>("auto"));
+    CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("auto"));
     CHECK(Video::load(ini) == Video{});
 }
 
@@ -216,7 +216,7 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_weight triangle, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).

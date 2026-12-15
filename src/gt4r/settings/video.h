@@ -20,7 +20,7 @@
 //   dynamic_resolution = off ; on: lowered to keep the frame rate (phones and tablets: on)
 //   smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller: the tire smoke on the courses whose data divides
 //                            ; its picture (course::smoke_picture_division), at the view's size or a quarter of its width and height
-//   car_reflection_weight = auto ; auto (phones and tablets: triangle) | pixel | triangle: the cars' reflections weighted by
+//   car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle: the cars' reflections weighted by
 //                            ; the frame alpha per pixel (a stencil) or per triangle (render/car_reflections.h)
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
 //   menu_models = screen     ; screen (the 3D resolution, render_scale) | console (640x448): the cars and prizes in the menus
