@@ -4636,7 +4636,7 @@ public:
         if (free_photo_) {
             // The video export's setup over it (the photo mode kept as it was: back from the setup goes back to it).
             if (export_setup_) {
-                if (!race_->replaying() || !replay_paused_) export_setup_.reset();
+                if (!export_source() || !replay_paused_) export_setup_.reset();
                 else return update_export_setup(app, m);
             }
             // R3 (or its button tapped): Gran Turismo 4's photo pause instead, kept as the setting.
@@ -4654,7 +4654,7 @@ public:
             return;
         }
         if (export_setup_) {
-            if (!race_->replaying() || !replay_paused_) export_setup_.reset();
+            if (!export_source() || !replay_paused_) export_setup_.reset();
             else return update_export_setup(app, m);
         }
         if (photo_) return update_photo(app, m, dt);
@@ -5669,7 +5669,9 @@ private:
         const auto it = std::find(list.begin(), list.end(), v);
         return it == list.end() ? -1 : int(it - list.begin());
     }
-    bool export_allowed() const { return free_photo_allowed() && !photo_ && (race_->replaying() || (card_replay_ && race_->demonstrating())); }
+    // What a video export can be made of: a replay, or a time trial's replay off the memory card (played as a demonstration).
+    bool export_source() const { return race_->replaying() || (card_replay_ && race_->demonstrating()); }
+    bool export_allowed() const { return free_photo_allowed() && !photo_ && export_source(); }
     static std::string export_clock(double seconds) {
         const long s = long(std::max(0.0, seconds) + 0.5);
         char b[32];
