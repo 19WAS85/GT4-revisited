@@ -6299,7 +6299,9 @@ private:
     // finger's height, just below the on-screen controls at the top's middle (L1, SEL, START, R1).
     // ---- Replay scrubbing: the engine's (app/replay_scrubber.h); the race gives its keyframes and their save and restore ----
     bool scrub_possible() const { return race_ && race_->viewing() && race_->replaying() && race_->scrub_possible() && !online_; }
-    bool scrub_speed_applies() const { return scrub_possible() && !replay_paused_ && !scrubber_.transport().normal_speed(); }
+    bool scrub_speed_applies() const { // (ours: not in a video export, whose frames step the replay once each)
+        return scrub_possible() && !replay_paused_ && !export_ && !scrubber_.transport().normal_speed();
+    }
     // The replay's side of a seek (the engine's KeyframeSeekHost: the latest keyframe at or before the target put back, then steps).
     struct ScrubGame {
         Race& r;
