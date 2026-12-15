@@ -20,9 +20,9 @@ struct CarLight {
     };
     struct Highlight { // a lamp's highlight in the cars' reflection picture (0x38F5D0, 0x38E7F8 +0x140)
         gt3r::render::Vec3 pos;
-        float alpha = 0; // sqrt(strength), scaled into the highlight disc's centre alpha
+        float alpha = 0; // sqrt(strength), scaled into the highlight disc's center alpha
         float size = 0;  // Env0 +0xD0 + 0x80 x type, +0x40
-        int type = 0;    // the lamp's car-light record (colour at +0x70)
+        int type = 0;    // the lamp's car-light record (color at +0x70)
     };
     bool own = false;                // `lights`, not the course's scaled
     bool lamps = false;              // the lamps': `casts` in place of the course's shadow (two or more lamps on the car)
