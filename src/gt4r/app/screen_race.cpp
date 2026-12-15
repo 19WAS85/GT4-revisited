@@ -5058,25 +5058,27 @@ public:
         result_rows_up_ = false;
         if (results_shown()) {
             if (result_ && hud_) {
-                // The rows' car icons (_EXT_CARICON<row + 1>) over the page.
-                std::vector<RaceHud::MovieExternal> ext;
-                hud_->draw_movie(license_page() && license_movie_ ? *license_movie_ : *result_movie_, *result_, &ext);
-                std::vector<RaceWorld::Icon> icons;
+                // The rows' car icons (_EXT_CARICON<row + 1>) and the license trophies at their place among the movie's
+                // layers: the movie's fade-out covers them.
                 const auto& rows = race_->board().rows();
                 if (license_page()) inset_shown_ = false;
-                for (const RaceHud::MovieExternal& e : ext) {
-                    if (e.name == "screen" || e.name == "_EXT") inset_ = e, inset_shown_ = true; // the license page's live inset
-                    if (e.name == "TropyPanel" && license_page()) draw_trophy(app, ui, e);
-                    if (e.name == "BRONZ" && license_page() && prologue_license_) draw_trophy(app, ui, e);
-                    if (e.name.rfind("_EXT_CARICON", 0) == 0) {
-                        if (e.opacity > 0) result_rows_up_ = true;
-                        int row = std::atoi(e.name.c_str() + 12) - 1;
-                        // (a points page's row: the car whose name it shows)
-                        if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
-                        if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
-                    }
-                }
-                race_->draw_icons(ui, RaceHud::canvas(), icons);
+                hud_->draw_movie(license_page() && license_movie_ ? *license_movie_ : *result_movie_, *result_, nullptr,
+                                 [&](std::span<const RaceHud::MovieExternal> ext) {
+                                     std::vector<RaceWorld::Icon> icons;
+                                     for (const RaceHud::MovieExternal& e : ext) {
+                                         if (e.name == "screen" || e.name == "_EXT") inset_ = e, inset_shown_ = true; // the license page's live inset
+                                         if (e.name == "TropyPanel" && license_page()) draw_trophy(app, ui, e);
+                                         if (e.name == "BRONZ" && license_page() && prologue_license_) draw_trophy(app, ui, e);
+                                         if (e.name.rfind("_EXT_CARICON", 0) == 0) {
+                                             if (e.opacity > 0) result_rows_up_ = true;
+                                             int row = std::atoi(e.name.c_str() + 12) - 1;
+                                             // (a points page's row: the car whose name it shows)
+                                             if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
+                                             if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
+                                         }
+                                     }
+                                     race_->draw_icons(ui, RaceHud::canvas(), icons);
+                                 });
             }
             // The plain page only where the disc has no results movie: the frame the car finishes in, its movie is not open
             // yet (the next update opens it), and nothing is drawn in its place.
