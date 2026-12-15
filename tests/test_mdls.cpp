@@ -1210,7 +1210,7 @@ TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
     if (!ran) SKIP("needs the US disc");
 }
 
-// Issue #245: Nordschleife's 512 x 512 guardrail texture packs four horizontal rail bands along V;
+// Nordschleife's 512 x 512 guardrail texture packs four horizontal rail bands along V;
 // primitives using the top band [0, 128/512] sit beside primitives spanning [0, 1] on the same
 // barrier. Its top edge (v = 0) lies on the clamped texture border and must stay unclamped at
 // grazing views so adjacent barrier segments do not jump from bright top lip to dark groove.
