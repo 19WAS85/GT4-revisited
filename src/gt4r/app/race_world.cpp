@@ -399,7 +399,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.lamp_level = lamp_level;
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
             o.generate_mod_lods = app.video().generate_mod_lods && app.video().car_detail != settings::CarDetail::Full;
-            o.frame_alpha = app.gpu()->stencil();
+            o.frame_alpha = app.per_pixel_reflections();
             if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body;
             if (!wing.empty()) job.wing = app.vfs()->read("wing/lod/" + wing);
             if (job.wing) o.wing = *job.wing;
