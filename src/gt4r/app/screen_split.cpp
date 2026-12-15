@@ -796,15 +796,15 @@ public:
             }
         }
         if (results && hud_) {
-            std::vector<RaceHud::MovieExternal> ext;
-            hud_->draw_movie(*result_movie_, *result_, &ext);
-            std::vector<RaceWorld::Icon> icons;
             const auto& rows = race_->board().rows();
-            for (const RaceHud::MovieExternal& e : ext)
-                if (e.name.rfind("_EXT_CARICON", 0) == 0)
-                    if (const int row = std::atoi(e.name.c_str() + 12) - 1; row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0)
-                        icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
-            race_->world().draw_icons(ui, RaceHud::canvas(), icons);
+            hud_->draw_movie(*result_movie_, *result_, nullptr, [&](std::span<const RaceHud::MovieExternal> ext) {
+                std::vector<RaceWorld::Icon> icons;
+                for (const RaceHud::MovieExternal& e : ext)
+                    if (e.name.rfind("_EXT_CARICON", 0) == 0)
+                        if (const int row = std::atoi(e.name.c_str() + 12) - 1; row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0)
+                            icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity});
+                race_->world().draw_icons(ui, RaceHud::canvas(), icons);
+            });
         }
         if (paused_) {
             if (pause_ && hud_) hud_->draw_movie(*pause_movie_, *pause_);
