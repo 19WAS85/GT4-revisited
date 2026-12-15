@@ -77,8 +77,8 @@ TEST(strobe_external_pictures_disc) {
     }
 }
 
-// On result.strb's exit fade-out, every _EXT_CARICON external sits beneath the final full-screen fade curtain,
-// so drawing externals in-place inside RaceHud::draw_movie composites the fade over the car icons (#611).
+// On result.strb's exit fade-out, every _EXT_CARICON external sits beneath the final full-screen fade curtain:
+// the fade is drawn over the car icons.
 TEST(result_movie_fadeout_layers_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     for (const auto& disc : test::discs()) {

@@ -159,8 +159,8 @@ public:
         float scale = 1;    // the placed picture's scale
         float opacity = 1;
     };
-    // `on_externals`: if set, called in-place right after the movie's last external draw item so external
-    // pictures (such as result car icons) render beneath later layers like a full-screen fade-out curtain.
+    // `on_externals`, if set, is called with the movie's external pictures (such as the result rows' car icons) at its
+    // last external's place in the draw list: what the movie draws after it (its fade-out) is drawn over them.
     void draw_movie(const race::StrobeMovie& movie, const race::StrobePlayer& player, std::vector<MovieExternal>* externals = nullptr,
                     const std::function<void(std::span<const MovieExternal>)>& on_externals = {});
     // A movie's text field whose words are cut to its box's width with "..." (the Race Monitor's car names: 0x3DA668

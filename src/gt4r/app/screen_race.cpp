@@ -4974,8 +4974,8 @@ public:
         result_rows_up_ = false;
         if (results_shown()) {
             if (result_ && hud_) {
-                // Draw external car icons (_EXT_CARICON<row + 1>) and license trophies at their movie layer so
-                // subsequent layers (including the full-screen fade-out curtain) composite over them.
+                // The rows' car icons (_EXT_CARICON<row + 1>) and the license trophies at their place among the movie's
+                // layers: the movie's fade-out covers them.
                 const auto& rows = race_->board().rows();
                 if (license_page()) inset_shown_ = false;
                 hud_->draw_movie(license_page() && license_movie_ ? *license_movie_ : *result_movie_, *result_, nullptr,
