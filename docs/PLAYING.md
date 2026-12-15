@@ -167,7 +167,12 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
   whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
-  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); the menus' cars and prizes at the 3D resolution or the
+  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); *Car reflection method*: Per pixel (each spot of the paint
+  and glass reflects as strongly as the game's own weight there says, for a little more GPU time; not on OpenGL ES, where they
+  are drawn per triangle and the row says so) or Per triangle (that weight estimated over each triangle as the car loads),
+  Automatic by default (per pixel on computers, per triangle on phones and tablets; the choice shows which). The cars in
+  races and in the menus take it as they load; Per pixel chosen after a start with Per triangle takes effect at the next
+  start; the menus' cars and prizes at the 3D resolution or the
   console's 640x448; *Menu car reflections* (the floor's reflection of the car, its shadow on the stage and the Arcade
   backdrop): Enhanced (the page's size, anti-aliased) or Original (at most 640x480, without anti-aliasing, as the console
   draws them: less work for the GPU), Automatic by default (Original on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
@@ -214,6 +219,7 @@ texture_compression = off ; on: large textures without transparency (mod cars, t
 render_scale = auto      ; auto | 0.5 .. 4.0
 dynamic_resolution = off ; on | off
 smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller (Tire smoke quality: Full, Reduced)
+car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle
 menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
 menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (Menu car reflections: Enhanced, Original)
 gpu = auto               ; auto | gles | gles_driver | off
@@ -654,6 +660,17 @@ Square changes the playback (without the race display, Dive, with it; on Prologu
 Select holds the picture, Start leaves. *Settings > Views & replays* has the depth of field, the vignette, the heat haze and the
 in-car camera's shake; its *Views* "All" adds a view without the mirror, the front bumper, a farther chase view and the course's
 cameras to the race's views. With the Modern or custom race controls the right stick looks around in the in-car and chase views (Controls' *Look left / right* and *Look ahead / behind*, the stick's whole axes, and *Look left* and *Look right* for buttons and keys, after *Look back*: each can be bound to something else or cleared, as any race control).
+
+With the replay held still (Select), a thin line just above "Press SELECT to resume" shows the time against the replay's
+length: L2 and R2 step a frame back or on (held, they keep stepping), L1 jumps 10 seconds back and R1 5 seconds on, Circle
+changes the speed (1x, 2x, 4x, 1/4x, 1/2x), Select plays again. The buttons' prompts show above the line from the first of
+these and fade 3 seconds after the last. A click or a drag on the line moves to that moment; on a touch screen a tap on it
+opens buttons for each of these (-10 s, -1 f, Play, +1 f, +5 s and the speed), which close 4 seconds after the last tap. A
+move lands at once or within a few frames; the picture stays as it was until it does, and only a move that takes longer
+(far on into a long replay, or on a slow device) shows how far it has come on the line. The race at the moment reached is
+the one the replay plays to, lap counts and times with it. At
+a speed other than 1x a small tag at the bottom says the speed and the cars are not heard; L3 does nothing meanwhile, and
+its four times as fast, if on, is set aside until the speed is 1x again.
 
 ## Your own cameras
 

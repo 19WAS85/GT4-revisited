@@ -39,7 +39,7 @@ public:
     const gt3r::sim::collide::exact::Body& body(size_t i) const { return bodies_[i]; }
 
 private:
-    std::unique_ptr<gt3r::sim::CourseCollision> course_;
+    std::shared_ptr<const gt3r::sim::CourseCollision> course_; // (the course's walls and road: shared by a copy)
     std::vector<gt3r::sim::collide::exact::Body> bodies_;
 };
 

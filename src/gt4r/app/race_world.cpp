@@ -399,7 +399,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.lamp_level = lamp_level;
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
             o.generate_mod_lods = app.video().generate_mod_lods && app.video().car_detail != settings::CarDetail::Full;
-            o.frame_alpha = app.gpu()->stencil();
+            o.frame_alpha = app.per_pixel_reflections();
             if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body;
             if (!wing.empty()) job.wing = app.vfs()->read("wing/lod/" + wing);
             if (job.wing) o.wing = *job.wing;
@@ -1108,6 +1108,77 @@ bool RaceWorld::play_step() {
         }
     LOG_INFO("Drive: the replay ran its %zu steps to the race's end", played_);
     return false;
+}
+
+struct RaceWorld::Saved {
+    sim::Session session;
+    std::optional<sim::ai::Field> field;
+    std::optional<sim::ai::PitStops> pits;
+    race::LogReader player;
+    WorldSetup setup;
+    std::vector<std::optional<WorldEntry>> overrides;
+    std::vector<PlayerChoice> choices;
+    std::vector<Command> commands;
+    bool computer_player = false;
+    size_t played = 0;
+    StepCheck played_check;
+    std::vector<bool> ended;
+    std::vector<race::CarInput> taken;
+    std::vector<float> pace_kmh;
+    std::vector<u8> pit_asked;
+    std::vector<ServiceNote> service;
+    bool service_on = false, bspec_driven = false;
+    float player_ps = 0;
+    std::array<u32, 32> soft{};
+    std::optional<float> oil_from;
+    race::GadgetBodies gadget_bodies;
+    unsigned gadget_hits = 0;
+    Animations animations;
+    std::vector<race::PitScene::Car> pit_cars;
+    int pit_shown = 0;
+    std::optional<race::LicenseScene::Running> license;
+    size_t bytes = 0;
+
+    explicit Saved(const RaceWorld& w)
+        : session(*w.session_), player(*w.player_), setup(w.setup_), overrides(w.overrides_), choices(w.choices_), commands(w.commands_),
+          computer_player(w.computer_player_), played(w.played_), played_check(w.played_check_), ended(w.ended_), taken(w.taken_),
+          pace_kmh(w.pace_kmh_), pit_asked(w.pit_asked_), service(w.service_), service_on(w.service_on_), bspec_driven(w.bspec_driven_),
+          player_ps(w.player_ps_), soft(w.soft_), oil_from(w.oil_from_), gadget_bodies(w.gadget_bodies_), gadget_hits(w.gadget_hits_),
+          animations(w.animations()), pit_cars(w.impl_->pit_cars), pit_shown(w.impl_->pit_shown) {
+        if (w.field_) field.emplace(*w.field_);
+        if (w.pits_) pits.emplace(*w.pits_);
+        if (w.impl_->license_scene) license = w.impl_->license_scene->running();
+        auto v = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
+        bytes = sizeof(Saved) + session.heap_bytes() + (field ? field->heap_bytes() : 0) + v(setup.entries) + v(overrides) + v(taken) +
+                v(service) + v(pit_cars) + v(animations.billboards) + v(animations.wet) + v(ended) / 8 + v(pace_kmh) + v(pit_asked);
+    }
+};
+
+std::shared_ptr<const RaceWorld::Saved> RaceWorld::save_state() const {
+    if (!playing_ || !player_ || !session_ || sim_ != session_.get()) return nullptr;
+    return std::make_shared<const Saved>(*this);
+}
+
+size_t RaceWorld::saved_bytes(const Saved& s) { return s.bytes; }
+
+bool RaceWorld::load_state(const Saved& s) {
+    if (!playing_ || !player_ || !session_ || sim_ != session_.get() || bool(field_) != s.field.has_value() || bool(pits_) != s.pits.has_value())
+        return false;
+    *session_ = s.session;
+    if (field_) *field_ = *s.field;
+    if (pits_) *pits_ = *s.pits;
+    *player_ = s.player;
+    setup_.entries = s.setup.entries, setup_.bspec_book = s.setup.bspec_book, setup_.bspec_course_marks = s.setup.bspec_course_marks;
+    overrides_ = s.overrides, choices_ = s.choices, commands_ = s.commands, computer_player_ = s.computer_player;
+    played_ = s.played, played_check_ = s.played_check;
+    ended_ = s.ended, taken_ = s.taken, pace_kmh_ = s.pace_kmh, pit_asked_ = s.pit_asked, service_ = s.service;
+    service_on_ = s.service_on, bspec_driven_ = s.bspec_driven, player_ps_ = s.player_ps, soft_ = s.soft, oil_from_ = s.oil_from;
+    gadget_bodies_ = s.gadget_bodies, gadget_hits_ = s.gadget_hits;
+    set_animations(s.animations);
+    impl_->pit_cars = s.pit_cars, impl_->pit_shown = s.pit_shown;
+    if (impl_->license_scene && s.license) impl_->license_scene->set_running(*s.license);
+    clear_effects();
+    return true;
 }
 
 void RaceWorld::check_steps(bool on) {

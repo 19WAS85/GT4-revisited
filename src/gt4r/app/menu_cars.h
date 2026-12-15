@@ -80,12 +80,13 @@ private:
         bool waiting = false;
         std::string code, wing, wheel;
         int color = 0;
+        bool per_pixel = false; // the reflections per pixel (App::per_pixel_reflections)
         race::CarVisual::Shadow shadow;                         // the shadow's look last set
         bool shadow_set = false;
     };
     struct Face {
         std::weak_ptr<script::Heap> widget;
-        std::string car; // car_code#paint#wing#wheel: the one drawn (while another of the same car loads, the last one ready)
+        std::string car; // car_code#paint#wing#wheel[#p]: the one drawn (while another of the same car loads, the last one ready)
         bool seen = false;
         u64 stepped = 0; // the picture its motion was last stepped to
         std::string stream; // the model stream it stands in, "" : none
@@ -143,7 +144,7 @@ private:
     std::unique_ptr<gt3r::render::View3D> view_;
     std::unique_ptr<gt3r::render::View3D> mirror_view_; // the cars' mirrored copies (`mirror`)
     Target mirror_target_; // its picture, added to the page (on phones and tablets at most 640 x 480, one sample)
-    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel
+    std::map<std::string, std::unique_ptr<Car>> cars_; // by code#paint#wing#wheel, #p: with the reflections per pixel
     std::map<const menu::LiveWidget*, Face> faces_;
     u64 frame_ = 0, motion_frame_ = 0;
     u64 shown_ = 0; // the pictures shown (begin_frame calls): a menu frame can be shown more than once

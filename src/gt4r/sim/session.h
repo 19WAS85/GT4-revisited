@@ -5,6 +5,7 @@
 // A session's cars stepped on a course: race::Simulation over the shared engine's vehicle step with
 // Gran Turismo 4's cars, tables and road (docs/specs/physics.md "What runs where"). One step is 1/60 s.
 
+#include "gt4r/base/value_ptr.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/collide.h"
@@ -104,6 +105,11 @@ public:
     Session(db::SpecDb& db, const Program& program, std::shared_ptr<const course::Runway> road, std::span<const Entry> entries,
             std::optional<CourseRow> course = {}, const Options* options = nullptr);
     ~Session() override;
+    // A session copies whole (its race as it is: a replay's keyframes); the road and the program's data are shared.
+    Session(const Session&);
+    Session& operator=(const Session&);
+    // The memory a copy holds besides sizeof(Session) (its lists), bytes.
+    size_t heap_bytes() const;
     // A session on a disc's course ("tsukuba": the file crs/tsukuba) with cars as sold, by their labels
     // ("nsx_r_02"), in grid order. Throws std::runtime_error (no such course or car, or as the constructor).
     static std::unique_ptr<Session> open(Disc& disc, const std::string& course, std::span<const std::string> cars);
@@ -412,8 +418,8 @@ private:
 
     std::shared_ptr<const course::Runway> road_;
     std::shared_ptr<RoadGround> ground_;
-    std::unique_ptr<gt3r::sim::exact::CourseGround> course_ground_; // (Prologue's road: the program's query on its GTRW)
-    std::unique_ptr<gt3r::sim::exact::CourseQuery> course_query_;   // (and its single-point queries: the set-up's ground 0x3881F8, the progress 0x388198)
+    std::shared_ptr<const gt3r::sim::exact::CourseGround> course_ground_; // (Prologue's road: the program's query on its GTRW)
+    std::shared_ptr<const gt3r::sim::exact::CourseQuery> course_query_;   // (and its single-point queries: the set-up's ground 0x3881F8, the progress 0x388198)
     std::shared_ptr<gt3r::sim::exact::ProgramData> data_;
     gt3r::sim::exact::RaceInputs race_;
     std::vector<gt3r::sim::exact::Car> cars_;
@@ -456,7 +462,7 @@ private:
     rules::SlideTables prologue_slide_;
     prologue::ForceTables prologue_force_; // (0x3BC7F0's tables)
     gt3r::sim::exact::Proximity prologue_near_{}; // (phase 14's tables of the cars' pairs)
-    std::unique_ptr<prologue::Collision> prologue_collide_;
+    ValuePtr<prologue::Collision> prologue_collide_;
     prologue::AidTables prologue_aids_;
     prologue::StepTables prologue_step_; // (phases 4 and 22's tables: phases_prologue.h)
     prologue::PitRule pit_rule_;         // (the conductor's virtuals 43 and 39)
