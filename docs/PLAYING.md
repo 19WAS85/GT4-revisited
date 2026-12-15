@@ -652,6 +652,13 @@ Select holds the picture, Start leaves. *Settings > Views & replays* has the dep
 in-car camera's shake; its *Views* "All" adds a view without the mirror, the front bumper, a farther chase view and the course's
 cameras to the race's views. With the Modern or custom race controls the right stick looks around in the in-car and chase views (Controls' *Look left / right* and *Look ahead / behind*, the stick's whole axes, and *Look left* and *Look right* for buttons and keys, after *Look back*: each can be bound to something else or cleared, as any race control).
 
+With the replay held still (Select), a bar at the bottom shows the time against the replay's length: L2 and R2 step a frame
+back or on (held, they keep stepping), L1 and R1 jump 5 seconds, Circle changes the speed (1x, 2x, 4x, 1/4x, 1/2x), Select
+plays again. A click or a drag on the bar moves to that moment; on a touch screen the bar has buttons for each of these. A
+move back far into a long replay takes a moment (the bar says how far it has come); the race at the moment reached is the
+one the replay plays to, lap counts and times with it. At a speed other than 1x a small tag at the bottom says the speed and
+the cars are not heard; L3's four times as fast goes with it.
+
 ## Your own cameras
 
 *Settings > Views & replays > Your cameras* lists race views of your own. While one is enabled, the change-view control comes

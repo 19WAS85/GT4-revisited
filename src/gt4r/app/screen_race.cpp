@@ -18,6 +18,8 @@
 // championship, license, mission, time_trial, freerun, practice, machinetest), `race=<label>` its event; `language=<code>`
 // the race display's language (JP, US, GB, ...: as the game's options give it, with their speed unit).
 
+#include "app/replay_timeline.h"
+#include "race/replay_scrub.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
@@ -107,6 +109,7 @@
 #include <filesystem>
 #include <future>
 #include <iterator>
+#include <chrono>
 #include <array>
 #include <optional>
 #include <map>
@@ -168,6 +171,12 @@ struct Setup {
     int laps = 3;
     int replay = 0;
     bool check_replay = false; // `check=1`: the run's replay checked against the run step by step (RaceWorld::check_steps)
+    // `scrub_check=1`: the replay played through unseen, then seeks back and on checked against it (every car's state and the
+    // replay's count of laps, places and lap times).
+    bool scrub_check = false;
+    // Screenshots (`scrub=<frame>:<action>/...`): replay scrubbing at those frames of the replay; actions pause, play, speed
+    // (the next speed), seek<step>, touch (the timeline's touch layout).
+    std::string scrub;
     bool smoke = true;
     bool drivers = true;
     bool reflection = true;
@@ -306,6 +315,8 @@ Setup setup_from_env() {
         else if (k == "replay") s.replay = std::max(0, std::atoi(v.c_str()));
         else if (k == "photo") s.photo_pause = v != "0";
         else if (k == "check") s.check_replay = v != "0";
+        else if (k == "scrub_check") s.scrub_check = v != "0";
+        else if (k == "scrub") s.scrub = v;
         else if (k == "smoke") s.smoke = v != "0";
         else if (k == "driver") s.drivers = v != "0";
         else if (k == "reflection") s.reflection = v != "0";
@@ -1372,7 +1383,7 @@ public:
             if (diving()) step_dive(history_[replay_at_]);
             else step_tv(history_[replay_at_][car], car);
             // The music ducked under the course's replay-script shots (the designer's cameras).
-            if (page_replay_) return;
+            if (page_replay_ || seeking_) return;
             if (audio::RaceSound* sound = world_->sound()) {
                 sound->set_replay_shot(tv_valid_ && !start_camera_.active());
                 // The start's count heard again from the replay's own (RaceSound::replay: a run started from a hold).
@@ -2216,6 +2227,18 @@ public:
         // The run's race built again from its record and run a step ahead of the step shown (extend_replay).
         record_ = run_record();
         if (record_ && setup_.check_replay) check_replay(*record_);
+        if (!rerun_from_start()) return;
+        replaying_ = true, replay_done_ = false, page_replay_ = page, replay_sounded_ = false;
+        begin_view();
+        if (audio::RaceSound* sound = world_->sound()) {
+            if (page) world_->quiet();
+            else sound->replay();
+        }
+        begin_replay_count();
+    }
+    // The replay from its first step: its race built again from the record (or a race not recorded: its states), the ghost and
+    // driving line off. False when there is nothing to play.
+    bool rerun_from_start() {
         if (record_) {
             world_->play_record(*record_);
             world_->begin_animations(float(flow_.hold_total()) / 60);
@@ -2224,28 +2247,26 @@ public:
             extend_replay();
             if (history_.empty()) {
                 rerun_ = false;
-                return;
+                return false;
             }
         } else {
             // (a race not recorded: its states)
-            if (history_.empty()) return;
+            if (history_.empty()) return false;
             rerun_ = false;
             world_->begin_animations(float(flow_.hold_total()) / 60), world_->animate_on(1, history_[0]);
         }
         show_ghost(std::nullopt);
         start_driving_line(false);
         world_->set_license_scene_shown(false);
-        replaying_ = true, replay_done_ = false, page_replay_ = page, replay_sounded_ = false;
-        begin_view();
+        return true;
+    }
+    // What a replay counts and shows from its first step: the race's count again over the recorded states (the display's
+    // place, laps and times), its lap and section lines from that count (the gaps to the first car through each line counted
+    // anew), the recording run beside it, the cameras and effects.
+    void begin_replay_count() {
         menu_scene_ = false; // (asked for from the race's menus: the scene behind them ends)
         prev_cars_.clear();
-        if (audio::RaceSound* sound = world_->sound()) {
-            if (page) world_->quiet();
-            else sound->replay();
-        }
         replay_at_ = 0, shown_past_.clear(); // (the replay's first picture: the run's first step)
-        // The race's count again over the recorded states (the display's place, laps and times), from its start.
-        // Its lap and section lines from that count (the gaps to the first car through each line counted anew).
         split_prev_.clear(), split_first_.clear(), split_through_.clear(), lap_first_.clear(), laps_seen_.clear(), lap_through_.clear();
         session_best_.reset();
         event_steps_ = split_steps_ = lead_gap_steps_ = gap_line_steps_ = -1, license_line_ms_ = -1, machine_line_.clear();
@@ -2258,6 +2279,60 @@ public:
         world_->clear_effects();
         begin_start_camera(true);
         heard_vel_.reset();
+    }
+
+    // ---- Replay scrubbing (the engine's race/replay_scrub.h): a seek runs the replay's own steps, unheard, on from the step
+    // shown, or from its first step when it goes back (the race run again from its record: every step as the replay plays it).
+    bool scrub_possible() const { return replaying_ && !page_replay_ && !replay_done_ && (rerun_ ? record_ != nullptr : history_.size() > 1); }
+    u32 replay_step() const { return u32(replay_at_); }
+    // The replay's last step (the index of its last picture).
+    u32 replay_last_step() const {
+        if (rerun_) return record_ && record_->steps > 0 ? record_->steps - 1 : 0;
+        return history_.empty() ? 0 : u32(history_.size() - 1);
+    }
+    // The replay again from its first step, as it began (the views chosen kept, nothing heard).
+    void seek_restart() {
+        if (!rerun_from_start()) return;
+        begin_replay_count();
+    }
+    // One step of the replay, unheard. False at its end.
+    bool seek_step() {
+        const size_t before = replay_at_;
+        seeking_ = true;
+        step({}, false);
+        seeking_ = false;
+        replay_done_ = false; // (the end is the scrubbing's to show)
+        return replay_at_ > before;
+    }
+    // What the replay counts and shows of its laps now: each car's laps done and its lap times, the place, the display's lines.
+    u64 replay_count_hash() const {
+        u64 h = 1469598103934665603ull;
+        auto mix = [&](const void* p, size_t n) {
+            const unsigned char* b = static_cast<const unsigned char*>(p);
+            for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
+        };
+        for (size_t i = 0; i < replay_flow_.car_count(); ++i) {
+            const auto& c = replay_flow_.car(i);
+            mix(&c.laps_done, sizeof c.laps_done);
+            mix(&c.last_lap_ms, sizeof c.last_lap_ms);
+            mix(&c.best_lap_ms, sizeof c.best_lap_ms);
+            const int place = replay_flow_.place(i);
+            mix(&place, sizeof place);
+        }
+        mix(&event_steps_, sizeof event_steps_), mix(&split_steps_, sizeof split_steps_);
+        if (event_steps_ >= 0) mix(&event_lap_, sizeof event_lap_); // (shown only with its event)
+        mix(&event_gap_ms_, sizeof event_gap_ms_), mix(&event_gap_car_, sizeof event_gap_car_);
+        return h;
+    }
+    int replay_laps_done(size_t car) const { return car < replay_flow_.car_count() ? replay_flow_.car(car).laps_done : 0; }
+    // The cars shown now, every bit of their states.
+    u64 shown_hash() const {
+        u64 h = 1469598103934665603ull;
+        for (const race::CarState& c : shown()) {
+            const unsigned char* b = reinterpret_cast<const unsigned char*>(&c);
+            for (size_t i = 0; i < sizeof c; ++i) h = (h ^ b[i]) * 1099511628211ull;
+        }
+        return h;
     }
     // A replay's lap and section lines (✔ the original's replay in Display: "T2 0'53.364" with "+ 0'05.058" under it), as the race's.
     void step_replay_lines(const race::RaceFlow::Events& ev) {
@@ -4068,6 +4143,7 @@ private:
     bool guide_done_ = false;
     int preview_hold_ = 0;
     size_t replay_at_ = 0;
+    bool seeking_ = false; // a seek runs the replay's steps (nothing heard)
     int event_steps_ = -1, event_lap_ = 0, beeps_ = 0;
     int name_steps_ = -1; // B-spec's Select Car: steps since the display was set up for another car (its name on the strip)
     std::map<int, std::pair<s64, size_t>> lap_first_; // laps done -> the clock (ms) when the first car completed them, and that car
@@ -4586,12 +4662,13 @@ public:
         if (race_->viewing() && !paused_ && !results_shown()) {
             if (m.pressed(PadButton::Select) && !race_->replay_done() && photo_pause_here() && !replay_paused_) return open_photo(app);
             // (SimplePause::vf4 0x3C3A90: Select or cancel ends it)
-            if ((m.pressed(PadButton::Select) || (replay_paused_ && m.pressed(PadButton::Triangle))) && !race_->replay_done()) {
-                replay_paused_ = !replay_paused_;
-                race_->pause_sound(replay_paused_);
-            }
+            if ((m.pressed(PadButton::Select) || (replay_paused_ && m.pressed(PadButton::Triangle))) && !race_->replay_done())
+                set_replay_held(!replay_paused_);
             if (replay_paused_ && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
-            if (replay_paused_) return;
+            if (scrub_check_due()) return scrub_check();
+            if (replay_paused_ || scrub_seek_.active()) return update_scrub(app, m, dt);
+            scrub_.tick_ui(dt);
+            scrub_preset();
             race::ReplayPad pad;
             const int v = m.pressed(PadButton::Up) ? -1 : m.pressed(PadButton::Down) ? 1 : 0;
             pad.up = v < 0, pad.down = v > 0;
@@ -4781,13 +4858,20 @@ public:
         if (filmed) due = 1;
         for (int n = 0; n < due; ++n) {
             // (the Race Monitor up: its speed's steps a frame, RaceBase::vf74 0x389A48 with vf30's scale from 0x3D8B00)
-            const int steps = race_->viewing() ? race_->view().speed() : monitor_ && race_->watched() && !race_->replaying() ? monitor_speed_ : 1;
+            int steps = race_->viewing() ? race_->view().speed() : monitor_ && race_->watched() && !race_->replaying() ? monitor_speed_ : 1;
+            if (scrub_speed_applies()) { // (ours: the replay at 1/4x .. 4x, the original's x4 on top)
+                scrub_steps_ += double(steps) * scrub_.speed();
+                steps = int(scrub_steps_);
+                scrub_steps_ -= steps;
+            }
             for (int k = steps; k-- > 0;) race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
             if (const sim::Session* session = race_->world().session(); session && playing()) feedback_.step(input::car_feel(*session, 0), float(kStep));
         }
         if (playing()) feedback_.frame(app.input(), 0, input::FeedbackOptions::from(controllers_.port[0], wheel_.wheel), dt);
         else feedback_.stop(app.input(), 0);
-        race_->set_blend(filmed ? 1.0f : online_ ? online_->alpha() : float(clock_ / kStep));
+        float blend = filmed ? 1.0f : online_ ? online_->alpha() : float(clock_ / kStep);
+        if (scrub_speed_applies() && scrub_.speed() < 1) blend = std::min(1.0f, float(scrub_steps_ + clock_ / kStep * scrub_.speed()));
+        race_->set_blend(blend);
         step_ns_ += SDL_GetTicksNS() - t0;
     }
 
@@ -5090,6 +5174,7 @@ public:
             draw_song(app, ui, false);
         }
         if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
+        if (!paused_) draw_scrub(ui);
         // Frame times: the work of this frame, and the time from the last frame to this one.
         const Uint64 now = SDL_GetTicksNS();
         const double work = double(now - t0 + step_ns_) / 1e6;
@@ -5528,6 +5613,164 @@ private:
     // Where it opens from: "R3 photo mode" at the top's middle (clear of the race display's corners and its time). It is a button
     // too: a tap or a click on it opens the photo mode (a touch screen has no R3). On a touch screen it reads "Photo mode", a
     // finger's height, just below the on-screen controls at the top's middle (L1, SEL, START, R1).
+    // ---- Replay scrubbing ----
+    bool scrub_possible() const { return race_ && race_->viewing() && race_->replaying() && race_->scrub_possible() && !online_; }
+    bool scrub_speed_applies() const { return scrub_possible() && !replay_paused_ && !scrub_.normal_speed(); }
+    void request_scrub_seek(gt3r::s64 delta_or_target, bool relative) {
+        const u32 last = race_->replay_last_step();
+        const u32 at = scrub_seek_.active() ? scrub_seek_.target() : race_->replay_step();
+        scrub_seek_.request(relative ? gt3r::race::ReplayTransport::relative_target(at, delta_or_target, last)
+                                     : gt3r::race::ReplayTransport::clamp_target(delta_or_target, last));
+    }
+    struct ScrubHost {
+        Race& r;
+        u32 frame() const { return r.replay_step(); }
+        u32 restore_for(u32 target) {
+            if (target < r.replay_step()) r.seek_restart();
+            return r.replay_step();
+        }
+        bool step() { return r.seek_step(); }
+    };
+    // While the replay is held still (or a seek runs): the scrub buttons, the timeline's pointer, the seek's share of this frame.
+    void update_scrub(App& app, const MenuInput& m, double dt) {
+        if (!scrub_possible()) return;
+        scrub_.tick_ui(dt);
+        scrub_preset();
+        scrub_.set_paused(replay_paused_);
+        gt3r::race::ReplayScrubPad p;
+        p.speed = m.pressed(PadButton::Circle);
+        p.back = m.held(PadButton::L2), p.fwd = m.held(PadButton::R2);
+        p.back_pressed = m.pressed(PadButton::L2), p.fwd_pressed = m.pressed(PadButton::R2);
+        p.jump_back = m.pressed(PadButton::L1), p.jump_fwd = m.pressed(PadButton::R1);
+        const gt3r::race::ReplayScrubAction a = scrub_controls_.update(p, true, dt);
+        if (a.cycle_speed) scrub_.cycle_speed();
+        if (a.seek) request_scrub_seek(a.seek, true);
+        if (timeline_.shown()) {
+            using K = gt3r::PointerInput::Action::Kind;
+            using H = gt3r::ReplayTimeline::Hit;
+            const u32 last = race_->replay_last_step();
+            for (const gt3r::PointerInput::Action& pa : app.pointer()) {
+                float frac = 0;
+                if (pa.kind == K::Click) {
+                    switch (timeline_.hit(pa.x, pa.y, &frac)) {
+                    case H::Track: request_scrub_seek(gt3r::race::ReplayTransport::fraction_to_tick(frac, last), false); break;
+                    case H::Play: set_replay_held(false); break;
+                    case H::Speed: scrub_.cycle_speed(); break;
+                    case H::BackJump: request_scrub_seek(-gt3r::s64(gt3r::race::ReplayTransport::kJumpTicks), true); break;
+                    case H::FwdJump: request_scrub_seek(gt3r::race::ReplayTransport::kJumpTicks, true); break;
+                    case H::BackFrame: request_scrub_seek(-1, true); break;
+                    case H::FwdFrame: request_scrub_seek(1, true); break;
+                    default: break;
+                    }
+                } else if (pa.kind == K::Drag && (scrub_.dragging() || timeline_.hit(pa.sx, pa.sy) == H::Track)) {
+                    scrub_.begin_drag();
+                    request_scrub_seek(gt3r::race::ReplayTransport::fraction_to_tick(timeline_.fraction_at(pa.x), last), false);
+                } else if (pa.kind == K::DragEnd && scrub_.dragging()) {
+                    scrub_.end_drag();
+                } else if (pa.kind == K::Wheel && timeline_.hit(pa.x, pa.y) != H::None) {
+                    request_scrub_seek(pa.wheel > 0 ? 1 : -1, true);
+                }
+            }
+        }
+        if (scrub_seek_.active()) {
+            ScrubHost host{*race_};
+            scrub_seek_.run(host);
+            race_->set_blend(1.0f);
+        }
+    }
+    void set_replay_held(bool held) {
+        replay_paused_ = held;
+        race_->pause_sound(replay_paused_ || !scrub_.normal_speed());
+    }
+    // The timeline while the replay is held still or a seek runs; the speed's tag while it plays at another speed than 1x.
+    void draw_scrub(Ui& ui) {
+        const bool held = replay_paused_ || scrub_seek_.active();
+        if (!scrub_possible() || (!held && scrub_.normal_speed())) return timeline_.forget();
+        // (the sound held while the replay plays at another speed; heard again at 1x)
+        if (!held && scrub_quiet_ != !scrub_.normal_speed()) scrub_quiet_ = !scrub_.normal_speed(), race_->pause_sound(scrub_quiet_);
+        if (!held) {
+            timeline_.forget();
+            return timeline_.draw_speed(ui, scrub_.speed_label());
+        }
+        gt3r::ReplayTimelineView v;
+        v.frames = race_->replay_last_step();
+        v.frame = std::min(race_->replay_step(), v.frames);
+        v.hz = 60.0;
+        v.paused = true;
+        if (!scrub_.normal_speed()) v.speed = scrub_.speed_label();
+        v.seeking = scrub_seek_.active();
+        v.seek_target = scrub_seek_.target();
+        v.seek_progress = scrub_seek_.progress(v.frame);
+        // (Select's own "resume" line, the game's, is under the bar: the bar stands above it)
+        v.hint = "{L2}{R2} Step a frame   {L1}{R1} Jump 5 s   {Circle} Speed";
+        const gt3r::UiRect safe = ui.safe();
+        gt3r::UiRect above = safe;
+        above.h = std::max(0.0f, std::min(safe.bottom(), ui.height() * 0.89f) - safe.y);
+        const bool touch = ui.touch();
+        ui.set_layout(ui.width(), ui.height(), above, touch || scrub_touch_);
+        timeline_.draw(ui, v);
+        ui.set_layout(ui.width(), ui.height(), safe, touch);
+    }
+    // Screenshots: the scrub= preset's actions at their frames of the replay.
+    void scrub_preset() {
+        if (setup_.scrub.empty() || !scrub_possible()) return;
+        ++scrub_frames_;
+        size_t i = 0;
+        while (i < setup_.scrub.size()) {
+            const size_t j = std::min(setup_.scrub.find('/', i), setup_.scrub.size());
+            const std::string item = setup_.scrub.substr(i, j - i);
+            i = j + 1;
+            const size_t c = item.find(':');
+            if (c == std::string::npos || std::atoi(item.c_str()) != scrub_frames_) continue;
+            const std::string act = item.substr(c + 1);
+            if (act == "pause") set_replay_held(true);
+            else if (act == "play") set_replay_held(false);
+            else if (act == "speed") scrub_.cycle_speed();
+            else if (act == "touch") scrub_touch_ = true;
+            else if (act.rfind("seek", 0) == 0) request_scrub_seek(std::atoi(act.c_str() + 4), false);
+        }
+    }
+    // `scrub_check=1`: the replay played through unseen (each step's cars and count kept), then seeks back and on, each checked
+    // against it; a log line gives the first seek apart or that every one is equal.
+    bool scrub_check_due() const { return setup_.scrub_check && !scrub_checked_ && scrub_possible(); }
+    void scrub_check() {
+        scrub_checked_ = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        const u32 last = race_->replay_last_step();
+        std::vector<std::pair<u64, u64>> want;
+        want.reserve(last + 1);
+        ScrubHost host{*race_};
+        host.restore_for(0);
+        want.emplace_back(race_->shown_hash(), race_->replay_count_hash());
+        while (race_->replay_step() < last && race_->seek_step()) want.emplace_back(race_->shown_hash(), race_->replay_count_hash());
+        const double through_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        const int end_laps = race_->replay_laps_done(0);
+        if (want.size() != size_t(last) + 1) {
+            LOG_WARN("Drive: replay seek check: the replay ran %zu of its %u steps", want.size(), last + 1);
+            return;
+        }
+        const u32 targets[] = {last - std::min<u32>(last, 10), last / 3, 5, last / 2, last * 2 / 3, last * 2 / 3 - 1, 0, last, last / 4};
+        size_t n = 0;
+        for (const u32 t : targets) {
+            gt3r::race::ReplaySeek seek;
+            seek.request(t);
+            gt3r::race::ReplaySeek::Result r;
+            do r = seek.run(host, 1.0);
+            while (r == gt3r::race::ReplaySeek::Result::Working);
+            const u32 at = race_->replay_step();
+            const std::pair<u64, u64> got{race_->shown_hash(), race_->replay_count_hash()};
+            ++n;
+            if (at != t || got != want[t]) {
+                LOG_WARN("Drive: replay seek check: the seek to step %u of %u is apart (at %u, cars %s, laps %s)", t, last, at,
+                         got.first == want[t].first ? "equal" : "apart", got.second == want[t].second ? "equal" : "apart");
+                return;
+            }
+        }
+        LOG_INFO("Drive: replay seek check: %zu seeks back and on in %u steps (%.1f s through; the first car's laps at the end %d), every "
+                 "car's state and the laps, places and lap times equal to the replay played through",
+                 n, last + 1, through_s, end_laps);
+    }
+
     void draw_free_photo_hint(const App& app, Ui& ui) const {
         const bool touch = app.touch_ui();
         const std::string hint = touch ? std::string("Photo mode") : Ui::expand_prompts("{R3} photo mode");
@@ -7340,6 +7583,17 @@ private:
     bool touch_look_ = false; // a finger on the on-screen controls' open screen looks around (read_controls)
     bool attract_ = false; // a recorded race the title's time-out plays (RaceStart::attract)
     bool replay_paused_ = false; // a replay held still (Select)
+    // Replay scrubbing (the engine's race/replay_scrub.h, app/replay_timeline.h): while a replay is held still, L2 / R2 a step
+    // back / on, L1 / R1 5 s, Circle the speed, the timeline's pointer and buttons; a seek runs a share each frame.
+    gt3r::race::ReplayTransport scrub_;
+    gt3r::race::ReplayScrubControls scrub_controls_;
+    gt3r::race::ReplaySeek scrub_seek_;
+    gt3r::ReplayTimeline timeline_;
+    double scrub_steps_ = 0;   // the speed's part of a step carried to the next frame
+    bool scrub_quiet_ = false; // the replay's sound held for the speed
+    int scrub_frames_ = 0;     // (the scrub= preset's frames)
+    bool scrub_touch_ = false; // (the scrub= preset's touch layout)
+    bool scrub_checked_ = false;
     std::unique_ptr<RacePhotoPause> photo_; // the photo pause (Select in the Replay Theater and the photo drive)
     mutable gt3r::UiRect free_photo_hint_; // where its hint was drawn this frame (none: not shown)
     std::unique_ptr<RaceFreePhoto> free_photo_; // ours: the free photo mode (R3 from a held replay, the photo pause, the race's pause)
