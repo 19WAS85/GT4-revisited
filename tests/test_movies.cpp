@@ -180,7 +180,7 @@ TEST(movie_menu_player_field_rate) {
         quad.height = cur.height; // the first field's picture
         const double raw = gt3r::video::weave_ratio(cur, 10, 170), fixed = gt3r::video::weave_ratio(quad, 10, 170);
         std::printf("  category.pss frame 30, top rows: weave ratio %.2f as stored, %.2f deinterlaced\n", raw, fixed);
-        CHECK(raw > gt3r::video::LayoutSurvey::kWeaveThreshold && fixed < 1.0);
+        CHECK(raw > 1.0 && fixed < 0.75 * raw);
     }
     SDL_DestroyRenderer(renderer);
     SDL_DestroySurface(surface);

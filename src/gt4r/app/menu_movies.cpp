@@ -95,6 +95,8 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
                 m->player.set_field_layout(stacked ? gt3r::video::FieldLayout::Stacked : gt3r::video::FieldLayout::Woven);
                 m->player.set_frame_rate(menu::movie_frame_rate(root_));
                 const float volume = s.audio ? volume_ : 0.0f;
+                LOG_INFO("Menu movie %s: %s, %.2f pictures a second", path.c_str(),
+                         stacked ? "two fields a frame (interlace 1)" : "whole frames (interlace 0)", menu::movie_frame_rate(root_));
                 if (s.repeat) m->player.start_loop([this, path] { return gt4r::open_movie(vfs_, path); }, volume);
                 else m->player.start(gt4r::open_movie(vfs_, path), volume);
             } catch (const std::exception& e) {
