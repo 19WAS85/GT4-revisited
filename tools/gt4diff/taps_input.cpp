@@ -440,7 +440,7 @@ void add_taps_input(Taps& taps) {
               }});
     taps.add({0x3484D0, "input: hud", car_state, [](TapCall& t) { rules::pad_hud(t.car, frame_at(t.ee, u32(t.ee.a(1)))); }});
     taps.add({0x3481D8, "input: clutch", car_a0,
-              [](TapCall& t) { rules::pad_clutch(t.car, frame_at(t.ee, u32(t.ee.a(1))), u8(t.ee.a(2))); }});
+              [](TapCall& t) { rules::pad_clutch(t.car, frame_at(t.ee, u32(t.ee.a(1))), u8(t.ee.a(2)), false); }});
     taps.add({0x348368, "input: one-speed clutch", car_state, [](TapCall& t) { rules::one_speed_clutch(t.car); }});
     taps.add({0x35BFE8, "input: pit answer", car_a0, [](TapCall& t) {
                   rules::PadFrame fr;

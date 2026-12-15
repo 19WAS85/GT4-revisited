@@ -7,6 +7,7 @@
 #include "gt4r/app/updates.h"
 
 #include "gt4r/input/player_controls.h"
+#include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
 
 #include "app/button_prompts.h"
@@ -292,6 +293,7 @@ bool App::init(int argc, char** argv) {
         renderer_ = gpu_->renderer2d();
         gpu_->warm_pipelines();
         gt4_pipelines_.start(*gpu_);
+        prepare_rendering_passes();
         if (!run_.windowless) gt3r::platform::keep_composited(window_); // (macOS: no switching between the display's two ways of showing a full screen)
     } else {
         if (use_gpu) LOG_WARN("3D drawing is not available; continuing with the 2D screens only");
@@ -491,6 +493,7 @@ db::SpecDb* App::db() {
                     const std::shared_ptr<const gt3r::CoreImage> image = disc_->program_image();
                     const menu::ProgramTables names = menu::ProgramTables::of(image);
                     db_->set_names(names.makers, names.tuners, names.countries); // (the mods' makers numbered after them)
+                    db_->set_dealer_lists(menu::dealer_lists_file(disc_->info().region)); // (the Mods page's dealer warnings)
                 } catch (const std::exception& e) {
                     LOG_WARN("Car makers: %s", e.what());
                 }
@@ -699,6 +702,7 @@ SDL_AppResult App::iterate() {
         }
     }
     frame_time_ns_ += Uint64(dt * 1e9);
+    if (sound_) sound_->update();
     // A frame that came long after the last one ended: the time went outside the frame's work.
     if (end_ticks_ && double(now - end_ticks_) / 1e6 > 250) LOG_WARN("Frame %d: %.0f ms between frames", frame_, double(now - end_ticks_) / 1e6);
 

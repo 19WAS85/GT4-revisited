@@ -948,7 +948,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             c.control = in.computer ? gt3r::s8(in.control) : 0;
             ex::PadFrame e;
             e.flags = f.flags, e.kind = f.kind == 6 && !prologue_ ? 4 : f.kind, e.shift = f.shift, e.steer = f.steer, e.throttle = f.throttle;
-            e.brake = f.brake, e.back = f.back, e.third = f.third;
+            e.brake = f.brake, e.back = f.back, e.third = f.third, e.clutch = f.clutch;
             if (in.computer || (prologue_ && c.driver_kind == 1)) { // (a player's car its driver brings to the line: 0x3DED50)
                 if (prologue_) prologue::pad_watched(c, e, *prologue_, prologue_cars_[i].special_row);
                 computer_outputs();

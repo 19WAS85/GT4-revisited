@@ -19,14 +19,32 @@ struct SunParams;
 
 namespace gt4r::race {
 
-// The player's choices ([video] of config.ini): heat_haze = on | off (default off: sharp
-// pictures show its lenses slide), replay_vignette, replay_trail = on | off (default on: the game's own
-// picture), depth_of_field = off | standard | high.
+// The player's choices ([video] of config.ini):
+//   heat_haze = on | off (default off: sharp pictures show its lenses slide)
+//   replay_vignette = on | off (default on)
+//   replay_trail = off | trail | on (default on): trail, the trail as the game draws it; on, with Full lighting a
+//       shutter blur from each pixel's motion in its place, else the trail
+//   depth_of_field = off | standard | high (default high); with Full lighting drawn as a bokeh depth of field
+//   lighting_shading = original | hdr | full (default original)
+//   tire_spray = original | volumetric (default original)
 struct ReplayEffectSettings {
     bool haze = false, vignette = true, trail = true;
+    enum class MotionBlur { Off, Trail, Shutter } motion_blur = MotionBlur::Shutter;
     enum class DepthOfField { Off, Standard, High } depth_of_field = DepthOfField::High;
+    enum class LightingShading { Original, Hdr, Full } lighting_shading = LightingShading::Original;
+    enum class TireSpray { Original, Volumetric } tire_spray = TireSpray::Original;
     bool operator==(const ReplayEffectSettings&) const = default;
     static ReplayEffectSettings load(const gt3r::IniDocument& config);
+
+    bool use_hdr() const { return lighting_shading != LightingShading::Original; }
+    bool use_full_lighting() const { return lighting_shading == LightingShading::Full; }
+    bool use_volumetric_spray() const { return tire_spray == TireSpray::Volumetric; }
+    bool use_ps2_trail() const {
+        return motion_blur == MotionBlur::Trail || (motion_blur == MotionBlur::Shutter && !use_full_lighting());
+    }
+    bool use_shutter_blur() const { return use_full_lighting() && motion_blur == MotionBlur::Shutter; }
+    // The engine's optional passes draw them (GpuContext::prepare_cinema builds their pipelines).
+    bool use_engine_passes() const { return use_hdr() || use_volumetric_spray(); }
 };
 // As config.ini's words, for the log: "heat_haze off, replay_vignette on, replay_trail on, depth_of_field high".
 std::string describe(const ReplayEffectSettings& s);

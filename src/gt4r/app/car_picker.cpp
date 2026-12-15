@@ -73,7 +73,7 @@ std::shared_ptr<CarCatalog> CarCatalog::of(App& app) {
     } else {
         // Prologue's: the database's names in the disc's language as its menus show them (its American ones have gaps), no makers'
         // (its menus list the cars themselves).
-        const std::string language = app.disc() && app.disc()->info().region == "tw" ? "big5" : "japanese";
+        const std::string language = db::prologue_names_language(app.disc() ? app.disc()->info().region : std::string());
         const db::Table* names = sdb->table("CAR_NAME_" + language);
         const db::Strings* pool = sdb->strings(language + "_StrDB");
         for (const db::CarEntry& e : sdb->cars()) {

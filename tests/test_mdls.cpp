@@ -14,6 +14,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <string>
 
 using namespace gt4r;
 
@@ -311,6 +315,21 @@ TEST(course_container_reads) {
     CHECK(course::scenery_multiply_fix(env) == 128);
     putf(env, 0x3C, 3.0f);
     CHECK(course::scenery_multiply_fix(env) == 255);
+    // The smoke picture's division (Env0 +0x914 / +0x91C): the larger divisor, each 1 under 1 or over 64; 1 without them.
+    CHECK(course::smoke_picture_division({}) == 1 && course::smoke_picture_division(env) == 1);
+    Bytes smoke_env(0x920, 0);
+    std::memcpy(smoke_env.data(), "Env0", 4);
+    CHECK(course::smoke_picture_division(smoke_env) == 1);
+    put32(smoke_env, 0x914, 2), put32(smoke_env, 0x91C, 2);
+    CHECK(course::smoke_picture_division(smoke_env) == 2);
+    put32(smoke_env, 0x914, 0x3F800000), put32(smoke_env, 0x91C, 4); // (a stored 1.0f counts as 1)
+    CHECK(course::smoke_picture_division(smoke_env) == 4);
+    put32(smoke_env, 0x91C, u32(-3));
+    CHECK(course::smoke_picture_division(smoke_env) == 1);
+    // The smoke's blend (Env0 +0x918): as stored; 0x44 (the normal blend) without it.
+    CHECK(course::smoke_blend({}) == 0x44);
+    put32(smoke_env, 0x918, 0x48);
+    CHECK(course::smoke_blend(smoke_env) == 0x48);
     const gt3r::scene::Model m = course::build_course_model(file);
     CHECK(m.meshes.size() == 1 && m.meshes[0].name.compare(0, 6, "world/") == 0);
     CHECK(!course::CourseFile::looks_like_course(set));
@@ -345,6 +364,58 @@ TEST(disc_courses_decode) {
         }
         CHECK(courses == 110 && with_road == courses);
         CHECK(fix127 == 103);
+    }
+}
+
+// The courses with a smaller picture of the tire smoke (Env0 +0x914 / +0x91C over 1, CourseScene::smoke_division): `ss_gion` and
+// `tsukuba_wet` on the Gran Turismo 4 discs, `route5` and `route5r` on Prologue's (its `midfield` holds 1.0f there, read as 1).
+TEST(course_smoke_divisions_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        std::set<std::string> reduced;
+        size_t courses = 0;
+        for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
+            if (e.path.compare(0, 4, "crs/") != 0 || e.path.find('/', 4) != std::string::npos || e.path.find('.') != std::string::npos) continue;
+            const Bytes data = disc->volume().read(e);
+            if (!course::CourseFile::looks_like_course(data)) continue;
+            const course::CourseFile c = course::CourseFile::parse(data);
+            const int d = course::smoke_picture_division(c.section(data, course::kSlotEnv));
+            ++courses;
+            if (d != 1) {
+                CHECK(d == 2);
+                reduced.insert(e.path.substr(4));
+            }
+        }
+        if (!courses) continue;
+        const std::set<std::string> want = disc->info().game == Game::Prologue ? std::set<std::string>{"route5", "route5r"}
+                                                                                : std::set<std::string>{"ss_gion", "tsukuba_wet"};
+        CHECK(reduced == want);
+    }
+}
+
+// The tire smoke's blend (Env0 +0x918, course::smoke_blend): 0x48 (added) on `tsukuba_wet` alone, 0x44 on the rest; Prologue
+// none added, its `midfield` holding 68.0f.
+TEST(course_smoke_blends_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        std::map<std::string, s32> other;
+        std::set<std::string> added;
+        for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
+            if (e.path.compare(0, 4, "crs/") != 0 || e.path.find('/', 4) != std::string::npos || e.path.find('.') != std::string::npos) continue;
+            const Bytes data = disc->volume().read(e);
+            if (!course::CourseFile::looks_like_course(data)) continue;
+            const s32 b = course::smoke_blend(course::CourseFile::parse(data).section(data, course::kSlotEnv));
+            if (b == 0x48) added.insert(e.path.substr(4));
+            else if (b != 0x44) other[e.path.substr(4)] = b;
+        }
+        for (const auto& [name, b] : other) std::printf("  %s: +0x918 = 0x%X\n", name.c_str(), unsigned(b));
+        if (disc->info().game == Game::Prologue) { // (its `midfield` holds 68.0f: the normal blend all the same)
+            CHECK(added.empty());
+            CHECK((other == std::map<std::string, s32>{{"midfield", s32(0x42880000)}}));
+        } else {
+            CHECK(other.empty());
+            CHECK(added == std::set<std::string>{"tsukuba_wet"});
+        }
     }
 }
 

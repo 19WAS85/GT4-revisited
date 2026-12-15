@@ -26,6 +26,7 @@
 #include "gt4r/audio/sound_driver.h"
 #include "gt4r/audio/sound_library.h"
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -65,6 +66,12 @@ public:
     MenuSound(std::shared_ptr<SoundLibrary> library, SoundDriver& driver, StreamPlayer streams = {});
 
     SoundLibrary& library() { return *library_; }
+    // Ours: a group's bank not read yet is read on the library's thread, and its piece starts at the update() after
+    // (the app's, so that a page's music does not hold its frame for the disc); else the bank is read where it is asked
+    // for (the tools and tests).
+    void set_async_banks(bool on) { async_banks_ = on; }
+    // Starts the piece whose bank was being read, once it is (each frame, with set_async_banks()).
+    void update();
 
     // --- effects ---
     // Plays the effect of that name; false when the index has none or its bank is missing.
@@ -119,8 +126,11 @@ private:
     bool start(int group, int number, bool restart);
     void stop(bool remember);
     int draw(int count) const;
-    bool active() const { return driver_.music_active() || (!recording_.empty() && (!recordings_.playing || recordings_.playing())); }
-    int number() const { return recording_.empty() ? driver_.music_number() : recording_number_; }
+    bool active() const {
+        return pending_ || driver_.music_active() || (!recording_.empty() && (!recordings_.playing || recordings_.playing()));
+    }
+    int number() const { return pending_ ? pending_->number : recording_.empty() ? driver_.music_number() : recording_number_; }
+    void play_piece(const MusicBank& bank, int number);
     float recording_level() const;
 
     std::shared_ptr<SoundLibrary> library_;
@@ -135,6 +145,14 @@ private:
     float music_option_ = 115.0f / 128.0f, effect_option_ = 115.0f / 128.0f;
     mutable u32 random_ = 0x2545F491;
     Played last_;
+    bool async_banks_ = false;
+    struct Pending { // a piece waiting for its bank (set_async_banks)
+        std::string file;
+        int number = 0;
+        float fade = 0;             // a fade_in_music()'s seconds, applied as it starts
+        std::atomic<int> state{0}; // 1: read, 2: not on the disc
+    };
+    std::shared_ptr<Pending> pending_;
 };
 
 } // namespace gt4r::audio
