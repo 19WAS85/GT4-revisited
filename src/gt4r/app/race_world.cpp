@@ -2161,6 +2161,9 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     s.wet_at = m.items.size();
     // (Everything so far gets the frame's second multiply, Env0 +0x3C; the road's reflection too, below; not the cars.)
     race::scenery_multiply(m.items, 0, s.wet_at, course_->scenery_fix());
+    // (Ours: the course's cut-outs, its fences, trees and crowds, by alpha-to-coverage where the view has MSAA: DrawItem::alpha_coverage.
+    // Not the cars', whose alpha is their reflectivity.)
+    for (size_t k = 0; k < s.wet_at; ++k) m.items[k].alpha_coverage = true;
     const size_t n = cars_hidden_ ? 0 : std::min(cars.size(), car_visuals_.size());
     bool skip_headlamp_pool = false;
     bool skip_cast_shadow = false;
