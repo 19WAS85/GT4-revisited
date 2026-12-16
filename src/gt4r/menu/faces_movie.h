@@ -27,6 +27,11 @@ MovieFaceSettings movie_face_settings(const Widget& face);
 // "main_pal" for the UK), "preview" when the configuration has none.
 std::string movie_path(const std::string& root, const std::string& name);
 
+// Pictures a second a movie face shows: the program takes the next decoded picture every second
+// refresh of the TV picture (0x1FE018, from the menu's update), whatever the stream's frame rate
+// or timestamps say. So 30000/1001 on NTSC and 25 on PAL (`main_pal`, the UK's).
+double movie_frame_rate(const std::string& root);
+
 // The still the program has for a movie in mpeg/<root>/course.ipic (MMovieFace::loadIpic("course")).
 std::string movie_stills_path(const std::string& root);
 

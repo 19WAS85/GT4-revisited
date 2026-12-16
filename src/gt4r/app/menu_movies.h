@@ -52,6 +52,7 @@ private:
     struct Playing {
         std::weak_ptr<script::Heap> face;
         std::string name;
+        bool stacked = true; // the frames hold their fields as halves (`interlace`, or a film)
         gt3r::video::MoviePlayer player;
         bool finish_told = false, seen = false, failed = false;
         long shown = -1; // the picture shown the last time

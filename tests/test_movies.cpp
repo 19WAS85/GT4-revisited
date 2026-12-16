@@ -4,7 +4,12 @@
 #include "test_framework.h"
 
 #include "gt4r/formats/movie_tracks.h"
+#include "gt4r/menu/faces_movie.h"
+#include "video/movie_player.h"
 #include "vfs/vfs.h"
+
+#include <SDL3/SDL_render.h>
+#include <SDL3/SDL_surface.h>
 
 #include <cmath>
 #include <cstring>
@@ -90,5 +95,94 @@ TEST(movie_opening_sound_one_track) {
         CHECK(rough < 0.1);
         CHECK(rough_both > 0.3);
     }
+    if (!tried) SKIP("no GT4 disc");
+}
+
+// The rate a movie face shows pictures at: the program's one picture every second refresh of the
+// TV picture, NTSC's or PAL's, whatever the stream says.
+TEST(movie_face_frame_rate) {
+    CHECK(std::fabs(menu::movie_frame_rate("main") - 30000.0 / 1001.0) < 1e-9);
+    CHECK(std::fabs(menu::movie_frame_rate("prologue") - 30000.0 / 1001.0) < 1e-9);
+    CHECK(std::fabs(menu::movie_frame_rate("main_pal") - 25.0) < 1e-9);
+}
+
+// Menu movies through the engine's player as the faces play them: two fields a frame from the
+// first picture (the letterboxed course films and the opening, whose middle rows are flat, too),
+// one picture every second refresh at 60 Hz (High Speed Ring's stream says 25 fps), and the
+// category page's woven quadrants without combing.
+TEST(movie_menu_player_field_rate) {
+    if (test::discs().empty()) SKIP("no disc");
+    bool tried = false;
+    SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* renderer = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+    CHECK(renderer != nullptr);
+    if (!renderer) {
+        if (surface) SDL_DestroySurface(surface);
+        return;
+    }
+    for (const auto& disc : test::discs()) {
+        gt3r::Vfs vfs(&disc->volume());
+        if (!vfs.exists("mpeg/main/highspeedring.pss")) continue;
+        tried = true;
+        using gt3r::video::FieldLayout;
+        struct Case {
+            const char* path;
+            FieldLayout layout;
+        };
+        const Case cases[] = {
+            {"mpeg/main/highspeedring.pss", FieldLayout::Stacked}, {"mpeg/main/grandvalley.pss", FieldLayout::Stacked},
+            {"mpeg/main/mini.pss", FieldLayout::Stacked},         {"mpeg/main/opening_us.pss", FieldLayout::Stacked},
+            {"mpeg/main/category.pss", FieldLayout::Woven},
+        };
+        const double rate = menu::movie_frame_rate("main");
+        for (const Case& c : cases) {
+            if (!vfs.exists(c.path)) continue;
+            gt3r::video::MoviePlayer p;
+            u64 now = 1'000'000'000;
+            p.set_time_source([&now] { return now; });
+            p.set_field_layout(c.layout);
+            p.set_frame_rate(rate);
+            p.start(open_movie(vfs, c.path), 0.0f);
+            CHECK(p.field_split());
+            CHECK(p.wait_for_frame(5.0));
+            int first_fields = 0, second_fields = 0, uploaded = 0, off = 0;
+            for (int k = 0; k < 30; ++k) {
+                now = 1'000'000'000 + u64(std::llround((0.0005 + k / 60.0) * 1e9));
+                p.wait_for_frame(2.0);
+                if (p.update(renderer)) ++uploaded;
+                float tw = 0, th = 0;
+                SDL_GetTextureSize(p.texture(), &tw, &th);
+                SDL_FRect src{}, dst{};
+                p.picture_rects(SDL_FRect{0, 0, 640, 448}, src, dst);
+                off += int(th) != 896 || int(src.h) != 448 || int(src.y) != (p.second_field() ? 448 : 0);
+                (p.second_field() ? second_fields : first_fields)++;
+            }
+            std::printf("  %s: %.2f fps (stream %.2f), %d pictures, %d first + %d second fields in 30 refreshes\n", c.path,
+                        p.frame_rate(), p.info().frame_rate, uploaded, first_fields, second_fields);
+            CHECK(off == 0 && uploaded >= 14 && first_fields >= 14 && second_fields >= 14);
+        }
+
+        // The category page's quadrants are woven: taken apart and deinterlaced, the rows of the top-left
+        // quadrant (frame 30) alternate far less than the frame's own.
+        auto cat = open_movie(vfs, "mpeg/main/category.pss");
+        gt3r::video::Frame prev, cur, next;
+        for (int i = 0; i <= 31; ++i) {
+            prev = std::move(cur);
+            cur = std::move(next);
+            CHECK(cat->next_frame(next));
+        }
+        gt3r::video::Frame up, uc, un, out;
+        gt3r::video::unweave_fields(prev, up);
+        gt3r::video::unweave_fields(cur, uc);
+        gt3r::video::unweave_fields(next, un);
+        gt3r::video::deinterlace_fields(up, uc, un, out);
+        gt3r::video::Frame quad = out;
+        quad.height = cur.height; // the first field's picture
+        const double raw = gt3r::video::weave_ratio(cur, 10, 170), fixed = gt3r::video::weave_ratio(quad, 10, 170);
+        std::printf("  category.pss frame 30, top rows: weave ratio %.2f as stored, %.2f deinterlaced\n", raw, fixed);
+        CHECK(raw > 1.0 && fixed < 0.75 * raw);
+    }
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroySurface(surface);
     if (!tried) SKIP("no GT4 disc");
 }
