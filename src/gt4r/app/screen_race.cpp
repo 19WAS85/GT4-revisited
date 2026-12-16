@@ -4726,6 +4726,7 @@ public:
         LOG_INFO("Camera editor: %s, %s with %s", editor_->camera().name.c_str(), setup_.course.c_str(), setup_.car.c_str());
     }
     ~RaceScreen() override {
+        if (race_) finish_export(app_, true); // (a screen gone mid-export: what was written is kept; sound, pacing back)
         feedback_.stop(app_.input(), 0);
         report();
     }
@@ -5993,9 +5994,9 @@ private:
         if (song_sound && s.sound && s.music) song_sound->set_replay_song(export_song_index()); // (the song chosen to start with)
         race_->restart_replay();
         if (song_sound) song_sound->set_replay_song(std::nullopt);
-        if (!race_->replaying()) {
+        if (!race_->replaying()) { // (it could not be played again: no video)
             race_->set_export_dive(std::nullopt);
-            e->finish(true);
+            race_->post_notice(e->discard());
             return;
         }
         race_->world().set_export_size(s.width(), s.height);
