@@ -287,6 +287,7 @@ struct RaceWorld::Impl {
     std::vector<u8> prev_car_valid;
     std::vector<std::pair<float, size_t>> near_lamps;
     bool vol_spray_active = false;
+    bool vol_spray_course = false; // true only on wet/rain or loose (dirt/snow) courses
 };
 
 namespace {
@@ -345,7 +346,13 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
     std::map<std::string, size_t> job_of;
     std::vector<std::pair<const db::CarEntry*, std::string>> entries; // each entry's car and its visual's key
     // The open bodies (car/open/<model>): by the race's cars, its course's surface and the split screen (race::open_body).
-    const bool dirt_course = !app.db()->prologue() && race::course_start(*app.db(), setup.course).kind == 2;
+    const int course_kind = !app.db()->prologue() ? race::course_start(*app.db(), setup.course).kind : 0;
+    const bool dirt_course = course_kind == 2;
+    const bool wet_course = setup.course.find("wet") != std::string::npos || setup.course.find("rain") != std::string::npos;
+    m.vol_spray_course = wet_course || course_kind == 2 || course_kind == 3 ||
+                         setup.course.find("dirt") != std::string::npos || setup.course.find("snow") != std::string::npos ||
+                         setup.course.find("ice") != std::string::npos || setup.course.find("canyon") != std::string::npos ||
+                         setup.course.find("tahiti") != std::string::npos || setup.course.find("chamonix") != std::string::npos;
     const bool showroom_wheels = app.video().showroom_wheels; // ([video] showroom_wheels)
     // The cars whose showroom wheels keep their own texture (Developer tools' Car wheel texture choice, in the save folder).
     const std::vector<std::string> own_rims = showroom_wheels ? settings::load_wheel_choice(app.save_dir()) : std::vector<std::string>{};
@@ -1830,7 +1837,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     if (!m.smoke.loaded()) return;
     bool want_vol_spray = false;
     const bool modern_gpu = app_.gpu() != nullptr && app_.gpu()->cinema_ready();
-    if (modern_gpu && m.vol_spray.loaded()) {
+    if (modern_gpu && m.vol_spray.loaded() && m.vol_spray_course) {
         if (const auto& ce = CachedCinemaEnv::get(); ce.active) {
             want_vol_spray = ce.t4 && !ce.no_spray;
         } else {
@@ -1873,13 +1880,19 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
                 amount = std::max(0.0f, ws.slip - 0.6f) * 1.25f;
                 if (surface != 0) amount = std::max(amount, std::min(0.25f, speed / 120.0f) * (w >= 2 ? 1.0f : 0.5f));
             }
-            m.smoke.emit(contact, surface, amount, light, (w & 1) != 0);
-            if (want_vol_spray) {
+            const bool course_is_wet = setup_.course.find("wet") != std::string::npos || setup_.course.find("rain") != std::string::npos;
+            const int dry_surface = ((surface == 6 || surface >= 12) && !course_is_wet) ? 0 : surface;
+            const bool is_dry_tarmac = (dry_surface == 0 || dry_surface == 1 || (dry_surface >= 7 && dry_surface <= 11));
+            // Let native TyreSmoke handle dry tarmac skids/burnouts; VolumetricSpray handles wet, snow, and dirt.
+            if (!want_vol_spray || is_dry_tarmac) {
+                m.smoke.emit(contact, dry_surface, amount, light, (w & 1) != 0);
+            }
+            if (want_vol_spray && !is_dry_tarmac) {
                 const float cs = std::cos(ws.steer), sn = std::sin(ws.steer);
                 const RVec wfwd = cfwd * cs + cright * sn;
                 const RVec wright = cright * cs - cfwd * sn;
                 m.vol_spray.set_wheel(c, w, contact, cvel, wfwd, wright, radius, speed, ws.slip_speed, ws.slip_angle,
-                                      ws.travel, surface, amount, light);
+                                      ws.travel, dry_surface, amount, light);
             }
         }
         if (want_vol_spray) {
@@ -2319,7 +2332,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
     if (!split && m.particles)
         m.particles->add_items(m.items, pose.view, effects_blend_, lens_.has_value(), env, race::engine_multiplies_picture() ? course_->color_scale() : 1.0f);
-    if (m.smoke.loaded() && !use_vol_spray) {
+    if (m.smoke.loaded() && (!use_vol_spray || m.smoke.live() > 0)) {
         // The puffs after everything else of the scene, facing the camera.
         gt3r::race::TyreSmoke::View sv;
         sv.forward = RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)};

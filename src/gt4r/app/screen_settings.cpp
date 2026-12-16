@@ -354,6 +354,13 @@ private:
             PageRow& ls = rows_.rows.back();
             ls.enabled = cinema_ok;
             if (!note.empty()) ls.tag = note;
+            const bool full_ls = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full";
+            config_row(app, "Ray tracing", "video", "ray_tracing",
+                       {{"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, "off");
+            PageRow& rt = rows_.rows.back();
+            rt.enabled = cinema_ok && full_ls;
+            if (!note.empty()) rt.tag = note;
+            else if (!full_ls) rt.tag = "needs Full lighting";
             config_row(app, "Tire spray & dust", "video", "tire_spray",
                        {{"original", "Original"}, {"volumetric", "Volumetric"}}, "original");
             PageRow& ts = rows_.rows.back();
