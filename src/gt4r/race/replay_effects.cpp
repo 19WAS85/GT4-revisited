@@ -111,6 +111,11 @@ ReplayEffectSettings ReplayEffectSettings::load(const gt3r::IniDocument& config)
     return s;
 }
 
+int ReplayEffectSettings::ray_tracing_mode() const {
+    if (const auto& env = CinemaEnvConfig::get(); env.rt_mode >= 0) return use_full_lighting() || env.tier3 ? env.rt_mode : 0;
+    return rt_mode();
+}
+
 std::string describe(const ReplayEffectSettings& s) {
     using D = ReplayEffectSettings::DepthOfField;
     using M = ReplayEffectSettings::MotionBlur;

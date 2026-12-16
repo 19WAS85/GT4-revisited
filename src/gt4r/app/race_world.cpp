@@ -318,6 +318,8 @@ struct CachedCinemaEnv {
 RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setup), computer_player_(setup.computer_player), impl_(std::make_unique<Impl>()) {
     Impl& m = *impl_;
     render::GpuContext& gpu = *app.gpu();
+    // Ray tracing chosen: the race's models keep the triangles its trees are built from (before any is loaded).
+    gpu.set_ray_tracing(race::ReplayEffectSettings::load(app.config()).ray_tracing_mode() > 0);
     // The course the menus had read and built ahead, or still are; else read and built here.
     const std::unique_ptr<race::CourseJob> ahead = app.course_ahead().take(app.vfs(), setup.course, setup.section);
     std::shared_ptr<const Bytes> course = ahead ? ahead->file() : nullptr;
@@ -2528,6 +2530,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             car.lamps_on = car_visuals_[i]->lamp_level() > 0;
             car.braking = cars[i].brake_lamps;
             car.body_hidden = int(i) == hidden;
+            car.ray_traced = o.cinema.tier3 && o.cinema.rt_mode > 0;
             gt3r::race::add_car_lights(m.cinema_lights, car, o.cinema.night_course, o.cinema.wet_road);
         }
         if (!m.world_lamps_ready) {
