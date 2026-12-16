@@ -5878,6 +5878,7 @@ private:
         bool failed = false;
         int ticks_per_frame = 1, sub = 0, next = 0; // the frame's steps; the step it is at; its next render (in time order)
         float shutter_steps = 0;
+        bool fresh = false; // a frame's picture read: the accumulation to reset before the next frame's first render
         u32 frames = 0, total = 0;
         u64 steps = 0; // the steps whose sound is captured
         Uint64 start_ns = 0;
@@ -6194,6 +6195,10 @@ private:
             if (s.t > 0) break; // (a later step's: in time order, earliest first)
             now.push_back(s);
         }
+        // The last frame's mean kept until this frame's first render is added (the steps before the shutter opens show it:
+        // with an angle under 360 degrees a frame's first steps have no renders, and a render of the step as it is, sharp,
+        // was the preview there).
+        if (!now.empty() && e.fresh) world.reset_accumulation(), e.fresh = false;
         const int first_sample = e.next;
         e.next += int(now.size());
         for (size_t i = 0; i < now.size(); ++i) {
@@ -6228,7 +6233,7 @@ private:
             t2 = SDL_GetTicksNS();
             if (read && !e.mp4.push(u32(w), u32(h), std::move(px))) e.failed = true;
             if (read && !e.failed) ++e.frames;
-            world.reset_accumulation();
+            e.fresh = true; // (the accumulation reset as the next frame's first render is added)
             e.sub = 0, e.next = 0;
         }
         e.render_ns += t1 - t0, e.read_ns += t2 - t1, e.push_ns += SDL_GetTicksNS() - t2;
