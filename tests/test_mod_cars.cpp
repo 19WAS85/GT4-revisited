@@ -123,6 +123,19 @@ TEST(mod_car_file) {
     CHECK(m && m->materials.size() == 1 && m->materials[0].name == "Paint" && m->materials[0].shininess == 16.0f);
     CHECK(m && m->materials[0].reflection_c1 && (*m->materials[0].reflection_c1)[2] == 0.4f);
     CHECK(!db::parse_mod_car(base + "[material.paint]\nreflection = 3\n", &error) && error.find("reflection") != std::string::npos);
+    // [raw.<TABLE>.all] / [raw.<TABLE>.<n>], [car] engine_fits_donor, [model] exhaust & wing.
+    const auto ext = db::parse_mod_car(
+        base + "engine_fits_donor = rx8_03\n"
+               "[model]\nexhaust = 0.45 0.28 -2.15, -0.45 0.28 -2.15 0.05 0.0 -1.0\nwing = 0.0 1.15 -2.02 1.55\n"
+               "[raw.SUSPENSION.all]\n0x34 = 80\n[raw.SUSPENSION.1]\n0x35 = 95\n",
+        &error);
+    CHECK(ext && ext->engine_fits_donor == "rx8_03");
+    CHECK(ext && ext->exhausts.size() == 2 && std::fabs(ext->exhausts[0].pos[0] - 0.45f) < 1e-6f && std::fabs(ext->exhausts[1].dir[0] - 0.05f) < 1e-6f);
+    CHECK(ext && ext->wing && std::fabs(ext->wing->pos[1] - 1.15f) < 1e-6f && std::fabs(ext->wing->width - 1.55f) < 1e-6f);
+    CHECK(ext && ext->pokes.size() == 2 && ext->pokes[0].row == -2 && ext->pokes[1].row == 1);
+    CHECK(!db::parse_mod_car(base + "[raw.SUSPENSION.bad]\n0x34 = 80\n", &error));
+    CHECK(!db::parse_mod_car(base + "[model]\nexhaust = 1 2\n", &error));
+    CHECK(!db::parse_mod_car(base + "[model]\nwing = 0 1 -2 0\n", &error));
     // A row's id is the label's, whatever else is loaded.
     CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) == db::mod_row_id("a", "GENERIC_CAR", 0));
     CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) != db::mod_row_id("b", "GENERIC_CAR", 0));

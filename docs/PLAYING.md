@@ -376,6 +376,7 @@ price = 31500                ; credits (the donor's when left out)
 category = tuning            ; normal | racing | tuning | concept
 donor = impreza_wrx_sti_00   ; needed: every part the file leaves out is the donor's (gt4tool car <disc> lists the labels)
 model = rx8_03               ; optional: another car of the disc whose body and paints it has (else the donor's)
+engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/supercharger/intercooler shop fits are used
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 [body]
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
@@ -401,6 +402,8 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
                              ;   of day), each falling back to the others; lower_mm = moves it down
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
+exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
+wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
 reflection = 1
@@ -414,7 +417,8 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
 [raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
 0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
-                             ;   its stock rows: 0x30:u16 = 1000; an error if the donor has no such part as sold
+                             ;   its stock rows (or [raw.<TABLE>.all] / [raw.<TABLE>.<n>] for cloned shop upgrades):
+                             ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
 
 The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,

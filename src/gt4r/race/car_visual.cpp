@@ -412,7 +412,7 @@ render::Vec3 fit_point(const gt3r::BodyFit& f, render::Vec3 p) {
 // any modder-authored LOD 0/1/2 nodes and generates LOD 1/2 automatically for single-LOD high-poly bodies. Its reflection
 // passes are weighed as the model's own paint's are: the course's factors, as GT4 draws a car (weigh_reflections), except a
 // material whose settings give its pass rows of its own ([material.<name>] reflection_c0 / _c1), like a draw's own factors.
-scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::string& name, bool generate_lods, std::vector<SpeedPose>& poses) {
+scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::string& name, bool generate_lods, int spoiler, std::vector<SpeedPose>& poses) {
     gt3r::GlbOptions go;
     go.paint = b.paint;
     go.generate_lods = generate_lods;
@@ -426,8 +426,23 @@ scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::strin
     } catch (const FormatError& e) {
         LOG_WARN("Car %s: %s; using the static body", name.c_str(), e.what());
     }
+    const auto starts_ci = [](std::string_view s, std::string_view prefix) {
+        if (s.size() < prefix.size()) return false;
+        for (size_t i = 0; i < prefix.size(); ++i)
+            if (std::tolower(static_cast<unsigned char>(s[i])) != prefix[i]) return false;
+        return true;
+    };
+    const auto filter_spoiler = [&](scene::Model& model) {
+        auto& ms = model.meshes;
+        ms.erase(std::remove_if(ms.begin(), ms.end(), [&](const scene::Mesh& mesh) {
+            if (spoiler == 0 && starts_ci(mesh.name, "wing_stays")) return true;
+            if (spoiler != 0 && starts_ci(mesh.name, "stock_spoiler")) return true;
+            return false;
+        }), ms.end());
+    };
     const float down = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + b.lower;
-    const auto lower = [down](scene::Model& model) {
+    const auto lower = [&](scene::Model& model) {
+        filter_spoiler(model);
         for (scene::Mesh& mesh : model.meshes) {
             if (mesh.lod < 0) mesh.lod = 0;
             for (scene::Vertex& v : mesh.vertices) v.pos[1] -= down;
@@ -480,12 +495,29 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     // model 0 is drawn before the body at the parts block's place (+0xD0), scaled by half its width
     // (+0xDC) (0x4533A8).
     const int spoiler = opt.wing.empty() ? 0 : 1;
-    if (!opt.wing.empty() && c.info && c.info + 0x58 <= file.size()) {
-        const u32 parts = rd32(file, c.info + 0x50);
-        if (parts && parts + 0xE0 <= file.size()) {
-            float f[4];
-            std::memcpy(f, file.data() + parts + 0xD0, 16);
-            wing_place_ = {f[0], f[1], f[2]}, wing_scale_ = f[3] * 0.5f;
+    if (!opt.wing.empty()) {
+        const ModCarBody* const mb = opt.mod_body.get();
+        const gt3r::BodyFit* const pf = mb ? (mb->fit ? &*mb->fit : (mb->donor_fit ? &*mb->donor_fit : nullptr)) : nullptr;
+        bool have_wing_mount = false;
+        if (mb && mb->glb && mb->wing) {
+            const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mb->lower;
+            wing_place_ = {-mb->wing->pos[0], mb->wing->pos[1] - ground, -mb->wing->pos[2]};
+            wing_scale_ = mb->wing->width * 0.5f;
+            have_wing_mount = true;
+        } else if (c.info && c.info + 0x58 <= file.size()) {
+            const u32 parts = rd32(file, c.info + 0x50);
+            if (parts && parts + 0xE0 <= file.size()) {
+                float f[4];
+                std::memcpy(f, file.data() + parts + 0xD0, 16);
+                wing_place_ = {f[0], f[1], f[2]}, wing_scale_ = f[3] * 0.5f;
+                if (pf) {
+                    wing_place_ = fit_point(*pf, wing_place_);
+                    if (pf->from_width > 0) wing_scale_ *= pf->to_width / pf->from_width;
+                }
+                have_wing_mount = true;
+            }
+        }
+        if (have_wing_mount) {
             mdls::Scene ws;
             ws.resolve_callbacks = true;
             mdls::Converted wing(opt.wing, ws, &shared);
@@ -600,7 +632,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     std::optional<scene::Model> own;
     std::vector<SpeedPose> poses;
     if (mod && mod->glb) try {
-            own = own_body(*mod, spec, name, opt.generate_mod_lods, poses);
+            own = own_body(*mod, spec, name, opt.generate_mod_lods, spoiler, poses);
             moving_.reset(); // (the model's moving parts are its body's)
             if (!poses.empty()) {
                 moving_ = std::make_unique<Moving>();
@@ -1111,15 +1143,29 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         shadow_src_[k] = shadows.build(o, name + "/shadow");
         if (mod && mod->fit) gt3r::fit_body(shadow_src_[k], *mod->fit);
     }
+    const gt3r::BodyFit* const point_fit = mod ? (mod->fit ? &*mod->fit : (mod->donor_fit ? &*mod->donor_fit : nullptr)) : nullptr;
     mounts_ = read_camera_mounts(file);
-    if (mod && mod->fit)
-        for (CameraMount& cm : mounts_) cm.pos = fit_point(*mod->fit, cm.pos);
-    exhausts_ = read_exhaust_ends(file);
-    if (mod && mod->fit)
-        for (ExhaustEnd& e : exhausts_) e.pos = fit_point(*mod->fit, e.pos);
+    if (point_fit)
+        for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
+    if (own && !mod->exhausts.empty()) {
+        const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
+        exhausts_.clear();
+        for (const ModCarBody::ExhaustSpec& es : mod->exhausts) {
+            ExhaustEnd e;
+            e.pos = {-es.pos[0], es.pos[1] - ground, -es.pos[2]};
+            render::Vec3 d{-es.dir[0], es.dir[1], -es.dir[2]};
+            const float len = render::length(d);
+            e.dir = len > 1e-6f ? d * (1.0f / len) : render::Vec3{0, 0, 1};
+            exhausts_.push_back(e);
+        }
+    } else {
+        exhausts_ = read_exhaust_ends(file);
+        if (point_fit)
+            for (ExhaustEnd& e : exhausts_) e.pos = fit_point(*point_fit, e.pos);
+    }
     spark_points_ = read_spark_points(file);
-    if (mod && mod->fit)
-        for (render::Vec3& p : spark_points_) p = fit_point(*mod->fit, p);
+    if (point_fit)
+        for (render::Vec3& p : spark_points_) p = fit_point(*point_fit, p);
     build_driver(file, opt, name);
     // The lamps (info +0x18, +0x20, +0x28; car_lamps.h), a stretched body's moved as it is, a body of its own's
     // where its [lamps] puts them (each list written in place of the model's: car_lamp_list.h), in the body's frame

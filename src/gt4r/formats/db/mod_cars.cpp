@@ -180,8 +180,21 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
     for (const IniDocument::Section& sec : ini.sections()) {
         const std::string sn = to_lower(sec.name);
         std::string raw_table;
+        int raw_row = -1; // -1: stock only, -2: all cloned rows, >= 0: n-th cloned row
         if (sn.rfind("raw.", 0) == 0) {
-            std::string t = sec.name.substr(4);
+            std::string rest = sec.name.substr(4);
+            std::string t = rest;
+            if (const size_t dot = rest.find('.'); dot != std::string::npos) {
+                t = rest.substr(0, dot);
+                const std::string sub = to_lower(rest.substr(dot + 1));
+                if (sub == "all") raw_row = -2;
+                else {
+                    const auto idx = number(sub);
+                    if (!idx || *idx < 0 || *idx != std::floor(*idx) || *idx > 1000)
+                        return fail("[" + sec.name + "]: bad row selector '" + sub + "' (use 'all' or a row index 0, 1, ...)");
+                    raw_row = int(*idx);
+                }
+            }
             for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
             const std::optional<u32> id = table_id_of(t);
             if (!id || *id == 0 || std::find(std::begin(kCloned), std::end(kCloned), *id) == std::end(kCloned))
@@ -212,7 +225,7 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 const auto o = number(off), n = number(v);
                 const char t = type == "u8" ? 'b' : type == "u16" ? 'h' : type == "u32" ? 'i' : type == "f32" ? 'f' : 0;
                 if (!o || !n || !t || *o < 0) return fail("[" + sec.name + "] bad value '" + key_raw + " = " + v + "'");
-                d.pokes.push_back({raw_table, size_t(*o), t, *n});
+                d.pokes.push_back({raw_table, size_t(*o), t, *n, raw_row});
                 continue;
             }
             if (sn == "car") {
@@ -221,6 +234,7 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "maker") d.maker = v;
                 else if (key == "donor") d.donor = v;
                 else if (key == "model") d.body = v;
+                else if (key == "engine_fits_donor") d.engine_fits_donor = v;
                 else if (key == "records") d.records = v;
                 else if (key == "model_name") d.model_name = v;
                 else if (key == "year") set_u16(d.year);
@@ -326,6 +340,38 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "wheel") d.wheel = v;
                 else if (key == "lower_mm") {
                     if (const auto n = num()) d.model_lower_mm = float(*n);
+                } else if (key == "exhaust") {
+                    d.exhausts.clear();
+                    size_t pos = 0;
+                    while (pos <= v.size()) {
+                        size_t sep = v.find_first_of(",;", pos);
+                        if (sep == std::string::npos) sep = v.size();
+                        const std::vector<std::string> ws = words(std::string_view(v).substr(pos, sep - pos));
+                        pos = sep + 1;
+                        if (ws.empty()) continue;
+                        if (ws.size() != 3 && ws.size() != 6)
+                            return fail("[model] exhaust: each end needs 'x y z' or 'x y z dx dy dz'");
+                        float f[6] = {0, 0, 0, 0, 0, -1};
+                        for (size_t i = 0; i < ws.size(); ++i) {
+                            const auto n = number(ws[i]);
+                            if (!n) return fail("[model] exhaust: not a number: '" + ws[i] + "'");
+                            f[i] = float(*n);
+                        }
+                        d.exhausts.push_back({{f[0], f[1], f[2]}, {f[3], f[4], f[5]}});
+                        if (d.exhausts.size() > 16) return fail("[model] exhaust: at most 16 ends");
+                    }
+                    if (d.exhausts.empty()) return fail("[model] exhaust: expected 'x y z [dx dy dz]'");
+                } else if (key == "wing") {
+                    const std::vector<std::string> ws = words(v);
+                    if (ws.size() != 4) return fail("[model] wing: expected 'x y z width'");
+                    float f[4];
+                    for (size_t i = 0; i < 4; ++i) {
+                        const auto n = number(ws[i]);
+                        if (!n) return fail("[model] wing: not a number: '" + ws[i] + "'");
+                        f[i] = float(*n);
+                    }
+                    if (!(f[3] > 0)) return fail("[model] wing: width must be positive");
+                    d.wing = ModCarDef::WingSpec{{f[0], f[1], f[2]}, f[3]};
                 } else known = false;
             } else if (sn.rfind("material.", 0) == 0) {
                 // [material.<name>]: the settings of the body's materials whose names contain <name>
@@ -538,6 +584,24 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             std::memcpy(&e.code, f->data() + 8 + i * 16, 8);
             std::memcpy(e.rest, f->data() + 16 + i * 16, 8);
             fits.push_back(e);
+        }
+    }
+    if (!d.engine_fits_donor.empty()) {
+        const std::optional<u32> ef_id = id_of("GENERIC_CAR", d.engine_fits_donor);
+        if (!ef_id) return fail("[car] engine_fits_donor '" + d.engine_fits_donor + "' is not a car of this disc");
+        auto is_aspiration_table = [](u32 t) {
+            return t == u32(PartTable::NaTune) || t == u32(PartTable::TurbineKit) || t == u32(PartTable::Supercharger) || t == u32(PartTable::Intercooler);
+        };
+        fits.erase(std::remove_if(fits.begin(), fits.end(), [&](const Fit& e) { return is_aspiration_table(u32(e.code >> 32)); }), fits.end());
+        if (const std::optional<Bytes> ef = db.car_file(u64(*ef_id)); ef && ef->size() >= 8) {
+            u64 n = 0;
+            std::memcpy(&n, ef->data(), 8);
+            for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= ef->size(); ++i) {
+                Fit e{};
+                std::memcpy(&e.code, ef->data() + 8 + i * 16, 8);
+                std::memcpy(e.rest, ef->data() + 16 + i * 16, 8);
+                if (is_aspiration_table(u32(e.code >> 32))) fits.push_back(e);
+            }
         }
     }
 
@@ -850,17 +914,26 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         put16(*ge, 0x18, std::min(get16(*ge, 0x18), f)), put16(*ge, 0x1A, std::max(get16(*ge, 0x1A), f)), put16(*ge, 0x1C, f);
     }
 
-    // ---- [raw.*]: on the car's own rows of the table (its stock row first) ----
+    // ---- [raw.*]: on the car's own rows of the table (stock only by default; .all or .<n> for upgrades) ----
     for (const ModCarDef::Poke& p : d.pokes) {
         const u32 t = *table_id_of(p.table);
-        // (a donor sold without such a part, e.g. no differential of its own, has no row to write)
-        if (std::none_of(clones.begin(), clones.end(), [&](const Clone& c) { return c.table == t && c.stock; }))
-            return fail("[raw." + p.table + "]: the donor has no " + p.table + " part as sold");
+        const std::string sec_name = p.row == -1 ? "[raw." + p.table + "]" : p.row == -2 ? "[raw." + p.table + ".all]" : "[raw." + p.table + "." + std::to_string(p.row) + "]";
+        std::vector<Clone*> targets;
+        int idx = 0;
         for (Clone& c : clones) {
-            if (c.table != t || !c.stock) continue;
-            Bytes& b = c.bytes;
+            if (c.table != t) continue;
+            if ((p.row == -1 && c.stock) || p.row == -2 || (p.row >= 0 && idx == p.row)) targets.push_back(&c);
+            ++idx;
+        }
+        if (targets.empty()) {
+            if (p.row == -1) return fail(sec_name + ": the donor has no " + p.table + " part as sold");
+            if (p.row == -2) return fail(sec_name + ": the donor has no " + p.table + " rows");
+            return fail(sec_name + ": row " + std::to_string(p.row) + " is past the " + std::to_string(idx) + " cloned " + p.table + " rows");
+        }
+        for (Clone* cp : targets) {
+            Bytes& b = cp->bytes;
             const size_t need = p.type == 'b' ? 1 : p.type == 'h' ? 2 : 4;
-            if (p.offset + need > b.size()) return fail("[raw." + p.table + "] " + std::to_string(p.offset) + " is past the row's " + std::to_string(b.size()) + " bytes");
+            if (p.offset + need > b.size()) return fail(sec_name + " " + std::to_string(p.offset) + " is past the row's " + std::to_string(b.size()) + " bytes");
             switch (p.type) {
             case 'b': put8(b, p.offset, clamp8(p.value)); break;
             case 'h': put16(b, p.offset, clamp16(p.value)); break;
