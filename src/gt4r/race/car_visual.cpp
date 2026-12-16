@@ -1854,6 +1854,22 @@ bool CarVisual::ground_matrix(const CarState& s, Mat4& out, float lift) const {
     return true;
 }
 
+namespace {
+// A flattened shadow's shear (where the light throws a point a metre up) thrown instead from the point (u, v) of the unit disc
+// of the light's own disc, `radius` (radians) its half-width (ours: a video export's soft shadows).
+render::Vec3 spread_shear(const render::Vec3& shear, float radius, float u, float v) {
+    if (radius <= 0 || (u == 0 && v == 0)) return shear;
+    const render::Vec3 d = render::normalize(render::Vec3{shear.x, -1, shear.z}); // the light's way down
+    render::Vec3 e1 = render::cross(d, render::Vec3{0, 1, 0});
+    e1 = render::length(e1) < 1e-4f ? render::Vec3{1, 0, 0} : render::normalize(e1);
+    const render::Vec3 e2 = render::cross(e1, d);
+    const float t = std::tan(radius);
+    const render::Vec3 d2 = d + (e1 * u + e2 * v) * t;
+    if (d2.y > -0.02f) return shear;
+    return {d2.x / -d2.y, 0, d2.z / -d2.y};
+}
+} // namespace
+
 void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const CarState& s, const CarLight* light,
                                  const ShadowView* view, bool skip_headlamp_pool, bool skip_cast_shadow) const {
     if (!shadow_[0] && !shadow_[1] && !shadow_[2]) return;
@@ -1865,8 +1881,9 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
         // The body's shape flattened onto the road along the light: a point y above the road
         // lands `shear` x y away. (The model's y = 0 is the ride height above the road.)
         const float q = gt3_file_ ? 0.0f : (spec_.ride_height[0] + spec_.ride_height[1]) * 0.5f;
-        auto cast = [&](const render::Vec3& shear, float alpha, const render::GpuModel* model) {
+        auto cast = [&](const render::Vec3& light_shear, float alpha, const render::GpuModel* model, float radius) {
             if (alpha < 0.01f) return;
+            const render::Vec3 shear = view ? spread_shear(light_shear, radius, view->spread_u, view->spread_v) : light_shear;
             const float sx = render::dot(shear, side), sz = render::dot(shear, back);
             Mat4 flat;
             const float drop = shadow_look_.height_drop;
@@ -1880,9 +1897,9 @@ void CarVisual::add_shadow_items(std::vector<render::DrawItem>& items, const Car
             for (const CarLight::Cast& k : light->casts) {
                 const int own = k.type >= 0 && k.type < 4 ? lamp_shadow_of_[size_t(k.type)] : -1;
                 cast(k.shear, shadow_look_.alpha * shadow_look_.light_factor > 0 ? k.alpha / (shadow_look_.alpha * shadow_look_.light_factor) : k.alpha,
-                     own >= 0 ? lamp_shadows_[size_t(own)].get() : shadow_[0].get());
+                     own >= 0 ? lamp_shadows_[size_t(own)].get() : shadow_[0].get(), k.radius);
             }
-        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f, shadow_[0].get());
+        } else cast(shadow_look_.shear, light ? light->shadow : 1.0f, shadow_[0].get(), kSunRadius);
     }
     if (shadow_[1]) {
         render::DrawItem it{shadow_[1].get(), ground, 0};

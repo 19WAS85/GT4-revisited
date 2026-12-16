@@ -491,13 +491,38 @@ public:
         // (DrawOptions::accumulate), and every car at its nearest detail.
         gt3r::render::Mat4 after = gt3r::render::Mat4::identity();
         float jitter_x = 0, jitter_y = 0;
+        // Ours, a video export's render: points of the unit disc for it (0, 0: none). `gloss`: the wet road's reflection tilted
+        // as a rough road spreads it (the mean sharp where things meet the road, spread with their height); `shadow`: where on
+        // the light's own disc the cars' flattened shadows are thrown from; `smoke_depth` (-1 .. 1): the tyre smoke moved
+        // toward or away from the eye, the same on the screen (its cut through the models faded over the renders).
+        float gloss_u = 0, gloss_v = 0, shadow_u = 0, shadow_v = 0, smoke_depth = 0;
         gt3r::render::DrawOptions::Accumulate accumulate = gt3r::render::DrawOptions::Accumulate::Off;
+        // Add only: the picture joins the mean and nothing goes to the screen (DrawOptions::accumulate_quiet): a video export's
+        // renders but the frame's last.
+        bool quiet = false;
+        // A video export's render (screen_race.cpp): its renders' own shutter and lens make the motion blur and the depth of
+        // field, so the passes that fake them are off (the depth of field's, the bokeh one, the shutter blur, the trail).
+        bool video = false;
+        // A video export's renders after its frame's first: the course's animated models keep the pose of the frame's first
+        // render, their draw scripts (the people's and flags' loops) run once a frame as the game's drawing runs them, not once
+        // a render.
+        bool same_frame = false;
+        // A video export's renders between its environment map's updates (every few renders): the cars reflect the map
+        // the last one drew (its scenery fade not stepped again either).
+        bool keep_env = false;
         bool full_detail = false;
         // The wheels drawn still, without their turning pictures or a showroom rim's turned copies (CarVisual::add_items at
         // step 0): the photo's own shutter blurs them, by the cars' places across its time (ours, both photo modes).
         bool still_wheels = true;
     };
     void set_lens(std::optional<Lens> lens) { lens_ = std::move(lens); }
+    // Ours: the soft effects' points (Lens::gloss_u .. smoke_depth) for the `render`-th render of a picture (a video frame's, a
+    // photo's): the renders spread evenly over the unit disc (two additive sequences each, the radius by its square root) and
+    // over -1 .. 1.
+    static void soft_points(Lens& lens, int render);
+    // The main view's picture `width` x `height` whatever the screen's size (0: the screen's own), drawn over a rectangle of its
+    // shape: a video export's frames (screen_race.cpp), read back with read_picture.
+    void set_export_size(int width, int height) { export_width_ = width, export_height_ = height; }
     // The main view's running mean of pictures (the free photo mode's): how many it holds, a new one, its target freed, and the
     // last picture read back (View3D::read_picture).
     int accumulated() const;
@@ -668,6 +693,11 @@ private:
     Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines);
     void draw_view(Ui& ui, gt3r::render::View3D& view3d, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose,
                    const gt3r::render::Mat4& proj, const gt3r::render::Frustum& frustum, const Scene& scene);
+    // Ours, a video export's render: the wet road's reflection items tilted as a rough road would, by the lens's gloss point
+    // (Lens::gloss_u, gloss_v): the sky (items before `sky_end`) turned about the eye, each car's mirrored items (first, end,
+    // its road's height) slid by their depth under its road, the rest by their depth under the road at the eye.
+    void gloss_reflection(std::vector<gt3r::render::DrawItem>& items, size_t sky_end, const std::vector<std::array<float, 3>>& car_mirrors,
+                          const gt3r::render::Vec3& eye) const;
     void build_simulation();
     void arm_bspec(const sim::Program& program);
     // Every car at its nearest level in every view, the mirror and a wet road's reflection too: the free photo mode's, and
@@ -774,6 +804,7 @@ private:
     Uint64 cinema_prev_ns_ = 0;
     float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
+    int export_width_ = 0, export_height_ = 0;
     std::unique_ptr<Impl> impl_;
 };
 

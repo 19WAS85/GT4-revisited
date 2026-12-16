@@ -727,6 +727,16 @@ picture alone as `screenshots/GT4R photo <date> <time>.png` in the data folder. 
 back. On a touch screen: a stick, UP and DOWN, ROLL, MENU, SAVE and BACK, the crosshair to focus, a finger on the picture to
 aim and two to zoom. It is not available in a VR headset.
 
+In the Replay Theater and the photo drive, R3 (or the button at the top) switches between the game's own photo pause and
+this photo mode, and the one last used is the one Select opens next time (Settings' "GT4 photo pause"). Opened in place of
+the photo pause, the replay goes on when it closes; opened over a replay held still, it stays held.
+
+Over a replay, this photo mode's "Video export" button (Triangle with Right on a pad) opens the video export's setup over
+the held replay: the replay camera (Normal or Dive), the size, aspect, frame rate, shutter angle, samples a frame, sound and
+music, and the song the video starts with (heard at half its level while the setup is open). Record plays the replay again
+from its start and writes `videos/GT4R video <date> <time>.mp4` in the data folder; Circle or Start stops it, keeping the
+frames written. Back returns to the photo mode.
+
 ## Known problems
 
 The ones a player meets first:
