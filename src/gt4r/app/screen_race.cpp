@@ -6192,7 +6192,10 @@ private:
         for (int j = e.next; j < samples; ++j) {
             gt3r::race::PhotoSample s = gt3r::race::photo_sample(gt3r::race::photo_sample_in_time(j, samples), samples, shutter);
             s.t += float(behind);
-            if (s.t > 0) break; // (a later step's: in time order, earliest first)
+            // (A later step's: in time order, earliest first. One at the step's end exactly, the shutter's opening, is the
+            // next step's start, the same picture: drawn there unless this step ends the frame, so a step does not show a
+            // frame's first render alone, sharp.)
+            if (s.t > 0 || (s.t == 0 && e.sub + 1 < e.ticks_per_frame)) break;
             now.push_back(s);
         }
         // The last frame's mean kept until this frame's first render is added (the steps before the shutter opens show it:
