@@ -732,10 +732,12 @@ this photo mode, and the one last used is the one Select opens next time (Settin
 the photo pause, the replay goes on when it closes; opened over a replay held still, it stays held.
 
 Over a replay, this photo mode's "Video export" button (Triangle with Right on a pad) opens the video export's setup over
-the held replay: the replay camera (Normal or Dive), the size, aspect, frame rate, shutter angle, samples a frame, sound and
-music, and the song the video starts with (heard at half its level while the setup is open). Record plays the replay again
-from its start and writes `videos/GT4R video <date> <time>.mp4` in the data folder; Circle or Start stops it, keeping the
-frames written. Back returns to the photo mode.
+the held replay: the replay camera (Normal or Dive), output (MP4, or PNG frames with a WAV where there is no MP4 encoder),
+frame rate, size, aspect, shutter angle, samples a frame, reflections a frame, sound and music, and with the music on the
+song the video starts with (L1 / R1 or a tap on the song box's halves; heard at half its level while the setup is open).
+Record plays the replay again from its start and writes `videos/gt4r-video-<date>-<time>.mp4` in the data folder; the
+screen shows each frame as it builds above a progress panel, and Circle, Start or a tap on the panel stops it, keeping the
+frames written. Back returns to the photo mode. The export is the shared engine's (GT3 Revisited's works the same way).
 
 ## Known problems
 

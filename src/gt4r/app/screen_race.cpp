@@ -79,7 +79,7 @@
 #include "gt4r/race/start_rule.h"
 #include "gt4r/app/race_free_photo.h"
 #include "base/file.h"
-#include "formats/mp4_writer.h"
+#include "app/video_export.h"
 #include "platform/render_scale.h"
 #include "gt4r/app/race_photo.h"
 #include "gt4r/photo/film.h"
@@ -3198,16 +3198,9 @@ public:
                     (export_lens_->x != 0 || export_lens_->y != 0) && rect.h > 0) {
                     const gt3r::race::SunParams& env = world_->course().env();
                     const float proj_y = 1.0f / std::tan(pose.fovy(rect.w / rect.h) * 0.5f);
-                    float r = gt3r::race::replay_dof_aperture_radius(kExportFocalMm, pose.f_number, proj_y);
                     const float at = std::max(pose.focus, env.has_env ? env.dof_min_focus : 0.0f);
-                    // (Ours: the replay's blur stops at 8 of the 448-line frame's lines behind the focus (render::dof_layers);
-                    // a lens's grows on to infinity's. The aperture narrowed until infinity's is those 8 lines, as the replay
-                    // shows its background; a shot short of that keeps its lens.)
-                    const float film = 0.001f * kExportFocalMm / std::sqrt(1.0f + 1.333f * 1.333f), f = film * 0.5f * proj_y;
-                    if (at > f) {
-                        const float far_lines = f * f / (std::max(pose.f_number, 0.5f) * (at - f)) / (film / 448.0f);
-                        if (far_lines > kReplayFarBlurLines) r *= kReplayFarBlurLines / far_lines;
-                    }
+                    // (narrowed so the background blurs no more than the replay's own: race::replay_dof_lens_radius)
+                    const float r = gt3r::race::replay_dof_lens_radius(kExportFocalMm, pose.f_number, proj_y, at);
                     const gt3r::race::PhotoLens l = gt3r::race::photo_lens(pose.eye, pose.view, export_lens_->x * r, export_lens_->y * r, at);
                     pose.eye = l.eye, pose.view = l.view;
                     lens.after = l.shear;
@@ -4142,7 +4135,6 @@ private:
     };
     std::optional<ExportLens> export_lens_;
     static constexpr float kExportFocalMm = 24; // (the replay's lens: ReplayEffects' kFocalMm, 0x371CA8)
-    static constexpr float kReplayFarBlurLines = 8; // (the replay's largest blur behind the focus: render::dof_layers' far one)
     race::DriveCamera camera_prev_;
     race::StartCamera start_prev_;
     race::ViewPose tv_prev_;
@@ -4839,7 +4831,7 @@ public:
             // The video export's setup over it (the photo mode kept as it was: back from the setup goes back to it).
             if (export_setup_) {
                 if (!export_source() || !replay_paused_) export_setup_.reset();
-                else return update_export_setup(app, m);
+                else return update_export_setup(app, m, dt);
             }
             // R3 (or its button tapped): Gran Turismo 4's photo pause instead, kept as the setting.
             if (gt4_switch_allowed() && !photo_buttons_hidden() && (m.pressed(PadButton::R3) || free_photo_hint_tapped(app)))
@@ -4859,7 +4851,7 @@ public:
         }
         if (export_setup_) {
             if (!export_source() || !replay_paused_) export_setup_.reset();
-            else return update_export_setup(app, m);
+            else return update_export_setup(app, m, dt);
         }
         if (photo_) return update_photo(app, m, dt);
         if (update_export(app, m)) return;
@@ -5066,12 +5058,14 @@ public:
         int due = online_ ? online_->steps(paced) : std::min(4, int(clock_ / kStep));
         if (due > 0 && !online_) clock_ = due == 4 ? 0 : clock_ - due * double(kStep);
         // (A video of an online race: one step a frame, the frames held to the clock by the recording; video_recorder.h.)
-        // (A replay's video export too: a step a frame, as fast as the frames draw.)
+        // (A replay's video export: a step whenever the last one's renders are drawn, a few a frame at most, as fast as the
+        // frames draw; each step's sound captured after it.)
         const bool filmed = (online_ && app.recording() && online_->phase() == net::NetRace::Phase::Racing) || export_;
-        if (filmed) due = 1;
+        if (filmed) due = !export_ ? 1 : export_->want_step() ? 1 : 0;
         for (int n = 0; n < due; ++n) {
             // (the Race Monitor up: its speed's steps a frame, RaceBase::vf74 0x389A48 with vf30's scale from 0x3D8B00)
             int steps = race_->viewing() ? race_->view().speed() : monitor_ && race_->watched() && !race_->replaying() ? monitor_speed_ : 1;
+            if (export_) steps = 1; // (the video's steps one by one, whatever the replay's speed)
             if (scrub_speed_applies()) { // (ours: the replay at 1/4x .. 4x, the original's x4 set aside meanwhile)
                 scrub_steps_ += scrubber_.transport().speed();
                 steps = int(scrub_steps_);
@@ -5079,6 +5073,10 @@ public:
             }
             for (int k = steps; k-- > 0;) race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
             if (const sim::Session* session = race_->world().session(); session && playing()) feedback_.step(input::car_feel(*session, 0), float(kStep));
+            if (export_) {
+                export_->stepped(app.audio(), race_->replay_done());
+                if (n + 1 == due && due < 8 && export_->want_step()) ++due; // (a step with no renders: the next at once)
+            }
         }
         if (playing()) feedback_.frame(app.input(), 0, input::FeedbackOptions::from(controllers_.port[0], wheel_.wheel), dt);
         else feedback_.stop(app.input(), 0);
@@ -5402,7 +5400,7 @@ public:
         } else if (song_shown_ > 0) {
             draw_song(app, ui, false);
         }
-        if (export_setup_) render_export_setup(ui); // (over the held replay)
+        if (export_setup_) render_export_setup(app, ui); // (over the held replay)
         else if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
         if (!paused_ && !export_setup_) draw_scrub(ui);
         // Frame times: the work of this frame, and the time from the last frame to this one.
@@ -5842,63 +5840,53 @@ private:
         free_photo_held_ = false;
         free_photo_ = std::make_unique<RaceFreePhoto>(app, race_->free_photo_race(), race_->free_photo_from());
     }
-    // ---- Ours: a replay's video export. Its entry is the free photo mode's "Video export" button over a replay held still (a tap
-    // or a click; no pad button): it opens the setup panel over the replay (export_setup_: size, aspect, frame rate, shutter angle, samples, sound,
-    // music; the choices kept in [video_export]); Record plays the replay again from its start, a step a frame with vsync and the
-    // frame limit off (App::set_unpaced). A frame of the video is a 60th or a 30th of a second (one or two steps), built as the
-    // free photo mode builds a photo: `samples` renders, each at its own time while the shutter is open (the angle's share of the
-    // frame, closing at its last step: the cars and the camera between the steps), nudged by its own fraction of a pixel (the
-    // anti-aliasing) and, where the camera asks for the replay's depth of field, through its own point of the camera's aperture
-    // (Race::render_export), each drawn in the step its time falls in. The passes that fake these are off meanwhile
-    // (RaceWorld::Lens::video: the post pass's depth of field, the bokeh one, the shutter blur, Drive's trail), and the showroom
-    // wheels' turned copies (the lens's still wheels). The renders go into the race view's running mean (DrawOptions::accumulate)
-    // at the video's size (RaceWorld::set_export_size), drawn over a rectangle of its shape. The mean is read back and encoded,
-    // with each step's 800 samples of sound captured on the export's clock (AudioEngine::begin_capture: the device silent
-    // meanwhile), to videos/GT4R video <date> <time>.mp4 in the user data folder (the shared engine's formats/mp4_writer.h:
-    // Windows, Android and macOS). A panel shows its progress; Circle or Start stops it, the frames written kept as a playable
-    // video.
-    struct ExportSettings {
-        int height = 1080;
-        bool wide = true;
-        int fps = 30, shutter = 360, samples = 32;
-        bool sound = true, music = true;
-        bool dive = false; // the replay camera: Dive (the director's cameras, cut to the music), else the normal replay's
-        int width() const { return (int(std::lround(double(height) * (wide ? 16.0 / 9.0 : 4.0 / 3.0))) + 1) & ~1; }
+    // ---- Ours: a replay's video export (the shared engine's app/video_export.h: its setup panel, its frames' renders across
+    // the shutter, its MP4 or PNG frames and its sound). Its entry is the free photo mode's "Video export" button over a replay
+    // held still (a tap or a click; on a pad Triangle + Right): the setup panel over the replay (export_setup_; the choices kept
+    // in [video_export], the replay camera Normal or Dive among them); Record plays the replay again from its start, a step at
+    // a time as each step's renders are drawn, with vsync and the frame limit off (App::set_unpaced). Each render is drawn as
+    // the free photo mode draws a photo's (Race::render_export): the cars and the camera between the last two steps at its
+    // time, nudged by its fraction of a pixel and, where the camera asks for the replay's depth of field, through its point of
+    // the camera's aperture. The passes that fake these are off meanwhile (RaceWorld::Lens::video: the post pass's depth of
+    // field, the bokeh one, the shutter blur, Drive's trail), and the showroom wheels' turned copies (the lens's still wheels).
+    // The renders go into the race view's running mean (DrawOptions::accumulate) at the video's size
+    // (RaceWorld::set_export_size), shown over a rectangle of its shape; the sound is captured on the export's clock
+    // (AudioEngine::begin_capture: the device silent meanwhile). The video: videos/gt4r-video-<date>-<time>.mp4 in the user
+    // data folder (PNG frames where there is no MP4 encoder). A panel shows its progress; Circle, Start or a tap on it stops
+    // it, the frames written kept as a playable video.
+    static std::span<const std::string> export_cameras() {
+        static const std::string kCameras[] = {"Normal", "Dive"}; // (Dive: the director's cameras, cut to the music)
+        return kCameras;
+    }
+    struct ExportHost final : gt3r::VideoExportHost {
+        RaceScreen& s;
+        App& app;
+        ExportHost(RaceScreen& s, App& app) : s(s), app(app) {}
+        std::span<const std::string> cameras() const override { return export_cameras(); }
+        bool camera_choosable() const override { return s.race_->dive_available(); } // (Prologue: no Dive)
+        gt3r::UiRect draw_song(Ui& ui, float y) override { return s.render_export_song(ui, y); }
+        void skip_song(int dir) override { s.step_export_song(app, dir); }
+        void menu_sound(Sound k) override {
+            if (audio::AppSound* sound = app.sound())
+                sound->menu().play(k == Sound::Cursor ? "cursor" : k == Sound::Ok ? "ok" : k == Sound::Cancel ? "cancel" : "disable");
+        }
+        void notice(const std::string& text) override { s.race_->post_notice(text); }
+        void settings_changed(const gt3r::VideoExportSettings& v) override {
+            v.save(app.config(), export_cameras());
+            app.save_config();
+        }
     };
-    static constexpr int kExportHeights[] = {480, 720, 1080, 2160};
-    static constexpr size_t kExportQueued = 4;   // (export_frame)
-    static constexpr size_t kExportEnvEvery = 4; // the cars' environment map drawn every this many renders
-    static constexpr int kExportShutters[] = {0, 45, 90, 180, 270, 360};
-    static constexpr int kExportSampleChoices[] = {8, 16, 32, 64};
-    enum ExportRow { kRowCamera, kRowSize, kRowAspect, kRowFps, kRowShutter, kRowSamples, kRowSound, kRowMusic, kRowRecord, kRowBack, kExportRows };
-    struct VideoExport {
-        gt3r::Mp4Writer mp4;
-        std::string path;
-        ExportSettings s;
-        bool failed = false;
-        int ticks_per_frame = 1, sub = 0, next = 0; // the frame's steps; the step it is at; its next render (in time order)
-        float shutter_steps = 0;
-        bool fresh = false; // a frame's picture read: the accumulation to reset before the next frame's first render
-        u32 frames = 0, total = 0;
-        u64 steps = 0; // the steps whose sound is captured
-        Uint64 start_ns = 0;
-        u64 render_ns = 0, read_ns = 0, push_ns = 0; // where the time went (finish_export's log)
-        bool touch = false;                          // the touch UI: its panel says a tap stops it
-    };
-    static int export_index(std::span<const int> list, int v) {
-        const auto it = std::find(list.begin(), list.end(), v);
-        return it == list.end() ? -1 : int(it - list.begin());
+    // The choices before any are kept: on phones and tablets 720p, 16 samples and 4 reflections a frame (a render there costs
+    // several times a PC's), elsewhere 1080p, 32 and 8; 30 fps and a 360 degree shutter on both.
+    static gt3r::VideoExportSettings export_defaults() {
+        const bool phone = gt3r::platform::is_mobile();
+        gt3r::VideoExportSettings d;
+        d.height = phone ? 720 : 1080, d.samples = phone ? 16 : 32, d.reflections = phone ? 4 : 8, d.shutter = 360;
+        return d;
     }
     // What a video export can be made of: a replay, or a time trial's replay off the memory card (played as a demonstration).
     bool export_source() const { return race_->replaying() || (card_replay_ && race_->demonstrating()); }
     bool export_allowed() const { return free_photo_allowed() && !photo_ && export_source(); }
-    static std::string export_clock(double seconds) {
-        const long s = long(std::max(0.0, seconds) + 0.5);
-        char b[32];
-        if (s >= 3600) std::snprintf(b, sizeof b, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
-        else std::snprintf(b, sizeof b, "%ld:%02ld", s / 60, s % 60);
-        return b;
-    }
     // The setup panel: the last choices ([video_export]).
     void open_export_setup(App& app) {
         if (vr::head_looks(app)) {
@@ -5906,114 +5894,18 @@ private:
             race_->post_notice("Video export is not available in VR");
             return;
         }
-        if (!gt3r::Mp4Writer::available()) {
-            if (audio::AppSound* sound = app.sound()) sound->menu().play("disable");
-            race_->post_notice("Video export is not available on this system");
-            return;
-        }
-        const gt3r::IniDocument& c = app.config();
-        auto num = [&](const char* key, int def) {
-            const auto v = c.get("video_export", key);
-            return v ? std::atoi(v->c_str()) : def;
-        };
-        ExportSettings& s = export_settings_;
-        // The defaults: on phones and tablets 720p and 16 samples (a render there costs several times a PC's), elsewhere
-        // 1080p and 32; 30 fps and a 360 degree shutter on both.
-        const bool phone = gt3r::platform::is_mobile();
-        const int def_height = phone ? 720 : 1080, def_samples = phone ? 16 : 32, def_shutter = 360;
-        s.height = num("height", def_height);
-        if (export_index(kExportHeights, s.height) < 0) s.height = def_height;
-        s.wide = c.get("video_export", "aspect").value_or("16:9") != "4:3";
-        s.fps = num("fps", 30) == 60 ? 60 : 30;
-        s.shutter = num("shutter", def_shutter);
-        if (export_index(kExportShutters, s.shutter) < 0) s.shutter = def_shutter;
-        s.samples = num("samples", def_samples);
-        if (export_index(kExportSampleChoices, s.samples) < 0) s.samples = def_samples;
-        s.sound = c.get("video_export", "sound").value_or("on") != "off";
-        s.music = c.get("video_export", "music").value_or("on") != "off";
-        s.dive = c.get("video_export", "replay_camera").value_or("normal") == "dive";
+        export_setup_ = std::make_unique<gt3r::VideoExportSetup>();
+        export_setup_->open(gt3r::VideoExportSettings::load(app.config(), export_defaults(), export_cameras()));
         export_song_at_.reset(); // (the replay's own song)
-        export_setup_ = int(kRowRecord);
         if (audio::AppSound* sound = app.sound()) sound->menu().play("ok");
     }
-    void step_export_setting(App& app, int row, int dir) {
-        ExportSettings& s = export_settings_;
-        auto step_in = [&](std::span<const int> list, int v) { return list[size_t(std::clamp(std::max(0, export_index(list, v)) + dir, 0, int(list.size()) - 1))]; };
-        switch (row) {
-        case kRowCamera:
-            if (!race_->dive_available()) { // (Prologue: no Dive)
-                if (audio::AppSound* sound = app.sound()) sound->menu().play("disable");
-                return;
-            }
-            s.dive = !s.dive;
-            break;
-        case kRowSize: s.height = step_in(kExportHeights, s.height); break;
-        case kRowAspect: s.wide = !s.wide; break;
-        case kRowFps: s.fps = s.fps == 30 ? 60 : 30; break;
-        case kRowShutter: s.shutter = step_in(kExportShutters, s.shutter); break;
-        case kRowSamples: s.samples = step_in(kExportSampleChoices, s.samples); break;
-        case kRowSound: s.sound = !s.sound; break;
-        case kRowMusic:
-            if (!s.sound) return;
-            s.music = !s.music;
-            break;
-        default: return;
-        }
-        gt3r::IniDocument& c = app.config();
-        c.set("video_export", "height", std::to_string(s.height));
-        c.set("video_export", "aspect", s.wide ? "16:9" : "4:3");
-        c.set("video_export", "fps", std::to_string(s.fps));
-        c.set("video_export", "shutter", std::to_string(s.shutter));
-        c.set("video_export", "samples", std::to_string(s.samples));
-        c.set("video_export", "sound", s.sound ? "on" : "off");
-        c.set("video_export", "music", s.music ? "on" : "off");
-        c.set("video_export", "replay_camera", s.dive ? "dive" : "normal");
-        app.save_config();
-        if (audio::AppSound* sound = app.sound()) sound->menu().play("cursor");
-    }
-    // The panel's place (render_export_setup, its taps): its rows kExportRowStep apart.
-    static constexpr float kExportPanelW = 320, kExportRowStep = 18, kExportRowTop = 30, kExportValueX = 130;
-    SDL_FRect export_panel(const Ui& ui) const {
-        const float h = kExportRowTop + kExportRowStep * kExportRows + 36;
-        return {std::floor((ui.width() - kExportPanelW) / 2), std::floor(std::max(10.0f, (float(Ui::kHeight) - h) / 2)), kExportPanelW, h};
-    }
-    // Up / Down a row, Left / Right its value (Cross: the next one), Cross on Record records, Circle (Triangle, Select or Back)
-    // back to the photo mode it was opened from. A tap or a click: a row's left half steps its value down, its right half up.
-    void update_export_setup(App& app, const MenuInput& m) {
-        int& row = *export_setup_;
-        const auto back = [&] {
-            export_setup_.reset();
-            if (audio::AppSound* sound = app.sound()) sound->menu().play("cancel");
-        };
-        if (m.pressed(PadButton::Circle) || m.pressed(PadButton::Triangle) || m.pressed(PadButton::Select)) return back();
-        // The song the video starts with (Music on: the box under the panel): L1 / R1, or its left or right half tapped.
-        const bool songs = export_settings_.sound && export_settings_.music;
-        if (songs && (m.pressed(PadButton::L1) || m.pressed(PadButton::R1))) step_export_song(app, m.pressed(PadButton::R1) ? 1 : -1);
-        for (const gt3r::PointerInput::Action& a : app.pointer()) {
-            if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
-            const SDL_FRect q = export_song_box_;
-            if (songs && q.w > 0 && a.x >= q.x && a.x < q.x + q.w && a.y >= q.y && a.y < q.y + q.h) {
-                step_export_song(app, a.x < q.x + q.w / 2 ? -1 : 1);
-                continue;
-            }
-            const SDL_FRect p = export_panel_;
-            if (a.x < p.x || a.x >= p.x + p.w) continue;
-            const int r = int(std::floor((a.y - (p.y + kExportRowTop - 4)) / kExportRowStep));
-            if (r < 0 || r >= kExportRows) continue;
-            row = r;
-            if (r == kRowRecord) return start_export(app);
-            if (r == kRowBack) return back();
-            step_export_setting(app, r, a.x < p.x + kExportValueX + (p.w - kExportValueX) / 2 ? -1 : 1);
-        }
-        if (const int v = m.vertical()) {
-            row = (row + (v > 0 ? 1 : -1) + kExportRows) % kExportRows;
-            if (audio::AppSound* sound = app.sound()) sound->menu().play("cursor");
-        }
-        if (const int h = m.horizontal()) step_export_setting(app, row, h > 0 ? 1 : -1);
-        if (m.pressed(PadButton::Cross) || m.pressed(PadButton::Start)) {
-            if (row == kRowBack) back();
-            else if (row == kRowRecord) start_export(app);
-            else step_export_setting(app, row, 1);
+    // Back (Circle, Triangle, Select) returns to the photo mode it was opened from.
+    void update_export_setup(App& app, const MenuInput& m, double dt) {
+        ExportHost host(*this, app);
+        switch (export_setup_->update(host, m, app.pointer(), dt)) {
+        case gt3r::VideoExportSetup::Result::Record: return start_export(app);
+        case gt3r::VideoExportSetup::Result::Back: export_setup_.reset(); return;
+        case gt3r::VideoExportSetup::Result::None: return;
         }
     }
     // The video's first song: the run's racing songs in the order heard (the replay's own first), past them the list's next.
@@ -6036,7 +5928,7 @@ private:
     void sync_export_preview() {
         audio::RaceSound* sound = race_ ? race_->world().sound() : nullptr;
         if (!sound) return;
-        const bool want = export_setup_ && export_settings_.sound && export_settings_.music;
+        const bool want = export_setup_ && export_setup_->settings().sound && export_setup_->settings().music;
         if (!want) {
             if (sound->previewing()) sound->end_preview(!export_);
             export_heard_.reset();
@@ -6047,70 +5939,27 @@ private:
         export_heard_ = at;
         sound->preview_song(sound->song_at(at), 0.5f);
     }
-    void render_export_song(Ui& ui, const SDL_FRect& p) {
-        export_song_box_ = {};
+    // The song box under the setup panel (the shared panel draws it with the sound and the music on), from `y` down.
+    gt3r::UiRect render_export_song(Ui& ui, float y) {
         audio::RaceSound* sound = race_->world().sound();
-        if (!sound || !export_settings_.sound || !export_settings_.music) return;
+        if (!sound) return {};
         const audio::RaceSong song = sound->song_at(export_song_index());
         std::string title, artist;
         if (!song.valid() || !sound->song_info(song, title, artist)) title = "(no song)", artist.clear();
         if (title.empty()) title = artist, artist.clear();
-        export_song_box_ = draw_song_box(ui, title, artist, p.y + p.h + 8, Ui::expand_prompts("{L1}  Previous"), Ui::expand_prompts("Next  {R1}"));
+        const SDL_FRect q = draw_song_box(ui, title, artist, y, Ui::expand_prompts("{L1}  Previous"), Ui::expand_prompts("Next  {R1}"));
+        return {q.x, q.y, q.w, q.h};
     }
-    void render_export_setup(Ui& ui) {
-        const ExportSettings& s = export_settings_;
-        const SDL_FRect p = export_panel_ = export_panel(ui);
-        ui.fill(p.x, p.y, p.w, p.h, Color{0, 0, 0, 200});
-        ui.frame(p.x, p.y, p.w, p.h, colors::kOutline);
-        ui.text(p.x + 10, p.y + 9, "VIDEO EXPORT", colors::kAccent);
-        static const char* const kNames[] = {"Replay camera", "Size", "Aspect", "Frame rate", "Shutter angle", "Samples", "Sound", "Music"};
-        const char* size = s.height == 2160 ? "4K" : s.height == 1080 ? "1080p" : s.height == 720 ? "720p" : "480p";
-        char v_size[48], v_fps[16], v_shutter[24], v_samples[48];
-        std::snprintf(v_size, sizeof v_size, "%s  (%d x %d)", size, s.width(), s.height);
-        std::snprintf(v_fps, sizeof v_fps, "%d fps", s.fps);
-        if (s.shutter == 0) std::snprintf(v_shutter, sizeof v_shutter, "0 (no blur)");
-        else std::snprintf(v_shutter, sizeof v_shutter, "%d deg", s.shutter);
-        std::snprintf(v_samples, sizeof v_samples, "%d a frame", s.samples);
-        const bool dive_ok = race_->dive_available();
-        const std::string values[] = {dive_ok && s.dive ? "Dive" : "Normal", v_size, s.wide ? "16:9" : "4:3", v_fps, v_shutter, v_samples, s.sound ? "On" : "Off", !s.sound ? "-" : s.music ? "On" : "Off"};
-        for (int i = 0; i < kExportRows; ++i) {
-            const float ry = p.y + kExportRowTop + float(i) * kExportRowStep;
-            if (i == export_setup_.value_or(0)) ui.fill(p.x + 4, ry - 4, p.w - 8, kExportRowStep - 2, colors::kHighlight);
-            if (i < kRowRecord) {
-                ui.text(p.x + 12, ry, kNames[i], colors::kText);
-                ui.text(p.x + kExportValueX, ry, "< " + values[i] + " >", (i == kRowMusic && !s.sound) || (i == kRowCamera && !dive_ok) ? colors::kDim : colors::kText);
-            } else {
-                const char* t = i == kRowRecord ? "RECORD" : "Back";
-                ui.text(p.x + std::floor((p.w - Ui::text_width(t)) / 2), ry, t, i == kRowRecord ? colors::kAccent : colors::kText);
-            }
-        }
-        // What it will make: the frames and the video's length (the replay's steps), from the replay's start.
-        const int k = 60 / s.fps;
-        const size_t steps = race_->run_steps();
-        char info[96];
-        if (card_replay_ && race_->demonstrating()) // (its length known once its race has run to the recording's end)
-            std::snprintf(info, sizeof info, "%d fps, the whole replay from its start", s.fps);
-        else
-            std::snprintf(info, sizeof info, "%zu frames, %s of video, from the replay's start", (steps + size_t(k) - 1) / size_t(k), export_clock(double(steps) * double(kStep)).c_str());
-        ui.text(p.x + 12, p.y + p.h - 30, info, colors::kDim);
-        ui.text(p.x + 12, p.y + p.h - 16, Ui::expand_prompts("{Cross} choose   {Circle} back"), colors::kDim);
-        render_export_song(ui, p);
+    void render_export_setup(App& app, Ui& ui) {
+        ExportHost host(*this, app);
+        // (A memory card's replay: its length known once its race has run to the recording's end.)
+        const std::optional<u64> steps = card_replay_ && race_->demonstrating() ? std::nullopt : std::optional<u64>(race_->run_steps());
+        export_setup_->render(host, ui, steps, 1.0 / double(kStep));
     }
     void start_export(App& app) {
+        const gt3r::VideoExportSettings s = export_setup_->settings();
         export_setup_.reset();
         free_photo_.reset(); // (the photo mode it was opened from: the export ends on the replay held still)
-        const ExportSettings& s = export_settings_;
-        const std::string dir = app.data_dir() + "videos";
-        SDL_CreateDirectory(dir.c_str());
-        char stamp[40];
-        const std::time_t now = std::time(nullptr);
-        std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", std::localtime(&now));
-        auto e = std::make_unique<VideoExport>();
-        e->path = dir + "/GT4R video " + stamp + ".mp4";
-        for (int n = 2; gt3r::host_path_exists(e->path); ++n) e->path = dir + "/GT4R video " + stamp + " (" + std::to_string(n) + ").mp4";
-        e->s = s;
-        e->ticks_per_frame = 60 / s.fps;
-        e->shutter_steps = float(s.shutter) / 360.0f * float(e->ticks_per_frame);
         // (A memory card's replay played from its recording: its race run to the recording's end first, unseen, and kept as a
         // replay, so the video has all of it from its start.)
         if (card_replay_ && race_->demonstrating()) {
@@ -6121,187 +5970,97 @@ private:
             }
             LOG_INFO("Video export: the recorded race run to its end in %.1f s, %zu steps", double(SDL_GetTicksNS() - t0) / 1e9, race_->run_steps());
         }
-        e->total = u32((race_->run_steps() + size_t(e->ticks_per_frame) - 1) / size_t(e->ticks_per_frame));
         // The output first: when it cannot start, the replay stays held where it was.
-        const u32 w = u32(s.width()), h = u32(s.height);
-        const double fps = double(s.fps);
-        if (!e->mp4.start(e->path, w, h, fps, gt3r::mp4_bitrate(w, h, fps), s.sound)) {
-            LOG_WARN("Video export: no MP4 (%s)", e->mp4.error_text().c_str());
+        auto e = std::make_unique<gt3r::VideoExport>();
+        gt3r::VideoExport::Start st;
+        st.folder = app.data_dir();
+        st.prefix = "gt4r";
+        st.title = "GT4 Revisited";
+        st.settings = s;
+        st.tick_hz = 1.0 / double(kStep);
+        st.ticks = race_->run_steps();
+        if (!e->start(st)) {
             if (audio::AppSound* sound = app.sound()) sound->menu().play("disable");
-            race_->post_notice("Video export could not start");
+            race_->post_notice(e->error());
             return;
         }
-        e->start_ns = SDL_GetTicksNS();
+        if (!e->error().empty()) race_->post_notice(e->error()); // (no MP4 encoder: PNG frames)
         replay_paused_ = false;
         race_->pause_sound(false);
-        race_->set_export_dive(s.dive && race_->dive_available()); // (the replay camera chosen, as the replay starts again)
+        race_->set_export_dive(s.camera == 1 && race_->dive_available()); // (the replay camera chosen, as the replay starts again)
         audio::RaceSound* song_sound = race_->world().sound();
         if (song_sound) song_sound->end_preview(false), export_heard_.reset(); // (the song box's: the replay starts its own)
         if (song_sound && s.sound && s.music) song_sound->set_replay_song(export_song_index()); // (the song chosen to start with)
         race_->restart_replay();
         if (song_sound) song_sound->set_replay_song(std::nullopt);
-        if (!race_->replaying()) return race_->set_export_dive(std::nullopt);
-        race_->world().set_export_size(int(w), int(h));
+        if (!race_->replaying()) {
+            race_->set_export_dive(std::nullopt);
+            e->finish(true);
+            return;
+        }
+        race_->world().set_export_size(s.width(), s.height);
         race_->world().reset_accumulation();
         if (audio::RaceSound* sound = race_->world().sound(); sound && !s.music) sound->set_music_muted(true); // (the race's music plays on the game's own voices)
         app.set_unpaced(true);
         app.audio().begin_capture();
         clock_ = 0;
         export_ = std::move(e);
-        LOG_INFO("Video export: %u frames at %d fps, %u x %u, %d degree shutter, %d samples, sound %s, music %s, into %s", export_->total, s.fps, w, h,
-                 s.shutter, s.samples, s.sound ? "on" : "off", s.music ? "on" : "off", export_->path.c_str());
     }
-    // The video's rectangle on the screen: its shape, as large as fits, black round it.
-    static SDL_FRect export_rect(const SDL_FRect& screen, const ExportSettings& s) {
-        const float want = float(s.width()) / float(s.height);
-        SDL_FRect f = screen;
-        if (screen.w > screen.h * want) f.w = screen.h * want, f.x = screen.x + (screen.w - f.w) / 2;
-        else f.h = screen.w / want, f.y = screen.y + (screen.h - f.h) / 2;
-        return f;
-    }
-    // The step just made: its sound, the frame's renders whose time falls in it, and at the frame's last step its picture to the
-    // video.
+    // This app frame's renders of the step just made (as many as the export gives: gt3r::VideoExport::next), the preview of the
+    // mean, and at a frame's end its picture to the video.
     void export_frame(App& app, Ui& ui, const SDL_FRect& screen) {
         using A = gt3r::render::DrawOptions::Accumulate;
-        VideoExport& e = *export_;
+        gt3r::VideoExport& e = *export_;
         RaceWorld& world = race_->world();
-        const Uint64 t0 = SDL_GetTicksNS();
-        // The step's sound (a 60th of a second at kAudioRate: 800 frames), from the step count so it never drifts; taken whether
-        // or not it is kept (the music moves on as it is captured).
-        {
-            const double rate = gt3r::Mp4Writer::kAudioRate, hz = 1.0 / double(kStep);
-            const u64 a0 = u64(std::llround(double(e.steps) * rate / hz)), a1 = u64(std::llround(double(e.steps + 1) * rate / hz));
-            ++e.steps;
-            std::vector<s16> pcm(size_t(a1 - a0) * 2);
-            app.audio().capture(pcm.data(), size_t(a1 - a0), e.s.music);
-            if (e.s.sound && !e.failed) e.mp4.push_audio(std::move(pcm));
-        }
-        // The preview: the video's shape at half the size that would fit, in the middle (the video's own size is drawn
-        // off the screen whatever it is; only the shown picture is smaller).
-        SDL_FRect rect = export_rect(screen, e.s);
-        rect = {rect.x + rect.w / 4, rect.y + rect.h / 4, rect.w / 2, rect.h / 2};
+        const SDL_FRect rect = e.preview_rect(screen); // (the video's own size is drawn off the screen; only the shown picture is smaller)
         ui.fill(screen.x, screen.y, screen.w, screen.h, Color{0, 0, 0, 255});
-        RaceWorld::Lens lens;
-        lens.photo_lists = false, lens.photo_map = false; // (the race's own lists and reflections, as the replay draws them)
-        lens.full_detail = true;
-        lens.video = true;
-        // The renders whose time falls in this step: their times from the frame's end less the steps still to come after it.
-        const int samples = e.s.samples, behind = e.ticks_per_frame - 1 - e.sub;
-        const gt3r::race::PhotoShutter shutter{-e.shutter_steps, 0.0f};
-        std::vector<gt3r::race::PhotoSample> now;
-        for (int j = e.next; j < samples; ++j) {
-            gt3r::race::PhotoSample s = gt3r::race::photo_sample(gt3r::race::photo_sample_in_time(j, samples), samples, shutter);
-            s.t += float(behind);
-            // (A later step's: in time order, earliest first. One at the step's end exactly, the shutter's opening, is the
-            // next step's start, the same picture: drawn there unless this step ends the frame, so a step does not show a
-            // frame's first render alone, sharp.)
-            if (s.t > 0 || (s.t == 0 && e.sub + 1 < e.ticks_per_frame)) break;
-            now.push_back(s);
+        e.begin_frame();
+        while (const std::optional<gt3r::VideoExport::Render> r = e.next()) {
+            RaceWorld::Lens lens;
+            lens.photo_lists = false, lens.photo_map = false; // (the race's own lists and reflections, as the replay draws them)
+            lens.full_detail = true;
+            lens.video = true;
+            lens.accumulate = r->mode;
+            if (r->mode == A::Add) {
+                if (r->reset_first) world.reset_accumulation();
+                RaceWorld::soft_points(lens, r->index); // (the gloss, the shadows' light, the smoke's depth)
+                lens.jitter_x = r->sample.dx, lens.jitter_y = r->sample.dy;
+                lens.quiet = r->quiet;
+                lens.same_frame = !r->first_in_tick; // (the course's animations: a step a picture)
+                lens.keep_env = !r->env;
+                race_->render_export(ui, rect, r->sample.t, lens, r->sample.lens_x, r->sample.lens_y);
+            } else { // (nothing to add now: the mean so far, or the step as it is)
+                race_->render_export(ui, rect, 0, lens, 0, 0);
+            }
+            e.rendered(*r);
+            if (r->ends_frame) {
+                std::vector<u32> px;
+                int w = 0, h = 0;
+                if (!world.read_picture(px, w, h)) e.fail();
+                else e.push_frame(std::move(px), w, h);
+            }
+            if (r->wait_gpu)
+                if (gt3r::render::GpuContext* gpu = app.gpu()) SDL_WaitForGPUIdle(gpu->device()); // (gt3r::VideoExport::kQueued)
         }
-        // The last frame's mean kept until this frame's first render is added (the steps before the shutter opens show it:
-        // with an angle under 360 degrees a frame's first steps have no renders, and a render of the step as it is, sharp,
-        // was the preview there).
-        if (!now.empty() && e.fresh) world.reset_accumulation(), e.fresh = false;
-        const int first_sample = e.next;
-        e.next += int(now.size());
-        for (size_t i = 0; i < now.size(); ++i) {
-            const gt3r::race::PhotoSample& s = now[i];
-            RaceWorld::soft_points(lens, first_sample + int(i)); // (the gloss, the shadows' light, the smoke's depth)
-            lens.accumulate = A::Add;
-            lens.jitter_x = s.dx, lens.jitter_y = s.dy;
-            lens.quiet = i + 1 < now.size(); // (the step's last shows the mean)
-            lens.same_frame = i > 0;         // (the course's animations: a step a picture)
-            lens.keep_env = i % kExportEnvEvery != 0;
-            race_->render_export(ui, rect, std::max(s.t, -1.0f), lens, s.lens_x, s.lens_y);
-            // At most kExportQueued renders waiting on the GPU: each render takes fresh copies of the view's targets
-            // (the multisampled color, the depth, the optional passes' own) while the last ones are still queued, so a
-            // frame's 16 to 64 renders submitted together kept as many full sets alive at once (at 1080p several GB:
-            // out of memory on a phone, and a PC's VRAM spilled until its driver gave up). Waiting lets the next renders
-            // reuse the finished ones.
-            if ((i + 1) % kExportQueued == 0 && i + 1 < now.size())
-                if (gt3r::render::GpuContext* gpu = app.gpu()) SDL_WaitForGPUIdle(gpu->device());
-        }
-        if (now.empty()) { // (none in this step: the mean so far shown, or the step as it is)
-            lens.accumulate = world.accumulated() > 0 ? A::Show : A::Off;
-            race_->render_export(ui, rect, 0, lens, 0, 0);
-        }
-        const Uint64 t1 = SDL_GetTicksNS();
-        Uint64 t2 = t1;
-        if (e.sub + 1 < e.ticks_per_frame) {
-            ++e.sub;
-        } else {
-            std::vector<u32> px;
-            int w = 0, h = 0;
-            const bool read = !e.failed && world.read_picture(px, w, h);
-            t2 = SDL_GetTicksNS();
-            if (read && !e.mp4.push(u32(w), u32(h), std::move(px))) e.failed = true;
-            if (read && !e.failed) ++e.frames;
-            e.fresh = true; // (the accumulation reset as the next frame's first render is added)
-            e.sub = 0, e.next = 0;
-        }
-        e.render_ns += t1 - t0, e.read_ns += t2 - t1, e.push_ns += SDL_GetTicksNS() - t2;
-        e.touch = !pad_hints_;
-        render_export_panel(ui);
-    }
-    // The panel along the bottom: the video's settings, the frame, the time left, Circle to cancel.
-    void render_export_panel(Ui& ui) const {
-        const VideoExport& e = *export_;
-        const float pw = std::min(380.0f, ui.width() - 40), ph = 74, x = std::floor((ui.width() - pw) / 2), y = float(Ui::kHeight) - ph - 16;
-        export_panel_ = {x, y, pw, ph};
-        ui.fill(x, y, pw, ph, Color{0, 0, 0, 190});
-        ui.text(x + 10, y + 8, "VIDEO EXPORT", colors::kAccent);
-        char what[80];
-        std::snprintf(what, sizeof what, "%dx%d  %d fps  %d deg  x%d", e.s.width(), e.s.height, e.s.fps, e.s.shutter, e.s.samples);
-        ui.text(x + 110, y + 8, what, colors::kText);
-        const float frac = e.total ? std::min(1.0f, float(e.frames) / float(e.total)) : 0.0f;
-        char line[96];
-        std::snprintf(line, sizeof line, "Frame %u / %u  (%.1f%%)", e.frames, e.total, double(frac) * 100);
-        ui.text(x + 10, y + 26, line, colors::kText);
-        // Time left: the time a frame so far, over the frames left (after a few, to settle).
-        const double elapsed = double(SDL_GetTicksNS() - e.start_ns) / 1e9;
-        std::string left = "Time remaining: estimating";
-        if (e.frames >= 5) left = "Time remaining: " + export_clock(elapsed / e.frames * double(e.total - std::min(e.total, e.frames)));
-        ui.text(x + 10, y + 42, left + "   (" + export_clock(elapsed) + " so far)", colors::kText);
-        ui.fill(x + 10, y + ph - 12, pw - 20, 6, Color{60, 60, 60, 220});
-        ui.fill(x + 10, y + ph - 12, (pw - 20) * frac, 6, colors::kAccent);
-        const std::string cancel = e.touch ? std::string("Tap here to cancel") : Ui::expand_prompts("{Circle} cancel");
-        ui.text(x + pw - 10 - Ui::text_width(cancel), y + 8, cancel, colors::kDim);
+        e.render_panel(ui, !pad_hints_);
     }
     // Circle or Start (or a tap on its panel) stops it (the replay held still there); the replay's end finishes it.
     bool update_export(App& app, const MenuInput& m) {
         if (!export_) return false;
-        bool tapped = false;
-        for (const gt3r::PointerInput::Action& a : app.pointer())
-            if (a.kind == gt3r::PointerInput::Action::Kind::Click && a.x >= export_panel_.x && a.x < export_panel_.x + export_panel_.w &&
-                a.y >= export_panel_.y && a.y < export_panel_.y + export_panel_.h)
-                tapped = true;
-        const bool stopped = m.pressed(PadButton::Circle) || m.pressed(PadButton::Start) || tapped;
-        if (stopped || export_->failed || !race_->replaying()) {
+        const bool stopped = export_->stop_asked(m, app.pointer());
+        if (stopped || export_->failed() || !race_->replaying()) {
             finish_export(app, stopped);
             replay_paused_ = race_->replaying() && !race_->replay_done();
             race_->pause_sound(replay_paused_);
             return true;
         }
-        if (race_->replay_done()) finish_export(app, false); // (the replay's end follows)
+        if (export_->finished()) finish_export(app, false); // (the replay's end follows)
         return false;
     }
     void finish_export(App& app, bool stopped) {
         if (!export_) return;
         race_->set_export_dive(std::nullopt); // (the options' replay mode again, the next time the replay starts)
-        VideoExport& e = *export_;
-        bool failed = e.failed;
-        e.mp4.finish();
-        if (e.mp4.error()) failed = true, LOG_WARN("Video export: %s", e.mp4.error_text().c_str());
-        const double s = double(SDL_GetTicksNS() - e.start_ns) / 1e9;
-        LOG_INFO("Video export: %s, %u frames (%.1f s of video) in %.1f s, %s", failed ? "failed" : stopped ? "stopped" : "done", e.frames,
-                 double(e.frames) / double(e.s.fps), s, e.path.c_str());
-        if (e.frames)
-            LOG_INFO("Video export: a frame took %.1f ms on average: its %d renders %.1f, the picture read back %.1f, to the encoder %.1f, the rest %.1f", s * 1e3 / e.frames,
-                     e.s.samples, double(e.render_ns) / 1e6 / e.frames, double(e.read_ns) / 1e6 / e.frames, double(e.push_ns) / 1e6 / e.frames,
-                     (s * 1e9 - double(e.render_ns + e.read_ns + e.push_ns)) / 1e6 / e.frames);
-        char msg[96];
-        std::snprintf(msg, sizeof msg, "%s: %u frames saved", failed ? "Video export failed" : stopped ? "Video export stopped" : "Video exported", e.frames);
-        race_->post_notice(msg);
+        race_->post_notice(export_->finish(stopped));
         export_.reset();
         race_->world().set_export_size(0, 0);
         if (audio::RaceSound* sound = race_->world().sound()) sound->set_music_muted(false);
@@ -8334,13 +8093,10 @@ private:
     std::unique_ptr<RacePhotoPause> photo_; // the photo pause (Select in the Replay Theater and the photo drive)
     mutable gt3r::UiRect free_photo_hint_; // where its hint was drawn this frame (none: not shown)
     std::unique_ptr<RaceFreePhoto> free_photo_; // ours: the free photo mode (R3 from a held replay, the photo pause, the race's pause)
-    std::unique_ptr<VideoExport> export_;       // ours: a replay's video export under way (start_export)
-    ExportSettings export_settings_;            // its setup panel's choices ([video_export])
-    std::optional<int> export_setup_;           // its setup panel open over a held replay: the row chosen
+    std::unique_ptr<gt3r::VideoExport> export_;            // ours: a replay's video export under way (start_export)
+    std::unique_ptr<gt3r::VideoExportSetup> export_setup_; // its setup panel open over a held replay
     std::optional<size_t> export_song_at_; // the video's first song chosen (export_song_index), none: the replay's own
-    SDL_FRect export_song_box_{};          // where its box was drawn (its taps)
     std::optional<size_t> export_heard_;   // the song heard from the box now (sync_export_preview)
-    mutable SDL_FRect export_panel_{};          // where the setup panel, or the progress panel, was drawn (its taps)
     mutable gt3r::UiRect export_hint_;          // where the hint's "video export" half was drawn this frame (none: not shown)
     bool free_photo_held_ = false; // the free photo mode opened in place of Gran Turismo 4's photo pause (the replay goes on when it closes)
     bool gt4_photo_pause_ = true;               // [replays] gt4_photo_pause: Gran Turismo 4's photo pause where the original has it
