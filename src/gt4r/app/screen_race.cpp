@@ -3198,8 +3198,16 @@ public:
                     (export_lens_->x != 0 || export_lens_->y != 0) && rect.h > 0) {
                     const gt3r::race::SunParams& env = world_->course().env();
                     const float proj_y = 1.0f / std::tan(pose.fovy(rect.w / rect.h) * 0.5f);
-                    const float r = gt3r::race::replay_dof_aperture_radius(kExportFocalMm, pose.f_number, proj_y);
+                    float r = gt3r::race::replay_dof_aperture_radius(kExportFocalMm, pose.f_number, proj_y);
                     const float at = std::max(pose.focus, env.has_env ? env.dof_min_focus : 0.0f);
+                    // (Ours: the replay's blur stops at 8 of the 448-line frame's lines behind the focus (render::dof_layers);
+                    // a lens's grows on to infinity's. The aperture narrowed until infinity's is those 8 lines, as the replay
+                    // shows its background; a shot short of that keeps its lens.)
+                    const float film = 0.001f * kExportFocalMm / std::sqrt(1.0f + 1.333f * 1.333f), f = film * 0.5f * proj_y;
+                    if (at > f) {
+                        const float far_lines = f * f / (std::max(pose.f_number, 0.5f) * (at - f)) / (film / 448.0f);
+                        if (far_lines > kReplayFarBlurLines) r *= kReplayFarBlurLines / far_lines;
+                    }
                     const gt3r::race::PhotoLens l = gt3r::race::photo_lens(pose.eye, pose.view, export_lens_->x * r, export_lens_->y * r, at);
                     pose.eye = l.eye, pose.view = l.view;
                     lens.after = l.shear;
@@ -4134,6 +4142,7 @@ private:
     };
     std::optional<ExportLens> export_lens_;
     static constexpr float kExportFocalMm = 24; // (the replay's lens: ReplayEffects' kFocalMm, 0x371CA8)
+    static constexpr float kReplayFarBlurLines = 8; // (the replay's largest blur behind the focus: render::dof_layers' far one)
     race::DriveCamera camera_prev_;
     race::StartCamera start_prev_;
     race::ViewPose tv_prev_;
