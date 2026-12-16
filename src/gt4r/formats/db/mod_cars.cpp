@@ -96,10 +96,11 @@ bool yes(const std::string& v) {
     return l != "no" && l != "0" && l != "off" && l != "false";
 }
 
-// The tables a car file's values change: their rows the car names are cloned for it.
+// The tables a car file's values change: their rows the car names are cloned for it. LSD, STEER and BRAKECONTROLLER only
+// for [raw.*] (a car's differential, steering lock and brake balance range).
 constexpr u32 kCloned[] = {u32(PartTable::Brake),       u32(PartTable::Suspension), u32(PartTable::Chassis),   u32(PartTable::RacingModify),
                            u32(PartTable::Drivetrain), u32(PartTable::Gear),       u32(PartTable::Engine),    u32(PartTable::FrontTire),
-                           u32(PartTable::RearTire)};
+                           u32(PartTable::RearTire),   u32(PartTable::Lsd),        u32(PartTable::Steer),     u32(PartTable::BrakeController)};
 // Of those, the tables whose every row the car names takes the file's values (the shop's parts with the stock one); the
 // others' values are the stock part's alone, and only the stock rows are cloned.
 bool every_row(u32 t) {
@@ -184,7 +185,7 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
             for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
             const std::optional<u32> id = table_id_of(t);
             if (!id || *id == 0 || std::find(std::begin(kCloned), std::end(kCloned), *id) == std::end(kCloned))
-                return fail("[" + sec.name + "]: not a table of the car's own rows (BRAKE, SUSPENSION, CHASSIS, RACINGMODIFY, DRIVETRAIN, GEAR, ENGINE, FRONTTIRE, REARTIRE)");
+                return fail("[" + sec.name + "]: not a table of the car's own rows (BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY, STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE, REARTIRE)");
             raw_table = t;
         }
         for (const auto& [key_raw, val_raw] : sec.entries) {
@@ -852,6 +853,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     // ---- [raw.*]: on the car's own rows of the table (its stock row first) ----
     for (const ModCarDef::Poke& p : d.pokes) {
         const u32 t = *table_id_of(p.table);
+        // (a donor sold without such a part, e.g. no differential of its own, has no row to write)
+        if (std::none_of(clones.begin(), clones.end(), [&](const Clone& c) { return c.table == t && c.stock; }))
+            return fail("[raw." + p.table + "]: the donor has no " + p.table + " part as sold");
         for (Clone& c : clones) {
             if (c.table != t || !c.stock) continue;
             Bytes& b = c.bytes;

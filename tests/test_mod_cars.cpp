@@ -61,6 +61,12 @@ grip_pct = 105
 
 [wobble]
 x = 1
+
+[raw.STEER]
+0x25 = 33
+
+[raw.LSD]
+0x1A = 20
 )";
 
 // `list` may change after (a mod installed while the game runs).
@@ -109,6 +115,8 @@ TEST(mod_car_file) {
     CHECK(!db::parse_mod_car("[car]\nlabel = ok\nname = x\n", &error) && error.find("donor") != std::string::npos);
     CHECK(!db::parse_mod_car("[car]\nlabel = ok\nname = x\ndonor = y\n[raw.TIRESIZE]\n0 = 1\n", &error));
     CHECK(db::parse_mod_car("[car]\nlabel = ok\nname = x\ndonor = y\n[raw.chassis]\n0x1D = 120\n0x00:u16 = 4000\n", &error));
+    CHECK(db::parse_mod_car("[car]\nlabel = ok\nname = x\ndonor = y\n[raw.LSD]\n0x03 = 1\n[raw.steer]\n0x25 = 30\n[raw.BRAKECONTROLLER]\n0x06 = 5\n", &error));
+    CHECK(!db::parse_mod_car("[car]\nlabel = ok\nname = x\ndonor = y\n[raw.TCSC]\n0x09 = 1\n", &error));
     // [material.<name>]: a body of its own's lighting and reflection per material (the engine's GlbMaterialSettings).
     const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n";
     const auto m = db::parse_mod_car(base + "[material.Paint]\nspecular = 2\nshininess = 16\nreflection_c1 = 0.4 0.4 0.4\n", &error);
@@ -165,7 +173,17 @@ TEST(mod_car_rows) {
 
     // Its own rows where the file changes them, the donor's where it does not.
     CHECK(car->part(db::PartTable::Chassis) != donor->part(db::PartTable::Chassis));
-    CHECK(car->part(db::PartTable::Steer) == donor->part(db::PartTable::Steer));
+    CHECK(car->part(db::PartTable::Brake) != donor->part(db::PartTable::Brake));
+    // STEER and LSD: the stock rows its own, with the file's bytes; the rest of the row the donor's.
+    for (const db::PartTable t : {db::PartTable::Steer, db::PartTable::Lsd}) {
+        const ByteSpan own = db::part_row(sdb, car->part(t)), was = db::part_row(sdb, donor->part(t));
+        CHECK(car->part(t) != donor->part(t) && !own.empty() && own.size() == was.size());
+    }
+    const ByteSpan st = db::part_row(sdb, car->part(db::PartTable::Steer)), lsd = db::part_row(sdb, car->part(db::PartTable::Lsd));
+    CHECK(st.size() > 0x25 && st[0x25] == 33);
+    CHECK(lsd.size() > 0x1A && lsd[0x1A] == 20);
+    const ByteSpan dlsd = db::part_row(sdb, donor->part(db::PartTable::Lsd));
+    CHECK(lsd.size() == dlsd.size() && std::equal(lsd.begin(), lsd.begin() + 0x1A, dlsd.begin()));
     const std::optional<db::Chassis> ch = db::Chassis::read(db::part_row(sdb, car->part(db::PartTable::Chassis)));
     CHECK(ch && ch->weight_kg == 1180 && ch->length_mm == 4300 && ch->wheelbase_mm == 2500 && ch->front_weight_pct == 52);
     const std::optional<db::Engine> en = db::Engine::read(db::part_row(sdb, car->part(db::PartTable::Engine)));
