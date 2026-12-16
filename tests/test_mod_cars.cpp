@@ -947,3 +947,80 @@ TEST(mod_car_default_wheel) {
     db::SpecDb no_default = open_db(*disc, write_car("wheel_plain.ini", kCar));
     CHECK(race::mod_car_wheel(no_default, "gt4r_test_coupe_26").empty());
 }
+
+TEST(mod_car_upgrades_and_body_mounts) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string ini =
+        "[car]\n"
+        "label = gt4r_test_pr_26\n"
+        "name = PR Test `26\n"
+        "donor = impreza_wrx_sti_00\n"
+        "engine_fits_donor = rx8_03\n"
+        "[body]\n"
+        "length_mm = 4600\n"
+        "width_mm = 1900\n"
+        "[model]\n"
+        "exhaust = 0.25 0.30 -2.10, -0.25 0.30 -2.10 0.0 0.05 -1.0\n"
+        "wing = 0.0 1.12 -2.00 1.55\n"
+        "[raw.SUSPENSION.all]\n"
+        "0x34 = 85\n"
+        "[raw.SUSPENSION.1]\n"
+        "0x35 = 111\n";
+    std::string error;
+    const std::optional<db::ModCarDef> def = db::parse_mod_car(ini, &error);
+    CHECK(def);
+    if (!def) return;
+    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_pr_26.ini", ini));
+    CHECK(sdb.mod_cars().statuses().size() == 1 && sdb.mod_cars().statuses()[0].loaded());
+
+    // [raw.SUSPENSION.all] hits every cloned SUSPENSION row; [raw.SUSPENSION.1] hits the first upgrade row only.
+    const db::Table* susp = sdb.table("SUSPENSION");
+    CHECK(susp != nullptr);
+    const std::optional<u32> car_id = sdb.labels("GENERIC_CAR")->id("gt4r_test_pr_26");
+    CHECK(car_id.has_value());
+    if (!susp || !car_id) return;
+    const std::optional<Bytes> fits = sdb.car_file(u64(*car_id));
+    CHECK(fits && fits->size() >= 8);
+    if (!fits || fits->size() < 8) return;
+    u64 n = 0;
+    std::memcpy(&n, fits->data(), 8);
+    std::vector<u32> susp_rows;
+    auto is_asp = [](u32 t) {
+        return t == u32(db::PartTable::NaTune) || t == u32(db::PartTable::TurbineKit) || t == u32(db::PartTable::Supercharger) || t == u32(db::PartTable::Intercooler);
+    };
+    const std::optional<u32> rx8_id = sdb.labels("GENERIC_CAR")->id("rx8_03");
+    const std::optional<Bytes> rx8_fits = rx8_id ? sdb.car_file(u64(*rx8_id)) : std::nullopt;
+    std::set<u64> rx8_asp, mod_asp;
+    if (rx8_fits && rx8_fits->size() >= 8) {
+        u64 rn = 0;
+        std::memcpy(&rn, rx8_fits->data(), 8);
+        for (u64 i = 0; i < rn && 8 + (i + 1) * 16 <= rx8_fits->size(); ++i) {
+            u64 code = 0;
+            std::memcpy(&code, rx8_fits->data() + 8 + i * 16, 8);
+            if (is_asp(u32(code >> 32))) rx8_asp.insert(code);
+        }
+    }
+    for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= fits->size(); ++i) {
+        u64 code = 0;
+        std::memcpy(&code, fits->data() + 8 + i * 16, 8);
+        const u32 t = u32(code >> 32), row = u32(code);
+        if (t == u32(db::PartTable::Suspension)) susp_rows.push_back(row);
+        if (is_asp(t)) mod_asp.insert(code);
+    }
+    CHECK(susp_rows.size() >= 2);
+    for (size_t i = 0; i < susp_rows.size(); ++i) {
+        const ByteSpan r = susp->row(susp_rows[i]);
+        CHECK(r.size() > 0x35 && r[0x34] == 85);
+    }
+    // Row 0 is stock (cloned first from DEFAULT_PARTS); row 1 is the first shop upgrade.
+    const std::optional<db::CarParts> cp = db::car_parts(sdb, "gt4r_test_pr_26");
+    CHECK(cp.has_value());
+    if (cp) {
+        const ByteSpan stock_s = db::part_row(sdb, cp->part(db::PartTable::Suspension));
+        CHECK(stock_s.size() > 0x35 && stock_s[0x34] == 85 && stock_s[0x35] != 111);
+    }
+    // engine_fits_donor = rx8_03 replaces Impreza's aspiration fits with RX-8's exact set.
+    CHECK(!rx8_asp.empty());
+    CHECK(mod_asp == rx8_asp);
+}
