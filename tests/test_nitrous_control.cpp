@@ -5,6 +5,7 @@
 
 #include "gt4r/input/player_controls.h"
 
+#include "base/config.h"
 #include "input/touch_controls.h"
 
 #include <SDL3/SDL.h>
@@ -53,12 +54,12 @@ TEST(input_nitrous_rebound) {
         return out;
     };
     gt3r::PlayerBindings b;
-    CHECK_EQ(inputs(b, gt3r::BindingSet::Controller), std::string("pad.rightshoulder;"));
-    CHECK_EQ(inputs(b, gt3r::BindingSet::Keyboard), std::string("key.F;"));
+    CHECK(inputs(b, gt3r::BindingSet::Controller) == "pad.rightshoulder;");
+    CHECK(inputs(b, gt3r::BindingSet::Keyboard) == "key.F;");
     gt3r::InputSource north;
     CHECK(gt3r::InputSource::parse("pad.north", north));
     CHECK(b.bind(gt3r::DeviceKind::Pad, true, nitrous, north, true));
-    CHECK_EQ(inputs(b, gt3r::BindingSet::Controller), std::string("pad.north;"));
+    CHECK(inputs(b, gt3r::BindingSet::Controller) == "pad.north;");
 }
 
 // Custom sets kept from before Nitrous was a control of its own.
