@@ -48,6 +48,7 @@ struct ModCarDef {
     bool list_new = true;       // [dealer] list: on the dealer's New cars page (`new`, `both`)
     bool list_legendary = false; // ... and/or its Legendary (classic) cars page (`legendary`, `both`)
     bool fit_body = true;       // [car] fit_body: the borrowed body stretched to the car's dimensions
+    std::optional<bool> allow_wing; // [car] allow_wing: absent keeps the donor's restriction; racing cars always keep their own wing
 
     // [body]
     std::optional<u16> weight_kg, length_mm, width_mm, height_mm, wheelbase_mm, front_track_mm, rear_track_mm, ride_height_mm;

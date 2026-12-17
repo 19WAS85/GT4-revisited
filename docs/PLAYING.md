@@ -428,7 +428,9 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
 
-GT Auto keeps the original wing on `category = racing` cars. For a road car, put the original spoiler
+GT Auto keeps the original wing on `category = racing` cars. On other cars `[car] allow_wing = no`
+blocks replacement (for example, a spoiler baked into the body), `yes` permits it, and omitting
+the key keeps the donor's restriction. For a road car with a removable spoiler, put the original spoiler
 only in the default body and model the stays from the boot surface to the `wing` mount in `wing_body`.
 The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
 

@@ -982,18 +982,24 @@ TEST(mod_car_upgrades_and_body_mounts) {
     CHECK(def);
     if (!def) return;
     const std::string racing =
-        "[car]\nlabel = gt4r_test_track_26\nname = Track `26\ndonor = impreza_wrx_sti_00\ncategory = racing\n"
+        "[car]\nlabel = gt4r_test_track_26\nname = Track `26\ndonor = impreza_wrx_sti_00\ncategory = racing\nallow_wing = yes\n"
         "[raw.SUSPENSION.all]\n0x34 = 30\n0x35 = 150\n0x36 = 85\n"
         "[raw.LSD.all]\n0x10 = 5\n0x11 = 60\n0x12 = 17\n";
-    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_pr_26.ini", ini) + write_car("gt4r_test_track_26.ini", racing));
-    CHECK(sdb.mod_cars().statuses().size() == 2);
+    const std::string fixed = "[car]\nlabel = gt4r_test_fixed_26\nname = Fixed `26\ndonor = m3_04\ncategory = normal\nallow_wing = no\n";
+    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_pr_26.ini", ini) + write_car("gt4r_test_track_26.ini", racing) +
+                                        write_car("gt4r_test_fixed_26.ini", fixed));
+    CHECK(sdb.mod_cars().statuses().size() == 3);
     for (const auto& status : sdb.mod_cars().statuses()) CHECK(status.loaded());
     const auto track = db::car_parts(sdb, "gt4r_test_track_26");
     const auto* cars = sdb.table("GENERIC_CAR");
     CHECK(track && cars);
     if (!track || !cars) return;
-    const auto row = cars->row(track->car_id);
-    CHECK(row.size() > 0x16 && row[0x16] != 0);
+    const auto track_row = cars->row(track->car_id);
+    CHECK(track_row.size() > 0x16 && track_row[0x16] != 0);
+    const auto fixed_car = db::car_parts(sdb, "gt4r_test_fixed_26");
+    const auto original = db::car_parts(sdb, "m3_04");
+    CHECK(fixed_car && fixed_car->car_row.size() > 0x16 && fixed_car->car_row[0x16] != 0);
+    CHECK(original && original->car_row.size() > 0x16 && original->car_row[0x16] == 0);
     const auto shop = sdb.car_file(u64(track->car_id));
     CHECK(shop && shop->size() >= 8);
     if (!shop || shop->size() < 8) return;

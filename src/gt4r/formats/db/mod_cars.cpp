@@ -40,6 +40,11 @@ void putf(Bytes& b, size_t o, float v) {
     if (o + 4 <= b.size()) std::memcpy(b.data() + o, &v, 4);
 }
 u32 get8(const Bytes& b, size_t o) { return o < b.size() ? b[o] : 0; }
+
+void apply_wing_policy(Bytes& car, const ModCarDef& d) {
+    if (get8(car, 0x11) % 100 == 1) put8(car, 0x16, 1);
+    else if (d.allow_wing) put8(car, 0x16, *d.allow_wing ? 0 : 1);
+}
 u32 get16(const Bytes& b, size_t o) { return o + 2 <= b.size() ? u32(b[o] | b[o + 1] << 8) : 0; }
 u32 get32(const Bytes& b, size_t o) { return o + 4 <= b.size() ? rd32(ByteSpan(b), o) : 0; }
 float getf(const Bytes& b, size_t o) {
@@ -248,6 +253,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     else if (c == "concept") d.category = 3;
                     else if (c == "rally") warn("[car] category: this game has no rally category; the donor's is kept");
                     else return fail("[car] category is normal, racing, tuning or concept, not '" + v + "'");
+                } else if (key == "allow_wing") {
+                    d.allow_wing = yes(v);
                 } else if (key == "fit_body") {
                     d.fit_body = yes(v);
                 } else if (key == "driver_side") {
@@ -975,7 +982,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     if (d.year) put16(car, 0x0C, *d.year);
     if (d.category) put8(car, 0x11, (get8(car, 0x11) / 100) * 100 + *d.category);
     // GT Auto and the save editor both read this flag through isChangeWingDisabled.
-    if (get8(car, 0x11) % 100 == 1) put8(car, 0x16, 1);
+    apply_wing_policy(car, d);
     put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
     if (!d.maker.empty()) {
         std::optional<int> number;
@@ -1219,6 +1226,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
             if (d.price) put32(b, 0x08, *d.price);
             if (d.year) put16(b, 0x0C, *d.year);
             if (d.category) put8(b, 0x11, (get8(b, 0x11) / 100) * 100 + *d.category);
+            apply_wing_policy(b, d);
             put8(b, 0x12, d.for_sale ? get8(b, 0x12) & ~1u : get8(b, 0x12) | 1u);
             if (!d.maker.empty()) // (the maker by its name: the programs' numbers may differ)
                 for (const auto& [n, name] : makers)
