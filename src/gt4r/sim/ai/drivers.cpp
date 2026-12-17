@@ -8,6 +8,7 @@
 #include "gt4r/sim/exact_bridge.h"
 #include "gt4r/sim/rules_build.h"
 #include "sim/exact/tick.h"
+#include "vfs/vfs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -106,7 +107,16 @@ struct Field::Near {
     F threat_gap{1000.0f}, threat_rate{-1000.0f};
 };
 
-std::optional<course::AiData> Field::read(Disc& disc, const std::string& course) {
+std::optional<course::AiData> Field::read(Disc& disc, const std::string& course, const gt3r::Vfs* vfs) {
+    if (vfs) { // The mods' files over the disc's: a mod's course and its lines.
+        if (const std::optional<Bytes> ad = vfs->read("crs/" + course + ".ad")) {
+            if (!course::AiData::looks_like(*ad)) return std::nullopt;
+            return course::AiData::parse(*ad);
+        }
+        const std::optional<Bytes> file = vfs->read("crs/" + course);
+        if (!file || !course::CourseFile::looks_like_course(*file)) return std::nullopt;
+        return course::ai_from_course(course::CourseFile::parse(*file), *file);
+    }
     gt3r::Volume& vol = disc.volume();
     const gt3r::Volume::Entry* e = vol.find("crs/" + course + ".ad");
     if (!e) { // Prologue: the lines and sets in the course file (ai_line_course.h)
@@ -121,8 +131,9 @@ std::optional<course::AiData> Field::read(Disc& disc, const std::string& course)
     return course::AiData::parse(data);
 }
 
-std::unique_ptr<Field> Field::open(Disc& disc, const std::string& course, const Session& session, std::span<const size_t> computer, const Pace& pace) {
-    const std::optional<course::AiData> data = read(disc, course);
+std::unique_ptr<Field> Field::open(Disc& disc, const std::string& course, const Session& session, std::span<const size_t> computer, const Pace& pace,
+                                   const gt3r::Vfs* vfs) {
+    const std::optional<course::AiData> data = read(disc, course, vfs);
     if (!data) throw std::runtime_error("ai: no driver file crs/" + course + ".ad");
     const Program program = Program::load(disc);
     return std::make_unique<Field>(session, *data, program, computer, pace);

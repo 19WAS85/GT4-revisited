@@ -26,6 +26,10 @@
 #include <string>
 #include <vector>
 
+namespace gt3r {
+class Vfs;
+}
+
 namespace gt4r {
 class Disc;
 }
@@ -197,10 +201,12 @@ public:
     Field& operator=(const Field&);
     size_t heap_bytes() const; // the memory a copy holds besides sizeof(Field), bytes (about)
     // With the course's driver file read from the disc (crs/<course>.ad). Throws std::runtime_error without one.
+    // `vfs` (when given) is read first: a mod's course brings its own crs/<course>.ad or its lines in its file.
     static std::unique_ptr<Field> open(Disc& disc, const std::string& course, const Session& session, std::span<const size_t> computer,
-                                       const Pace& pace = {});
-    // The file of a course (crs/<course>.ad), nullopt when the disc has none.
-    static std::optional<course::AiData> read(Disc& disc, const std::string& course);
+                                       const Pace& pace = {}, const gt3r::Vfs* vfs = nullptr);
+    // The file of a course (crs/<course>.ad), nullopt when the disc has none. With `vfs`, from the mods' files and
+    // the disc's (a mod's course is not on the disc's volume).
+    static std::optional<course::AiData> read(Disc& disc, const std::string& course, const gt3r::Vfs* vfs = nullptr);
 
     // The inputs during a start's countdown: the engines held around their shift speed.
     void hold(std::span<race::CarInput> inputs);
