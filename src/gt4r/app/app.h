@@ -20,6 +20,7 @@
 #include "gt4r/settings/video.h"
 #include "input/input_manager.h"
 #include "render/detail_budget.h"
+#include "render/device_test_run.h"
 #include "race/custom_cameras.h"
 #include "platform/file_window.h"
 #include "platform/display_insets.h"
@@ -131,6 +132,27 @@ public:
     // "Display: ..." in the log (the window, the display's rate and the [video] settings) when it differs from the last one written:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
+    // The device test (render/device_test.h; docs/ARCHITECTURE.md "Device test", app/device_test.cpp): Settings > Display's
+    // "Performance benchmark" starts a copy of the game that measures a held race and writes what each Automatic setting means on
+    // this device; a hand-set value always wins.
+    void start_device_test();
+    struct DeviceTestStatus {
+        bool running = false, done = false, failed = false;
+        std::string text; // what it chose (beside the row's value)
+    };
+    DeviceTestStatus device_test_status() const;
+    // The last result for this GPU (null: none), and the GPU it names ("Apple M1 Max"; the driver's word left out).
+    const gt3r::render::device_test::FileState* device_test_result() const;
+    std::string device_test_gpu() const;
+    // The test's value for a setting of [video] the player has not set (none: the setting's own Automatic).
+    std::optional<std::string> device_value(const std::string& key) const;
+    // The settings the test may choose, as the race and the GPU take them.
+    int msaa() const;
+    settings::CarDetail car_detail() const;
+    bool smaller_smoke() const;
+    // This run is the test's copy (--device-test <file>); the held race tells it the scene is drawn, with its step's time.
+    bool device_testing() const { return !device_test_file_.empty(); }
+    void device_test_ready(double sim_ms);
     // The scale dynamic resolution has settled on now, null while it is off.
     const gt3r::render::DynamicScale* dynamic_scale() const { return dynamic_on_ ? &dynamic_ : nullptr; }
     // Automatic car detail: how much the race view's picture may have.
@@ -330,6 +352,15 @@ private:
     // (Screen::takes_touch).
     bool screen_takes_touch(const SDL_Event& local) const;
     void reset_dynamic_scale();
+    // (app/device_test.cpp)
+    bool device_test_args(const std::vector<std::string>& args);
+    void device_test_setup();
+    void device_test_scene(); // (the disc open)
+    void device_test_frame(double cpu_ms, double gpu_ms);
+    void poll_device_test();
+    void load_device_result();
+    void apply_device_result();
+    void apply_msaa(int samples);
     void apply_sound();
     void begin_gamma_frame();
     void draw_fps(bool own_page);
@@ -442,6 +473,16 @@ private:
     std::string stats_path_;            // --stats: frame times and memory, a line a second
     double stats_ms_ = 0, stats_max_ = 0, stats_wait_ms_ = 0;
     double gpu_wait_ms_ = 0;            // a windowless run's last frame: the wait for what it drew
+    // The device test: the copy's result file and window size, its runner and the values it is trying (the copy); the
+    // game's copy launcher and the last result read.
+    std::string device_test_file_;
+    int device_test_w_ = 0, device_test_h_ = 0;
+    bool device_test_scene_given_ = false; // (GT4R_RACE set by the run)
+    std::unique_ptr<gt3r::render::device_test::Runner> device_runner_;
+    gt3r::render::device_test::Values device_trying_;
+    gt3r::render::device_test::Launcher device_launcher_;
+    gt3r::render::device_test::FileState device_result_;
+    std::string device_text_; // the GPU and its driver, as the result names them
     int stats_frames_ = 0;
     Uint64 start_ticks_ = 0, end_ticks_ = 0; // the launch, the last frame's end
     std::vector<std::string> pictures_; // save_picture's, saved after this frame's drawing

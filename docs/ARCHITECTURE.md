@@ -85,6 +85,28 @@ its uploads kept for the main thread, and the race takes it when its disc, cours
 section are the same (a license test and a mission build their own). It must be forgotten
 before the disc, its mods or the texture packs change.
 
+## Device test
+
+Settings > Display > *Performance benchmark* runs the shared engine's device test (its
+docs/dev/RENDERING.md "Device test"): a copy of the game in a process of its own (`--device-test
+<file>`, re-launched on computers; `GT4DeviceTestActivity` in the `:devicetest` process on Android)
+loads Tsukuba in the wet with six cars, the computer driving, holds the race five seconds after the
+start (`GT4R_RACE` `skip=300,hold=1`: the field bunched ahead, their spray on the road) and measures
+it offscreen, changing settings live between short samples. `app/device_test.cpp` holds the scene
+and the settings it may lower, best first and in the order they come down: MSAA 4x, every car's
+nearest model (`car_detail = full`) and the tire smoke's and spray's picture at the view's size,
+then the smoke's picture at a quarter of it, MSAA 2x, the game's own car models, no MSAA. The
+result (`device_test.ini` in the data folder, for this GPU and driver) gives what Automatic means
+where the player set nothing in `[video]`: `App::msaa`, `App::car_detail` and
+`App::smaller_smoke` read it, and the 3D resolution and dynamic resolution's floor follow it. A
+hand-set value always wins. When a run ends the row opens a results page (the GPU, the frame time and
+what limits it, each Automatic setting it chose, the 3D resolution and dynamic resolution's lowest),
+and the game's log has a `Performance benchmark:` line with the same; the copy's own log
+(`gt4r-device-test.log`) has every sample. On the Apple M1 Max at 2560x1440 the copy takes about 3 s from launch
+to result (scene ready at 0.7 s). `GT4R_DEVICE_TEST=1` starts the test with the game and
+`GT4R_DEVICE_TEST_TARGET=<ms>` aims it at another frame time (checks of the search on a fast
+computer).
+
 ## What comes from the shared engine
 
 On a Gran Turismo 4 or Prologue disc no value of Gran Turismo 3's serves as a fallback for one of

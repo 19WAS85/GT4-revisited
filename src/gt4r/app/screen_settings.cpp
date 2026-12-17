@@ -8,6 +8,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/app/app_identity.h"
+#include "platform/device_test_process.h"
 #include "gt4r/app/online.h"
 #include "gt4r/app/screen_saves.h"
 #include "gt4r/app/settings_vr.h"
@@ -134,6 +135,10 @@ public:
         if (question_.open()) return question_.update(app);
         if (job_ && job_->stage() != InstallJob::Stage::Planned) return; // (unpacking: it waits)
         const MenuInput& m = app.menu();
+        // (a benchmark run from here that ends with a result: its results page)
+        const bool bench_running = app.device_test_status().running;
+        if (bench_running_ && !bench_running && app.device_test_result()) open_bench_results();
+        bench_running_ = bench_running;
         if (dump_.running()) {
             if (m.pressed(PadButton::Triangle)) dump_.cancel();
             return;
@@ -186,7 +191,7 @@ private:
     void turn_to(App& app, int page, bool keep_tabs = false) {
         if (page == page_) return;
         stop_preview(app);
-        page_ = page, mod_.clear(), message_.clear(), song_list_ = false, camera_page_ = 0;
+        page_ = page, mod_.clear(), message_.clear(), song_list_ = false, bench_results_ = false, camera_page_ = 0;
         rows_.selected = 0, rows_.scroll.first = 0;
         on_tabs_ = keep_tabs;
         look_again_ = page == kMods || page == kDisc;
@@ -198,6 +203,10 @@ private:
         }
         if (song_list_) {
             song_list_ = false, rows_.selected = 0, rows_.scroll.first = 0;
+            return;
+        }
+        if (bench_results_) {
+            bench_results_ = false, rows_.selected = 0, rows_.scroll.first = 0;
             return;
         }
         if (!mod_.empty()) {
@@ -221,7 +230,9 @@ private:
     void build(App& app) {
         rows_.rows.clear();
         switch (page_) {
-        case kDisplay: return display(app), vr_display_rows(app, rows_); // (a headset's build: its rows first)
+        case kDisplay:
+            if (bench_results_) return bench_results(app);
+            return display(app), vr_display_rows(app, rows_); // (a headset's build: its rows first)
         case kAudio: return song_list_ ? song_list(app) : audio(app);
         case kControls: return controls(app);
         case kViews: return views(app);
@@ -281,6 +292,18 @@ private:
         gamma.other = [set] { set([](auto& n) { n.gamma = 1.0f; }); }, gamma.other_hint = "unchanged";
         gamma.enabled = app.gpu() != nullptr;
 
+        // The device test (app/device_test.cpp): what Automatic means on this device for anti-aliasing, tire smoke, car detail
+        // and the 3D resolution, measured in a copy of the game.
+        if (gt3r::platform::device_test_available()) {
+            const App::DeviceTestStatus t = app.device_test_status();
+            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : "";
+            const bool results = app.device_test_result() != nullptr;
+            PageRow& r = rows_.action("Performance benchmark", value, results ? "results" : "run", [this, &app, results] {
+                if (results) open_bench_results();
+                else app.start_device_test();
+            });
+            r.enabled = app.gpu() != nullptr && app.disc() && !t.running;
+        }
         const std::vector<int> levels = app.gpu() ? app.gpu()->msaa_levels() : std::vector<int>{1, 2, 4, 8};
         const int in_use = app.gpu() ? app.gpu()->msaa() : v.msaa;
         std::vector<std::string> names;
@@ -472,6 +495,47 @@ private:
     }
 
     // The player's songs, each checked (on the list) or not.
+    // The performance benchmark's results (app/device_test.cpp): what it measured and what each Automatic setting is now.
+    void open_bench_results() { bench_results_ = true, page_ = kDisplay, rows_.selected = 0, rows_.scroll.first = 0; }
+    void bench_results(App& app) {
+        const App::DeviceTestStatus t = app.device_test_status();
+        const gt3r::render::device_test::FileState* f = app.device_test_result();
+        rows_.heading("Performance benchmark");
+        if (t.running) rows_.info("Running", "");
+        else if (t.failed) rows_.info("The benchmark could not finish.", "");
+        if (f && !t.running) {
+            const gt3r::render::device_test::Result& r = *f->result;
+            rows_.info("Graphics", app.device_test_gpu());
+            for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f)) {
+                if (row.heading) rows_.heading(row.label);
+                else rows_.info(row.label, row.value);
+            }
+            rows_.heading("Automatic settings");
+            const auto value = [&](const char* key) {
+                for (const auto& [k, v] : r.values)
+                    if (k == key) return v;
+                return std::string();
+            };
+            // (a setting chosen by hand keeps its value: shown beside the benchmark's)
+            const auto row = [&](const char* label, const char* key, const std::string& shown) {
+                PageRow& p = rows_.info(label, shown);
+                if (app.config().get("video", key)) p.tag = "set by you";
+            };
+            const std::string msaa = value("msaa");
+            row("Anti-aliasing", "msaa", msaa.empty() || msaa == "1" ? "None" : msaa + "x MSAA");
+            const std::string detail = value("car_detail");
+            row("Car detail in races", "car_detail", detail == "full" ? "Full" : detail == "high" ? "High" : "Original");
+            row("Tire smoke quality", "smoke_picture", value("smoke_picture") == "smaller" ? "Reduced" : "Full");
+            int pw = 0, ph = 0;
+            SDL_GetWindowSizeInPixels(app.window(), &pw, &ph);
+            if (const auto scales = gt3r::render::device_test::result_scales(*f, f->device, pw, ph)) {
+                row("3D resolution", "render_scale", settings::percent(scales->first));
+                rows_.info("Dynamic resolution's lowest", settings::percent(scales->second));
+            }
+        }
+        rows_.action("Run again", "", "run", [&app] { app.start_device_test(); }).enabled = app.gpu() != nullptr && app.disc() && !t.running;
+    }
+
     void song_list(App& app) {
         App* a = &app;
         audio::YourMusic& music = app.your_music();
@@ -1256,6 +1320,7 @@ private:
     bool scripted_ = false;
     int page_ = 0, list_row_ = 0, list_first_ = 0;
     bool on_tabs_ = false, look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
+    bool bench_results_ = false, bench_running_ = false; // (the benchmark's results page; a run seen going)
     bool song_list_ = false, music_picking_ = false, music_refused_ = false; // (Your music)
     PageRows rows_;
     UiRect tabs_[kPages];

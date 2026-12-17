@@ -153,11 +153,7 @@ void App::set_video(const settings::Video& v) {
     if (v.fullscreen != was.fullscreen && !scripted_ && !gt3r::platform::is_mobile() && fullscreen() != v.fullscreen) SDL_SetWindowFullscreen(window_, v.fullscreen);
     if (v.vsync != was.vsync && !run_.windowless) SDL_SetRenderVSync(renderer_, v.vsync ? 1 : 0);
     if (v.limit_60fps != was.limit_60fps) apply_frame_limit();
-    if (gpu_ && v.msaa != was.msaa) {
-        gt4_pipelines_.stop(); // (the sample count is part of every pipeline)
-        gpu_->set_msaa(v.msaa);
-        gt4_pipelines_.start(*gpu_);
-    }
+    if (v.msaa != was.msaa) apply_msaa(msaa());
     if (gpu_ && v.anisotropy != was.anisotropy) gpu_->set_anisotropy(v.anisotropy);
     if (gpu_ && v.texture_compression != was.texture_compression) gpu_->set_texture_compression(v.texture_compression);
     if (v.render_scale != was.render_scale || v.dynamic_resolution != was.dynamic_resolution) reset_dynamic_scale();
@@ -171,7 +167,10 @@ void App::log_display() {
     char head[160];
     std::snprintf(head, sizeof head, "window %dx%d pixels%s, %.0f Hz, 3D at %s of it%s", pw, ph, fullscreen() ? " (full screen)" : "", refresh_rate(),
                   gpu_ ? settings::percent(gpu_->render_scale()).c_str() : "none", dynamic_on_ ? " (dynamic)" : "");
-    std::string line = std::string(head) + "; " + settings::describe(video_) + ", " + race::describe(race::ReplayEffectSettings::load(config_));
+    // (the settings in effect: the performance benchmark's where the player set none)
+    settings::Video shown = video_;
+    shown.msaa = gpu_ ? gpu_->msaa() : msaa(), shown.car_detail = car_detail();
+    std::string line = std::string(head) + "; " + settings::describe(shown) + ", " + race::describe(race::ReplayEffectSettings::load(config_));
     if (line == display_logged_) return;
     LOG_INFO("Display: %s", line.c_str());
     display_logged_ = std::move(line);
@@ -221,11 +220,7 @@ void App::set_unpaced(bool on) {
         frame_limit_ = -1; // (apply_frame_limit sets the rate again)
         unjudged_frames_ = 2; // (the export's last frame and the one after it: not the car detail's or the resolution's to judge)
         apply_frame_limit();
-        if (gpu_ && gpu_->msaa() != video_.msaa) {
-            gt4_pipelines_.stop();
-            gpu_->set_msaa(video_.msaa);
-            gt4_pipelines_.start(*gpu_);
-        }
+        apply_msaa(msaa());
         LOG_INFO("Video export done: vsync, the frame limit and multisampling put back");
     }
 }
@@ -239,14 +234,19 @@ void App::reset_dynamic_scale() {
 #endif
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
-    const float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
+    // With 3D resolution on Automatic, the device test's scale for this device and window where it has one, and its floor
+    // for dynamic resolution (app/device_test.cpp).
+    const std::optional<std::pair<float, float>> tested =
+        !video_.render_scale && !device_testing() ? gt3r::render::device_test::result_scales(device_result_, device_text_, pw, ph) : std::nullopt;
+    float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
+    if (tested) scale = std::clamp(tested->first, gt3r::platform::kMinRenderScale, std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph)));
     gpu_->set_render_scale(scale);
     gpu_->set_render_ceiling(0);
     // (A scripted run keeps the setting's size for its pictures; GT4R_DYNAMIC=1 lets one use dynamic resolution, to measure it.)
     if (!video_.dynamic_resolution || (scripted_ && !SDL_getenv("GT4R_DYNAMIC"))) return;
     dynamic_on_ = true;
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
-    dynamic_.reset(top, float(refresh_rate()), scale);
+    dynamic_.reset(top, float(refresh_rate()), scale, tested ? tested->second : gt3r::render::DynamicScale::kMin);
     gpu_->set_render_scale(dynamic_.scale());
     gpu_->set_render_ceiling(top); // (the targets sized once)
 }

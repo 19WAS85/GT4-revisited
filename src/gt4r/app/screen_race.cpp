@@ -171,6 +171,9 @@ struct Setup {
     RaceWorld::PlayerChoice player; // the gearbox, the aids, the wheel's (`mt=1`, `asm=0`, `tcs=0`; a race of the menus: its choices)
     bool bspec = false;   // `bspec=1`: a B-spec run (the computer drives the player's car; its display and commands)
     int skip = 0;
+    // `hold=1`: after the skipped steps the race stands still, drawn every frame as it is then (the device test's scene,
+    // render/device_test.h): no steps, no sound.
+    bool hold = false;
     u32 paint = 0;
     bool hud = true;
     int laps = 3;
@@ -313,6 +316,7 @@ Setup setup_from_env() {
         else if (k == "asm") s.player.asm_on = v != "0";
         else if (k == "tcs") s.player.tcs_on = v != "0";
         else if (k == "skip") s.skip = std::max(0, std::atoi(v.c_str()));
+        else if (k == "hold") s.hold = v != "0";
         else if (k == "paint") s.paint = u32(std::max(0, std::atoi(v.c_str())));
         else if (k == "wing") s.wing = v;
         else if (k == "wheel") s.wheel = v;
@@ -837,6 +841,7 @@ namespace {
 // The race itself: the world (race_world.h), its flow (race_flow.h) and the cameras.
 class Race {
 public:
+    double skip_step_ms = 0; // a skipped step's time, on average (the scripted run's `skip`)
     Race(App& app, const Setup& setup, const std::vector<db::CarEntry>& cars) : app_(&app), setup_(setup), disc_(app.disc()), db_(app.db()) {
         // The first car is the one asked for; the others follow it in the car list.
         size_t first = 0;
@@ -986,7 +991,9 @@ public:
         built_ = true;
         // A scripted run that skips ahead: those steps unseen.
         if (setup.pit) world_->pit_command(0), pit_pending_ = !world_->pit_requested(0);
+        const Uint64 skip_start = SDL_GetTicksNS();
         for (int i = 0; i < setup.skip; ++i) step({}, true);
+        if (setup.skip > 0) skip_step_ms = double(SDL_GetTicksNS() - skip_start) / 1e6 / setup.skip;
         if (setup.replay > 0) {
             // A run driven unseen, then shown through the replay cameras.
             for (int i = 0; i < setup.replay; ++i) step({}, true);
@@ -4779,6 +4786,11 @@ public:
         pad_hints_ = !app.touch_ui() || app.input().kind(0) != gt3r::DeviceKind::Keyboard;
         const MenuInput& m = app.menu();
         if (editor_) return update_camera_editor(app, dt);
+        // (`hold=1`: the race as the skipped steps left it, drawn each frame; the device test told it is ready)
+        if (setup_.hold && race_) {
+            if (!hold_told_) hold_told_ = true, app.device_test_ready(race_->skip_step_ms);
+            return;
+        }
         // (a race that can come to the results page: not the menus' scene, a demonstration or a replay; results_shown's)
         if (race_ && !results_asked_ && app.vfs() && !race_->menu_scene() && !race_->replaying() && !race_->demonstrating() && !demo_ && !saved_replay_)
             results_asked_ = true, read_results_ahead(app);
@@ -8069,6 +8081,7 @@ private:
     int course_sel_ = 0, car_sel_ = 0, column_ = 0;
     RowPointer mouse_; // Drive's lists'
     std::unique_ptr<Race> race_;
+    bool hold_told_ = false; // (`hold=1`: the device test was told the scene is ready)
     OnlineRaceUi online_ui_;
     bool online_left_ = false, pause_leaving_ = false; // an online race left before its end; the pause window asks
     std::unique_ptr<net::NetRace> online_; // an online race between its machines (null: a race of this one)
