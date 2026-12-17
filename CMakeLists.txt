@@ -62,12 +62,20 @@ target_link_libraries(gt3r_engine PUBLIC SDL3::SDL3 ZLIB::ZLIB chdr-static)
 if(APPLE)
   target_link_libraries(gt3r_engine PUBLIC objc)
 endif()
+# The engine's formats/mp4_writer.cpp, a replay's video export: AVAssetWriter on macOS, MediaCodec and MediaMuxer on Android,
+# Media Foundation on Windows (below).
+if(APPLE AND NOT IOS)
+  target_link_libraries(gt3r_engine PUBLIC "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework CoreFoundation")
+endif()
+if(ANDROID)
+  target_link_libraries(gt3r_engine PUBLIC mediandk)
+endif()
 if(IOS)
   target_link_libraries(gt3r_engine PUBLIC "-framework UniformTypeIdentifiers") # the engine's platform/ios_files.cpp (UTType)
   set_target_properties(gt3r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()
 if(WIN32)
-  target_link_libraries(gt3r_engine PUBLIC ws2_32)
+  target_link_libraries(gt3r_engine PUBLIC ws2_32 mfplat mfreadwrite mfuuid ole32 advapi32)
 endif()
 if(WIN32 OR (UNIX AND NOT APPLE AND NOT ANDROID))
   set(_gt3r_gles_default ON)
@@ -133,7 +141,8 @@ set(GT3R_UI_SOURCES ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp $
     ${GT3R_DIR}/src/app/screen_touch_overlay.cpp # (and the on-screen controls of phones and tablets)
     ${GT3R_DIR}/src/app/menu_widgets.cpp ${GT3R_DIR}/src/app/online_lobby.cpp
     ${GT3R_DIR}/src/app/camera_editor.cpp # (and the camera editor, Settings -> Cameras)
-    ${GT3R_DIR}/src/app/replay_timeline.cpp ${GT3R_DIR}/src/app/replay_scrubber.cpp) # (and the replays' timeline and scrubbing)
+    ${GT3R_DIR}/src/app/replay_timeline.cpp ${GT3R_DIR}/src/app/replay_scrubber.cpp # (and the replays' timeline and scrubbing)
+    ${GT3R_DIR}/src/app/video_export.cpp) # (and a replay's video export: its setup panel, renders and output)
 
 # ---------------------------------------------------------------------------
 # GT4 Revisited: everything under src/gt4r except the executable (src/gt4r/app).

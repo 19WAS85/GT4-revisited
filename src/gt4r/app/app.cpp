@@ -902,11 +902,15 @@ SDL_AppResult App::iterate() {
     }
     // Automatic car detail first: a slow frame takes the added detail away before the resolution, and it grows before the
     // resolution does. One of them at a time judges the frames.
+    // (Neither while a video export runs, its frames as slow as its renders make them (set_unpaced): the video has its own size,
+    // its renders every car's nearest model; both carry on afterwards from where they were.)
+    const bool judged = !unpaced_ && unjudged_frames_ == 0;
+    if (!unpaced_ && unjudged_frames_ > 0) --unjudged_frames_;
     const size_t detail_was = detail_.budget();
-    detail_.frame(wall_ms);
+    if (judged) detail_.frame(wall_ms);
     if (detail_.budget() != detail_was) LOG_INFO("Car detail: %zu triangles a picture (%.1f FPS)", detail_.budget(), fps_shown_);
     // (The menus hold it: their 3D is light, and their slow frames are loads and scripts a smaller picture would not help.)
-    if (const double ms = detail_.for_resolution(wall_ms); dynamic_on_ && ms >= 0 && (screens_.empty() || !screens_.back()->holds_dynamic_resolution()))
+    if (const double ms = detail_.for_resolution(wall_ms); dynamic_on_ && judged && ms >= 0 && (screens_.empty() || !screens_.back()->holds_dynamic_resolution()))
         if (const float s = dynamic_.frame(ms, double(SDL_GetTicksNS() - before_present) / 1e6); s != gpu_->render_scale()) {
             LOG_INFO("Dynamic resolution: %d %%", int(std::lround(s * 100)));
             if (s > gpu_->render_scale()) detail_.resolution_went_up();

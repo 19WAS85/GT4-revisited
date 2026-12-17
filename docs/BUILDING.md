@@ -394,7 +394,7 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master
    to pass them. If that run failed or was cancelled, `checked` fails and names it; re-run its failed
    jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
-   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-windows-x64.zip`, the PC VR
+   and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-linux-x86_64.AppImage`, `gt4r-windows-x64.zip`, the PC VR
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.

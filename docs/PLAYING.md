@@ -92,7 +92,7 @@ Triangle and Square go back). In races, unless you change it:
 | Change view | Triangle (Y), Select | C, Tab | Select |
 | Look back | right stick pressed | X | the direction buttons' Down; a touch screen's REAR (held) |
 | Look around (in-car and chase views) | right stick | Home, End, Page Up, Page Down | a finger dragged sideways on a touch screen, clear of the buttons |
-| Nitrous | R1, direction buttons' Down | F | R2 button (Controls: *Nitrous*); a touch screen's NOS |
+| Nitrous | R1 | F | R2 button (Controls: *Nitrous*); a touch screen's NOS |
 | The driving line (the B and A license tests, Prologue's lessons 1 to 25) | direction buttons' Down (*Gran Turismo 4* controls: R3) | | R3; a touch screen's racing line button |
 | Pause | Start | Escape, P | Start |
 
@@ -101,9 +101,10 @@ With a manual gearbox, Settings → Controls also lets you bind a **Clutch** ped
 while Gear R is held. Gear controls are unbound by default. When a clutch is bound, the pedal controls the clutch's
 open, slipping and engaged states. The **Clutch starts to grip at** and **Clutch fully engaged at** sliders set the
 pedal's slipping range; without a clutch binding, GT4R operates the clutch for you. Cars without a gearbox of steps
-(stepless, one-speed and hybrid boxes) and electric cars work their own clutch: on those the pedal does nothing. With a
-clutch bound and a manual gearbox the race display shows how far the clutch is pressed in: a blue bar under the speed in
-*Gran Turismo 4*, and in *Prologue* the pedal monitor at the bottom left with a light blue "C" box beside the brake and the
+(stepless, one-speed and hybrid boxes) and electric cars work their own clutch: on those the pedal does nothing.
+The pedal works as in GT3 Revisited: pressed home it opens the clutch, let out it pulls the car away on the engine's torque,
+and the engine never stalls. With a clutch bound and a manual gearbox the race display shows how far the clutch is pressed
+in: a blue bar under the speed in *Gran Turismo 4*, and in *Prologue* the pedal monitor at the bottom left with a light blue "C" box beside the brake and the
 throttle. Without a clutch binding, and in replays, the display is unchanged.
 
 Menus on a keyboard: arrows move, Enter (or W) is Cross, Escape and Backspace Triangle, Space Circle, S Square,
@@ -157,7 +158,7 @@ rotation = 900           ; how far your wheel turns, lock to lock, as its own dr
 ```
 
 **Settings** (the home screen) has pages for the display, the sound, the controls, the disc and the saves, and the mods.
-Every change is applied at once and kept in `config.ini`; the 3D renderer is taken at the next start (the row says so).
+Every change is applied at once and kept in `config.ini`; the 3D renderer is taken at the next start (the row says so, and names what Automatic took: Vulkan, OpenGL ES or the 2D pages only).
 
 - *Display*: window or full screen; the aspect ratio (Fill the screen, the default on every platform: races and
   replays fill it whatever its shape, and the game's pages stay 4:3 in the middle; or 16:9 or 4:3 throughout); *Stretch images to 16:9*
@@ -728,6 +729,18 @@ field is a real lens's at that focal length and f-number. Cross saves the
 picture alone as `screenshots/GT4R photo <date> <time>.png` in the data folder. Start hides the controls' legend; Circle goes
 back. On a touch screen: a stick, UP and DOWN, ROLL, MENU, SAVE and BACK, the crosshair to focus, a finger on the picture to
 aim and two to zoom. It is not available in a VR headset.
+
+In the Replay Theater and the photo drive, R3 (or the button at the top) switches between the game's own photo pause and
+this photo mode, and the one last used is the one Select opens next time (Settings' "GT4 photo pause"). Opened in place of
+the photo pause, the replay goes on when it closes; opened over a replay held still, it stays held.
+
+Over a replay, this photo mode's "Video export" button (Triangle with Right on a pad) opens the video export's setup over
+the held replay: the replay camera (Normal or Dive), output (MP4, or PNG frames with a WAV where there is no MP4 encoder),
+frame rate, size, aspect, shutter angle, samples a frame, reflections a frame, sound and music, and with the music on the
+song the video starts with (L1 / R1 or a tap on the song box's halves; heard at half its level while the setup is open).
+Record plays the replay again from its start and writes `videos/gt4r-video-<date>-<time>.mp4` in the data folder; the
+screen shows each frame as it builds above a progress panel, and Circle, Start or a tap on the panel stops it, keeping the
+frames written. Back returns to the photo mode. The export is the shared engine's (GT3 Revisited's works the same way).
 
 ## Known problems
 
