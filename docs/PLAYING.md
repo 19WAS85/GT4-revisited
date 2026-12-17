@@ -158,7 +158,7 @@ rotation = 900           ; how far your wheel turns, lock to lock, as its own dr
 ```
 
 **Settings** (the home screen) has pages for the display, the sound, the controls, the disc and the saves, and the mods.
-Every change is applied at once and kept in `config.ini`; the 3D renderer is taken at the next start (the row says so).
+Every change is applied at once and kept in `config.ini`; the 3D renderer is taken at the next start (the row says so, and names what Automatic took: Vulkan, OpenGL ES or the 2D pages only).
 
 - *Display*: window or full screen; the aspect ratio (Fill the screen, the default on every platform: races and
   replays fill it whatever its shape, and the game's pages stay 4:3 in the middle; or 16:9 or 4:3 throughout); *Stretch images to 16:9*
