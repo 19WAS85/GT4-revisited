@@ -351,6 +351,10 @@ the same. "As the engine's" names the engine's routine (engine/gt3r/src/sim/exac
   else open; a box of kind 4 always locked); each of the layout's wheels' brake torque its pressure times
   its axle's brake torque (P +0x1010 + 4 a), the handbrake (+0x490 x P +0x1018) added on the wheels
   behind the center of gravity (layout +0x3C + w negative); the wheels' flags (2 braked, 1 no load).
+  Ours: a bound clutch pedal in the manual gearbox works the clutch by GT3 Revisited's rules, with none of the game's own clutch
+  under it (`rules::pedal_clutch`; not on the cars `clutch_pedal_works` leaves out): pressed home open, off home slipping, its
+  capacity 1.5 x the full-throttle torque times the pedal, the engine eased over 0.15 s toward the wheel side or idle, locked
+  within 3 rad/s.
 - **The engine's torque** (0x3554A0): as the engine's `engine_torque` (turbo lag, boost 0x34ECF0 /
   0x34EC30 / 0x34EB00, blow-off, spool) with the rev limiter (0x355410: on at the rev limit E +0xCC,
   off 500 rpm below) and the power cap (0x34EA68) of the engine block (§4.3); then 0x354B78 counts the

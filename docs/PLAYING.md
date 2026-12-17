@@ -101,9 +101,10 @@ With a manual gearbox, Settings → Controls also lets you bind a **Clutch** ped
 while Gear R is held. Gear controls are unbound by default. When a clutch is bound, the pedal controls the clutch's
 open, slipping and engaged states. The **Clutch starts to grip at** and **Clutch fully engaged at** sliders set the
 pedal's slipping range; without a clutch binding, GT4R operates the clutch for you. Cars without a gearbox of steps
-(stepless, one-speed and hybrid boxes) and electric cars work their own clutch: on those the pedal does nothing. With a
-clutch bound and a manual gearbox the race display shows how far the clutch is pressed in: a blue bar under the speed in
-*Gran Turismo 4*, and in *Prologue* the pedal monitor at the bottom left with a light blue "C" box beside the brake and the
+(stepless, one-speed and hybrid boxes) and electric cars work their own clutch: on those the pedal does nothing.
+The pedal works as in GT3 Revisited: pressed home it opens the clutch, let out it pulls the car away on the engine's torque,
+and the engine never stalls. With a clutch bound and a manual gearbox the race display shows how far the clutch is pressed
+in: a blue bar under the speed in *Gran Turismo 4*, and in *Prologue* the pedal monitor at the bottom left with a light blue "C" box beside the brake and the
 throttle. Without a clutch binding, and in replays, the display is unchanged.
 
 Menus on a keyboard: arrows move, Enter (or W) is Cross, Escape and Backspace Triangle, Space Circle, S Square,
