@@ -1,7 +1,7 @@
 # Courses
 
-Code: `src/gt4r/formats/course/` (the file and the road), `src/gt4r/race/course_scene.*` (the
-course as the race view draws it), `gt4tool race <disc> sections | models <course> [slot]`. `crs/<name>` (packed, 4-12 MB) is one course layout; the US
+Code: `src/gt4r/formats/course/` (the file, the road and the file as a .glb), `src/gt4r/race/course_scene.*` (the
+course as the race view draws it), `gt4tool race <disc> sections | models <course> [slot]`, `gt4tool course-glb`. `crs/<name>` (packed, 4-12 MB) is one course layout; the US
 disc has 110, with a `crs/<name>.ad` file each for the computer drivers (below) and the license tests'
 driving-line models in `crs/bestline/`.
 All 1,145 model sets of the 238 files under `crs/` decode.
@@ -51,6 +51,36 @@ effect pictures and meshes from slots 37-40; it never opens `race/flare.bin`, `g
 `particle.img` or `reflection.img`.
 
 `Vls0`, `CRSS`, `GTFX` and `BLBd` read with the shared engine's parsers as they are.
+
+## The course as a .glb
+
+Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [notextures]` and
+`gt4tool course-import <course.glb> <out>`. A course file goes into one .glb and comes back from it byte for byte
+(test `disc_course_glb_round_trip`: every course of the US, Japanese and Prologue discs):
+
+- **The sections** as they are, in the extras of the root node "course data" (the shared engine's carried data,
+  [engine/gt3r/docs/formats/gltf.md](../../engine/gt3r/docs/formats/gltf.md)): "table", the bytes before the first
+  section (the 64 offsets, or a Prologue course's 48), then "slot <n>" for each section in the order the file holds
+  them. Each section carries the padding behind it, so the import writes them one after the other behind a new
+  table (the slots are not always in the file's order).
+- **The model sets as layers to look at** (not with `nomodels`): "scenery" (slot 1), "scenery2" (5), "after_cars" (17),
+  "course_line" (27), "backdrop" (22), "sky" (21), "sky_object" (23), "sky_low" (24), "road_reflection" (9),
+  "road_reflection_mask" (13), "road_reflection_sky" (50), every level of detail and every pass. The import takes the
+  model sets from their sections: edits to these layers are not read back. A Prologue course's `GTM1` scenery has no
+  layer.
+- **The road** as the layer "road", in the shared engine's form (gltf.md "Road"): the RNW4 section's triangles (on
+  Prologue's courses, the `GTRW` road of slot 28), all in the mesh "segment 0", a flat unlit material per
+  (material, flags) pair named "surface <material>[ <flag>...]": the material "tarmac" for 0 and its number for the
+  others, the flags "pit" (bit 0), "wet" (bit 1), "leaves" (bit 5) and "0x4", "0x8", "0x10", "0x40", "0x80" for the
+  rest ("surface tarmac", "surface 2 pit", "surface 1 wet 0x10"); the extras "gt3r" `{"surface": {"material",
+  "flags"}}` hold the numbers. Each vertex has `_GT3R_VERTEX`, its index in the road, and `_GT3R_LIGHT`, the bytes
+  +0x0E and +0x0F (0 to 255, the sky's bit 7 included) as they are (Prologue's `GTRW`: its two 16-bit values).
+- **The import** writes the road layer back into the road section: each triangle's material (+0x06 bits 0-4; bits
+  5-7 kept) and flags (+0x07), each vertex's two light bytes; every other byte of the file stays. A triangle takes the
+  surface its material's name gives (a 3D program's copy, "surface 2 wet.001", reads as "surface 2 wet"), else the
+  one in its extras. The triangles must be the road's own, found by their corners' `_GT3R_VERTEX` (by position to
+  1 mm without them) at their places (5 mm): a moved, added or missing triangle is refused ("reshaping the road is not
+  supported yet"), as are a material over 31, a flag over 0x80 and a light value over 255.
 
 ## Scenery
 

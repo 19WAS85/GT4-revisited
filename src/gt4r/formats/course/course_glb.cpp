@@ -1,0 +1,220 @@
+#include "gt4r/formats/course/course_glb.h"
+
+#include "gt4r/formats/course/runway.h"
+#include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/formats/model/mdls.h"
+
+#include "formats/model/gltf.h"
+#include "formats/model/gltf_export.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+
+namespace gt4r::course {
+
+using gt3r::course::RoadMesh;
+
+namespace {
+
+float rdf(ByteSpan d, size_t o) {
+    const u32 v = rd32(d, o);
+    float f;
+    std::memcpy(&f, &v, 4);
+    return f;
+}
+
+struct Rnw4Tables {
+    u32 vertices = 0, vertex_at = 0, triangles = 0, triangle_at = 0;
+};
+Rnw4Tables rnw4_tables(ByteSpan d) {
+    if (!Runway::is_runway(d)) throw FormatError("not an RNW4 road");
+    Rnw4Tables t{rd16(d, 0x46), rd32(d, 0x74), rd16(d, 0x48), rd32(d, 0x78)};
+    if (u64(t.vertex_at) + u64(t.vertices) * 0x10 > d.size() || u64(t.triangle_at) + u64(t.triangles) * 0x0C > d.size())
+        throw FormatError("RNW4: table out of range");
+    return t;
+}
+
+// The model sets as layers: the slot, the layer's name.
+struct ModelLayer {
+    int slot;
+    const char* name;
+};
+constexpr ModelLayer kModelLayers[] = {
+    {kSlotWorld, "scenery"},
+    {kSlotEnvironment, "scenery2"},
+    {kSlotAfter, "after_cars"},
+    {kSlotCourseLine, "course_line"},
+    {kSlotFar, "backdrop"},
+    {kSlotSky, "sky"},
+    {kSlotEnvSky, "sky_object"},
+    {kSlotMirrorSky, "sky_low"},
+    {kSlotReflection, "road_reflection"},
+    {kSlotReflectionMask, "road_reflection_mask"},
+    {kSlotSkyReflection, "road_reflection_sky"},
+};
+
+int slot_of_blob(const std::string& name) {
+    if (name.rfind("slot ", 0) != 0 || name.size() < 6) return -1;
+    char* end = nullptr;
+    const long v = std::strtol(name.c_str() + 5, &end, 10);
+    return *end || v < 0 || v >= kSlotCount ? -1 : int(v);
+}
+
+} // namespace
+
+const gt3r::course::RoadSurfaceNames& gt4_road_surfaces() {
+    // docs/formats/course.md "Road": material 0 is the tarmac; the others' meanings are not established, so they go by
+    // number. Flags: bit 0 the pit lane, bit 1 wet, bit 5 fallen leaves; bits 2-4 not yet understood.
+    static const gt3r::course::RoadSurfaceNames kNames{
+        {{0, "tarmac", {0.10f, 0.10f, 0.11f}}},
+        {{0x01, "pit", {0.95f, 0.80f, 0.05f}}, {0x02, "wet", {0.05f, 0.25f, 0.90f}}, {0x20, "leaves", {0.80f, 0.35f, 0.05f}}},
+        {},
+    };
+    return kNames;
+}
+
+RoadMesh rnw4_road_mesh(ByteSpan d) {
+    const Rnw4Tables t = rnw4_tables(d);
+    RoadMesh out;
+    out.vertices.reserve(t.vertices);
+    for (u32 i = 0; i < t.vertices; ++i) {
+        const size_t o = t.vertex_at + 0x10 * size_t(i);
+        out.vertices.push_back({{rdf(d, o), rdf(d, o + 4), rdf(d, o + 8)}, {d[o + 0x0E], d[o + 0x0F]}});
+    }
+    out.triangles.reserve(t.triangles);
+    for (u32 i = 0; i < t.triangles; ++i) {
+        const size_t o = t.triangle_at + 0x0C * size_t(i);
+        RoadMesh::Triangle tri;
+        for (size_t k = 0; k < 3; ++k) {
+            tri.v[k] = rd16(d, o + 2 * k);
+            if (tri.v[k] >= t.vertices) throw FormatError("RNW4: triangle vertex out of range");
+        }
+        tri.material = u16(d[o + 6] & 0x1F), tri.flags = d[o + 7], tri.segment = 0;
+        out.triangles.push_back(tri);
+    }
+    return out;
+}
+
+Bytes rnw4_with_road_mesh(ByteSpan d, const RoadMesh& road) {
+    const Rnw4Tables t = rnw4_tables(d);
+    if (road.vertices.size() != t.vertices || road.triangles.size() != t.triangles)
+        throw FormatError("RNW4: the road's vertex or triangle count differs");
+    Bytes out(d.begin(), d.end());
+    for (u32 i = 0; i < t.vertices; ++i) {
+        const RoadMesh::Vertex& v = road.vertices[i];
+        if (v.light[0] > 0xFF || v.light[1] > 0xFF)
+            throw FormatError("road layer: vertex " + std::to_string(i) + "'s light values are over 255 (" + std::to_string(v.light[0]) +
+                              ", " + std::to_string(v.light[1]) + ")");
+        const size_t o = t.vertex_at + 0x10 * size_t(i);
+        out[o + 0x0E] = u8(v.light[0]), out[o + 0x0F] = u8(v.light[1]);
+    }
+    for (u32 i = 0; i < t.triangles; ++i) {
+        const RoadMesh::Triangle& tri = road.triangles[i];
+        if (tri.material > 0x1F || tri.flags > 0xFF)
+            throw FormatError("road layer: the surface \"" + gt3r::course::road_surface_name(tri.material, tri.flags, gt4_road_surfaces()) +
+                              "\" does not fit the road (materials 0 to 31, flags 0x1 to 0x80)");
+        const size_t o = t.triangle_at + 0x0C * size_t(i);
+        out[o + 6] = u8((out[o + 6] & 0xE0) | tri.material), out[o + 7] = u8(tri.flags);
+    }
+    return out;
+}
+
+Bytes road_from_glb(ByteSpan glb, ByteSpan road) {
+    const gt3r::course::RoadSurfaceNames& names = gt4_road_surfaces();
+    if (Runway::is_runway(road)) return rnw4_with_road_mesh(road, gt3r::course::road_mesh_from_glb(glb, rnw4_road_mesh(road), names));
+    if (is_gtrw(road))
+        return gt3r::course::gtrw_with_road_mesh(road, gt3r::course::road_mesh_from_glb(glb, gt3r::course::gtrw_road_mesh(road), names));
+    return Bytes(road.begin(), road.end());
+}
+
+Bytes write_course_file(const std::vector<std::pair<int, Bytes>>& sections, int slots) {
+    if (slots != kSlotCount && slots != 48) throw FormatError("course: a table has 64 or 48 slots");
+    Bytes out(size_t(slots) * 4, 0);
+    for (const auto& [slot, bytes] : sections) {
+        if (slot <= 0 || slot >= slots) throw FormatError("course: no slot " + std::to_string(slot) + " in the table");
+        if (rd32(out, size_t(slot) * 4)) throw FormatError("course: slot " + std::to_string(slot) + " twice");
+        if (bytes.empty()) continue;
+        if (out.size() > 0xFFFFFFFFu - bytes.size()) throw FormatError("course: too large");
+        gt3r::wr32(out, size_t(slot) * 4, u32(out.size()));
+        out.insert(out.end(), bytes.begin(), bytes.end());
+    }
+    return out;
+}
+
+Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGlbOptions& opt) {
+    const CourseFile file = CourseFile::parse(course);
+    const u32 table = file.sections().empty() ? 0 : std::min_element(file.sections().begin(), file.sections().end(), [](const Section& a, const Section& b) {
+                                                       return a.offset < b.offset;
+                                                   })->offset;
+
+    // Every section as it is, in the file's order, behind the table ("table": the bytes before the first section).
+    std::vector<const Section*> order;
+    for (const Section& s : file.sections()) order.push_back(&s);
+    std::stable_sort(order.begin(), order.end(), [](const Section* a, const Section* b) { return a->offset < b->offset; });
+    std::vector<gt3r::GlbBlob> blobs;
+    blobs.push_back({"table", course.subspan(0, table)});
+    for (const Section* s : order) blobs.push_back({"slot " + std::to_string(s->slot), course.subspan(s->offset, s->size)});
+
+    // The model sets to look at.
+    std::vector<gt3r::scene::Model> models;
+    std::vector<const char*> names;
+    if (opt.models) {
+        const float color_scale = scenery_color_scale(file.section(course, kSlotEnv));
+        for (const ModelLayer& l : kModelLayers) {
+            const ByteSpan s = file.section(course, l.slot);
+            if (mdls::is_mdls(s)) {
+                gt3r::gtm1::Options o;
+                o.run.lod = -1;
+                o.textures = opt.textures;
+                o.reflection = true;
+                o.course_env_maps = true;
+                o.gs_state = true;
+                mdls::Scene scene;
+                scene.color_scale = color_scale;
+                models.push_back(mdls::build_model(s, o, scene, name + "/" + l.name));
+                names.push_back(l.name);
+            }
+        }
+    }
+    std::vector<gt3r::GlbLayer> layers;
+    for (size_t i = 0; i < models.size(); ++i) {
+        gt3r::GlbLayer l;
+        l.model = &models[i], l.name = names[i];
+        layers.push_back(std::move(l));
+    }
+    gt3r::GlbExportOptions eo;
+    eo.lod = -1;
+    eo.passes = true;
+
+    // The road's triangles, their surfaces and light values to edit.
+    std::vector<gt3r::GlbPlainLayer> plain;
+    const gt3r::course::RoadSurfaceNames& road_names = gt4_road_surfaces();
+    if (const ByteSpan rnw4 = file.section(course, kSlotRunway); Runway::is_runway(rnw4))
+        plain.push_back(gt3r::course::road_glb_layer(rnw4_road_mesh(rnw4), road_names));
+    else if (const ByteSpan gtrw = file.section(course, kSlotRoadGtrw); is_gtrw(gtrw))
+        plain.push_back(gt3r::course::road_glb_layer(gt3r::course::gtrw_road_mesh(gtrw), road_names));
+    return gt3r::export_glb_layers(layers, eo, blobs, plain);
+}
+
+Bytes import_course_glb(ByteSpan glb) {
+    const std::vector<std::pair<std::string, Bytes>> blobs = gt3r::glb_blobs(glb);
+    if (blobs.empty() || blobs[0].first != "table") throw FormatError("course .glb: it holds no course's sections");
+    const Bytes& table = blobs[0].second;
+    const int slots = int(table.size() / 4);
+    if (table.size() % 4 || (slots != kSlotCount && slots != 48)) throw FormatError("course .glb: its table is not a course's");
+    std::vector<std::pair<int, Bytes>> sections;
+    for (size_t i = 1; i < blobs.size(); ++i) {
+        const int slot = slot_of_blob(blobs[i].first);
+        if (slot < 0) throw FormatError("course .glb: an unknown section \"" + blobs[i].first + "\"");
+        sections.emplace_back(slot, blobs[i].second);
+    }
+    // The road: RNW4 in slot 55, or GTRW in slot 28 on Prologue's courses.
+    bool rnw4 = false;
+    for (const auto& [slot, bytes] : sections) rnw4 |= slot == kSlotRunway && Runway::is_runway(bytes);
+    for (auto& [slot, bytes] : sections)
+        if ((rnw4 && slot == kSlotRunway) || (!rnw4 && slot == kSlotRoadGtrw && is_gtrw(bytes))) bytes = road_from_glb(glb, bytes);
+    return write_course_file(sections, slots);
+}
+
+} // namespace gt4r::course
