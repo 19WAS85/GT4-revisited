@@ -27,6 +27,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
@@ -173,6 +174,18 @@ public:
     // The run's first racing song (a replay plays it again; a recorded race's, chosen at its beginning); none before.
     RaceSong first_song() const { return first_song_; }
     bool song_info(const RaceSong& s, std::string& title, std::string& artist) const;
+    // Ours, a video export's music: this run's racing songs in the order heard, song_at(first_song_at()) the run's first; an
+    // index past those heard takes the list's next, as a skip does, without playing it (none: no song). set_replay_song: the
+    // one of them the next replay() starts with (nullopt: the run's first).
+    RaceSong song_at(size_t i);
+    size_t first_song_at() const;
+    void set_replay_song(std::optional<size_t> at) { replay_song_at_ = at; }
+    // Ours, the video export's song box: `s` heard from its start at `share` of its level, though the race's sound is held;
+    // end_preview: its level back, and with `resume` the song that played before it started again (from its start, held as the
+    // race's sound is), else nothing (a replay about to start its own).
+    void preview_song(const RaceSong& s, float share);
+    void end_preview(bool resume);
+    bool previewing() const { return previewing_; }
     // The race's start jingle (before the count) and finish jingle (0x3A0228; the license tests' display, 0x3BD330, plays
     // none at their finish).
     void intro();
@@ -183,6 +196,8 @@ public:
     void pause(bool paused);
     // A replay's music switched off and on (Circle: RaceBGM +0x34, 0x33C438): the piece waits.
     void set_music_on(bool on);
+    // Ours: the music held whatever the replay's switch says (a video export without music); its piece waits as it does there.
+    void set_music_muted(bool muted);
     void stop();
     // The master's fade: toward `target` over `seconds`.
     void fade(float target, float seconds);
@@ -238,10 +253,15 @@ private:
     std::unique_ptr<sim::RoadGround> ground_;
     Held ambience_[CourseSound::kChannels], tunnel_[4], heri_, refueling_;
     std::vector<SoundListener> more_cameras_;
-    bool helicopter_ = false, refueling_on_ = false, paused_ = false, music_held_ = false, racing_ = false, started_ = false;
+    bool helicopter_ = false, refueling_on_ = false, paused_ = false, music_held_ = false, music_muted_ = false, racing_ = false, started_ = false;
     float fade_ = 0, fade_target_ = 1, fade_step_ = 1.0f / 18.0f;
     RaceSong song_;       // the racing song last started
     RaceSong first_song_; // the race's first racing song (a replay plays it again)
+    RaceSong replay_first_;                // the song a replay starts with (replay(): the first, or set_replay_song's)
+    bool previewing_ = false, preview_racing_ = false; // (preview_song; whether a racing song played before it, and which)
+    float preview_share_ = 1.0f;
+    RaceSong preview_back_;
+    std::optional<size_t> replay_song_at_; // (set_replay_song)
     YourMusic* yours_ = nullptr;
     bool remember_song_ = true;
     float trim_ = 1.0f; // one of the player's songs: its gain now (eased toward its measured one)

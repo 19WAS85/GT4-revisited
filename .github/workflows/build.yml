@@ -65,7 +65,7 @@ concurrency:
 # Job `draft` creates a draft GitHub Release for the tag (or reuses that tag's draft) with the
 # version's section of docs/RELEASE_NOTES.md as its notes (tools/release/release-notes.sh), each
 # `package` job uploads its file to it under a stable name (gt4r-macos-arm64.zip,
-# gt4r-linux-x86_64.tar.gz, gt4r-linux-arm64-vr.AppImage, gt4r-windows-x64.zip, gt4r-windows-x64-vr.zip, job `package-android` gt4r-android.apk and
+# gt4r-linux-x86_64.tar.gz, gt4r-linux-x86_64.AppImage, gt4r-linux-arm64-vr.AppImage, gt4r-windows-x64.zip, gt4r-windows-x64-vr.zip, job `package-android` gt4r-android.apk and
 # job `package-quest` gt4r-quest.apk: .../releases/latest/download/<name> always fetches the newest), and job `release` adds SHA256SUMS
 # of the uploaded files. Then review the draft on the Releases page and publish it. A release run
 # stores nothing in Actions storage (no upload-artifact / download-artifact): release assets don't
@@ -438,7 +438,7 @@ jobs:
       fail-fast: false
       matrix:
         # macos-15 / macos-arm64, windows-2022 / windows-x64, ubuntu-22.04 / linux-x86_64 (older glibc: runs on more
-        # distributions), and PC VR (docs/VR.md): windows-2022 / windows-x64-vr, the Windows build with GT3R_XR (SDL's
+        # distributions; a tarball, the game's update download, and the same package as gt4r-linux-x86_64.AppImage), and PC VR (docs/VR.md): windows-2022 / windows-x64-vr, the Windows build with GT3R_XR (SDL's
         # development branch, the OpenXR loader beside gt4r.exe), and Linux arm64 (docs/VR.md): ubuntu-22.04-arm /
         # linux-arm64-vr, for the Steam Frame and other Linux headsets and, on a screen, arm64 computers (the VR build
         # plays flat when no headset runtime answers), an AppImage (the engine's tools/release/appimage.sh); a manual
@@ -560,10 +560,12 @@ jobs:
         if: runner.os == 'Linux' && matrix.name != 'linux-arm64-vr'
         run: tar -C dist -czf "$PKG.tar.gz" "$PKG"
       # The Linux arm64 VR package must carry the OpenXR loader (bin/gt4r's run path is ../lib): without it, no headset.
-      - name: AppImage (Linux arm64)
-        if: matrix.name == 'linux-arm64-vr'
+      - name: AppImage (Linux)
+        if: runner.os == 'Linux'
         run: |
-          test -f "dist/$PKG/lib/libopenxr_loader.so.1" || { echo "no libopenxr_loader.so.1 in the VR package"; exit 1; }
+          if [ "${{ matrix.name }}" = linux-arm64-vr ]; then
+            test -f "dist/$PKG/lib/libopenxr_loader.so.1" || { echo "no libopenxr_loader.so.1 in the VR package"; exit 1; }
+          fi
           APPIMAGE_CACHE="$RUNNER_TEMP/appimage" engine/gt3r/tools/release/appimage.sh "dist/$PKG" "$PKG.AppImage"
       # Attested where it was built. Release runs on a public repository only (attestations need one).
       - uses: actions/attest-build-provenance@v2
@@ -584,6 +586,10 @@ jobs:
           if [ "${{ matrix.name }}" = linux-arm64-vr ]; then ext=AppImage; fi
           cp "$PKG.$ext" "gt4r-${{ matrix.name }}.$ext"
           gh release upload "$RELEASE_TAG" "gt4r-${{ matrix.name }}.$ext" --clobber --repo "$GITHUB_REPOSITORY"
+          if [ "${{ matrix.name }}" = linux-x86_64 ]; then
+            cp "$PKG.AppImage" gt4r-linux-x86_64.AppImage
+            gh release upload "$RELEASE_TAG" gt4r-linux-x86_64.AppImage --clobber --repo "$GITHUB_REPOSITORY"
+          fi
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''

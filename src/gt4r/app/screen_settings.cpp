@@ -369,7 +369,7 @@ private:
         }
         rows_.choice("Loading pages", {"Quick", "Original"}, !v.quick_loading, [set](size_t i) { set([&](auto& n) { n.quick_loading = i == 0; }); });
 
-        std::vector<std::pair<std::string, std::string>> gpus{{"0", "Automatic"}};
+        std::vector<std::pair<std::string, std::string>> gpus{{"0", automatic_renderer(app)}};
 #if GT3R_GLES
 #ifdef SDL_PLATFORM_WINDOWS
         gpus.emplace_back("1", "OpenGL ES (ANGLE)"), gpus.emplace_back("2", "OpenGL ES (the driver's)");
@@ -385,6 +385,13 @@ private:
         else
 #endif
             rows_.info("Graphics driver", driver_name(app));
+    }
+
+    // "Automatic" with what it took at this start. Another choice was running: not known until the restart.
+    static std::string automatic_renderer(App& app) {
+        if (app.video().gpu != settings::Gpu::Automatic || app.renderer_needs_restart()) return "Automatic";
+        if (!app.gpu()) return "Automatic (2D pages only)";
+        return "Automatic (" + (app.gpu()->gles() ? std::string("OpenGL ES") : driver_name(app)) + ")";
     }
 
     static std::string driver_name(App& app) {
@@ -620,6 +627,9 @@ private:
         config_row(app, "In-car camera", "cameras", "in_car_shake", {{"off", "Steady"}, {"on", "Shakes as the game's"}}, "on");
         your_cameras(app, cams);
         rows_.heading("Replays");
+        // (screen_race.cpp: on, the Replay Theater's and the photo drive's Select opens Gran Turismo 4's own photo pause, as the
+        // original; off, it holds the replay still as every other replay's does, with our photo mode and the video export.)
+        config_row(app, "GT4 photo pause", "replays", "gt4_photo_pause", {{"on", "As the original game"}, {"off", "Our photo mode and video export"}}, "on");
         const std::vector<std::pair<std::string, std::string>> drawn{{"off", "Not drawn"}, {"on", "As the game draws it"}};
         const bool full_lighting = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full" &&
                                    app.gpu() && app.gpu()->cinema_supported() &&
