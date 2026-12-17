@@ -327,6 +327,11 @@ private:
             r.enabled = app.gpu() != nullptr;
             if (const std::string note = gt3r::render::car_reflections_note(v.car_reflections, mobile, stencil, supported); !note.empty()) r.tag = note;
         }
+        // The course's solid scenery drawn grouped (less GPU and driver time on phones and tablets) or in the game's order.
+        rows_.choice("Scenery draw order",
+                     {gt3r::platform::is_mobile() ? "Automatic (grouped)" : "Automatic (game's order)", "Grouped", "Game's order"},
+                     size_t(v.scenery_sort), [set](size_t i) { set([&](auto& n) { n.scenery_sort = settings::ScenerySort(i); }); })
+            .enabled = app.gpu() != nullptr;
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
         // The car pages' floor reflection, stage shadow and Arcade backdrop: at the page's size with anti-aliasing (Enhanced), or
         // at most 640x480 without it, the console's size and look (Original).
@@ -362,7 +367,7 @@ private:
         }
         rows_.choice("Loading pages", {"Quick", "Original"}, !v.quick_loading, [set](size_t i) { set([&](auto& n) { n.quick_loading = i == 0; }); });
 
-        std::vector<std::pair<std::string, std::string>> gpus{{"0", "Automatic"}};
+        std::vector<std::pair<std::string, std::string>> gpus{{"0", automatic_renderer(app)}};
 #if GT3R_GLES
 #ifdef SDL_PLATFORM_WINDOWS
         gpus.emplace_back("1", "OpenGL ES (ANGLE)"), gpus.emplace_back("2", "OpenGL ES (the driver's)");
@@ -378,6 +383,13 @@ private:
         else
 #endif
             rows_.info("Graphics driver", driver_name(app));
+    }
+
+    // "Automatic" with what it took at this start. Another choice was running: not known until the restart.
+    static std::string automatic_renderer(App& app) {
+        if (app.video().gpu != settings::Gpu::Automatic || app.renderer_needs_restart()) return "Automatic";
+        if (!app.gpu()) return "Automatic (2D pages only)";
+        return "Automatic (" + (app.gpu()->gles() ? std::string("OpenGL ES") : driver_name(app)) + ")";
     }
 
     static std::string driver_name(App& app) {
