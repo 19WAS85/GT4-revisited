@@ -530,7 +530,36 @@ The Car database's *Export wheels to shop* button (Select), beside *Export car*,
 named as the car: the mod `mods/wheels_<disc>/`, one file per car, `<rim>_stock`.
 The button then reads *Remove wheels from shop* and takes them out again (a car wearing them keeps them in the save).
 
-**Your music.** MP3, FLAC, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
+**Mod courses** are text files, `mods/<name>/courses/<label>.ini` (GT3 Revisited's keys, its MODDING.md "Course recipes";
+the label: a-z, 0-9 and _, not a course of the disc). Each is a recipe: the course it starts from, parts of other courses
+put in, and the road's conditions; the game makes the course's files (`crs/<label>` and its drivers' file
+`crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
+Single Race.
+
+```ini
+[course]
+name = Autumn Ring Wet      ; as the lists show it (else the label)
+base = autumn               ; the course it starts from: a course of the disc (gt4tool db <disc> courses lists the labels),
+                            ;   or a file of the mod (a course file, or a .glb gt4tool course-glb wrote); without a base
+                            ;   the mod's own course file, files/crs/<label> (with files/crs/<label>.ad)
+surface = tarmac            ; tarmac | dirt | snow: the tires the course asks for (else the base's)
+[parts]                     ; in this order, each from a course of the disc or a file of the mod
+sky = tsukuba_wet           ; scenery, reflection_scenery, road_reflection, after_cars, sky, backdrop, smoke, road,
+                            ;   billboards, environment, ambience, effects (docs/formats/course.md "Course recipes")
+[conditions]
+road = wet                  ; wet | dry: every triangle of the road wet or dry; wet: the course's surface is wet (the
+                            ;   wet tires, the wet surfaces' grip, sound and spray)
+like = tsukuba_wet          ; the wet settings of that course: the road reflection, its lamp streaks, the spray
+```
+
+A part is the group of sections that only work together: the road part is the road with its walls, start grid and
+checkpoints, the drivers' lines (the drivers' file), the map, the replay cameras and the cones. A file part takes only the
+part's sections of the file. The course's row in the database is its base's (a course of the disc), else the disc's first,
+with the surface the recipe gives. A recipe that names only its base gives that course's files byte for byte;
+`gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
+the log, and its course is left out of the lists.
+
+, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
 depth; on Android the Files app shows it as *GT4 Revisited > music*) play as race songs. Settings > Audio > *Race songs*:
 the game's music list (the jukebox's, on Gran Turismo mode's map), *Your songs*, or *Both, mixed* (shuffled, each song
 drawn from both lists by how many each has left in its round; in order, one of each in turn). The order or shuffle is the

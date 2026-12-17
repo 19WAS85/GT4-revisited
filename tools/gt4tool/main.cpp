@@ -55,6 +55,7 @@ namespace tool { int cmd_sweep(Disc& disc, const std::vector<std::string>& args)
 namespace tool { int cmd_textures(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_pcsx2_pack(Disc& disc, const std::vector<std::string>& args); } // cmd_textures.cpp
 namespace tool { int cmd_course_glb(Disc& disc, const std::vector<std::string>& args); } // cmd_course.cpp
+namespace tool { int cmd_course_recipe(Disc& disc, const std::vector<std::string>& args); } // cmd_course.cpp
 namespace tool { int cmd_photo(Disc& disc, const std::vector<std::string>& args); } // cmd_photo.cpp
 namespace tool { int cmd_movies(Disc& disc, const std::vector<std::string>& args); } // cmd_movies.cpp
 namespace tool { int cmd_looks(Disc& disc, const std::vector<std::string>& args); } // cmd_looks.cpp
@@ -650,6 +651,8 @@ const Command kCommands[] = {
     {"cardb", "<disc> list | <car label> [specs | curve | parts | events] (cmd_cardb.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_cardb(d, a); }},
     {"course-glb", "<disc> <course> <out.glb> [nomodels] [notextures]; course-import <course.glb> <out> takes no disc (cmd_course.cpp)", 2,
      [](Disc& d, const Args& a) { return gt4r::tool::cmd_course_glb(d, a); }},
+    {"course-recipe", "<disc> <mod>/courses/<label>.ini <out>: the course file a recipe makes, its drivers' file as <out>.ad (cmd_course.cpp)", 2,
+     [](Disc& d, const Args& a) { return gt4r::tool::cmd_course_recipe(d, a); }},
     {"script-ops", "<disc> [sweep [cars=N]]: the scripts' operators and float formats; the Car database's script calls on every car (cmd_script_ops.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_script_ops(d, a); }},
 };
 

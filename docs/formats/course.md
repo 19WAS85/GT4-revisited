@@ -1,7 +1,7 @@
 # Courses
 
 Code: `src/gt4r/formats/course/` (the file, the road and the file as a .glb), `src/gt4r/race/course_scene.*` (the
-course as the race view draws it), `gt4tool race <disc> sections | models <course> [slot]`, `gt4tool course-glb`. `crs/<name>` (packed, 4-12 MB) is one course layout; the US
+course as the race view draws it), `gt4tool race <disc> sections | models <course> [slot]`, `gt4tool course-glb`, `gt4tool course-recipe`. `crs/<name>` (packed, 4-12 MB) is one course layout; the US
 disc has 110, with a `crs/<name>.ad` file each for the computer drivers (below) and the license tests'
 driving-line models in `crs/bestline/`.
 All 1,145 model sets of the 238 files under `crs/` decode.
@@ -81,6 +81,60 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
   one in its extras. The triangles must be the road's own, found by their corners' `_GT3R_VERTEX` (by position to
   1 mm without them) at their places (5 mm): a moved, added or missing triangle is refused ("reshaping the road is not
   supported yet"), as are a material over 31, a flag over 0x80 and a light value over 255.
+
+## Course recipes
+
+Code: `course_recipe.*`, `gt4tool course-recipe <disc> <mod>/courses/<label>.ini <out>`; the mods' INI keys in
+[PLAYING.md](../PLAYING.md) "Mod courses". A recipe makes a course file from a start (a course, or a file of the mod),
+parts of other courses or files, and conditions, and the course's drivers' file with it. The sections a recipe does
+not name stay the start's, byte for byte and in the start's order (a part that brings a slot the start lacks puts it
+after the others), so `base = X` alone gives `crs/X` and `crs/X.ad` unchanged (test `disc_course_recipe_identical`:
+every course of the US, Japanese and Prologue discs). A Prologue course (48 slots) can be a base alone.
+
+**The parts** (`[parts]`): each takes its slots from its source, absent where the source has none.
+
+| Part | Slots | Why together |
+|---|---|---|
+| `scenery` | 1-4, 7, 8, 29, 37, 43 | the race view's models, their visibility lists (2-4, 7, and 8 for a photo), the `GTFX` lamp glows and their meshes, which name its nodes; 43 (`ss_snow` only) ❓ |
+| `reflection_scenery` | 5, 6 | the cars' reflection picture's models and lists |
+| `road_reflection` | 9, 10, 13, 14, 50 | the scenery mirrored below the road, the road's mask, their lists, and the reflection's sky |
+| `after_cars` | 17-20 | the models drawn after the cars and their lists |
+| `sky` | 21, 23, 24 | the sky dome, the reflection picture's sky, the mirror's sky |
+| `backdrop` | 22 | the distant backdrop |
+| `smoke` | 26, 42 | the tire smoke picture; 42, the picture of the ten loose-surface courses ❓ |
+| `road` | 27, 33, 44-49, 51-53, 55, and `crs/<label>.ad` | the road (`RNW4`) and what is laid out along it: the driving line, the map and the race display's picture (49 ❓), the replay cameras and scenic shots, the cones and boards (the road's gadget records name them), the photo locations, the camera motions, and the drivers' lines and sets |
+| `billboards` | 30 | |
+| `environment` | 32 | `Env0`: the light, fog, sun and the wet settings below |
+| `ambience` | 35 | the ambience emitters |
+| `effects` | 38-40 | the sun glare, particle and lamp streak pictures |
+
+A part from a file of the mod: a course file, or a course .glb (`gt4tool course-glb`; its sections, its road layer's
+surfaces written back); its drivers' file is the mod's file of the same path with `.ad` added. Without a base the start
+is the mod's own `files/crs/<label>` (and `files/crs/<label>.ad`).
+
+**The conditions** (`[conditions]`). `road = wet` sets bit 1 of +0x07 (the wet flag) on every triangle of the road (slot
+55), `road = dry` clears it; no other byte of the road changes, and the road query then reports each wet triangle's wet
+surface (test `disc_course_recipe_parts_and_wet`: Autumn Ring made wet, every start place on a surface index of 20 or
+more). The course's `COURSE` row's +0x10 becomes 1 (wet: [database.md](database.md)): what reads it (the tires the race
+fits, the start) follows. `like = <course>` copies that course's wet settings into `Env0`: +0x10 bits 16 and 17 (mirrored
+cars and lamp streaks in the road reflection), the tire smoke kind of the wet surfaces (kind 5, +0x624..+0x667: the
+smoke table gives the wet surfaces 20 to 22 kind 5), the smoke picture's divisors and blend (+0x914..+0x91F), the road
+reflection's color, gain, blend, buffer size, blur passes and fog (+0xC10..+0xC57) and its lamp streaks
+(+0xE60..+0xE7F). The road reflection's models (slots 9, 10, 13, 14, 50) are the `road_reflection` part.
+
+**What makes the wet Tsukuba wet** (`tsukuba` against `tsukuba_wet`, US disc). The road: 12,098 triangles against
+12,100, laid out apart, every one of `tsukuba_wet`'s with bit 1 of +0x07 set (materials 0, 1 and 2 alike, the pit lane's
+too), none of `tsukuba`'s. `Env0` (211
+bytes differ): the settings `like` takes (flags 0x30000, kind 5 0 0 0 / opacity 1 against 1.04 1.04 1.04 / 0.07 and a
+growth of 3.2, divisors 1 / 2, blend 0x44 / 0x48, reflection color 1 1 1 x 0.5 / 0.9 0.9 0.85 x 1.0 with blend 0x58 /
+0x54, buffer 64 x 64 / 256 x 128, blur 0 / 2, the buffer's fog, streak sizes), and the overcast look, which belongs to
+the `environment` part: the fog distance (+0x70, 120 / 150), the car lights (+0xE0..+0x108), the tarmac's smoke (kind 0,
++0x4D0..+0x4DC; unused on a road all wet), the sun (+0x9C0..+0x9E8), the shadows (+0xA6C, +0xA78), the shade factors
+(+0xAB0, +0xACC) and the scene light (+0xAE0..+0xB08). The scenery, its lists, the reflection models, the skies, the
+backdrop, the replay cameras and scenic shots, the cones, the map (2 bytes) and the drivers' file (32 bytes) differ too: a
+course of its own, with slot 50 only on the wet one. The driving line, the billboards, the lamp glows and their meshes,
+the ambience, the smoke, glare, particle, streak and race display pictures and the camera motions are the same. A dry course made to look like the wet Tsukuba takes
+`sky` and `environment` from it as parts, and `like` for the wet settings alone.
 
 ## Scenery
 
