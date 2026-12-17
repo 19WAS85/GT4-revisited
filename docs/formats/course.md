@@ -65,9 +65,11 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
   table (the slots are not always in the file's order).
 - **The model sets as layers to look at** (not with `nomodels`): "scenery" (slot 1), "scenery2" (5), "after_cars" (17),
   "course_line" (27), "backdrop" (22), "sky" (21), "sky_object" (23), "sky_low" (24), "road_reflection" (9),
-  "road_reflection_mask" (13), "road_reflection_sky" (50), every level of detail and every pass. The import takes the
-  model sets from their sections: edits to these layers are not read back. A Prologue course's `GTM1` scenery has no
-  layer.
+  "road_reflection_mask" (13), "road_reflection_sky" (50), every level of detail and every pass. Each layer's root
+  carries the mark `"native": {"mdls": "slot <n>"}` in its extras "gt3r": the import takes such a layer's model set from
+  its section, so edits to it are not read back. A Prologue course's `GTM1` scenery has no layer.
+- **A scenery of one's own**: a layer "scenery" without that mark (a model made in a 3D program) becomes the scenery
+  (slot 1), below.
 - **The road** as the layer "road", in the shared engine's form (gltf.md "Road"): the RNW4 section's triangles (on
   Prologue's courses, the `GTRW` road of slot 28), all in the mesh "segment 0", a flat unlit material per
   (material, flags) pair named "surface <material>[ <flag>...]": the material "tarmac" for 0 and its number for the
@@ -143,9 +145,36 @@ checkpoints (lines across the course numbered from the line, left end first as a
 road) and the drivers' lines ("ai line 6", the main line, and the passing lines 1 and 2, with `_GT3R_AI_RADIUS` on the
 arcs; > 0 turns left). Name it as a mod's course: `courses/<label>.ini` with `base = autumn` and `[parts] road =
 <file>.glb`. A ring of 80 m on Autumn Ring's ground this way is raced from the start places, the cars on lap 0 at the
-line, and lapped (four cars, three laps, 19 to 21 s each). The scenery stays the base's: a plain glTF's scenery has no
-part (the race view draws `MDLS` sets with their visibility lists; a .glb in slot 1 would need its own drawing path in
-`race/course_scene.cpp` and the lists of slots 2-8 left out).
+line, and lapped (four cars, three laps, 19 to 21 s each). Its scenery is a layer "scenery" of the .glb's own and the
+recipe's `[parts] scenery = <file>.glb`: the road's own triangles in grey, grass inside and outside, red and white walls
+1 m high (the test's model); the race draws it with the road where the cars drive (at 48 points round the ring the drawn
+road's height is the driven road's within 1 mm).
+
+### A scenery made in a 3D program
+
+Code: `course_glb.*` (`plain_scenery`), `mdls.*` (`from_gtm1`), the shared engine's `plain_source`
+([engine/gt3r/docs/formats/gltf.md](../../engine/gt3r/docs/formats/gltf.md), "A model of your own"). A course .glb's layer
+"scenery" whose root carries no mark of a carried set is made into an `MDLS` scenery, a native section of the course file:
+
+- **A model per mesh**, in the file's order, each drawn pre-lit and untextured in its vertices' colors (glTF: `COLOR_0`
+  times the material's base color); a double-sided material is drawn without
+  backface culling. Textures, normals and lighting are not taken: the model is flat-shaded by its colors.
+- **Its draw settings** (each packet's GIF tag, its texture-and-material word, the shape's kind) and its material records
+  are those of the first pre-lit untextured draw of the scenery the .glb carries (slot 1; Autumn Ring has one). A scenery
+  without such a draw, or a .glb without a scenery section, is refused with a message, as is a Prologue course.
+- **Its colors** are stored at 1 / the picture's scale (`Env0` +0x38, 2.0 on every disc course; "The picture's scale"),
+  so the race shows the model's own colors.
+- **The set** is written as the disc's sets are laid out (the 0x80-byte header, a model record per model with its
+  bounding sphere and program, shapes with float vertex data: scale 0, no packed mark) with no texture sets, no script
+  and no relocation list (+0x04 = the block's size, +0x08 = 0; the disc's lists are an encoding not established ❓).
+- **The lists that name the old scenery's models are left out**: the visibility lists (slots 2, 3, 4, 7, 8) and the lamp
+  glows (29). Without slot 2 the race view draws every model of slot 1 (as the original draws a course without slot 8 for
+  its photos), the mirror and the two-player halves too; without slot 29 the course has no lamp glows. The other parts
+  stay the base's: the cars' reflection scenery (5, 6), the road reflection (9-14), the backdrop (22), the skies and the
+  billboards (30) are the base course's (Autumn Ring's hills stand behind the ring); a recipe's own parts replace them.
+
+`gt4tool course-import` makes such a layer the same way. A course recipe takes it with `[parts] scenery = <file>.glb`
+(the .glb's slots 1, 2, 3, 4, 7, 8, 29, 37 and 43, the lists absent).
 
 ## Course recipes
 

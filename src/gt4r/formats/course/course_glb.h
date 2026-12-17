@@ -8,6 +8,7 @@
 #include "gt4r/formats/course/course_file.h"
 
 #include "formats/course/road_glb.h"
+#include "scene/model.h"
 
 #include <optional>
 #include <string>
@@ -56,10 +57,23 @@ Bytes import_course_glb(ByteSpan glb);
 // layer's AI lines; no drivers' file when there is neither. The road section (RNW4) with the layout layer's walls, places
 // and checkpoints (runway_layout.h); a Prologue course's road (GTRW, slot 28) and lines (slot 31) by the shared engine's
 // layout rules (its road_layout.h).
+// A scenery layer without the mark of a carried model set (a model made in a 3D program) is made into the scenery
+// (slot 1, plain_scenery) on the draw settings of the scenery the .glb carries, and the sections that name that
+// scenery's models (scenery_list_slots) are left out, so the race draws the new scenery whole.
 struct CourseGlbFiles {
     Bytes course;
     std::optional<Bytes> drivers;
 };
 CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> drivers = std::nullopt);
+
+// The sections that name slot 1's models: its visibility lists (2, 3, 4, 7, 8) and the lamp glows' lists (29).
+std::vector<int> scenery_list_slots();
+// The scenery (MDLS) for a model made in a 3D program: a model per mesh, each drawn pre-lit and untextured in its
+// vertices' colors (glTF: COLOR_0 times the base color; a double-sided material without backface culling), stored at
+// 1 / the picture's scale of Env0 block `env` (scenery_color_scale) so the race shows the model's colors, with the
+// packet settings and material records of the first pre-lit untextured draw of scenery `like` (the shared engine's
+// course_native.h plain_source, through mdls::from_gtm1). Throws FormatError when `like` is no MDLS or has no such
+// draw, or a mesh has more triangles than a model can draw.
+Bytes plain_scenery(const gt3r::scene::Model& model, ByteSpan like, ByteSpan env);
 
 } // namespace gt4r::course

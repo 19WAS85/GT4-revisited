@@ -34,6 +34,10 @@ All offsets are from the `MDLS` magic, also inside a car or course file.
 0x68 u32 extension records: u8 size in dwords, u24 id, data (0x800001: the set's name)
 ```
 
+`mdls::from_gtm1` writes a `GTM1` block in this layout (a course's scenery made in a 3D program, course.md "A scenery
+made in a 3D program"): the header above, `GTM1`'s programs, shapes and materials behind it, its spheres in the model
+records.
+
 ## Model record (0x28 bytes)
 
 ```

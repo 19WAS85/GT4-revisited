@@ -7,10 +7,12 @@
 #include "gt4r/formats/course/ai_line_course.h"
 #include "gt4r/formats/model/mdls.h"
 
+#include "formats/course/course_native.h"
 #include "formats/course/road_build.h"
 #include "formats/course/road_layout.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
+#include "formats/model/gtm1_writer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -228,6 +230,9 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
     for (size_t i = 0; i < models.size(); ++i) {
         gt3r::GlbLayer l;
         l.model = &models[i], l.name = names[i];
+        // (The layer's root names the section its model set is carried in: the import takes the set from there.)
+        for (const ModelLayer& m : kModelLayers)
+            if (std::string(m.name) == names[i]) l.native_layer = "{\"mdls\":\"slot " + std::to_string(m.slot) + "\"}";
         layers.push_back(std::move(l));
     }
     gt3r::GlbExportOptions eo;
@@ -245,6 +250,45 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
         plain.push_back(gt3r::course::layout_glb_layer(gtrw, file.section(course, kSlotAiLines)));
     }
     return gt3r::export_glb_layers(layers, eo, blobs, plain);
+}
+
+std::vector<int> scenery_list_slots() { return {kSlotWorldVis, kSlotWorldVis + 1, kSlotWorldVis + 2, kSlotWorldVis + 5, kSlotPhotoVis, kSlotEffects}; }
+
+Bytes plain_scenery(const gt3r::scene::Model& model, ByteSpan like, ByteSpan env) {
+    if (!mdls::is_mdls(like)) throw FormatError("a scenery of one's own is drawn with a course's scenery's settings: the course has no MDLS scenery (slot 1)");
+    // Stored as the course's own colors are: the picture's scale (Env0 +0x38) brings them to the model's.
+    const float scale = scenery_color_scale(env);
+    gt3r::scene::Model m = model;
+    for (gt3r::scene::Mesh& mesh : m.meshes)
+        for (gt3r::scene::Vertex& v : mesh.vertices) {
+            u32 c = v.color & 0xFF000000u;
+            for (int k = 0; k < 3; ++k)
+                c |= u32(std::clamp(std::lround(float(v.color >> (8 * k) & 0xFF) / scale), 0L, 255L)) << (8 * k);
+            v.color = c;
+        }
+    // (Only its shapes' packets and its materials are read: its programs and its other material sets are left out.)
+    Bytes settings = mdls::to_gtm1(like);
+    gt3r::wr16(settings, 0x10, 0), gt3r::wr16(settings, 0x1A, 0), gt3r::wr32(settings, 0x38, 0);
+    return mdls::from_gtm1(gt3r::gtm1::write_gtm1(gt3r::course::plain_source(m, settings)));
+}
+
+static std::optional<Bytes> plain_scenery_from_glb(ByteSpan glb, const std::vector<std::pair<int, Bytes>>& sections, int slots) {
+    const std::vector<std::string> layers = gt3r::glb_layers(glb);
+    if (std::find(layers.begin(), layers.end(), "scenery") == layers.end()) return std::nullopt;
+    gt3r::GlbNative native;
+    const gt3r::scene::Model m = gt3r::load_glb_model(glb, "scenery", 8192, nullptr, nullptr, nullptr, &native);
+    if (native.layer.is_object()) return std::nullopt; // (the set its section carries)
+    if (slots != kSlotCount) throw FormatError("layer \"scenery\": a Prologue course takes no scenery of its own");
+    ByteSpan like, env;
+    for (const auto& [slot, bytes] : sections) {
+        if (slot == kSlotWorld) like = bytes;
+        if (slot == kSlotEnv) env = bytes;
+    }
+    try {
+        return plain_scenery(m, like, env);
+    } catch (const std::exception& e) {
+        throw FormatError(std::string("layer \"scenery\": ") + e.what());
+    }
 }
 
 Bytes import_course_glb(ByteSpan glb) { return import_course_glb_files(glb).course; }
@@ -285,6 +329,13 @@ CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> dri
             bytes = std::move(l.gtrw);
             if (lines) *lines = std::move(l.ai);
         }
+    }
+    if (const std::optional<Bytes> made = plain_scenery_from_glb(glb, sections, slots)) {
+        // A scenery of the file's own: the lists that name the replaced set's models go.
+        for (auto& [slot, bytes] : sections)
+            if (slot == kSlotWorld) bytes = *made;
+        const std::vector<int> lists = scenery_list_slots();
+        std::erase_if(sections, [&](const auto& s) { return std::find(lists.begin(), lists.end(), s.first) != lists.end(); });
     }
     return {write_course_file(sections, slots), std::move(ad)};
 }

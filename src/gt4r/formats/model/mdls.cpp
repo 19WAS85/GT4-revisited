@@ -836,6 +836,48 @@ Bytes to_gtm1(ByteSpan mdls, ConvertStats* stats, const Scene& scene) {
     return out;
 }
 
+Bytes from_gtm1(ByteSpan g) {
+    if (g.size() < 0x50 || !gt3r::has_magic(g, "GTM1")) throw FormatError("not a GTM1 block");
+    const u32 nodes = rd16(g, 0x10), shapes = rd16(g, 0x12), materials = rd16(g, 0x14);
+    if (rd16(g, 0x16) || rd16(g, 0x18) || rd16(g, 0x1A) || rd32(g, 0x3C))
+        throw FormatError("GTM1 to MDLS: a block with texture sets, paint sets or animators");
+    const u32 node_tab = rd32(g, 0x20), chunk_tab = rd32(g, 0x24), material_tab = rd32(g, 0x28), sphere_tab = rd32(g, 0x30);
+    auto in = [&](u32 off, u64 bytes) { return off >= 0x50 && off <= g.size() && g.size() - off >= bytes; };
+    if (!in(node_tab, 4 * u64(nodes)) || !in(chunk_tab, 4 * u64(shapes)) || !in(sphere_tab, 16 * u64(nodes)) ||
+        (materials && !in(material_tab, 0x50 * u64(materials))))
+        throw FormatError("GTM1 to MDLS: a table out of range");
+    // The header (0x80 bytes, as the disc's sets have), then GTM1's body moved by 0x30 (16-byte steps keep its alignment;
+    // programs and shapes hold no offsets from the block's start).
+    constexpr u32 kHeader = 0x80, kMove = kHeader - 0x50;
+    Bytes out(kHeader, 0);
+    out.insert(out.end(), g.begin() + 0x50, g.end());
+    while (out.size() & 15) out.push_back(0);
+    for (u32 s = 0; s < shapes; ++s) {
+        const u32 so = rd32(g, chunk_tab + 4 * size_t(s));
+        if (!in(so, 0x10)) throw FormatError("GTM1 to MDLS: a chunk out of range");
+        put32(out, so + kMove + 4, 0);                                 // (float data: no scale)
+        put16(out, so + kMove + 8, rd16(g, so + 8) & ~0x80u);          // (no packed mark)
+    }
+    const size_t model_tab = out.size();
+    out.resize(model_tab + 0x28 * size_t(nodes), 0);
+    for (u32 i = 0; i < nodes; ++i) {
+        const size_t rec = model_tab + 0x28 * size_t(i);
+        std::memcpy(out.data() + rec + 0x08, g.data() + sphere_tab + 16 * size_t(i) + 12, 4); // radius
+        std::memcpy(out.data() + rec + 0x0C, g.data() + sphere_tab + 16 * size_t(i), 12);     // centre
+        put32(out, rec + 0x18, rd32(g, node_tab + 4 * size_t(i)) + kMove);
+        put32(out, rec + 0x1C, ~0u), put32(out, rec + 0x20, ~0u), put32(out, rec + 0x24, ~0u);
+    }
+    const size_t shape_tab = out.size();
+    out.resize(shape_tab + 4 * size_t(shapes), 0);
+    for (u32 s = 0; s < shapes; ++s) put32(out, shape_tab + 4 * size_t(s), rd32(g, chunk_tab + 4 * size_t(s)) + kMove);
+    while (out.size() & 15) out.push_back(0);
+    std::memcpy(out.data(), "MDLS", 4);
+    put32(out, 0x04, u32(out.size())), put32(out, 0x10, u32(out.size()));
+    put16(out, 0x16, nodes), put16(out, 0x18, shapes), put16(out, 0x1A, materials);
+    put32(out, 0x38, u32(model_tab)), put32(out, 0x3C, u32(shape_tab)), put32(out, 0x40, materials ? material_tab + kMove : 0);
+    return out;
+}
+
 gt3r::scene::Model build_model(ByteSpan mdls, const gt3r::gtm1::Options& opt, const Scene& scene, const std::string& name) {
     const Bytes block = to_gtm1(mdls, nullptr, scene);
     return gt3r::gtm1::decode_gtm1(block, opt, name);

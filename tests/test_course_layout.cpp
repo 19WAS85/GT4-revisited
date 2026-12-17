@@ -11,6 +11,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/course/runway_build.h"
 #include "gt4r/formats/course/runway_layout.h"
+#include "gt4r/formats/model/mdls.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/sim/ai/run.h"
@@ -54,7 +55,7 @@ std::optional<Bytes> read_of(Disc& disc, const std::string& path) {
 Bytes glb_of(const gt3r::GlbPlainLayer& layer) { return gt3r::export_glb_layers({}, {}, {}, {layer}); }
 
 // A course .glb of a course file and drivers' file with these plain layers (road, layout).
-Bytes course_glb_with(ByteSpan course, ByteSpan ad, const std::vector<gt3r::GlbPlainLayer>& layers) {
+Bytes course_glb_with(ByteSpan course, ByteSpan ad, const std::vector<gt3r::GlbPlainLayer>& layers, const std::vector<gt3r::GlbLayer>& models = {}) {
     const course::CourseFile file = course::CourseFile::parse(course);
     std::vector<const course::Section*> order;
     for (const course::Section& s : file.sections()) order.push_back(&s);
@@ -62,7 +63,7 @@ Bytes course_glb_with(ByteSpan course, ByteSpan ad, const std::vector<gt3r::GlbP
     std::vector<gt3r::GlbBlob> blobs{{"table", course.subspan(0, order[0]->offset)}};
     for (const course::Section* s : order) blobs.push_back({"slot " + std::to_string(s->slot), course.subspan(s->offset, s->size)});
     if (!ad.empty()) blobs.push_back({"drivers", ad});
-    return gt3r::export_glb_layers({}, {}, blobs, layers);
+    return gt3r::export_glb_layers(models, {}, blobs, layers);
 }
 
 gt3r::GlbPlainMesh* mesh_named(gt3r::GlbPlainLayer& l, const std::string& name) {
@@ -433,6 +434,78 @@ std::vector<gt3r::GlbPlainLayer> ring_layers(const Ring& g, ByteSpan rnw4, ByteS
     return {road, layout};
 }
 
+// The ring's scenery as a 3D program makes it (no native data): the road layer's own triangles in grey, a green field
+// inside and outside, and red and white walls 1 m high beyond the road's edges, every face drawn from both sides.
+gt3r::scene::Model ring_scenery(const gt3r::GlbPlainLayer& road, const Ring& g) {
+    gt3r::scene::Model m;
+    m.name = "ring";
+    auto rgba = [](float r, float gr, float b) { return u32(r * 255) | u32(gr * 255) << 8 | u32(b * 255) << 16 | 0xFFu << 24; };
+    for (const gt3r::GlbPlainMesh& rm : road.meshes) {
+        gt3r::scene::Mesh mesh;
+        mesh.name = "road";
+        for (const gt3r::GlbPlainPrimitive& p : rm.primitives)
+            for (u32 i : p.indices) {
+                gt3r::scene::Vertex v;
+                std::copy(rm.positions.begin() + 3 * i, rm.positions.begin() + 3 * i + 3, v.pos);
+                v.color = rgba(0.35f, 0.35f, 0.37f);
+                mesh.indices.push_back(u32(mesh.vertices.size()));
+                mesh.vertices.push_back(v);
+            }
+        mesh.primitives.push_back({});
+        mesh.primitives.back().index_count = u32(mesh.indices.size());
+        mesh.primitives.back().flags = gt3r::scene::kDoubleSided;
+        m.meshes.push_back(std::move(mesh));
+    }
+    auto band = [&](const std::string& name, double r0, double r1, float h0, float h1, int n, bool stripes, u32 color) {
+        gt3r::scene::Mesh mesh;
+        mesh.name = name;
+        for (int k = 0; k < n; ++k) {
+            const double a0 = 2 * kPi * k / n, a1 = 2 * kPi * (k + 1) / n;
+            const u32 c = stripes && (k & 1) ? rgba(0.9f, 0.9f, 0.9f) : color;
+            std::array<std::array<float, 3>, 4> q = {g.at(a0, r0), g.at(a0, r1), g.at(a1, r0), g.at(a1, r1)};
+            q[0][1] += h0, q[2][1] += h0, q[1][1] += h1, q[3][1] += h1;
+            const u32 base = u32(mesh.vertices.size());
+            for (const auto& p : q) {
+                gt3r::scene::Vertex v;
+                std::copy(p.begin(), p.end(), v.pos);
+                v.color = c;
+                mesh.vertices.push_back(v);
+            }
+            for (u32 t : {0u, 1u, 2u, 2u, 1u, 3u}) mesh.indices.push_back(base + t);
+        }
+        mesh.primitives.push_back({});
+        mesh.primitives.back().index_count = u32(mesh.indices.size());
+        mesh.primitives.back().flags = gt3r::scene::kDoubleSided;
+        m.meshes.push_back(std::move(mesh));
+    };
+    const double in = g.r - g.half, out = g.r + g.half;
+    band("field inside", 0, in - 3, -0.02f, -0.02f, 72, false, rgba(0.25f, 0.5f, 0.2f));
+    band("verge inside", in - 3, in, -0.02f, -0.02f, 72, false, rgba(0.25f, 0.5f, 0.2f));
+    band("verge outside", out, out + 3, -0.02f, -0.02f, 72, false, rgba(0.25f, 0.5f, 0.2f));
+    band("field outside", out + 3, out + 300, -0.02f, -0.02f, 72, false, rgba(0.25f, 0.5f, 0.2f));
+    band("wall inside", in - 1, in - 1, 0, 1, 72, true, rgba(0.8f, 0.1f, 0.1f));
+    band("wall outside", out + 1, out + 1, 0, 1, 72, true, rgba(0.8f, 0.1f, 0.1f));
+    m.compute_bounds();
+    return m;
+}
+
+// The height of the model's triangles under (x, z) nearest `near`; NaN where none is.
+float model_height_at(const gt3r::scene::Model& m, float x, float z, float near) {
+    float best = NAN;
+    for (const gt3r::scene::Mesh& mesh : m.meshes)
+        for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            const float* p[3] = {mesh.vertices[mesh.indices[t]].pos, mesh.vertices[mesh.indices[t + 1]].pos, mesh.vertices[mesh.indices[t + 2]].pos};
+            const float d = (p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2]);
+            if (std::fabs(d) < 1e-9f) continue;
+            const float u = ((x - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (z - p[0][2])) / d;
+            const float v = ((p[1][0] - p[0][0]) * (z - p[0][2]) - (x - p[0][0]) * (p[1][2] - p[0][2])) / d;
+            if (u < -1e-4f || v < -1e-4f || u + v > 1 + 1e-4f) continue;
+            const float h = p[0][1] + u * (p[1][1] - p[0][1]) + v * (p[2][1] - p[0][1]);
+            if (!(std::fabs(h - near) >= std::fabs(best - near))) best = h;
+        }
+    return best;
+}
+
 } // namespace
 
 // A course of one's own: a ring on Autumn Ring's ground made from a course .glb's road and layout layers, served by a mod's
@@ -448,14 +521,30 @@ TEST(disc_course_layout_new_course) {
     const course::Runway autumn = course::Runway::parse(rnw4);
     Ring g;
     g.cx = autumn.grid[0].pos.x, g.cy = autumn.grid[0].pos.y, g.cz = autumn.grid[0].pos.z;
-    const Bytes glb = course_glb_with(data, ad, ring_layers(g, rnw4, ad));
+    const std::vector<gt3r::GlbPlainLayer> layers = ring_layers(g, rnw4, ad);
+    const gt3r::scene::Model scenery = ring_scenery(layers[0], g);
+    gt3r::GlbLayer scenery_layer;
+    scenery_layer.model = &scenery, scenery_layer.name = "scenery";
+    const Bytes glb = course_glb_with(data, ad, layers, {scenery_layer});
+
+    // A scenery of one's own takes its draw settings from a course's scenery: refused without one.
+    {
+        const course::CourseFile fa = course::CourseFile::parse(data);
+        bool refused = false;
+        try {
+            course::plain_scenery(scenery, {}, fa.section(data, course::kSlotEnv));
+        } catch (const FormatError&) {
+            refused = true;
+        }
+        CHECK(refused);
+    }
 
     // The mod: courses/ring.ini (base autumn, the road part the .glb) and the .glb.
     const std::filesystem::path mods = std::filesystem::temp_directory_path() / "gt4r_test_course_layout" / "mods", mod = mods / "ring";
     std::filesystem::remove_all(mods);
     std::filesystem::create_directories(mod / "courses");
     CHECK(gt3r::write_host_file((mod / "mod.ini").generic_string(), Bytes{'[', 'm', 'o', 'd', ']', '\n'}));
-    const std::string ini = "[course]\nname = Ring\nbase = autumn\n[parts]\nroad = ring.glb\n";
+    const std::string ini = "[course]\nname = Ring\nbase = autumn\n[parts]\nroad = ring.glb\nscenery = ring.glb\n";
     CHECK(gt3r::write_host_file((mod / "courses" / "ring.ini").generic_string(), Bytes(ini.begin(), ini.end())));
     CHECK(gt3r::write_host_file((mod / "ring.glb").generic_string(), glb));
     auto vfs = std::make_shared<gt3r::Vfs>(&disc->volume());
@@ -465,12 +554,54 @@ TEST(disc_course_layout_new_course) {
     CHECK(served && served_ad && !served_ad->empty());
     if (!served || !served_ad) return;
 
-    // The course: autumn's but for its road; a ring of 2 pi R round, its split points at autumn's shares of the lap.
+    // The course: autumn's but for its road and scenery (the lists naming autumn's models left out); a ring of 2 pi R
+    // round, its split points at autumn's shares of the lap.
     const course::CourseFile f = course::CourseFile::parse(*served), fa = course::CourseFile::parse(data);
-    for (const course::Section& s : fa.sections())
-        if (s.slot != course::kSlotRunway) CHECK(f.section(*served, s.slot).size() == s.size);
+    const std::vector<int> lists = course::scenery_list_slots();
+    for (const course::Section& s : fa.sections()) {
+        if (s.slot == course::kSlotRunway || s.slot == course::kSlotWorld) continue;
+        const ByteSpan now = f.section(*served, s.slot), was = ByteSpan(data).subspan(s.offset, s.size);
+        if (std::find(lists.begin(), lists.end(), s.slot) != lists.end()) CHECK(now.empty());
+        else CHECK(std::equal(now.begin(), now.end(), was.begin(), was.end()));
+    }
     const ByteSpan rr = f.section(*served, course::kSlotRunway);
     const course::Runway ring = course::Runway::parse(rr);
+    // The scenery: an MDLS set of a model per mesh, drawn whole; its road where the driven road is.
+    {
+        const ByteSpan set = f.section(*served, course::kSlotWorld);
+        CHECK(mdls::is_mdls(set));
+        const mdls::Header h = mdls::read_header(set);
+        CHECK(h.models == scenery.meshes.size() && !h.script && h.texture_lists == 0);
+        const gt3r::scene::Model drawn = mdls::build_model(set);
+        size_t tris = 0, want = 0;
+        for (const gt3r::scene::Mesh& m : drawn.meshes) tris += m.indices.size() / 3;
+        for (const gt3r::scene::Mesh& m : scenery.meshes) // (the inner field's at its centre have two corners in one place)
+            for (size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+                const float *a = m.vertices[m.indices[t]].pos, *b = m.vertices[m.indices[t + 1]].pos, *c = m.vertices[m.indices[t + 2]].pos;
+                want += !std::equal(a, a + 3, b) && !std::equal(b, b + 3, c) && !std::equal(a, a + 3, c);
+            }
+        std::printf("  the ring's scenery: %u models, %zu shapes, %zu triangles (made of %zu)\n", h.models, size_t(h.shapes), tris, want);
+        CHECK(tris == want);
+        int lined = 0;
+        for (int k = 0; k < g.n; ++k) {
+            const auto q = g.at(2 * kPi * (k + 0.5) / g.n, g.r + (k % 3 - 1) * g.half * 0.6);
+            float y = 0;
+            if (!ring.height_at(q[0], q[2], q[1] + 10, y)) continue;
+            const float h2 = model_height_at(drawn, q[0], q[2], y);
+            lined += std::fabs(h2 - y) < 1e-3f;
+        }
+        CHECK(lined == g.n);
+        // Its colors stored at 1 / the picture's scale: a grey road vertex comes back as made with the scale applied.
+        const float scale = course::scenery_color_scale(f.section(*served, course::kSlotEnv));
+        mdls::Options lo;
+        lo.scene.color_scale = scale;
+        const gt3r::scene::Model lit = mdls::build_model(set, lo);
+        bool grey = false;
+        for (const gt3r::scene::Mesh& m : lit.meshes)
+            for (const gt3r::scene::Vertex& v : m.vertices)
+                grey |= std::abs(int(v.color & 0xFF) - int(0.35f * 255)) <= 2 && std::abs(int(v.color >> 16 & 0xFF) - int(0.37f * 255)) <= 2;
+        CHECK(grey);
+    }
     std::printf("  the ring: %zu vertices, %zu triangles, %zu wall vertices, %zu start places, %zu checkpoints, lap %.2f m\n", ring.vertices.size(),
                 ring.triangles.size(), ring.wall_vertices.size(), ring.grid.size(), ring.checkpoints.size(), double(ring.length));
     CHECK(ring.triangles.size() == size_t(2 * g.n) && ring.wall_vertices.size() == size_t(2 * g.n) && ring.grid.size() == 6);
