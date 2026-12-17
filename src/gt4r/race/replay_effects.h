@@ -40,10 +40,9 @@ struct ReplayEffectSettings {
 
     bool use_hdr() const { return lighting_shading != LightingShading::Original; }
     bool use_full_lighting() const { return lighting_shading == LightingShading::Full; }
+    // The ray tracing tier the passes draw (0 off .. 3 full): the setting's, with Full lighting only. The models loaded
+    // for a race keep the triangles to trace when it is above 0 (GpuContext::set_ray_tracing).
     int rt_mode() const { return use_full_lighting() ? int(ray_tracing) : 0; }
-    // The ray tracing tier the passes draw (rt_mode, or GT4R_RT / GT4R_CINEMA's rtN with Full lighting): what the models
-    // loaded for a race keep their triangles for (GpuContext::set_ray_tracing).
-    int ray_tracing_mode() const;
     bool use_volumetric_spray() const { return tire_spray == TireSpray::Volumetric; }
     bool use_ps2_trail() const {
         return motion_blur == MotionBlur::Trail || (motion_blur == MotionBlur::Shutter && !use_full_lighting());

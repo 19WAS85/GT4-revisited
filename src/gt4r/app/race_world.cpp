@@ -319,7 +319,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
     Impl& m = *impl_;
     render::GpuContext& gpu = *app.gpu();
     // Ray tracing chosen: the race's models keep the triangles its trees are built from (before any is loaded).
-    gpu.set_ray_tracing(race::ReplayEffectSettings::load(app.config()).ray_tracing_mode() > 0);
+    gpu.set_ray_tracing(race::ReplayEffectSettings::load(app.config()).rt_mode() > 0);
     // The course the menus had read and built ahead, or still are; else read and built here.
     const std::unique_ptr<race::CourseJob> ahead = app.course_ahead().take(app.vfs(), setup.course, setup.section);
     std::shared_ptr<const Bytes> course = ahead ? ahead->file() : nullptr;

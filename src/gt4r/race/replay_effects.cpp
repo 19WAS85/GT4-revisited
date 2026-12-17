@@ -18,7 +18,6 @@ struct CinemaEnvConfig {
     bool gtao = true, motion_blur = true, bokeh_dof = true;
     bool pbr = true, shadows = true, dyn_lights = true, volumetrics = true;
     bool ssgi = true, glare = true, volumetric_spray = true;
-    int rt_mode = -1; // -1 = keep setting, 0..3 = override
 
     static const CinemaEnvConfig& get() {
         static const CinemaEnvConfig cfg = [] {
@@ -43,17 +42,6 @@ struct CinemaEnvConfig {
                 if (e.find("nossgi") != std::string::npos) c.ssgi = false;
                 if (e.find("noglare") != std::string::npos) c.glare = false;
                 if (e.find("nospray") != std::string::npos) c.volumetric_spray = false;
-                if (e.find("rt0") != std::string::npos || e.find("rtoff") != std::string::npos) c.rt_mode = 0;
-                else if (e.find("rt1") != std::string::npos || e.find("rtshadows") != std::string::npos) c.rt_mode = 1;
-                else if (e.find("rt2") != std::string::npos || e.find("rtstd") != std::string::npos) c.rt_mode = 2;
-                else if (e.find("rt3") != std::string::npos || e.find("rtfull") != std::string::npos) c.rt_mode = 3;
-            }
-            if (const char* rt_env = std::getenv("GT4R_RT"); rt_env && *rt_env) {
-                const std::string r = gt3r::to_lower(rt_env);
-                if (r == "0" || r == "off") c.rt_mode = 0;
-                else if (r == "1" || r == "shadows") c.rt_mode = 1;
-                else if (r == "2" || r == "standard" || r == "std") c.rt_mode = 2;
-                else if (r == "3" || r == "full" || r == "high") c.rt_mode = 3;
             }
             return c;
         }();
@@ -85,7 +73,6 @@ struct CinemaEnvConfig {
         if (!ssgi) c.ssgi = false;
         if (!glare) c.glare = false;
         if (!volumetric_spray) c.volumetric_spray = false;
-        if (rt_mode >= 0) c.rt_mode = rt_mode;
     }
 };
 }
@@ -109,11 +96,6 @@ ReplayEffectSettings ReplayEffectSettings::load(const gt3r::IniDocument& config)
                                  : RayTracing::Off;
     s.tire_spray = word("tire_spray", "original") == "volumetric" ? TireSpray::Volumetric : TireSpray::Original;
     return s;
-}
-
-int ReplayEffectSettings::ray_tracing_mode() const {
-    if (const auto& env = CinemaEnvConfig::get(); env.rt_mode >= 0) return use_full_lighting() || env.tier3 ? env.rt_mode : 0;
-    return rt_mode();
 }
 
 std::string describe(const ReplayEffectSettings& s) {
@@ -193,8 +175,6 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
                 o.cinema.auto_dof_far = far_clip;
             }
         }
-    } else if (const auto& env = CinemaEnvConfig::get(); env.rt_mode >= 0 && o.cinema.tier3) {
-        o.cinema.rt_mode = env.rt_mode;
     }
 }
 
