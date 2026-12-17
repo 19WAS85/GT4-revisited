@@ -594,7 +594,10 @@ void lean_steer(ex::Car& c, sim::Extra& xx, const PadTables& t, const SteerTable
 }
 
 void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal) {
-    c.pedal.on = 0;
+    // Ours: a bound clutch pedal (PadFrame::clutch) is the request, from all the way out to pressed home, but for the race's holds:
+    // below idle the clutch slips rather than opening (rules_drive.cpp pedal_engage).
+    c.pedal.on = u8(pedal && style == 1 && (f.flags & kPadClutch) != 0);
+    c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
     if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) {
         c.clutch_req = k0;
         return;
@@ -608,16 +611,7 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal) {
         c.shift_req = 0;
         return;
     }
-    // Ours: a bound clutch pedal (PadFrame::clutch). Pressed at all, it sets the clutch; let all the way out, the clutch is
-    // worked as without one (it opens below idle and under the brake at a standstill).
-    if (pedal && style == 1 && (f.flags & kPadClutch)) {
-        c.pedal.on = 1;
-        c.pedal.engage = F(float(255 - f.clutch) / 255.0f);
-        if (c.pedal.engage < kOne) {
-            c.clutch_req = c.pedal.engage;
-            return;
-        }
-    }
+    if (c.pedal.on) return void(c.clutch_req = c.pedal.engage);
     if (style == 6 && (f.shift != 0 || h(f.back) != 0)) {
         c.clutch_req = k0;
         return;

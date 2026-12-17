@@ -156,6 +156,7 @@ void App::set_video(const settings::Video& v) {
     if (v.msaa != was.msaa) apply_msaa(msaa());
     if (gpu_ && v.anisotropy != was.anisotropy) gpu_->set_anisotropy(v.anisotropy);
     if (gpu_ && v.texture_compression != was.texture_compression) gpu_->set_texture_compression(v.texture_compression);
+    if (gpu_ && v.scenery_sort != was.scenery_sort) gpu_->set_scenery_sort(gt3r::render::scenery_sort_on(v.scenery_sort, gt3r::platform::is_mobile()));
     if (v.render_scale != was.render_scale || v.dynamic_resolution != was.dynamic_resolution) reset_dynamic_scale();
     if (v.texture_packs != was.texture_packs) use_texture_packs();
     log_display();
