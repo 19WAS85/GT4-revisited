@@ -318,6 +318,8 @@ struct CachedCinemaEnv {
 RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setup), computer_player_(setup.computer_player), impl_(std::make_unique<Impl>()) {
     Impl& m = *impl_;
     render::GpuContext& gpu = *app.gpu();
+    // Ray tracing chosen: the race's models keep the triangles its trees are built from (before any is loaded).
+    gpu.set_ray_tracing(race::ReplayEffectSettings::load(app.config()).rt_mode() > 0);
     // The course the menus had read and built ahead, or still are; else read and built here.
     const std::unique_ptr<race::CourseJob> ahead = app.course_ahead().take(app.vfs(), setup.course, setup.section);
     std::shared_ptr<const Bytes> course = ahead ? ahead->file() : nullptr;
@@ -1873,7 +1875,9 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
                 amount = std::max(0.0f, ws.slip - 0.6f) * 1.25f;
                 if (surface != 0) amount = std::max(amount, std::min(0.25f, speed / 120.0f) * (w >= 2 ? 1.0f : 0.5f));
             }
-            m.smoke.emit(contact, surface, amount, light, (w & 1) != 0);
+            // With the volumetric spray, the puffs only where the ground throws no spray (the course's smoke kinds).
+            if (!(want_vol_spray && m.vol_spray.throws_spray(surface)))
+                m.smoke.emit(contact, surface, amount, light, (w & 1) != 0);
             if (want_vol_spray) {
                 const float cs = std::cos(ws.steer), sn = std::sin(ws.steer);
                 const RVec wfwd = cfwd * cs + cright * sn;
@@ -2323,7 +2327,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
     if (!split && m.particles)
         m.particles->add_items(m.items, pose.view, effects_blend_, lens_.has_value(), env, race::engine_multiplies_picture() ? course_->color_scale() : 1.0f);
-    if (m.smoke.loaded() && !use_vol_spray) {
+    if (m.smoke.loaded()) {
         // The puffs after everything else of the scene, facing the camera.
         gt3r::race::TyreSmoke::View sv;
         sv.forward = RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)};
@@ -2597,6 +2601,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             car.lamps_on = car_visuals_[i]->lamp_level() > 0;
             car.braking = cars[i].brake_lamps;
             car.body_hidden = int(i) == hidden;
+            car.ray_traced = o.cinema.tier3 && o.cinema.rt_mode > 0;
             gt3r::race::add_car_lights(m.cinema_lights, car, o.cinema.night_course, o.cinema.wet_road);
         }
         if (!m.world_lamps_ready) {
