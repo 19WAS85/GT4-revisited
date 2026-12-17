@@ -78,9 +78,35 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
 - **The import** writes the road layer back into the road section: each triangle's material (+0x06 bits 0-4; bits
   5-7 kept) and flags (+0x07), each vertex's two light bytes; every other byte of the file stays. A triangle takes the
   surface its material's name gives (a 3D program's copy, "surface 2 wet.001", reads as "surface 2 wet"), else the
-  one in its extras. The triangles must be the road's own, found by their corners' `_GT3R_VERTEX` (by position to
-  1 mm without them) at their places (5 mm): a moved, added or missing triangle is refused ("reshaping the road is not
-  supported yet"), as are a material over 31, a flag over 0x80 and a light value over 255.
+  one in its extras. The triangles are matched with the road's own by their corners' `_GT3R_VERTEX` (by position to
+  1 mm without them) at their places (5 mm). A material over 31, a flag over 0x80 and a light value over 255 are
+  refused.
+- **A reshaped road** (a vertex moved, a triangle added or removed; the shared engine reads the layer as gltf.md "Road"
+  says: the road's own vertices where the file puts them and new ones after them, the road's own triangles in their
+  order and new ones after them, degenerate new ones dropped) makes the road section again (`runway_build.*`,
+  `rnw4_build`; a Prologue course's `GTRW`: the shared engine's `gtrw_build`):
+  - the vertices in that order; each of the road's own keeps its +0x0C (the lamp list on the night courses), a new one
+    takes the nearest original vertex's (copied, never mixed); a new vertex's light bytes are the file's `_GT3R_LIGHT`,
+    else the nearest original vertex's;
+  - the triangles in that order, their surface the layer's (+0x06 bits 0-4, +0x07); each of the road's own keeps +0x06
+    bits 5-7 and +0x08 (its run of the wall lookups), a new one takes the nearest original triangle's (by centre);
+  - the bounds (the vertices'), the tree and its clusters by the rules of "How the trees are made" below; a cluster whose
+    cell, triangles and their shapes are the original's keeps the original's order and checkpoint list; another's list is
+    the lists of the original clusters its cell overlaps, and every stretch one of its triangles overlaps from above with
+    the stretches before and after it; the checkpoint lookups are the original table when every list is the original's,
+    else the checkpoints in order and the other lists after them (or where the table holds them already);
+  - everything else as it was, the tables after the remade ones moved (the header's offsets, the float lists' and the
+    sections' offsets with them): the start places, checkpoints, gadgets, lamps, walls, wall lookups, pit stops and
+    sections. The drivers' file names no triangle (its points' surface is the race's to write) and stays.
+
+  Made again from its own mesh this way, every road of the US and Japanese discs (110 each) is the same byte for byte
+  (86) or answers the road queries the same (the other 24: the height, surface and triangle under every triangle's centre
+  and corners, the start places and the drivers' lines' points, by `Runway::height_at` and by the physics' query); with
+  every cluster's list made by the rule, the distance along the course is the same at every triangle's centre (1,630,521
+  points), and the physics' query meets another triangle at 78 of 6.5 million points, where two triangles are met at once
+  and the made order puts the other first. Prologue's 62 `GTRW` roads come back byte for byte (test
+  `disc_road_build_own_road`, `disc_road_build_prologue_gtrw`). Autumn Ring with a stretch raised 1 m answers 1 m higher
+  there and the same elsewhere; a triangle added past its edge is found by both queries (`disc_road_build_reshape`).
 
 ## Course recipes
 
@@ -109,7 +135,7 @@ every course of the US, Japanese and Prologue discs). A Prologue course (48 slot
 | `effects` | 38-40 | the sun glare, particle and lamp streak pictures |
 
 A part from a file of the mod: a course file, or a course .glb (`gt4tool course-glb`; its sections, its road layer's
-surfaces written back); its drivers' file is the mod's file of the same path with `.ad` added. Without a base the start
+surfaces written back, or the road made again around the layer when it is reshaped); its drivers' file is the mod's file of the same path with `.ad` added. Without a base the start
 is the mod's own `files/crs/<label>` (and `files/crs/<label>.ad`).
 
 **The conditions** (`[conditions]`). `road = wet` sets bit 1 of +0x07 (the wet flag) on every triangle of the road (slot
@@ -927,12 +953,12 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
 0x42 u16 lamp numbers       0x6C u32 -> s16[]; 0x50 u16 the numbers in a list
 0x44 u16 gadgets            0x70 u32 -> 0x20 bytes each
 0x46 u16 vertices           0x74 u32 -> 0x10 bytes: f32 x, y, z, s16, u8, u8
-0x48 u16 triangles          0x78 u32 -> 0x0C bytes: u16 x3 vertices, u8, u8 kind, u32 flags
+0x48 u16 triangles          0x78 u32 -> 0x0C bytes: u16 x3 vertices, u8, u8 kind, u32 its walls (below)
 0x4A u16 clusters           0x7C u32 -> 0x10 bytes: u16 triangles, u16 lookup count, u16 lookup
                                          first, u16 0, u32 -> u16 triangle numbers[]
 0x4C u16 tree depth         0x80 u32 -> the tree
 0x4E u16 wall vertices      0x84 u32 -> 0x10 bytes: f32 x, y, z, u32 tag
-0x88 u32 wall lookups       0x8C u32 -> s16[]
+0x88 u32 wall lookups       0x8C u32 -> s16[]: wall vertex numbers, in runs the triangles name
 0x52 u16 pit stops          0x90 u32 -> as grid places (the pit's stands: the air hoses hang there, pit_scene.md)
 0x54 u16 sections           0x9C u32 -> the sections, 0x20 bytes each: f32 start, f32 goal (distances along
                                          the course), then u16 ❓, u16 (a count of 1 on these) and three
@@ -947,6 +973,7 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   [specs/physics.md](../specs/physics.md) "The ground"), bit 5 fallen leaves that a
   sliding wheel throws up ("The sparks and the leaves" there); ❓ bits 2-4. Triangles are wound so
   that (b - a) x (c - a) points up.
+- **A vertex's +0x0C** is -1 on the 101 roads without lamps; on the lamps' roads, where its lamp list begins (below).
 - **A vertex's bytes** +0x0E / 255 and +0x0F (bits 0-6) / 127 are **the light on the road**, the sun's and the sky's: the
   road query interpolates them across the triangle (1 and 1 in the open, 0 under a roof). They scale the lights of a car on
   it ("The light on a car" above) and the shadow the light throws. 0x38E7F8; `Runway::light_at`, `race/car_light.*`. (Here: at
@@ -964,11 +991,42 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   place p, bits 6-7 the axis (0 x, 1 y, 2 z). A node splits its box (the root's is the bounds)
   at min + (max - min)(p + 0.5) / 64; the leaves, left to right, are the clusters, each a list
   of triangles. Checked on every course: a triangle's centre leads to a cluster that lists it.
+  The bounds (+0x20, +0x2C) are the vertices' own on all 110 roads.
+- **How the trees are made** (measured on the US disc's 110 roads; `runway_build.*` `rnw4_tree`): a node holds the
+  triangles whose bounding box reaches into its box. Its axis is the one along which those triangles' bounding boxes
+  reach furthest (z, then y, then x when two reach as far; y is chosen at 64 nodes, on capri, midfield, route5 and their
+  reverses); the
+  triangles are put in order of their centres (the mean of the corners) along it, and the place is the 64th of the box
+  below the middle of the centres, floor((m - min) / (max - min) x 64) held to 0..63, m the mean of the two middle
+  centres, each first held inside the box. A triangle goes left when its least value along the axis lies below the
+  split, right when its greatest lies at or above it (both when it straddles it), in the order the node put them, so a
+  cluster lists its triangles by their centres along its last split. The depth is the least that leaves 30 triangles a
+  cluster or fewer on average (the clusters' lists' lengths summed over their number: 19.0 to 30.0 on the disc, one
+  level less 30.1 to 49.0). These rules, in double precision, give 92 of the 110 trees byte for byte (the others differ
+  at 1 to 19 nodes, a split's place one 64th apart where the middle falls almost on a 64th, as single-precision
+  sums would place it); 86 roads come out byte for byte with their clusters, the rest have ties among equal centres in
+  another order, or the few clusters about those nodes.
+- **The clusters' checkpoint lists** (cluster +0x02 count, +0x04 first, into the checkpoint lookups at +0x64) are the
+  checkpoints whose stretch to the next one the distance along the course (`RoadGround::course_distance`, 0x3955E8)
+  tries for a point in the cluster. The lookups start with every checkpoint in order (0, 1, ... n - 1), so a list of
+  consecutive checkpoints is a run of them; the lists that are not (crossings, the lap's end) follow. Every stretch
+  that one of the cluster's triangles overlaps seen from above is in the cluster's list, with more: often the stretches
+  before and after and, where roads cross or run side by side, others (524 of Tsukuba's 1,024 lists hold more than the
+  stretches their triangles overlap); ❓ the rule that gives exactly the disc's lists.
+- **The section's layout** (all 110 roads): the header, then the tables in an order of their own per course, the float
+  lists, start places, checkpoints, checkpoint lookups, gadgets, lamps and lamp numbers in various orders, then always
+  the vertices, the triangles right after them, the tree right after those, the clusters 16-aligned (the table, then each
+  cluster's triangle numbers in cluster order, one after the other), the wall vertices 16-aligned, the wall lookups, the
+  pit stops and the sections (one road, ❓, puts the wall vertices and lookups after the sections). +0x08 is where the
+  data ends (the section's size less its padding, which reaches 112 bytes). The words at +0x94 and +0x98 are small
+  numbers, not offsets ❓. A section record's words +0x10..+0x1C are offsets into the section (to its places).
 - **Walls** are closed chains of the wall vertices in order. A chain's first vertex has its
   length in the tag's low 16 bits, and its last vertex minus (length - 1) there: the link to
   the chain's next vertex, as in Gran Turismo 3's wall points, whose collision step reads these
   records as they are (the tag's high half its flags: bit 0 a corner vertex, bit 1 a sensor
-  edge). ❓ the wall lookups.
+  edge). **The wall lookups** are the wall vertices near each triangle: a triangle's +0x08 holds its run of them, the
+  first in bits 0-23, the count in bits 24-31 (0: none; 1,107,861 of the US disc's 1,630,614 triangles have one), and the
+  collision step tests the walls that start at those vertices (0x3E6A58, `sim/collide.cpp`).
 - **Checkpoints** are gates across the whole course, wider than the road (37 m on Tsukuba, up
   to 140 m on the Circuit de la Sarthe, with the pit lane and whatever lies beside the road
   inside), so their middles are not the road's middle. Their heights are not the road's

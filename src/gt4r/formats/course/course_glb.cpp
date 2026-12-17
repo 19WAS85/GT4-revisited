@@ -1,9 +1,11 @@
 #include "gt4r/formats/course/course_glb.h"
 
 #include "gt4r/formats/course/runway.h"
+#include "gt4r/formats/course/runway_build.h"
 #include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/model/mdls.h"
 
+#include "formats/course/road_build.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
 
@@ -122,9 +124,14 @@ Bytes rnw4_with_road_mesh(ByteSpan d, const RoadMesh& road) {
 
 Bytes road_from_glb(ByteSpan glb, ByteSpan road) {
     const gt3r::course::RoadSurfaceNames& names = gt4_road_surfaces();
-    if (Runway::is_runway(road)) return rnw4_with_road_mesh(road, gt3r::course::road_mesh_from_glb(glb, rnw4_road_mesh(road), names));
-    if (is_gtrw(road))
-        return gt3r::course::gtrw_with_road_mesh(road, gt3r::course::road_mesh_from_glb(glb, gt3r::course::gtrw_road_mesh(road), names));
+    if (Runway::is_runway(road)) {
+        const gt3r::course::RoadFromGlb r = gt3r::course::road_from_glb(glb, rnw4_road_mesh(road), names);
+        return r.reshaped ? rnw4_build(road, r.road) : rnw4_with_road_mesh(road, r.road);
+    }
+    if (is_gtrw(road)) {
+        const gt3r::course::RoadFromGlb r = gt3r::course::road_from_glb(glb, gt3r::course::gtrw_road_mesh(road), names);
+        return r.reshaped ? gt3r::course::gtrw_build(road, r.road) : gt3r::course::gtrw_with_road_mesh(road, r.road);
+    }
     return Bytes(road.begin(), road.end());
 }
 

@@ -153,7 +153,8 @@ TEST(course_glb_small_course) {
     }
     CHECK(refused);
 
-    // A material over 31 and a moved vertex are refused.
+    // A material over 31 is refused; so is a moved vertex here, the road having no lookup tree to make again (a road
+    // of the disc's layout is made again around it: test_road_build.cpp).
     gt3r::GlbPlainLayer big = gt3r::course::road_glb_layer(mesh, course::gt4_road_surfaces());
     big.materials[0].name = "surface 40";
     refused = false;
@@ -169,7 +170,7 @@ TEST(course_glb_small_course) {
     try {
         course::import_course_glb(course_glb_with(file, moved));
     } catch (const FormatError& e) {
-        refused = std::string(e.what()).find("reshaping") != std::string::npos;
+        refused = std::string(e.what()).find("layout") != std::string::npos;
     }
     CHECK(refused);
 

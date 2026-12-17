@@ -28,7 +28,9 @@ gt3r::course::RoadMesh rnw4_road_mesh(ByteSpan rnw4);
 // over 31, flags or a light value over 255).
 Bytes rnw4_with_road_mesh(ByteSpan rnw4, const gt3r::course::RoadMesh& road);
 // The road section of a course file (RNW4 in slot 55, or a Prologue course's GTRW in slot 28) with what a course
-// .glb's road layer holds; as it is when the file has no road layer.
+// .glb's road layer holds; as it is when the file has no road layer. When the layer's triangles are the road's own, their
+// surfaces and light values are written in place; when it reshapes the road, the section is made again around the
+// layer's road (runway_build.h's rnw4_build; the shared engine's gtrw_build for GTRW).
 Bytes road_from_glb(ByteSpan glb, ByteSpan road);
 
 // A course file from its sections, in the order they go into the file, behind a table of `slots` offsets (64, or a
@@ -44,8 +46,8 @@ struct CourseGlbOptions {
 // layers are for looking at; an import takes the model sets from the sections).
 Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGlbOptions& opt = {});
 // The course file a .glb export_course_glb wrote holds: its sections, the road section with the road layer's
-// surfaces and light values. Throws FormatError when the file is no course .glb, and when the road layer's
-// triangles are not the road's own.
+// surfaces and light values, or made again around the layer's road when it reshapes it. Throws FormatError when the
+// file is no course .glb.
 Bytes import_course_glb(ByteSpan glb);
 
 } // namespace gt4r::course
