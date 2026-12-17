@@ -255,7 +255,8 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   `df_pt_d_`, `df_pt_s_<donor>`) and the parts that fit it (its `CARS/` file). Of `BRAKE`, `SUSPENSION`, `CHASSIS`,
   `RACINGMODIFY`, `FRONTTIRE`, `REARTIRE` every one is cloned (the shop's parts take the car's weight, tires and treads too);
   of `ENGINE`, `DRIVETRAIN`, `GEAR`, `LSD`, `STEER`, `BRAKECONTROLLER` the stock rows (the last three only for the file's
-  `[raw.*]`: the differential, steering lock and brake balance range as sold; the shop's differentials stay the donor's); the
+  `[raw.*]`: the differential, steering lock and brake balance range as sold). `[raw.LSD.all]` or `[raw.LSD.<n>]`
+  also clones the shop's differentials, keeping each one's type and ranges unless explicitly overridden. The
   other tables' rows (the shop's parts by percent, the aids,
   compounds and sizes) stay the donor's. Labels are the donor's with its label replaced by the car's (`ch_<car>_a`).
 - The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled as

@@ -407,6 +407,10 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
 exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
 wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
+; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
+; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
+; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
+; Without that variant the default body and its poses are used in both cases.
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
 reflection = 1
@@ -423,6 +427,15 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   its stock rows (or [raw.<TABLE>.all] / [raw.<TABLE>.<n>] for cloned shop upgrades):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+GT Auto keeps the original wing on `category = racing` cars. For a road car, put the original spoiler
+only in the default body and model the stays from the boot surface to the `wing` mount in `wing_body`.
+The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
+
+Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
+Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
+minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
+type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
 The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
 is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its

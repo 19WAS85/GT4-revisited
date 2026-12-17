@@ -333,11 +333,17 @@ gt3r::GlbRoleLooks own_body_looks() {
     return l;
 }
 
+// load_glb merges nodes by LOD. Select the variant before loading, while the roots are still distinct.
+std::string wing_body_layer(ByteSpan glb) {
+    const auto layers = gt3r::glb_layers(glb);
+    return std::find(layers.begin(), layers.end(), "wing_body") != layers.end() ? "wing_body" : "";
+}
+
 std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options, const scene::Model& rest) {
     std::vector<SpeedPose> poses;
     const auto layers = gt3r::glb_layers(glb);
     for (u16 slot = 0; slot < 4; ++slot) {
-        const std::string layer = "speed_part_" + std::to_string(slot);
+        const std::string layer = (options.layer == "wing_body" ? "wing_speed_part_" : "speed_part_") + std::to_string(slot);
         if (std::find(layers.begin(), layers.end(), layer) == layers.end()) continue;
         auto opt = options;
         opt.layer = layer;
@@ -420,29 +426,15 @@ scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::strin
     go.car_body = true; // (an exported car's wheel nodes are left out: the car draws its own)
     go.looks = own_body_looks(); // (Gran Turismo 4's own surfaces, for materials without settings of their own)
     go.reflection_rows = std::array<float, 2>{1, 0}; // (the rows the course's factors take the place of)
+    if (spoiler != 0) go.layer = wing_body_layer(*b.glb);
     scene::Model m = gt3r::load_glb(*b.glb, go, name + "/own");
     try {
         poses = speed_poses(*b.glb, go, m);
     } catch (const FormatError& e) {
         LOG_WARN("Car %s: %s; using the static body", name.c_str(), e.what());
     }
-    const auto starts_ci = [](std::string_view s, std::string_view prefix) {
-        if (s.size() < prefix.size()) return false;
-        for (size_t i = 0; i < prefix.size(); ++i)
-            if (std::tolower(static_cast<unsigned char>(s[i])) != prefix[i]) return false;
-        return true;
-    };
-    const auto filter_spoiler = [&](scene::Model& model) {
-        auto& ms = model.meshes;
-        ms.erase(std::remove_if(ms.begin(), ms.end(), [&](const scene::Mesh& mesh) {
-            if (spoiler == 0 && starts_ci(mesh.name, "wing_stays")) return true;
-            if (spoiler != 0 && starts_ci(mesh.name, "stock_spoiler")) return true;
-            return false;
-        }), ms.end());
-    };
     const float down = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + b.lower;
     const auto lower = [&](scene::Model& model) {
-        filter_spoiler(model);
         for (scene::Mesh& mesh : model.meshes) {
             if (mesh.lod < 0) mesh.lod = 0;
             for (scene::Vertex& v : mesh.vertices) v.pos[1] -= down;

@@ -615,7 +615,12 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     std::vector<Clone> clones;
     std::map<std::pair<u32, u32>, size_t> remap; // donor's {table, row} -> clones
     std::set<u32> poked;
-    for (const ModCarDef::Poke& p : d.pokes) poked.insert(*table_id_of(p.table));
+    bool lsd_upgrades = false;
+    for (const ModCarDef::Poke& p : d.pokes) {
+        const u32 table = *table_id_of(p.table);
+        poked.insert(table);
+        if (table == u32(PartTable::Lsd) && p.row != -1) lsd_upgrades = true;
+    }
     std::map<u32, u32> counts;
     auto clone = [&](u32 table, u32 row, bool stock) -> std::optional<u32> {
         if (const auto it = remap.find({table, row}); it != remap.end()) {
@@ -633,6 +638,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         return id;
     };
     auto wanted = [&](u32 table, bool stock) {
+        if (table == u32(PartTable::Lsd) && lsd_upgrades) return true;
+        if (table == u32(PartTable::Lsd) || table == u32(PartTable::Steer) || table == u32(PartTable::BrakeController))
+            return stock && poked.count(table) != 0;
         if (std::find(std::begin(kCloned), std::end(kCloned), table) == std::end(kCloned)) return false;
         return stock || every_row(table);
     };
@@ -966,6 +974,8 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     if (d.price) put32(car, 0x08, *d.price);
     if (d.year) put16(car, 0x0C, *d.year);
     if (d.category) put8(car, 0x11, (get8(car, 0x11) / 100) * 100 + *d.category);
+    // GT Auto and the save editor both read this flag through isChangeWingDisabled.
+    if (get8(car, 0x11) % 100 == 1) put8(car, 0x16, 1);
     put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
     if (!d.maker.empty()) {
         std::optional<int> number;
