@@ -529,7 +529,8 @@ private:
             int pw = 0, ph = 0;
             SDL_GetWindowSizeInPixels(app.window(), &pw, &ph);
             if (const auto scales = gt3r::render::device_test::result_scales(*f, f->device, pw, ph)) {
-                row("3D resolution", "render_scale", settings::percent(scales->first));
+                // (60 fps out of reach: the 3D resolution is left to Automatic, from its usual start)
+                row("3D resolution", "render_scale", r.misses_60 ? std::string("Automatic") : settings::percent(scales->first));
                 rows_.info("Dynamic resolution's lowest", settings::percent(scales->second));
             }
         }

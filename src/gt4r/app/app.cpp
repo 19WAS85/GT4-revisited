@@ -368,7 +368,7 @@ bool App::init(int argc, char** argv) {
         else if (a == "--sweep" && has_value) sweep_ = argv[++i];
         else if (a == "--sweep-out" && has_value) sweep_out_ = argv[++i];
         else if (a == "--pace" && has_value) ++i; // (run_)
-        else if ((a == "--device-test" || a == "--device-test-size") && has_value) ++i; // (device_test_args)
+        else if ((a == "--device-test" || a == "--device-test-size" || a == "--device-test-at") && has_value) ++i; // (device_test_args)
         else if (a == "--env" && has_value) ++i;  // (args.txt's, taken above)
         else if (a == "--keys" && has_value) {
             // "@<file>" among the keys: the keys of that file there (files may name files).
@@ -898,10 +898,10 @@ SDL_AppResult App::iterate() {
     }
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 before_present = SDL_GetTicksNS();
-    // (The device test's copy reads its frames back while it measures, a phone's too: the wait is the GPU's time.)
-    const bool read_back = run_.windowless || (device_testing() && (!device_runner_ || device_runner_->measuring()));
-    if (!read_back) SDL_RenderPresent(renderer_);
-    else {
+    // (The device test's copy reads each frame back before showing it, a phone's too: the wait is the GPU's time, and the
+    // display's pace stays out of it while the player watches the scene being measured.)
+    const bool read_back = run_.windowless || device_testing();
+    if (read_back) {
         // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
         // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
         // game's picture whatever its shape; a viewport without it has all of itself read.)
@@ -912,6 +912,7 @@ SDL_AppResult App::iterate() {
         SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
         gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
     }
+    if (!run_.windowless) SDL_RenderPresent(renderer_);
     if (device_testing()) device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
     if (gpu_) gpu_->frame_presented();
 #if GT3R_XR
@@ -1085,6 +1086,8 @@ void App::write_stats(double frame_ms) {
 void App::shutdown() {
     gt3r::flight_recorder::record("app", "shutdown");
     discord_status().shutdown(); // clears the Discord status
+    // The device test's copy ended before its result (the player closed it): a stop, not a failure.
+    if (device_runner_ && !device_runner_->done()) device_runner_->stop();
     recorder_.reset(); // (the video and its sound closed)
     screens_.clear(); // (screens stop their streams before the audio and the disc go)
     pending_.clear();

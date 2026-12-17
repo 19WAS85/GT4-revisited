@@ -477,6 +477,8 @@ private:
     // game's copy launcher and the last result read.
     std::string device_test_file_;
     int device_test_w_ = 0, device_test_h_ = 0;
+    int device_test_x_ = 0, device_test_y_ = 0; // (the game's window's place, with device_test_at_)
+    bool device_test_at_ = false;
     bool device_test_scene_given_ = false; // (GT4R_RACE set by the run)
     std::unique_ptr<gt3r::render::device_test::Runner> device_runner_;
     gt3r::render::device_test::Values device_trying_;

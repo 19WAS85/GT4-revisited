@@ -31,13 +31,14 @@ std::string result_path(const std::string& data_dir) { return data_dir + "device
 // GT4's settings, best first, and the order they come down in: the tire spray's and smoke's picture at a quarter of the
 // view's size (the GPU's), anti-aliasing at 2x, the game's own car models in place of every car's nearest (the CPU's and
 // the GPU's), then no anti-aliasing.
-dt::Plan gt4_plan(float top_scale, float preferred_scale) {
+dt::Plan gt4_plan(float top_scale, float preferred_scale, float auto_scale) {
     dt::Plan p;
     p.best = {{"msaa", "4"}, {"car_detail", "full"}, {"smoke_picture", "full"}};
     p.levers = {{"smoke_picture", "smaller", false}, {"msaa", "2", false}, {"car_detail", "original", true}, {"msaa", "1", false}};
     p.top_scale = top_scale;
     p.floor_scale = gt3r::platform::kMinRenderScale;
     p.preferred_scale = preferred_scale;
+    p.auto_scale = auto_scale;
     return p;
 }
 
@@ -49,6 +50,7 @@ bool App::device_test_args(const std::vector<std::string>& args) {
     for (size_t i = 0; i + 1 < args.size(); ++i) {
         if (args[i] == "--device-test") device_test_file_ = args[i + 1];
         if (args[i] == "--device-test-size") std::sscanf(args[i + 1].c_str(), "%dx%d", &device_test_w_, &device_test_h_);
+        if (args[i] == "--device-test-at") device_test_at_ = std::sscanf(args[i + 1].c_str(), "%d,%d", &device_test_x_, &device_test_y_) == 2;
     }
     if (device_test_file_.empty()) return false;
     // (a scripted race: the disc's own scene is set as the disc opens, device_test_scene)
@@ -69,12 +71,15 @@ void App::device_test_setup() {
         quit_ = true;
         return;
     }
-    // The game's window size: the picture's cost depends on it (computers; a phone's test fills the screen as the game).
+    // The game's window size: the picture's cost depends on it (computers; a phone's test fills the screen as the game). The
+    // copy's window, shown, covers the game's.
     if (device_test_w_ > 0 && device_test_h_ > 0 && !gt3r::platform::is_mobile()) {
         const float d = SDL_GetWindowPixelDensity(window_);
         SDL_SetWindowSize(window_, int(std::lround(device_test_w_ / std::max(d, 0.1f))), int(std::lround(device_test_h_ / std::max(d, 0.1f))));
+        if (device_test_at_) SDL_SetWindowPosition(window_, device_test_x_, device_test_y_);
         SDL_SyncWindow(window_);
     }
+    SDL_SetWindowTitle(window_, "GT4 Revisited: performance benchmark");
     gpu_->keep_msaa_pipelines(true);
     start_ = "race";
 }
@@ -94,10 +99,10 @@ void App::device_test_ready(double sim_ms) {
     }
     dynamic_on_ = false;
     gpu_->set_render_ceiling(top); // (the targets sized once for every scale tried)
-    dt::Plan plan = gt4_plan(top, preferred);
-    // GT4R_DEVICE_TEST_TARGET=<ms> (checks): another frame time to aim for, the 30 fps one twice it, so a fast computer goes
-    // through the whole search.
-    if (const char* t = SDL_getenv("GT4R_DEVICE_TEST_TARGET"); t && std::atof(t) > 0) plan.target_ms = std::atof(t), plan.slow_target_ms = 2 * plan.target_ms;
+    // (where Automatic 3D resolution starts without a result: a device that misses 60 frames a second keeps it)
+    dt::Plan plan = gt4_plan(top, preferred, gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile()));
+    // GT4R_DEVICE_TEST_TARGET=<ms> (checks): another frame time to aim for, so a fast computer goes through the whole search.
+    if (const char* t = SDL_getenv("GT4R_DEVICE_TEST_TARGET"); t && std::atof(t) > 0) plan.target_ms = std::atof(t);
     dt::Search search(std::move(plan), unsafe);
     device_runner_ = std::make_unique<dt::Runner>(std::move(search), device_test_file_, device_text_, GT4R_VERSION, unsafe, area_lines(pw, ph),
                                                   [this](const dt::Values& values, float scale) {
@@ -117,11 +122,16 @@ void App::device_test_frame(double cpu_ms, double gpu_ms) {
 
 void App::start_device_test() {
     if (!disc_ || device_testing() || device_launcher_.state() == dt::Launcher::State::Running) return;
-    std::vector<std::string> args{config_.get("game", "disc").value_or(""), "--headless", "--pace", "off"};
+    // The copy is shown (over the game's window on a computer), unless the game itself has no window.
+    std::vector<std::string> args{config_.get("game", "disc").value_or(""), run_.windowless ? "--headless" : "--visible", "--pace", "off"};
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     args.push_back("--device-test-size");
     args.push_back(std::to_string(pw) + "x" + std::to_string(ph));
+    if (int x = 0, y = 0; !gt3r::platform::is_mobile() && SDL_GetWindowPosition(window_, &x, &y)) {
+        args.push_back("--device-test-at");
+        args.push_back(std::to_string(x) + "," + std::to_string(y));
+    }
     device_launcher_.start(std::move(args), result_path(data_dir_));
 }
 
@@ -146,8 +156,10 @@ void App::poll_device_test() {
         int pw = 0, ph = 0;
         SDL_GetWindowSizeInPixels(window_, &pw, &ph);
         const auto scales = dt::result_scales(*f, device_text_, pw, ph);
+        char reach[64] = "";
+        if (r.misses_60) std::snprintf(reach, sizeof reach, ", 60 fps out of reach (settles at %s)", settings::percent(r.lands).c_str());
         LOG_INFO("Performance benchmark: %s, %.1f s, %d samples; %.1f ms a frame (%s-bound)%s; %s; 3D %s, dynamic resolution's lowest %s",
-                 device_text_.c_str(), f->seconds, r.samples, r.frame_ms, r.gpu_bound ? "GPU" : "CPU", r.below_60 ? ", under 60 fps" : "",
+                 device_text_.c_str(), f->seconds, r.samples, r.frame_ms, r.gpu_bound ? "GPU" : "CPU", reach,
                  values.c_str(), settings::percent(scales ? scales->first : r.scale).c_str(), settings::percent(scales ? scales->second : r.floor).c_str());
     }
 }
@@ -169,7 +181,8 @@ App::DeviceTestStatus App::device_test_status() const {
             SDL_GetWindowSizeInPixels(window_, &pw, &ph);
             const auto scales = dt::result_scales(f, device_text_, pw, ph);
             char b[160];
-            std::snprintf(b, sizeof b, "3D %d%%%s", scales ? int(std::lround(scales->first * 100)) : 100, f.result->below_60 ? ", under 60 fps" : "");
+            if (f.result->misses_60) std::snprintf(b, sizeof b, "Tested %d fps", int(std::lround(1000.0 / std::max(f.result->stats.frame_avg, 1e-3))));
+            else std::snprintf(b, sizeof b, "3D %d%%", scales ? int(std::lround(scales->first * 100)) : 100);
             s.text = b;
         }
         break;
