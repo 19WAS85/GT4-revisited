@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <string_view>
 
 namespace gt4r {
 
@@ -30,11 +32,19 @@ std::string result_path(const std::string& data_dir) { return data_dir + "device
 
 // GT4's settings, best first, and the order they come down in: the tire spray's and smoke's picture at a quarter of the
 // view's size (the GPU's), anti-aliasing at 2x, the game's own car models in place of every car's nearest (the CPU's and
-// the GPU's), then no anti-aliasing.
-dt::Plan gt4_plan(float top_scale, float preferred_scale, float auto_scale) {
+// the GPU's), then no anti-aliasing. `ray_tracing`: the device runs the optional passes (Vulkan, Metal): the best mix has
+// the default lighting and no ray tracing, and when it holds 60 frames a second Full lighting with each ray tracing tier
+// is tried, the highest first (races and replays alike draw them: race/replay_effects.h).
+dt::Plan gt4_plan(float top_scale, float preferred_scale, float auto_scale, bool ray_tracing) {
     dt::Plan p;
     p.best = {{"msaa", "4"}, {"car_detail", "full"}, {"smoke_picture", "full"}};
     p.levers = {{"smoke_picture", "smaller", false}, {"msaa", "2", false}, {"car_detail", "original", true}, {"msaa", "1", false}};
+    if (ray_tracing) {
+        p.best.emplace_back("lighting_shading", "original");
+        p.best.emplace_back("ray_tracing", "off");
+        for (const char* tier : {"full", "standard", "shadows"})
+            p.trials.push_back({std::string("ray tracing ") + tier, {{"lighting_shading", "full"}, {"ray_tracing", tier}}});
+    }
     p.top_scale = top_scale;
     p.floor_scale = gt3r::platform::kMinRenderScale;
     p.preferred_scale = preferred_scale;
@@ -81,6 +91,11 @@ void App::device_test_setup() {
     }
     SDL_SetWindowTitle(window_, "GT4 Revisited: performance benchmark");
     gpu_->keep_msaa_pipelines(true);
+    // Ray tracing is tried where the passes run (Vulkan, Metal): the race's models keep their triangles for it, and the passes'
+    // pipelines are built from the start (GT4R_DEVICE_TEST_RT=0 leaves it out).
+    const char* rt = SDL_getenv("GT4R_DEVICE_TEST_RT");
+    device_test_rt_ = gpu_->cinema_supported() && !(rt && std::string_view(rt) == "0");
+    if (device_test_rt_) gpu_->prepare_cinema();
     start_ = "race";
 }
 
@@ -100,7 +115,11 @@ void App::device_test_ready(double sim_ms) {
     dynamic_on_ = false;
     gpu_->set_render_ceiling(top); // (the targets sized once for every scale tried)
     // (where Automatic 3D resolution starts without a result: a device that misses 60 frames a second keeps it)
-    dt::Plan plan = gt4_plan(top, preferred, gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile()));
+    dt::Plan plan = gt4_plan(top, preferred, gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile()), device_test_rt_);
+    // (an MSAA level the GPU does not offer is not tried: Mali's 2x is its 4x)
+    std::vector<std::string> levels;
+    for (int l : gpu_->msaa_levels()) levels.push_back(std::to_string(l));
+    dt::keep_offered(plan, "msaa", levels);
     // GT4R_DEVICE_TEST_TARGET=<ms> (checks): another frame time to aim for, so a fast computer goes through the whole search.
     if (const char* t = SDL_getenv("GT4R_DEVICE_TEST_TARGET"); t && std::atof(t) > 0) plan.target_ms = std::atof(t);
     dt::Search search(std::move(plan), unsafe);
@@ -112,12 +131,30 @@ void App::device_test_ready(double sim_ms) {
                                                   });
     // The held race leaves out its simulation: a step a frame at 60 frames a second.
     device_runner_->set_extra_cpu_ms(sim_ms);
+    // A ray tracing trial's frames: those the passes traced (their trees built).
+    device_rt_seen_ = gpu_->ray_traced_frames();
+    device_runner_->set_drawn([this] {
+        const Uint64 n = gpu_->ray_traced_frames();
+        const bool traced = n != device_rt_seen_;
+        device_rt_seen_ = n;
+        return traced;
+    });
+    // The frames overlap as in the game, their GPU times from fences (GpuContext::time_frames; not OpenGL ES).
+    // GT4R_DEVICE_TEST_WAIT=1 (checks): each frame waited for instead, as on OpenGL ES.
+    const char* wait = SDL_getenv("GT4R_DEVICE_TEST_WAIT");
+    gpu_->time_frames(!(wait && std::string_view(wait) == "1"));
     LOG_INFO("Device test: scene ready (%dx%d pixels, race step %.2f ms); top %d%%, preferred %d%%", pw, ph, sim_ms, int(std::lround(top * 100)),
              int(std::lround(preferred * 100)));
 }
 
 void App::device_test_frame(double cpu_ms, double gpu_ms) {
-    if (device_runner_ && device_runner_->frame(cpu_ms, gpu_ms)) quit_ = true;
+    if (!device_runner_ || !gpu_) return;
+    const Uint64 serial = gpu_->frame_serial();
+    const bool done = device_runner_->frame(serial, cpu_ms);
+    if (gpu_->timing_frames())
+        for (const gt3r::render::GpuContext::GpuFrameTime& t : gpu_->gpu_frame_times()) device_runner_->gpu_time(t.serial, t.ms);
+    else device_runner_->gpu_time(serial, gpu_ms); // (read back before it was shown)
+    if (done || device_runner_->done()) quit_ = true;
 }
 
 void App::start_device_test() {
@@ -226,6 +263,16 @@ settings::CarDetail App::car_detail() const {
     return video_.car_detail;
 }
 
+race::ReplayEffectSettings App::effect_settings() const {
+    race::ReplayEffectSettings s = race::ReplayEffectSettings::load(config_);
+    using L = race::ReplayEffectSettings::LightingShading;
+    using R = race::ReplayEffectSettings::RayTracing;
+    if (const auto v = device_value("lighting_shading")) s.lighting_shading = *v == "full" ? L::Full : *v == "hdr" ? L::Hdr : L::Original;
+    if (const auto v = device_value("ray_tracing"))
+        s.ray_tracing = *v == "full" ? R::Full : *v == "standard" ? R::Standard : *v == "shadows" ? R::Shadows : R::Off;
+    return s;
+}
+
 bool App::smaller_smoke() const {
     if (video_.smoke_picture == settings::SmokePicture::Automatic)
         if (const auto v = device_value("smoke_picture")) return *v == "smaller";
@@ -239,9 +286,11 @@ void App::apply_msaa(int samples) {
     gt4_pipelines_.start(*gpu_);
 }
 
-// After a test: its choices take effect now (MSAA, the 3D scale; car detail and the smoke's picture at the next picture).
+// After a test: its choices take effect now (MSAA, the 3D scale; car detail and the smoke's picture at the next picture;
+// lighting and ray tracing as the next race starts).
 void App::apply_device_result() {
     if (!gpu_ || device_testing()) return;
+    prepare_rendering_passes();
     apply_msaa(msaa());
     reset_dynamic_scale();
     log_display();

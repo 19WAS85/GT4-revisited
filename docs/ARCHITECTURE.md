@@ -93,19 +93,28 @@ docs/dev/RENDERING.md "Device test"): a copy of the game in a process of its own
 loads Tsukuba in the wet with six cars, the computer driving, holds the race five seconds after the
 start (`GT4R_RACE` `skip=300,hold=1`: the field bunched ahead, their spray on the road) and measures
 it, changing settings live between short samples. The copy shows the scene as it measures it (the
-phone's screen; on a computer a window over the game's), each frame presented after its GPU work is
-timed, without vsync; it is silent, the player's input never reaches it, and closing it stops the test. `app/device_test.cpp` holds the scene
+phone's screen; on a computer a window over the game's), its frames overlapping as the game's (the
+GPU's time of each from a fence after it; on OpenGL ES, or with `GT4R_DEVICE_TEST_WAIT=1` for
+comparisons, each frame waited for before it is shown), without vsync; it is silent, the player's input never reaches it, and closing it stops the test. `app/device_test.cpp` holds the scene
 and the settings it may lower, best first and in the order they come down: MSAA 4x, every car's
 nearest model (`car_detail = full`) and the tire smoke's and spray's picture at the view's size,
-then the smoke's picture at a quarter of it, MSAA 2x, the game's own car models, no MSAA. The
+then the smoke's picture at a quarter of it, MSAA 2x (where the GPU offers it: Mali does not), the
+game's own car models, no MSAA. Where the optional passes run (Vulkan, Metal; `GT4R_DEVICE_TEST_RT=0`
+leaves it out) the best mix has the default lighting and no ray tracing, and when it holds 60 frames a
+second Full lighting with ray tracing Full, Standard, then Shadows only is tried on top of it, the first
+that holds kept (`lighting_shading`, `ray_tracing`). Races and replays draw both alike
+(`race/replay_effects.h`), so the held race measures them; the held race takes the settings live
+(`App::effect_settings` each frame), its models load with the triangles to trace
+(`App::device_test_ray_tracing`), and a trial is sampled from the first frame that traced. The
 result (`device_test.ini` in the data folder, for this GPU and driver) gives what Automatic means
-where the player set nothing in `[video]`: `App::msaa`, `App::car_detail` and
-`App::smaller_smoke` read it, and the 3D resolution and dynamic resolution's floor follow it. A
+where the player set nothing in `[video]`: `App::msaa`, `App::car_detail`,
+`App::smaller_smoke` and `App::effect_settings` (lighting and ray tracing) read it, and the 3D resolution and dynamic resolution's floor follow it. A
 hand-set value always wins. 60 frames a second is the only target: a device that cannot reach it
 keeps the settings that measured as saving time, the 3D resolution stays Automatic (its usual start,
 dynamic resolution free down to 35%), and the result says where dynamic resolution settles for 60 and
 the frame rate there. When a run ends the row opens a results page (the GPU, the target, 60 fps, and
-the frame rate tested, the frame time and what limits it, each Automatic setting it chose, the 3D resolution and
+the frame rate tested, the frame time and what limits it, each ray tracing tier tried and its frame
+time, each Automatic setting it chose with Lighting & shading and Ray tracing, the 3D resolution and
 dynamic resolution's lowest),
 and the game's log has a `Performance benchmark:` line with the same; the copy's own log
 (`gt4r-device-test.log`) has every sample. On the Apple M1 Max at 2560x1440 the copy takes about 3 s from launch

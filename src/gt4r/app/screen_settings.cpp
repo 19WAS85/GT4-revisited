@@ -377,14 +377,17 @@ private:
             const std::string note = !active_vk ? "needs Vulkan or Metal"
                                    : chosen_non_vk ? "not on OpenGL ES"
                                    : "";
+            // (without the player's own value: the performance benchmark's for this device, else the default)
+            const std::string ls_auto = app.device_value("lighting_shading").value_or("original");
+            const std::string rt_auto = app.device_value("ray_tracing").value_or("off");
             config_row(app, "Lighting & shading", "video", "lighting_shading",
-                       {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, "original");
+                       {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, ls_auto.c_str());
             PageRow& ls = rows_.rows.back();
             ls.enabled = cinema_ok;
             if (!note.empty()) ls.tag = note;
-            const bool full_ls = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full";
+            const bool full_ls = app.effect_settings().use_full_lighting();
             config_row(app, "Ray tracing", "video", "ray_tracing",
-                       {{"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, "off");
+                       {{"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, rt_auto.c_str());
             PageRow& rt = rows_.rows.back();
             rt.enabled = cinema_ok && full_ls;
             if (!note.empty()) rt.tag = note;
@@ -525,7 +528,7 @@ private:
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
             rows_.info("Graphics", app.device_test_gpu());
-            for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f)) {
+            for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
                 else rows_.info(row.label, row.value);
             }
@@ -545,6 +548,17 @@ private:
             const std::string detail = value("car_detail");
             row("Car detail in races", "car_detail", detail == "full" ? "Full" : detail == "high" ? "High" : "Original");
             row("Tire smoke quality", "smoke_picture", value("smoke_picture") == "smaller" ? "Reduced" : "Full");
+            // Lighting and ray tracing: tried where the passes run, when the highest settings hold 60 fps.
+            const std::string lighting = value("lighting_shading"), rt = value("ray_tracing");
+            if (lighting.empty()) {
+                rows_.info("Lighting & shading", "Original").tag = "ray tracing needs Vulkan or Metal";
+                rows_.info("Ray tracing", "Not tried");
+            } else {
+                row("Lighting & shading", "lighting_shading", lighting == "full" ? "Full" : lighting == "hdr" ? "HDR & bloom" : "Original");
+                row("Ray tracing", "ray_tracing", rt == "full" ? "Full" : rt == "standard" ? "Standard" : rt == "shadows" ? "Shadows only" : "Off");
+                PageRow& p = rows_.rows.back();
+                if (p.tag.empty()) p.tag = r.trials.empty() ? "tried at 60 fps only" : r.trial < 0 ? "no tier held 60 fps" : "";
+            }
             int pw = 0, ph = 0;
             SDL_GetWindowSizeInPixels(app.window(), &pw, &ph);
             if (const auto scales = gt3r::render::device_test::result_scales(*f, f->device, pw, ph)) {
@@ -701,7 +715,7 @@ private:
         // original; off, it holds the replay still as every other replay's does, with our photo mode and the video export.)
         config_row(app, "GT4 photo pause", "replays", "gt4_photo_pause", {{"on", "As the original game"}, {"off", "Our photo mode and video export"}}, "on");
         const std::vector<std::pair<std::string, std::string>> drawn{{"off", "Not drawn"}, {"on", "As the game draws it"}};
-        const bool full_lighting = gt3r::to_lower(app.config().get("video", "lighting_shading").value_or("original")) == "full" &&
+        const bool full_lighting = app.effect_settings().use_full_lighting() &&
                                    app.gpu() && app.gpu()->cinema_supported() &&
                                    app.video().gpu == settings::Gpu::Automatic;
         config_row(app, "Heat haze", "video", "heat_haze", drawn, "off");

@@ -78,7 +78,7 @@ std::string App::music_folder() const {
 bool App::music_folder_chosen() const { return !config_.get("music", "folder").value_or("").empty(); }
 
 void App::prepare_rendering_passes() {
-    if (gpu_ && race::ReplayEffectSettings::load(config_).use_engine_passes()) gpu_->prepare_cinema();
+    if (gpu_ && effect_settings().use_engine_passes()) gpu_->prepare_cinema();
 }
 
 void App::set_music_folder(const std::string& path) {
@@ -171,7 +171,7 @@ void App::log_display() {
     // (the settings in effect: the performance benchmark's where the player set none)
     settings::Video shown = video_;
     shown.msaa = gpu_ ? gpu_->msaa() : msaa(), shown.car_detail = car_detail();
-    std::string line = std::string(head) + "; " + settings::describe(shown) + ", " + race::describe(race::ReplayEffectSettings::load(config_));
+    std::string line = std::string(head) + "; " + settings::describe(shown) + ", " + race::describe(effect_settings());
     if (line == display_logged_) return;
     LOG_INFO("Display: %s", line.c_str());
     display_logged_ = std::move(line);

@@ -899,9 +899,9 @@ SDL_AppResult App::iterate() {
     }
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 before_present = SDL_GetTicksNS();
-    // (The device test's copy reads each frame back before showing it, a phone's too: the wait is the GPU's time, and the
-    // display's pace stays out of it while the player watches the scene being measured.)
-    const bool read_back = run_.windowless || device_testing();
+    // (The device test's copy: its frames overlap as the game's, their GPU times from fences (GpuContext::time_frames); without
+    // them (OpenGL ES) it reads each frame back before showing it, a phone's too, the wait the GPU's time.)
+    const bool read_back = run_.windowless || (device_testing() && !(gpu_ && gpu_->timing_frames()));
     if (read_back) {
         // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
         // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
@@ -914,8 +914,8 @@ SDL_AppResult App::iterate() {
         gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
     }
     if (!run_.windowless) SDL_RenderPresent(renderer_);
-    if (device_testing()) device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
     if (gpu_) gpu_->frame_presented();
+    if (device_testing()) device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
 #if GT3R_XR
     if (xr_) xr_->end_frame(); // (the canvases to the headset)
 #endif

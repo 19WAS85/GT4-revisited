@@ -16,6 +16,7 @@
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/course_ahead.h"
+#include "gt4r/race/replay_effects.h"
 #include "gt4r/settings/run_mode.h"
 #include "gt4r/settings/video.h"
 #include "input/input_manager.h"
@@ -150,6 +151,11 @@ public:
     int msaa() const;
     settings::CarDetail car_detail() const;
     bool smaller_smoke() const;
+    // The replays' and races' optional passes as the config chooses them, with the test's Automatic lighting and ray tracing
+    // where the player set none (race/replay_effects.h).
+    race::ReplayEffectSettings effect_settings() const;
+    // The test's copy offers its ray tracing trial: the race's models keep their triangles to trace (set_ray_tracing).
+    bool device_test_ray_tracing() const { return device_testing() && device_test_rt_; }
     // This run is the test's copy (--device-test <file>); the held race tells it the scene is drawn, with its step's time.
     bool device_testing() const { return !device_test_file_.empty(); }
     void device_test_ready(double sim_ms);
@@ -482,6 +488,8 @@ private:
     bool device_test_scene_given_ = false; // (GT4R_RACE set by the run)
     std::unique_ptr<gt3r::render::device_test::Runner> device_runner_;
     gt3r::render::device_test::Values device_trying_;
+    bool device_test_rt_ = false; // (the copy: ray tracing is tried, the device running the passes)
+    Uint64 device_rt_seen_ = 0;   // (the copy: GpuContext::ray_traced_frames at the frame before)
     gt3r::render::device_test::Launcher device_launcher_;
     gt3r::render::device_test::FileState device_result_;
     std::string device_text_; // the GPU and its driver, as the result names them

@@ -4789,6 +4789,7 @@ public:
         // (`hold=1`: the race as the skipped steps left it, drawn each frame; the device test told it is ready)
         if (setup_.hold && race_) {
             if (!hold_told_) hold_told_ = true, app.device_test_ready(race_->skip_step_ms);
+            race_->set_effect_settings(app.effect_settings()); // (the test's lighting and ray tracing, as it changes them)
             return;
         }
         // (a race that can come to the results page: not the menus' scene, a demonstration or a replay; results_shown's)
@@ -4800,7 +4801,7 @@ public:
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";
-        if (race_) race_->set_effect_settings(race::ReplayEffectSettings::load(app.config())), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
+        if (race_) race_->set_effect_settings(app.effect_settings()), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
         if (!playing()) feedback_.stop(app.input(), 0);
         if (online_) {
             online_->frame(dt);
