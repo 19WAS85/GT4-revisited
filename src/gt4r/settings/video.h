@@ -25,6 +25,9 @@
 //                            ; reflection, stage shadow and Arcade backdrop at the page's size with MSAA, or at most 640x480, one sample
 //   car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle: the cars' reflections weighted by
 //                            ; the frame alpha per pixel (a stencil) or per triangle (render/car_reflections.h)
+//   scenery_sort = auto      ; auto (phones and tablets: on) | on | off (Scenery draw order): the color pass draws runs of solid
+//                            ; scenery grouped (surfaces without cutouts first, then by model, pipeline and texture) or in the
+//                            ; model's order (render/video_settings.h)
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
 //   menu_models = screen     ; screen (the 3D resolution, render_scale) | console (640x448): the cars and prizes in the menus
 //   gpu = auto               ; auto | gles | gles_driver | off (the 2D pages only); taken at the start
@@ -38,6 +41,7 @@
 #include "platform/aspect.h"
 #include "render/car_reflections.h"
 #include "render/detail_budget.h"
+#include "render/video_settings.h"
 #include "platform/render_scale.h"
 
 #include <optional>
@@ -74,6 +78,9 @@ bool smaller_menu_car_stage(MenuCarStage s, bool mobile);
 // render/car_reflections.h). Automatic: per pixel on computers, per triangle on phones and tablets; without a stencil
 // (OpenGL ES) per triangle.
 using CarReflections = gt3r::render::CarReflections;
+// The solid scenery drawn grouped or in the model's order (the shared engine's render::ScenerySort, GpuContext::scenery_sort).
+// Automatic: grouped on phones and tablets.
+using ScenerySort = gt3r::render::ScenerySort;
 // Course draw distance in races: Original follows the disc's Vls0 visibility lists and far plane;
 // Unlimited draws all active-course static scenery nodes (with mutually exclusive LOD proxies
 // suppressed) and raises the far plane and gadget cull distance.
@@ -98,6 +105,7 @@ struct Video {
     SmokePicture smoke_picture = SmokePicture::Automatic; // (taken at each picture)
     // (taken as cars load; the GPU context's stencil at the start: App::per_pixel_reflections)
     CarReflections car_reflections = CarReflections::Automatic;
+    ScenerySort scenery_sort = ScenerySort::Automatic; // (taken at the next frame)
     MenuCarStage menu_car_stage = MenuCarStage::Automatic; // (taken at each picture)
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
