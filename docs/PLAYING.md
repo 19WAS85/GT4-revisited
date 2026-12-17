@@ -92,7 +92,7 @@ Triangle and Square go back). In races, unless you change it:
 | Change view | Triangle (Y), Select | C, Tab | Select |
 | Look back | right stick pressed | X | the direction buttons' Down; a touch screen's REAR (held) |
 | Look around (in-car and chase views) | right stick | Home, End, Page Up, Page Down | a finger dragged sideways on a touch screen, clear of the buttons |
-| Nitrous | R1, direction buttons' Down | F | R2 button (Controls: *Nitrous*); a touch screen's NOS |
+| Nitrous | R1 | F | R2 button (Controls: *Nitrous*); a touch screen's NOS |
 | The driving line (the B and A license tests, Prologue's lessons 1 to 25) | direction buttons' Down (*Gran Turismo 4* controls: R3) | | R3; a touch screen's racing line button |
 | Pause | Start | Escape, P | Start |
 
