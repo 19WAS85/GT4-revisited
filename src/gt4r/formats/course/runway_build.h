@@ -18,10 +18,12 @@
 //   each list that is no run of them, unless the table holds it already.
 
 #include "gt4r/base/types.h"
+#include "gt4r/formats/course/runway.h"
 
 #include "formats/course/road_glb.h"
 
 #include <array>
+#include <optional>
 #include <vector>
 
 namespace gt4r::course {
@@ -47,9 +49,46 @@ struct Rnw4BuildReport {
     size_t clusters_kept = 0;      // whose triangles, order and checkpoint list are the original's
     size_t new_vertices = 0, new_triangles = 0, removed_triangles = 0;
 };
+// The walls each triangle's run of the wall lookups names (docs/formats/course.md "Walls"): every wall vertex whose wall
+// (the line to the next vertex of its chain) passes within 8 m of the triangle seen from above (edges included), in
+// ascending order. `walls`: the chains (tags as Runway::WallVertex holds them).
+std::vector<std::vector<u16>> rnw4_triangle_walls(const std::vector<std::array<float, 3>>& positions,
+                                                  const std::vector<std::array<u32, 3>>& triangles,
+                                                  const std::vector<Runway::WallVertex>& walls);
+// The wall lookups table and each list's place in it: every wall vertex in order (0, 1, ... n - 1), so a run of
+// consecutive vertices is found there, then each other list unless the table holds it already. Each triangle's word
+// (+0x08): its first entry in bits 0-23, its count in bits 24-31 (0: none). Throws FormatError when a list holds more
+// than 255 vertices or the table more than 16,777,215 entries.
+std::vector<s16> rnw4_wall_lookups(size_t wall_vertices, const std::vector<std::vector<u16>>& lists, std::vector<u32>& words,
+                                   std::vector<s16> table = {});
+
+// The layout a road is made again with (runway_layout.h reads it from a course .glb); each part given replaces the road's own.
+struct Rnw4Layout {
+    // The walls (closed chains, tags made). A triangle keeps its run of the wall lookups (its vertices renumbered) unless a
+    // wall within reach of it, or one of its run, changed; its run is then made by rnw4_triangle_walls. `wall_was`: each
+    // wall vertex's index in the road's own walls where it stands where it stood (-1: moved or new); empty: all new.
+    std::optional<std::vector<Runway::WallVertex>> walls;
+    std::vector<long> wall_was;
+    std::optional<std::vector<Runway::Place>> grid, pit_stops;
+    // The checkpoints (each one's distance set) and the lap's length: every cluster's checkpoint list is made again by the
+    // rule (the stretches its triangles overlap, with the ones before and after them), and what is kept by the distance
+    // along the lap (the split points of the float lists, the start and goal, the sections' start and goal) keeps its share
+    // of the lap.
+    std::optional<std::vector<Runway::Checkpoint>> checkpoints;
+    float length = 0;
+    // The places of the sections (+0x0A grid, +0x0E staff), as many as the road has; empty: as they are.
+    struct SectionPlaces {
+        std::vector<Runway::Place> grid, staff;
+    };
+    std::vector<SectionPlaces> sections;
+};
+
 struct Rnw4BuildOptions {
     // Every cluster taken as changed (the list rule measured on a road of its own shape).
     bool every_cluster_changed = false;
+    // Every triangle's run of the wall lookups made by the rule (with the road's own walls when the layout gives none).
+    bool every_triangle_walls = false;
+    const Rnw4Layout* layout = nullptr;
 };
 
 // The RNW4 road `original` made again around `road`. Throws FormatError when the road is malformed or holds more than

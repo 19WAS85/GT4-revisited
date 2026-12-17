@@ -83,7 +83,16 @@ struct Reader {
     }
     // The drivers' file that goes with a course label or a file of the mod.
     std::optional<Bytes> drivers(const std::string& value) const {
-        if (gt3r::course::recipe_value_is_file(value)) return sources.file ? sources.file(value + ".ad") : std::nullopt;
+        if (gt3r::course::recipe_value_is_file(value)) {
+            std::optional<Bytes> beside = sources.file ? sources.file(value + ".ad") : std::nullopt;
+            // (a course .glb: its own drivers' file, else the one beside it, with its layout's AI lines)
+            if (const std::optional<Bytes> data = sources.file ? sources.file(value) : std::nullopt; data && has_magic_glb(*data)) try {
+                    return import_course_glb_files(*data, beside ? std::optional<ByteSpan>(*beside) : std::nullopt).drivers;
+                } catch (const std::exception& e) {
+                    throw FormatError("road: " + value + " (" + e.what() + ")");
+                }
+            return beside;
+        }
         return sources.drivers ? sources.drivers(value) : std::nullopt;
     }
 };

@@ -3,13 +3,18 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/course/runway_build.h"
 #include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/formats/course/runway_layout.h"
+#include "gt4r/formats/course/ai_line_course.h"
 #include "gt4r/formats/model/mdls.h"
 
 #include "formats/course/road_build.h"
+#include "formats/course/road_layout.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
 
 #include <algorithm>
+#include <cmath>
+#include <set>
 #include <cstdlib>
 #include <cstring>
 
@@ -122,11 +127,45 @@ Bytes rnw4_with_road_mesh(ByteSpan d, const RoadMesh& road) {
     return out;
 }
 
+// A road of the file's own that keeps none of the original's triangles with three corners: the original's triangles with a
+// corner twice (which the file cannot hold, so they stay) left out, and the vertices no triangle stands on.
+static gt3r::course::RoadMesh without_the_old_road(const gt3r::course::RoadMesh& original, gt3r::course::RoadMesh road) {
+    auto key = [](std::array<u32, 3> v) { return std::sort(v.begin(), v.end()), v; };
+    // (a corner twice: by number or by place, to the millimetre)
+    auto degenerate = [](const gt3r::course::RoadMesh& m, const std::array<u32, 3>& v) {
+        auto at = [&](u32 k) {
+            std::array<long long, 3> mm;
+            for (int i = 0; i < 3; ++i) mm[size_t(i)] = std::llround(double(m.vertices[k].pos[size_t(i)]) * 1000.0);
+            return mm;
+        };
+        return v[0] == v[1] || v[1] == v[2] || v[0] == v[2] || at(v[0]) == at(v[1]) || at(v[1]) == at(v[2]) || at(v[0]) == at(v[2]);
+    };
+    std::set<std::array<u32, 3>> kept;
+    for (const auto& t : road.triangles) kept.insert(key(t.v));
+    for (const auto& t : original.triangles)
+        if (!degenerate(original, t.v) && kept.count(key(t.v))) return road;
+    std::vector<gt3r::course::RoadMesh::Triangle> tris;
+    for (const auto& t : road.triangles)
+        if (!degenerate(road, t.v)) tris.push_back(t);
+    std::vector<bool> used(road.vertices.size());
+    for (const auto& t : tris)
+        for (u32 v : t.v) used[v] = true;
+    std::vector<u32> to(road.vertices.size());
+    gt3r::course::RoadMesh out;
+    for (u32 v = 0; v < road.vertices.size(); ++v)
+        if (used[v]) to[v] = u32(out.vertices.size()), out.vertices.push_back(road.vertices[v]);
+    for (auto& t : tris)
+        for (u32& v : t.v) v = to[v];
+    out.triangles = std::move(tris);
+    return out;
+}
+
 Bytes road_from_glb(ByteSpan glb, ByteSpan road) {
     const gt3r::course::RoadSurfaceNames& names = gt4_road_surfaces();
     if (Runway::is_runway(road)) {
-        const gt3r::course::RoadFromGlb r = gt3r::course::road_from_glb(glb, rnw4_road_mesh(road), names);
-        return r.reshaped ? rnw4_build(road, r.road) : rnw4_with_road_mesh(road, r.road);
+        const gt3r::course::RoadMesh original = rnw4_road_mesh(road);
+        const gt3r::course::RoadFromGlb r = gt3r::course::road_from_glb(glb, original, names);
+        return r.reshaped ? rnw4_build(road, without_the_old_road(original, r.road)) : rnw4_with_road_mesh(road, r.road);
     }
     if (is_gtrw(road)) {
         const gt3r::course::RoadFromGlb r = gt3r::course::road_from_glb(glb, gt3r::course::gtrw_road_mesh(road), names);
@@ -162,6 +201,7 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
     std::vector<gt3r::GlbBlob> blobs;
     blobs.push_back({"table", course.subspan(0, table)});
     for (const Section* s : order) blobs.push_back({"slot " + std::to_string(s->slot), course.subspan(s->offset, s->size)});
+    if (!opt.drivers.empty()) blobs.push_back({"drivers", opt.drivers});
 
     // The model sets to look at.
     std::vector<gt3r::scene::Model> models;
@@ -197,31 +237,56 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
     // The road's triangles, their surfaces and light values to edit.
     std::vector<gt3r::GlbPlainLayer> plain;
     const gt3r::course::RoadSurfaceNames& road_names = gt4_road_surfaces();
-    if (const ByteSpan rnw4 = file.section(course, kSlotRunway); Runway::is_runway(rnw4))
+    if (const ByteSpan rnw4 = file.section(course, kSlotRunway); Runway::is_runway(rnw4)) {
         plain.push_back(gt3r::course::road_glb_layer(rnw4_road_mesh(rnw4), road_names));
-    else if (const ByteSpan gtrw = file.section(course, kSlotRoadGtrw); is_gtrw(gtrw))
+        plain.push_back(rnw4_layout_layer(rnw4, opt.drivers));
+    } else if (const ByteSpan gtrw = file.section(course, kSlotRoadGtrw); is_gtrw(gtrw)) {
         plain.push_back(gt3r::course::road_glb_layer(gt3r::course::gtrw_road_mesh(gtrw), road_names));
+        plain.push_back(gt3r::course::layout_glb_layer(gtrw, file.section(course, kSlotAiLines)));
+    }
     return gt3r::export_glb_layers(layers, eo, blobs, plain);
 }
 
-Bytes import_course_glb(ByteSpan glb) {
+Bytes import_course_glb(ByteSpan glb) { return import_course_glb_files(glb).course; }
+
+CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> drivers) {
     const std::vector<std::pair<std::string, Bytes>> blobs = gt3r::glb_blobs(glb);
     if (blobs.empty() || blobs[0].first != "table") throw FormatError("course .glb: it holds no course's sections");
     const Bytes& table = blobs[0].second;
     const int slots = int(table.size() / 4);
     if (table.size() % 4 || (slots != kSlotCount && slots != 48)) throw FormatError("course .glb: its table is not a course's");
     std::vector<std::pair<int, Bytes>> sections;
+    std::optional<Bytes> ad;
+    if (drivers) ad = Bytes(drivers->begin(), drivers->end());
     for (size_t i = 1; i < blobs.size(); ++i) {
+        if (blobs[i].first == "drivers") {
+            ad = blobs[i].second;
+            continue;
+        }
         const int slot = slot_of_blob(blobs[i].first);
         if (slot < 0) throw FormatError("course .glb: an unknown section \"" + blobs[i].first + "\"");
         sections.emplace_back(slot, blobs[i].second);
     }
-    // The road: RNW4 in slot 55, or GTRW in slot 28 on Prologue's courses.
+    // The road (RNW4 in slot 55, or GTRW in slot 28 on Prologue's courses): its layer, then its layout.
     bool rnw4 = false;
     for (const auto& [slot, bytes] : sections) rnw4 |= slot == kSlotRunway && Runway::is_runway(bytes);
-    for (auto& [slot, bytes] : sections)
-        if ((rnw4 && slot == kSlotRunway) || (!rnw4 && slot == kSlotRoadGtrw && is_gtrw(bytes))) bytes = road_from_glb(glb, bytes);
-    return write_course_file(sections, slots);
+    for (auto& [slot, bytes] : sections) {
+        if (rnw4 && slot == kSlotRunway) {
+            bytes = road_from_glb(glb, bytes);
+            Rnw4LayoutFromGlb l = rnw4_layout_from_glb(glb, bytes, ad ? ByteSpan(*ad) : ByteSpan());
+            bytes = std::move(l.rnw4);
+            if (ad) ad = std::move(l.ad);
+        } else if (!rnw4 && slot == kSlotRoadGtrw && is_gtrw(bytes)) {
+            bytes = road_from_glb(glb, bytes);
+            Bytes* lines = nullptr;
+            for (auto& [s2, b2] : sections)
+                if (s2 == kSlotAiLines) lines = &b2;
+            gt3r::course::LayoutFromGlb l = gt3r::course::layout_from_glb(glb, bytes, lines ? ByteSpan(*lines) : ByteSpan());
+            bytes = std::move(l.gtrw);
+            if (lines) *lines = std::move(l.ai);
+        }
+    }
+    return {write_course_file(sections, slots), std::move(ad)};
 }
 
 } // namespace gt4r::course

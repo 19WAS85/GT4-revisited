@@ -9,6 +9,7 @@
 
 #include "formats/course/road_glb.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,6 +41,8 @@ Bytes write_course_file(const std::vector<std::pair<int, Bytes>>& sections, int 
 struct CourseGlbOptions {
     bool models = true;   // the model sets as layers (without: only the sections and the road layer)
     bool textures = true; // the models' textures
+    // The course's drivers' file (crs/<name>.ad): carried as the blob "drivers", its lines in the layout layer.
+    ByteSpan drivers;
 };
 // The course file as a .glb: its sections in the root node "course data" ("table": the offsets table, then "slot
 // <n>" in the file's order), the road layer, and with `models` a layer per model set ("scenery", "sky"...: the
@@ -49,5 +52,14 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
 // surfaces and light values, or made again around the layer's road when it reshapes it. Throws FormatError when the
 // file is no course .glb.
 Bytes import_course_glb(ByteSpan glb);
+// The course file and its drivers' file: the .glb's "drivers" blob (else `drivers`, the file beside it), with the layout
+// layer's AI lines; no drivers' file when there is neither. The road section (RNW4) with the layout layer's walls, places
+// and checkpoints (runway_layout.h); a Prologue course's road (GTRW, slot 28) and lines (slot 31) by the shared engine's
+// layout rules (its road_layout.h).
+struct CourseGlbFiles {
+    Bytes course;
+    std::optional<Bytes> drivers;
+};
+CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> drivers = std::nullopt);
 
 } // namespace gt4r::course

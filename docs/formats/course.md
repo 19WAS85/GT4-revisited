@@ -89,7 +89,8 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
     takes the nearest original vertex's (copied, never mixed); a new vertex's light bytes are the file's `_GT3R_LIGHT`,
     else the nearest original vertex's;
   - the triangles in that order, their surface the layer's (+0x06 bits 0-4, +0x07); each of the road's own keeps +0x06
-    bits 5-7 and +0x08 (its run of the wall lookups), a new one takes the nearest original triangle's (by centre);
+    bits 5-7 and +0x08 (its run of the wall lookups), a new one takes +0x08 bits 5-7 from the nearest original triangle (by
+    centre) and its walls by the rule of "The wall lookups' rule" below;
   - the bounds (the vertices'), the tree and its clusters by the rules of "How the trees are made" below; a cluster whose
     cell, triangles and their shapes are the original's keeps the original's order and checkpoint list; another's list is
     the lists of the original clusters its cell overlaps, and every stretch one of its triangles overlaps from above with
@@ -107,6 +108,44 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
   and the made order puts the other first. Prologue's 62 `GTRW` roads come back byte for byte (test
   `disc_road_build_own_road`, `disc_road_build_prologue_gtrw`). Autumn Ring with a stretch raised 1 m answers 1 m higher
   there and the same elsewhere; a triangle added past its edge is found by both queries (`disc_road_build_reshape`).
+
+- **The layout layer** "layout" (`runway_layout.*`; a Prologue course's `GTRW`: the shared engine's layout layer) holds
+  what is laid out along the road, in the shared engine's object names (layout_glb.h), positions in the course's frame:
+  - "wall <n>": each wall chain as a line loop, `_GT3R_WALL_POINT` its vertices' numbers and `_GT3R_WALL_FLAGS` their
+    tags' high halves;
+  - "grid <n>" and "pit <n>" (from 1): the start places and pit stops as empties, their heading the empty's yaw, the
+    record's x, y, z and heading also in the extras; "section <s> grid <n>" and "section <s> staff <n>": a section's own
+    places (the count a section holds cannot change);
+  - "checkpoints": each checkpoint a line from its left end to its right end (`_GT3R_CHECKPOINT` its number,
+    `_GT3R_END` 0 or 1, `_GT3R_DISTANCE` its distance along the course);
+  - "ai line <n>" (0 to 7, from the drivers' file, which the .glb carries as the blob "drivers"; `gt4tool course-glb`
+    reads `crs/<course>.ad`, `course-import` writes `<out>.ad`): each line's points in order, at the road's height under
+    them, `_GT3R_AI_POINT` its point's number and `_GT3R_AI_RADIUS` its radius (0 on a straight). A line closes on itself
+    when its last point lies within 250 m of its first. The files of the older layout (above) have no lines here and
+    refuse them.
+
+  Untouched, the layer changes nothing: every road (US and Japanese discs, 110 each) and every drivers' file comes back
+  byte for byte. An object moved, added or taken away makes its table again by the rules below; a point or place that
+  did not move keeps its record's bytes (test `disc_course_layout_round_trip`, `disc_course_layout_edits`).
+  With every object made by the rules (the layer read as a plain one, without the numbers), US disc: the walls of 98
+  roads, the start places of 34 and the pit stops of 60 are the same bytes; every triangle's walls the same set at 99.29%
+  of 1,630,614 (the lookup words the same at 86.33%); the checkpoints' middles the same at 99.94% (the others +0 for
+  -0), their distances and the lap within 0.02 m, the distance along the course the same (1 m) at all 208,716 points
+  tried; the drivers' lines' points in place at 100%, their headings the same bits at 64.4% (within 0.001 rad at 98.4%),
+  their radii within 1 mm at 100%.
+- **A road of the file's own** (none of the original's triangles with three corners kept): the original's triangles with
+  a corner twice (which a .glb cannot hold) and the vertices no triangle uses are left out.
+
+**A course of one's own** (test `disc_course_layout_new_course`): export a course (`gt4tool course-glb <disc> autumn
+autumn.glb`), replace the road layer's meshes with the new road (a mesh "segment 0", material "surface tarmac"), and in
+the layout layer draw the walls (closed lines), the start places (empties "grid 1" to "grid 6" behind the line), the
+checkpoints (lines across the course numbered from the line, left end first as a driver sees them, wider than the
+road) and the drivers' lines ("ai line 6", the main line, and the passing lines 1 and 2, with `_GT3R_AI_RADIUS` on the
+arcs; > 0 turns left). Name it as a mod's course: `courses/<label>.ini` with `base = autumn` and `[parts] road =
+<file>.glb`. A ring of 80 m on Autumn Ring's ground this way is raced from the start places, the cars on lap 0 at the
+line, and lapped (four cars, three laps, 19 to 21 s each). The scenery stays the base's: a plain glTF's scenery has no
+part (the race view draws `MDLS` sets with their visibility lists; a .glb in slot 1 would need its own drawing path in
+`race/course_scene.cpp` and the lists of slots 2-8 left out).
 
 ## Course recipes
 
@@ -135,7 +174,9 @@ every course of the US, Japanese and Prologue discs). A Prologue course (48 slot
 | `effects` | 38-40 | the sun glare, particle and lamp streak pictures |
 
 A part from a file of the mod: a course file, or a course .glb (`gt4tool course-glb`; its sections, its road layer's
-surfaces written back, or the road made again around the layer when it is reshaped); its drivers' file is the mod's file of the same path with `.ad` added. Without a base the start
+surfaces written back, or the road made again around the layer when it is reshaped, and its layout layer's objects
+made into the road); its drivers' file is the mod's file of the same path with `.ad` added (for a .glb, with the layout
+layer's drivers' lines written into it). Without a base the start
 is the mod's own `files/crs/<label>` (and `files/crs/<label>.ad`).
 
 **The conditions** (`[conditions]`). `road = wet` sets bit 1 of +0x07 (the wet flag) on every triangle of the road (slot
@@ -1021,12 +1062,26 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   data ends (the section's size less its padding, which reaches 112 bytes). The words at +0x94 and +0x98 are small
   numbers, not offsets ❓. A section record's words +0x10..+0x1C are offsets into the section (to its places).
 - **Walls** are closed chains of the wall vertices in order. A chain's first vertex has its
-  length in the tag's low 16 bits, and its last vertex minus (length - 1) there: the link to
-  the chain's next vertex, as in Gran Turismo 3's wall points, whose collision step reads these
-  records as they are (the tag's high half its flags: bit 0 a corner vertex, bit 1 a sensor
-  edge). **The wall lookups** are the wall vertices near each triangle: a triangle's +0x08 holds its run of them, the
+  length in the tag's low 16 bits, and its last vertex minus the length there (all 369 chains of the US disc), as in
+  Gran Turismo 3's wall points, whose collision step reads these records as they are (the tag's high half its flags:
+  bit 0 a corner vertex, bit 1 a sensor edge; 0 on 163,832 vertices of the US disc, 1 on 2,887). **The wall lookups** are the wall vertices near each triangle: a triangle's +0x08 holds its run of them, the
   first in bits 0-23, the count in bits 24-31 (0: none; 1,107,861 of the US disc's 1,630,614 triangles have one), and the
   collision step tests the walls that start at those vertices (0x3E6A58, `sim/collide.cpp`).
+- **The wall lookups' rule** (`rnw4_triangle_walls`, `rnw4_wall_lookups`; measured on the US disc): a triangle lists
+  wall vertex k when the wall from k to the chain's next vertex comes within 8 m of the triangle seen from above (its
+  edges included), in ascending order: the same set for 99.29% of the 1,630,614 triangles. The table starts with every
+  wall vertex in order (0, 1, ... n - 1; all 110 roads), so a run of consecutive vertices is found there; the other lists
+  follow, each found where the table holds it already or added at its end (the disc's tables come out this way on 5
+  roads, 82% of the runs at their places). A changed wall remakes the lists of the triangles within reach of the
+  segments that moved, came or went; the others keep their runs (renumbered with their vertices).
+- **The checkpoints' rules**: a checkpoint's middle is the mean of its ends, rounded once from double precision (all
+  12,519 of the US disc); its distance is the previous one's plus the 3D distance between their middles (within 2 mm),
+  from the checkpoint that had a distance before (or the first); the lap (+0x14) is the sum round the ring of middles on
+  a course whose lap is that sum (within 1%), and stays the given one on the others (the gymkhanas, `fisco_slalom`,
+  `lasvegas` and `ss_louisburg`, whose length is about half of it). With a new lap, the start and goal (+0x18, +0x1C),
+  the float lists' values and the sections' start and goal keep their share of the lap: the first float list holds the
+  split points, which put a car at the start on lap 0 only behind every one of them and behind the lap's half
+  (`race::start_crossings`).
 - **Checkpoints** are gates across the whole course, wider than the road (37 m on Tsukuba, up
   to 140 m on the Circuit de la Sarthe, with the pit lane and whatever lies beside the road
   inside), so their middles are not the road's middle. Their heights are not the road's
@@ -1069,6 +1124,13 @@ on the US disc, `gt4tool ai <disc> survey`). A table of 32 u32 section offsets (
   heading in the low half of the last word in 1/4096 of a turn). ✔ 14 of them (the special
   stages `ss_*` and `testcourse_100m`) carry the same line section, which does not lie on their
   roads; the other three are the gymkhanas' spirals'.
+  **The lines' rules** (`runway_layout.*`, measured on the US disc's 93 ADLN files): a point's heading is the direction
+  the line arrives at it: after a straight the chord from the point before (98.2% within 0.001 rad), after an arc its
+  start heading mirrored about the chord (100%); the arc's radius is chord / (2 sin(half its turn)), signed by the turn
+  (the 90th percentile within 1 mm, the sign at 100%). A point on the one before it has no heading (NaN, 0xFFC00000:
+  Sarthe's pit line). The first point of a line that does not close takes the chord to the next point. The section:
+  the header, the table of 8 line offsets at 0x30, the lines one after the other from 0x50, the section padded to 0x80
+  ahead of the driver sets.
 - **Slots 2 to 5, the driver sets**, 0x80 bytes each (only the first 0x30 used), one per
   driveline class. ✔ All 110 files have all four; the bytes are in [specs/ai.md](../specs/ai.md)
   §3.1.

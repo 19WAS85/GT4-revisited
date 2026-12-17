@@ -230,8 +230,17 @@ TEST(road_build_small_road) {
     CHECK(rep.new_triangles == 1 && rep.new_vertices == 3 && rep.removed_triangles == 0);
     const course::Runway b = course::Runway::parse(out);
     CHECK(b.triangles.size() == 81 && b.vertices.size() == 85);
-    // The new triangle: the surface its material names (the first primitive's), its walls the nearest triangle's.
-    CHECK(b.triangles[80].flags == orig.triangles[39].flags && (b.triangles[80].bits & 0xE0) == 0xA0);
+    // The new triangle: the surface its material names (the first primitive's), its walls those within 8 m of it (its run
+    // found in the road's wall lookups or added after them), +0x06 bits 5-7 the nearest triangle's.
+    {
+        std::vector<std::array<float, 3>> ps;
+        for (const course::Runway::Vertex& v : b.vertices) ps.push_back({v.pos.x, v.pos.y, v.pos.z});
+        const std::vector<u16> want = course::rnw4_triangle_walls(ps, {{b.triangles[80].v[0], b.triangles[80].v[1], b.triangles[80].v[2]}}, orig.wall_vertices)[0];
+        const u32 w = b.triangles[80].flags, first = w & 0xFFFFFF, n = w >> 24;
+        std::vector<u16> got;
+        for (u32 k = first; k < first + n && k < b.wall_indices.size(); ++k) got.push_back(u16(b.wall_indices[k]));
+        CHECK(got == want && (b.triangles[80].bits & 0xE0) == 0xA0);
+    }
     CHECK(b.vertices[84].a == -1 && b.vertices[84].b == orig.vertices[41].b); // (14, y, 100): nearest (10, y, 100)
     for (float z = 0.5f; z < 200.0f; z += 2.0f)
         for (float x : {0.5f, 5.0f, 9.5f}) {
@@ -254,7 +263,9 @@ TEST(road_build_small_road) {
     (void)g.course_distance(p, -1, &on);
     CHECK(on); // (the checkpoints reach 5 m past the side: the added triangle lies on stretch 20)
     // The rest as it was: walls, their lookups, grid, checkpoints, pit stops, the section's start place.
-    CHECK(b.wall_vertices.size() == 4 && b.wall_indices == orig.wall_indices && b.checkpoints.size() == orig.checkpoints.size());
+    CHECK(b.wall_vertices.size() == 4 && b.checkpoints.size() == orig.checkpoints.size());
+    CHECK(b.wall_indices.size() >= orig.wall_indices.size() && std::equal(orig.wall_indices.begin(), orig.wall_indices.end(), b.wall_indices.begin()));
+    for (size_t t = 0; t < 80; ++t) CHECK(b.triangles[t].flags == orig.triangles[t].flags);
     CHECK(b.pit_stops.size() == 1 && b.pit_stops[0].pos.x == 15.0f);
     const u32 sec = rd32(out, 0x9C), place = rd32(out, sec + 0x18);
     CHECK(place == sec + 0x20 && rd32(out, 0x08) == out.size());

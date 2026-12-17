@@ -152,6 +152,12 @@ void putf(Bytes& d, size_t o, float f) {
     put32(d, o, v);
 }
 bool same_bits(float a, float b) { return std::memcmp(&a, &b, 4) == 0; }
+float rdf(ByteSpan d, size_t o) {
+    const u32 v = rd32(d, o);
+    float f;
+    std::memcpy(&f, &v, 4);
+    return f;
+}
 
 u16 count16(size_t n, const char* what) {
     if (n > 0xFFFF) throw FormatError(std::string("RNW4: too many ") + what + " (" + std::to_string(n) + ", at most 65,535)");
@@ -162,6 +168,113 @@ u16 count16(size_t n, const char* what) {
 // numbers, gadgets, vertices, triangles, clusters, tree, wall vertices, wall lookups, pit stops, sections.
 constexpr size_t kPointers[] = {0x58, 0x5C, 0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7C, 0x80, 0x84, 0x8C, 0x90, 0x9C};
 
+
+// The distance seen from above between a segment and a triangle (0 when they meet).
+double segment_triangle_distance(const std::array<double, 2>& p, const std::array<double, 2>& q, const std::array<std::array<double, 2>, 3>& t) {
+    auto point_segment = [](const std::array<double, 2>& x, const std::array<double, 2>& a, const std::array<double, 2>& b) {
+        const double ex = b[0] - a[0], ez = b[1] - a[1], l2 = ex * ex + ez * ez;
+        const double u = l2 > 0 ? std::clamp(((x[0] - a[0]) * ex + (x[1] - a[1]) * ez) / l2, 0.0, 1.0) : 0;
+        return std::hypot(a[0] + u * ex - x[0], a[1] + u * ez - x[1]);
+    };
+    auto inside = [&](const std::array<double, 2>& x) {
+        const auto &a = t[0], &b = t[1], &c = t[2];
+        const double d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (std::fabs(d) < 1e-12) return false;
+        const double l0 = ((b[1] - c[1]) * (x[0] - c[0]) + (c[0] - b[0]) * (x[1] - c[1])) / d;
+        const double l1 = ((c[1] - a[1]) * (x[0] - c[0]) + (a[0] - c[0]) * (x[1] - c[1])) / d;
+        return l0 >= 0 && l1 >= 0 && 1 - l0 - l1 >= 0;
+    };
+    auto orient = [](const std::array<double, 2>& a, const std::array<double, 2>& b, const std::array<double, 2>& c) {
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    };
+    if (inside(p) || inside(q)) return 0;
+    double best = INFINITY;
+    for (size_t k = 0; k < 3; ++k) {
+        const auto &a = t[k], &b = t[(k + 1) % 3];
+        if (orient(p, q, a) * orient(p, q, b) < 0 && orient(a, b, p) * orient(a, b, q) < 0) return 0;
+        best = std::min({best, point_segment(p, a, b), point_segment(q, a, b), point_segment(a, p, q)});
+    }
+    return best;
+}
+
+constexpr double kWallReach = 8; // metres: a triangle's walls are those within this distance of it, seen from above
+
+} // namespace
+
+std::vector<std::vector<u16>> rnw4_triangle_walls(const std::vector<std::array<float, 3>>& pos, const std::vector<std::array<u32, 3>>& tris,
+                                                  const std::vector<Runway::WallVertex>& walls) {
+    // Each wall vertex's next along its chain.
+    const size_t nw = walls.size();
+    std::vector<size_t> next(nw);
+    for (size_t i = 0; i < nw;) {
+        size_t n = walls[i].tag & 0xFFFF;
+        if (n == 0 || i + n > nw) n = nw - i;
+        for (size_t k = i; k < i + n; ++k) next[k] = k + 1 < i + n ? k + 1 : i;
+        i += n;
+    }
+    // The walls by cells of the ground, each grown by the reach.
+    constexpr double kCell = 16;
+    std::unordered_map<u64, std::vector<u32>> cells;
+    auto key = [](s64 x, s64 z) { return (u64(x) << 32) ^ (u64(z) & 0xFFFFFFFFu); };
+    auto cell = [](double v) { return s64(std::floor(v / kCell)); };
+    for (size_t k = 0; k < nw; ++k) {
+        const auto &a = walls[k].pos, &b = walls[next[k]].pos;
+        for (s64 x = cell(std::min(a.x, b.x) - kWallReach); x <= cell(std::max(a.x, b.x) + kWallReach); ++x)
+            for (s64 z = cell(std::min(a.z, b.z) - kWallReach); z <= cell(std::max(a.z, b.z) + kWallReach); ++z) cells[key(x, z)].push_back(u32(k));
+    }
+    std::vector<std::vector<u16>> out(tris.size());
+    std::vector<u32> seen(nw, u32(-1));
+    for (size_t t = 0; t < tris.size(); ++t) {
+        std::array<std::array<double, 2>, 3> tp;
+        double x0 = 1e300, x1 = -1e300, z0 = 1e300, z1 = -1e300;
+        for (size_t k = 0; k < 3; ++k) {
+            tp[k] = {pos[tris[t][k]][0], pos[tris[t][k]][2]};
+            x0 = std::min(x0, tp[k][0]), x1 = std::max(x1, tp[k][0]), z0 = std::min(z0, tp[k][1]), z1 = std::max(z1, tp[k][1]);
+        }
+        std::vector<u16>& l = out[t];
+        for (s64 x = cell(x0); x <= cell(x1); ++x)
+            for (s64 z = cell(z0); z <= cell(z1); ++z) {
+                const auto it = cells.find(key(x, z));
+                if (it == cells.end()) continue;
+                for (u32 k : it->second) {
+                    if (seen[k] == u32(t)) continue;
+                    seen[k] = u32(t);
+                    const auto &a = walls[k].pos, &b = walls[next[k]].pos;
+                    if (segment_triangle_distance({a.x, a.z}, {b.x, b.z}, tp) <= kWallReach) l.push_back(u16(k));
+                }
+            }
+        std::sort(l.begin(), l.end());
+    }
+    return out;
+}
+
+std::vector<s16> rnw4_wall_lookups(size_t nw, const std::vector<std::vector<u16>>& lists, std::vector<u32>& words, std::vector<s16> table) {
+    if (table.empty())
+        for (size_t k = 0; k < nw; ++k) table.push_back(s16(u16(k)));
+    bool identity = table.size() >= nw;
+    for (size_t k = 0; k < nw && identity; ++k) identity = table[k] == s16(u16(k));
+    words.assign(lists.size(), 0);
+    for (size_t t = 0; t < lists.size(); ++t) {
+        const std::vector<u16>& l = lists[t];
+        if (l.empty()) continue;
+        if (l.size() > 0xFF) throw FormatError("RNW4: a triangle near more than 255 wall vertices");
+        bool run = identity && l.back() < nw;
+        for (size_t k = 1; k < l.size() && run; ++k) run = l[k] == l[k - 1] + 1;
+        size_t at = run ? l[0] : 0;
+        if (!run) {
+            std::vector<s16> want(l.begin(), l.end());
+            for (s16& v : want) v = s16(u16(v));
+            const auto it = std::search(table.begin(), table.end(), want.begin(), want.end());
+            at = size_t(it - table.begin());
+            if (it == table.end()) table.insert(table.end(), want.begin(), want.end());
+        }
+        if (at > 0xFFFFFF) throw FormatError("RNW4: the wall lookups hold more than 16,777,215 entries");
+        words[t] = u32(at) | u32(l.size()) << 24;
+    }
+    return table;
+}
+
+namespace {
 } // namespace
 
 Rnw4Tree rnw4_tree(const std::vector<std::array<float, 3>>& positions, const std::vector<std::array<u32, 3>>& triangles,
@@ -327,11 +440,26 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         n.bits = u8((o.bits & 0xE0) | tri.material), n.kind = u8(tri.flags), n.flags = o.flags;
     }
 
+    // The road as it was (every vertex and triangle in its place, in its order): its own tree and clusters kept.
+    bool same_road = pos.size() == nv0 && nt == nt0;
+    for (size_t v = 0; same_road && v < pos.size(); ++v)
+        for (size_t a = 0; a < 3; ++a) same_road = same_road && same_bits(pos[v][a], pos0[v][a]);
+    for (size_t t = 0; same_road && t < nt; ++t)
+        for (size_t k = 0; k < 3; ++k) same_road = same_road && corners[t][k] == orig.triangles[t].v[k];
+
     // The bounds and the tree.
     std::array<float, 3> mn{1e30f, 1e30f, 1e30f}, mx{-1e30f, -1e30f, -1e30f};
     for (const auto& p : pos)
         for (size_t a = 0; a < 3; ++a) mn[a] = std::min(mn[a], p[a]), mx[a] = std::max(mx[a], p[a]);
-    Rnw4Tree tree = rnw4_tree(pos, corners, mn, mx);
+    Rnw4Tree tree;
+    if (same_road) {
+        mn = {orig.min.x, orig.min.y, orig.min.z}, mx = {orig.max.x, orig.max.y, orig.max.z};
+        tree.nodes = orig.tree, tree.depth = orig.tree_depth;
+        for (const Runway::Cluster& c : orig.clusters) tree.clusters.push_back(c.triangles);
+        tree.cells = leaf_cells(orig.tree, orig.tree_depth, {mn[0], mn[1], mn[2]}, {mx[0], mx[1], mx[2]});
+        for (size_t t = 0; t < nt; ++t) from[t] = int(t), same_shape[t] = true;
+    } else
+        tree = rnw4_tree(pos, corners, mn, mx);
     const size_t nc = tree.clusters.size();
     count16(nc, "clusters");
 
@@ -352,12 +480,16 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         return out;
     };
 
-    // The checkpoints' stretches seen from above, for the made lists.
-    const size_t ncp = orig.checkpoints.size();
+    // The checkpoints' stretches seen from above, for the made lists (the layout's checkpoints when it gives them).
+    const Rnw4Layout* layout = options.layout;
+    const bool new_checkpoints = layout && layout->checkpoints;
+    const std::vector<Runway::Checkpoint>& cps = new_checkpoints ? *layout->checkpoints : orig.checkpoints;
+    const size_t ncp = cps.size();
+    count16(ncp, "checkpoints");
     std::vector<std::vector<std::array<double, 2>>> stretch(ncp);
     std::vector<std::array<double, 4>> stretch_box(ncp);
     for (size_t k = 0; k < ncp; ++k) {
-        const Runway::Checkpoint &a = orig.checkpoints[k], &b = orig.checkpoints[(k + 1) % ncp];
+        const Runway::Checkpoint &a = cps[k], &b = cps[(k + 1) % ncp];
         stretch[k] = hull({{a.left.x, a.left.z}, {a.right.x, a.right.z}, {b.right.x, b.right.z}, {b.left.x, b.left.z}});
         stretch_box[k] = {1e300, 1e300, -1e300, -1e300};
         for (const auto& p : stretch[k])
@@ -370,7 +502,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     size_t clusters_kept = 0;
     for (size_t c = 0; c < nc; ++c) {
         std::vector<u16>& tl = tree.clusters[c];
-        if (!options.every_cluster_changed && c < orig.clusters.size() && path[c] && tl.size() == orig.clusters[c].triangles.size()) {
+        if (!options.every_cluster_changed && !new_checkpoints && c < orig.clusters.size() && path[c] && tl.size() == orig.clusters[c].triangles.size()) {
             bool same = true;
             std::vector<u16> mine;
             for (u16 t : tl) {
@@ -396,7 +528,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         }
         std::set<u16> s;
         const auto& cell = tree.cells[c];
-        for (size_t o = 0; o < cells0.size() && o < orig.clusters.size(); ++o) {
+        for (size_t o = 0; !new_checkpoints && o < cells0.size() && o < orig.clusters.size(); ++o) {
             const auto& oc = cells0[o];
             if (cell[0] < oc[3] && oc[0] < cell[3] && cell[2] < oc[5] && oc[2] < cell[5])
                 for (u16 k : original_list(o)) s.insert(k);
@@ -444,6 +576,85 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         count16(lookup.size(), "checkpoint lookups");
     }
 
+    // The walls and each triangle's run of the wall lookups: the road's own runs where its walls and the triangle are its
+    // own; made by the rule for new triangles, and for every triangle when the walls are made again.
+    const bool new_walls = layout && layout->walls;
+    const std::vector<Runway::WallVertex>& walls = new_walls ? *layout->walls : orig.wall_vertices;
+    count16(walls.size(), "wall vertices");
+    std::vector<s16> wall_table = orig.wall_indices;
+    const bool walls_made = options.every_triangle_walls;
+    {
+        // Which walls changed: a new wall vertex's segment (to the next of its chain) is the road's own when both its ends
+        // stand where they stood and were one after the other; the road's own segments not kept are gone.
+        auto nexts = [](const std::vector<Runway::WallVertex>& w) {
+            std::vector<size_t> next(w.size());
+            for (size_t i = 0; i < w.size();) {
+                size_t n = w[i].tag & 0xFFFF;
+                if (n == 0 || i + n > w.size()) n = w.size() - i;
+                for (size_t k = i; k < i + n; ++k) next[k] = k + 1 < i + n ? k + 1 : i;
+                i += n;
+            }
+            return next;
+        };
+        const std::vector<size_t> next0 = nexts(orig.wall_vertices), next1 = nexts(walls);
+        std::vector<long> was(walls.size(), -1);
+        if (!new_walls)
+            for (size_t i = 0; i < walls.size(); ++i) was[i] = long(i);
+        else
+            for (size_t i = 0; i < walls.size() && i < layout->wall_was.size(); ++i)
+                if (layout->wall_was[i] >= 0 && size_t(layout->wall_was[i]) < orig.wall_vertices.size()) was[i] = layout->wall_was[i];
+        std::vector<long> now(orig.wall_vertices.size(), -1); // (an original vertex's new index)
+        for (size_t i = 0; i < walls.size(); ++i)
+            if (was[i] >= 0) now[size_t(was[i])] = long(i);
+        std::vector<bool> changed(walls.size()), gone(orig.wall_vertices.size());
+        for (size_t i = 0; i < walls.size(); ++i) changed[i] = was[i] < 0 || was[next1[i]] < 0 || size_t(was[next1[i]]) != next0[size_t(was[i])];
+        for (size_t k = 0; k < orig.wall_vertices.size(); ++k) gone[k] = now[k] < 0 || changed[size_t(now[k])];
+        bool identity = walls.size() == orig.wall_vertices.size();
+        for (size_t i = 0; identity && i < walls.size(); ++i) identity = was[i] == long(i) || was[i] < 0;
+
+        std::vector<std::array<u32, 3>> want;
+        std::vector<size_t> which;
+        std::vector<std::vector<u16>> lists;
+        const std::vector<std::vector<u16>> rule = new_walls || walls_made ? rnw4_triangle_walls(pos, corners, walls) : std::vector<std::vector<u16>>{};
+        for (size_t t = 0; t < nt; ++t) {
+            if (walls_made) {
+                which.push_back(t), lists.push_back(rule[t]);
+                continue;
+            }
+            if (from[t] < 0) { // (a new triangle: by the rule)
+                which.push_back(t), lists.push_back(new_walls ? rule[t] : rnw4_triangle_walls(pos, {corners[t]}, walls)[0]);
+                continue;
+            }
+            if (!new_walls) continue;
+            // (its own run, renumbered, unless a wall of it is gone or a changed wall is within reach)
+            const u32 w = tris[t].flags, first = w & 0xFFFFFF, n = w >> 24;
+            bool affected = false;
+            std::vector<u16> own;
+            for (u32 k = first; k < first + n && k < orig.wall_indices.size(); ++k) {
+                const u16 v = u16(orig.wall_indices[k]);
+                if (v >= gone.size() || gone[v]) affected = true;
+                else own.push_back(u16(now[v]));
+            }
+            for (u16 v : rule[t]) affected = affected || changed[v];
+            if (affected) which.push_back(t), lists.push_back(rule[t]);
+            else if (!identity) which.push_back(t), lists.push_back(own);
+        }
+        if (!which.empty()) {
+            std::vector<u32> words;
+            const bool from_own = !walls_made && (!new_walls || identity);
+            wall_table = rnw4_wall_lookups(walls.size(), lists, words, from_own ? orig.wall_indices : std::vector<s16>{});
+            for (size_t i = 0; i < which.size(); ++i) tris[which[i]].flags = words[i];
+        } else if (new_walls && !identity) {
+            std::vector<u32> none;
+            wall_table = rnw4_wall_lookups(walls.size(), {}, none, {});
+        }
+    }
+    const bool new_wall_table = walls_made || wall_table != orig.wall_indices;
+    const float length = new_checkpoints ? layout->length : orig.length;
+    // (what is kept by the distance along the lap keeps its share of it)
+    const double share = new_checkpoints && orig.length > 0 && length > 0 ? double(length) / orig.length : 1.0;
+    auto scaled = [&](float v) { return share == 1.0 ? v : float(double(v) * share); };
+
     // The section: the original's tables in their order, those made again in their places, the pointers moved with them.
     std::vector<u32> starts;
     for (size_t p : kPointers)
@@ -464,15 +675,76 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             throw FormatError("RNW4: a table between the vertices, triangles, tree and clusters");
     }
 
+    // The tables a layout gives (each record's bytes), where the road has a table of them.
+    struct Made {
+        u32 at = 0, count0 = 0, record = 0;
+        Bytes bytes;
+    };
+    std::vector<Made> made;
+    auto place_bytes = [](const std::vector<Runway::Place>& ps) {
+        Bytes b(0x10 * ps.size());
+        for (size_t i = 0; i < ps.size(); ++i)
+            putf(b, 0x10 * i, ps[i].pos.x), putf(b, 0x10 * i + 4, ps[i].pos.y), putf(b, 0x10 * i + 8, ps[i].pos.z), putf(b, 0x10 * i + 12, ps[i].heading);
+        return b;
+    };
+    auto table = [&](size_t pointer, size_t count_at, u32 record, Bytes bytes, const char* what) {
+        const u32 at = rd32(d, pointer);
+        const u32 count0 = count_at == 0x88 ? rd32(d, count_at) : rd16(d, count_at);
+        if (at < 0xA0 || at > size) throw FormatError(std::string("RNW4: the road has no table of ") + what + " to make again");
+        made.push_back({at, count0, record, std::move(bytes)});
+    };
+    if (layout && layout->grid) table(0x5C, 0x3A, 0x10, place_bytes(*layout->grid), "start places");
+    if (layout && layout->pit_stops) table(0x90, 0x52, 0x10, place_bytes(*layout->pit_stops), "pit stops");
+    if (new_checkpoints) {
+        Bytes b(0x28 * ncp);
+        for (size_t k = 0; k < ncp; ++k) {
+            const Runway::Checkpoint& c = cps[k];
+            const Vec3 v[3] = {c.left, c.middle, c.right};
+            for (size_t j = 0; j < 3; ++j) putf(b, 0x28 * k + 12 * j, v[j].x), putf(b, 0x28 * k + 12 * j + 4, v[j].y), putf(b, 0x28 * k + 12 * j + 8, v[j].z);
+            putf(b, 0x28 * k + 36, c.v);
+        }
+        table(0x60, 0x3C, 0x28, std::move(b), "checkpoints");
+    }
+    if (new_walls) {
+        Bytes b(0x10 * walls.size());
+        for (size_t k = 0; k < walls.size(); ++k)
+            putf(b, 0x10 * k, walls[k].pos.x), putf(b, 0x10 * k + 4, walls[k].pos.y), putf(b, 0x10 * k + 8, walls[k].pos.z), put32(b, 0x10 * k + 12, walls[k].tag);
+        table(0x84, 0x4E, 0x10, std::move(b), "wall vertices");
+    }
+    if (new_wall_table) {
+        Bytes b(2 * wall_table.size());
+        for (size_t k = 0; k < wall_table.size(); ++k) put16(b, 2 * k, u16(wall_table[k]));
+        table(0x8C, 0x88, 2, std::move(b), "wall lookups");
+    }
+    // (a made table's start shared with another table of the road: only an empty table may share it, and goes after it)
+    for (const Made& m : made)
+        for (size_t p : kPointers)
+            if (rd32(d, p) == m.at && m.count0 && std::find_if(made.begin(), made.end(), [&](const Made& o) { return &o != &m && o.at == m.at; }) != made.end())
+                throw FormatError("RNW4: two tables made again share a place");
+
     Bytes out(d.begin(), d.begin() + starts.front());
     std::map<u32, u32> moved; // an original region's start -> its start in `out`
+    std::map<u32, u32> after_made; // a made table's region start -> where the rest of its region starts in `out`
     auto pad_to = [&](u32 next_original) {
         while ((out.size() & 15) != (next_original & 15)) out.push_back(0);
     };
     for (size_t r = 0; r + 1 < starts.size(); ++r) {
         const u32 s = starts[r], e = starts[r + 1];
         moved[s] = u32(out.size());
-        if (s == lookup_at && rd16(d, 0x3E)) {
+        const auto mk = std::find_if(made.begin(), made.end(), [&](const Made& m) { return m.at == s; });
+        if (mk != made.end()) {
+            out.insert(out.end(), mk->bytes.begin(), mk->bytes.end());
+            const u32 old_end = std::min<u32>(e, s + mk->count0 * mk->record);
+            if (mk->count0 == 0) {
+                // (an empty table: the region's other tables follow it, 16-aligned)
+                while ((out.size() & 15) != (s & 15)) out.push_back(0);
+                after_made[s] = u32(out.size());
+                out.insert(out.end(), d.begin() + s, d.begin() + e);
+            } else if (mk->bytes.size() == size_t(old_end - s)) {
+                out.insert(out.end(), d.begin() + old_end, d.begin() + e);
+            } else
+                pad_to(e);
+        } else if (s == lookup_at && rd16(d, 0x3E)) {
             for (u16 v : lookup) out.push_back(u8(v)), out.push_back(u8(v >> 8));
             pad_to(e);
         } else if (s == vertex_at) {
@@ -514,6 +786,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         if (v < starts.front()) return v;
         if (v >= size) return u32(out.size()) + (v - u32(size));
         const u32 s = *std::prev(std::upper_bound(starts.begin(), starts.end(), v));
+        if (const auto it = after_made.find(s); it != after_made.end()) return it->second + (v - s);
         return moved[s] + (v - s);
     };
 
@@ -524,17 +797,54 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     put16(out, 0x46, u16(pos.size())), put16(out, 0x48, u16(nt)), put16(out, 0x4A, u16(nc)), put16(out, 0x4C, u16(tree.depth));
     for (size_t p : kPointers)
         if (const u32 v = rd32(d, p); v >= 0xA0 && v <= size) put32(out, p, remap(v));
+    // (a made table: the pointer to it, not to what follows an empty one)
+    for (const Made& m : made)
+        for (size_t p : {size_t(0x5C), size_t(0x60), size_t(0x84), size_t(0x8C), size_t(0x90)})
+            if (rd32(d, p) == m.at && ((p == 0x5C && layout && layout->grid) || (p == 0x90 && layout && layout->pit_stops) ||
+                                       (p == 0x60 && new_checkpoints) || (p == 0x84 && new_walls) || (p == 0x8C && new_wall_table)))
+                put32(out, p, moved[m.at]);
+    if (layout && layout->grid) put16(out, 0x3A, count16(layout->grid->size(), "start places"));
+    if (layout && layout->pit_stops) put16(out, 0x52, count16(layout->pit_stops->size(), "pit stops"));
+    if (new_checkpoints) put16(out, 0x3C, u16(ncp));
+    if (new_walls) put16(out, 0x4E, u16(walls.size()));
+    if (new_wall_table) put32(out, 0x88, u32(wall_table.size()));
+    if (new_checkpoints) {
+        putf(out, 0x14, length), putf(out, 0x18, scaled(orig.start_v)), putf(out, 0x1C, scaled(orig.goal_v));
+        if (const u32 lists_at = rd32(d, 0x58); lists_at >= 0xA0)
+            for (u32 i = 0; i < rd16(d, 0x38) && lists_at + 8 * i + 8 <= size; ++i) {
+                const u32 n = rd32(d, lists_at + 8 * i), at = rd32(d, lists_at + 8 * i + 4);
+                for (u32 k = 0; k < n && at >= 0xA0 && u64(at) + 4 * (u64(k) + 1) <= size; ++k) putf(out, remap(at + 4 * k), scaled(rdf(d, at + 4 * k)));
+            }
+    }
     if (const u32 lists_at = rd32(d, 0x58); lists_at >= 0xA0)
         for (u32 i = 0; i < rd16(d, 0x38) && lists_at + 8 * i + 8 <= size; ++i) {
             const size_t o = moved[lists_at] + 8 * size_t(i) + 4;
             if (const u32 v = rd32(d, lists_at + 8 * i + 4); v >= 0xA0 && v < size) put32(out, o, remap(v));
         }
     if (const u32 sections_at = rd32(d, 0x9C); sections_at >= 0xA0)
-        for (u32 i = 0; i < rd16(d, 0x54) && sections_at + 0x20 * i + 0x20 <= size; ++i)
+        for (u32 i = 0; i < rd16(d, 0x54) && sections_at + 0x20 * i + 0x20 <= size; ++i) {
+            const size_t rec = sections_at + 0x20 * size_t(i);
             for (size_t w = 0x10; w < 0x20; w += 4) {
-                const size_t o = sections_at + 0x20 * size_t(i) + w;
+                const size_t o = rec + w;
                 if (const u32 v = rd32(d, o); v >= 0xA0 && v < size) put32(out, remap(u32(o)), remap(v));
             }
+            if (new_checkpoints) putf(out, remap(u32(rec)), scaled(rdf(d, rec))), putf(out, remap(u32(rec + 4)), scaled(rdf(d, rec + 4)));
+            if (layout && i < layout->sections.size()) {
+                const Rnw4Layout::SectionPlaces& sp = layout->sections[i];
+                const std::pair<const std::vector<Runway::Place>*, std::pair<size_t, size_t>> kinds[] = {{&sp.grid, {0x0A, 0x18}}, {&sp.staff, {0x0E, 0x10}}};
+                for (const auto& [places, at] : kinds) {
+                    const u32 n = rd16(d, rec + at.first), from = rd32(d, rec + at.second);
+                    if (places->empty() && n == 0) continue;
+                    if (places->size() != n) throw FormatError("RNW4: section " + std::to_string(i) + " has " + std::to_string(n) + " places of a kind, the layout " + std::to_string(places->size()));
+                    if (u64(from) + 0x10 * u64(n) > size) throw FormatError("RNW4: a section's places out of range");
+                    for (u32 k = 0; k < n; ++k) {
+                        const u32 o = remap(from + 0x10 * k);
+                        const Runway::Place& p = (*places)[k];
+                        putf(out, o, p.pos.x), putf(out, o + 4, p.pos.y), putf(out, o + 8, p.pos.z), putf(out, o + 12, p.heading);
+                    }
+                }
+            }
+        }
 
     if (report) {
         report->tree_as_original = tree.nodes == orig.tree && tree.depth == orig.tree_depth;
