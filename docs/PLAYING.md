@@ -172,7 +172,9 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   are drawn per triangle and the row says so) or Per triangle (that weight estimated over each triangle as the car loads),
   Automatic by default (per pixel on computers, per triangle on phones and tablets; the choice shows which). The cars in
   races and in the menus take it as they load; Per pixel chosen after a start with Per triangle takes effect at the next
-  start; the menus' cars and prizes at the 3D resolution or the
+  start; *Scenery draw order*: Grouped (the course's solid scenery drawn grouped by model and texture, less GPU and driver
+  time on phones and tablets; distant surfaces at the same depth can show the other way around) or Game's order, Automatic
+  by default (grouped on phones and tablets, the game's order on computers), taken at once; the menus' cars and prizes at the 3D resolution or the
   console's 640x448; *Menu car reflections* (the floor's reflection of the car, its shadow on the stage and the Arcade
   backdrop): Enhanced (the page's size, anti-aliased) or Original (at most 640x480, without anti-aliasing, as the console
   draws them: less work for the GPU), Automatic by default (Original on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
