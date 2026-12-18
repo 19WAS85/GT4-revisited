@@ -26,7 +26,6 @@ namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kKmh = 1.0f / 3.6f;
-constexpr float kStep = Session::kStep;
 
 
 // The zone cells around a car (0x4694F8's bytes +0x48 ..).
@@ -403,7 +402,7 @@ u8 Field::shift_factor(size_t car) const {
 void Field::apply_start_delays(Session& session) {
     for (const auto& dp : drivers_)
         if (dp && dp->index < 32 && pace_.start_delay[size_t(dp->index)] > 0 && pace_.standing_start)
-            session.set_start_delay(dp->car, u32(60 * pace_.start_delay[size_t(dp->index)]));
+            session.set_start_delay(dp->car, u32(step_rate_.hz * pace_.start_delay[size_t(dp->index)]));
 }
 
 void Field::apply_shift_factors(Session& session) const {
@@ -900,7 +899,7 @@ void Field::speed_control(Driver& d, F vt, F gain) {
     d.throttle = thr;
     if (!(d.mode == 3 || d.mode == 4) && !(d.kind >= 2 && d.kind <= 4)) vt = vt + k::kmh20;
     if (thr == k::zero && vt < v) d.brake = k::one;
-    if (thr != k::one && thr != k::zero) d.shift_lock = 12;
+    if (thr != k::one && thr != k::zero) d.shift_lock = step_rate_.steps(12, 10);
 }
 
 // 0x465078's PD steering (T[2] of 2 or more, racing): the steering moved at a rate summed from five terms and their rates
@@ -990,7 +989,7 @@ void Field::set_kind(Driver& d, int kind) {
     const int was = d.kind;
     d.kind = kind;
     // (SCPS-17001 v1.05's 0x45D238: kind 5 after kind 4 too)
-    if (kind == 6 || (kind < 7 && kind == 5 && (was != 4 || tables_.japan))) d.stop_count = 120;
+    if (kind == 6 || (kind < 7 && kind == 5 && (was != 4 || tables_.japan))) d.stop_count = step_rate_.steps(120, 100);
 }
 
 // 0x464E40: the outputs cleared (0x464ED8), the steering straightened.
@@ -1032,8 +1031,8 @@ void Field::stop(Driver& d, F steer) {
         return;
     }
     d.throttle = hold_speed(d, c.speed - k::kmh1);
-    if (d.stop_count < 30) {
-        const F f = int_f(d.stop_count) * F::raw(0x3D088888);
+    if (d.stop_count < step_rate_.steps(30, 25)) {
+        const F f = int_f(d.stop_count) * step_rate_.half_second();
         d.throttle = d.throttle * f;
         d.brake = (kOne - f) * F::raw(0x3F4CCCCC);
     }
@@ -1463,7 +1462,7 @@ void Field::traffic(Driver& d) {
         else pick = (L >= 0 && d.status != 3) ? L : (R >= 0 && d.status != 4) ? R : -1;
         if (pick >= 0) {
             request_line(d, pick, false);
-            d.cooldown = 180;
+            d.cooldown = step_rate_.steps(180, 150);
             if (d.control == 1 && d.kind == 0) bspec_experience(d, 2, session_->record(d.car).speed);
             cn = F();
         }
@@ -1519,7 +1518,7 @@ void Field::decide(Driver& d) {
             if (long_start) look = look + (int_f(left) * F::raw(0x43480000)) / F::raw(0x459C4000);
             else look = look + (int_f(left) * F::raw(0x42200000)) / F::raw(0x44FA0000);
         }
-        if (d.stop_count && !tables_.japan) look = look + int_f(d.stop_count) * F::raw(0x3EAAAAAA); // (not in SCPS-17001 v1.05's 0x45D668)
+        if (d.stop_count && !tables_.japan) look = look + int_f(d.stop_count) * F::raw(step_rate_.steps(0x3EAAAAAAu, 0x3ECCCCCCu)); // (not in SCPS-17001 v1.05's 0x45D668)
     }
     d.look = look.host();
     F ax, ay;
@@ -1638,7 +1637,7 @@ void Field::decide(Driver& d) {
             else if (hit_front && v < k::kmh1 && -k::kmh1 < v) d.state = 1;
             else if (hit_rear && k::deg45 < aeps) d.state = 2;
         }
-        if (d.state != before) d.state_hold = 180;
+        if (d.state != before) d.state_hold = step_rate_.steps(180, 150);
     }
     const bool slew = t.steer_mode < 2 || d.state != 0; // (T[2] of 2 or more, racing: the PD steering, pd_steer)
     const int moving = k::kmh2 < v ? 1 : v < -k::kmh2 ? -1 : 0;
@@ -1739,7 +1738,7 @@ void Field::decide(Driver& d) {
                 next = d.p.pit_speed + k::kmh2;
                 if (d.v_next < next) next = d.v_next;
             }
-        } else if (z.follow >= 0 && d.cooldown < 120) {
+        } else if (z.follow >= 0 && d.cooldown < step_rate_.steps(120, 100)) {
             F vo = session_->record(size_t(z.follow)).speed;
             if (d.status <= 0 || d.status >= 6) vo = vo - k::kmh5;
             else if (d.status < 3) vo = vo - k::kmh20;
@@ -1776,7 +1775,7 @@ void Field::decide(Driver& d) {
             }
             ++d.arc_ticks;
         }
-        if (!(d.arc_ticks < 6001)) d.arc_ticks = 6000;
+        if (const int top = step_rate_.steps(6000, 5000); !(d.arc_ticks < top + 1)) d.arc_ticks = u16(top);
         d.throttle = d.throttle * scale;
         int rank = ranks_[d.car];
         session_->rank(d.car, rank);
@@ -1806,7 +1805,7 @@ void Field::decide(Driver& d) {
             // Without a limit: a speed falling by 1 km/h a step, its share over the count's last 30 steps.
             if (!lim) {
                 vt = c.speed - k::kmh1;
-                if (d.stop_count < 30) share = int_f(d.stop_count) * F::raw(0x3D088888);
+                if (d.stop_count < step_rate_.steps(30, 25)) share = int_f(d.stop_count) * step_rate_.half_second();
             }
             --d.stop_count;
         }
@@ -1885,7 +1884,7 @@ void Field::hold(std::span<race::CarInput> inputs) {
         if (d.blip == 0) {
             if (rpm < 3 * up / 4) d.blip = 1;
         } else if (rpm >= 15 * up / 16) d.blip = 0;
-        d.applied_throttle = std::clamp(d.applied_throttle + (d.blip ? 4.0f : -4.0f) * kStep, 0.0f, 1.0f);
+        d.applied_throttle = std::clamp(d.applied_throttle + (d.blip ? 4.0f : -4.0f) * step_rate_.length(), 0.0f, 1.0f);
         race::CarInput in;
         in.throttle = d.applied_throttle;
         in.computer = d.control != 0, in.control = u8(d.control == 1 ? 1 : 2);
@@ -1935,7 +1934,7 @@ void Field::incidents_after(Driver& d) {
     d.was_off = off;
     if (d.state == 2 && d.prev_state != 2) ++d.inc.spins;
     d.prev_state = d.state;
-    if (steps_ > 600 && std::fabs(st.speed) < 5 * kKmh) d.inc.stuck_seconds += kStep;
+    if (steps_ > 600 && std::fabs(st.speed) < 5 * kKmh) d.inc.stuck_seconds += step_rate_.length();
 }
 
 void Field::begin_step(bool near_pass) {
@@ -1955,18 +1954,18 @@ void Field::begin_step(bool near_pass) {
         // The filtered lateral acceleration (0x35DC08): a second-order follower of F +0x554 at 1/60 s.
         if (F x; cars.lat_filter(i, x)) lat_x_[i] = x;
         else {
-            const F k60 = F::raw(0x3C888888);
+            const F dt = step_rate_.seconds();
             const F a = (cars.record(i).a_y - lat_x_[i]) * F::raw(0x43480000) - lat_v_[i] * F::raw(0x41A00000);
-            lat_v_[i] = lat_v_[i] + a * k60;
-            lat_x_[i] = lat_x_[i] + lat_v_[i] * k60;
+            lat_v_[i] = lat_v_[i] + a * dt;
+            lat_x_[i] = lat_x_[i] + lat_v_[i] * dt;
         }
         // The speed along the course (0x358608: the distance's change x 60, across the line by a lap).
         const F s(cars.state(i).course_v);
         if (F r; cars.course_rate(i, r)) rate_[i] = r;
         else {
             const F lap(lines_.lap()), was = last_s_[i];
-            if (was <= s) rate_[i] = (was + lap * kHalf < s ? s - (was + lap) : s - was) * F::raw(0x42700000);
-            else rate_[i] = (s + lap * kHalf < was ? (s + lap) - was : s - was) * F::raw(0x42700000);
+            if (was <= s) rate_[i] = (was + lap * kHalf < s ? s - (was + lap) : s - was) * step_rate_.a_second();
+            else rate_[i] = (s + lap * kHalf < was ? (s + lap) - was : s - was) * step_rate_.a_second();
         }
         last_s_[i] = s;
     }
@@ -1980,7 +1979,7 @@ void Field::begin_step(bool near_pass) {
 
 void Field::end_step() {
     ++steps_;
-    clock_ = std::min<u32>(clock_ + 50, 0x405F7DFD);
+    clock_ = std::min<u32>(clock_ + u32(step_rate_.clock_units()), 0x405F7DFD);
 }
 
 // The throttle pedal the driver's wanted throttle makes (0x464F38): slewed by the step in the arcs.
@@ -2056,7 +2055,7 @@ void Field::blip(Driver& d, u32 count) {
     const ex::Car& c = session_->record(d.car);
     const F rank = int_f(c.rank);
     const int up = s32(session_->extra(d.car).drive.d.up_rpm), rpm = s32(c.rpm);
-    if (count >= 13) {
+    if (count >= step_rate_.steps(13u, 11u)) {
         if (d.blip == 0) {
             if (rpm < ((3 * up) >> 2)) d.blip = 1;
         } else if (!(rpm < (15 * up) / 16)) d.blip = 0;

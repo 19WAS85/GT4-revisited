@@ -1,6 +1,7 @@
 #include "gt4r/race/drive_camera.h"
 
 #include "race/camera_rig.h" // (roll_share_up)
+#include "gt4r/sim/step_rate.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,13 +64,15 @@ float DriveCamera::draw() {
 }
 
 void DriveCamera::Spring::step(float input) {
-    v += ((input - x) * 750.0f + v * -17.0f) / 60.0f;
-    x += v / 60.0f;
+    const float hz = float(sim::StepRate::current().hz);
+    v += ((input - x) * 750.0f + v * -17.0f) / hz;
+    x += v / hz;
 }
 
 void DriveCamera::Shaker::step(float input) {
-    v += ((input - u) - 12.0f * v) / 60.0f;
-    x += v / 60.0f;
+    const float hz = float(sim::StepRate::current().hz);
+    v += ((input - u) - 12.0f * v) / hz;
+    x += v / hz;
     u = input;
 }
 

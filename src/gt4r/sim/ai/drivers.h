@@ -18,6 +18,7 @@
 #include "gt4r/sim/ai/course_lines.h"
 #include "gt4r/sim/ai/tables.h"
 #include "gt4r/sim/session.h"
+#include "gt4r/sim/step_rate.h"
 
 #include <array>
 #include <memory>
@@ -469,6 +470,7 @@ private:
     u64 steps_ = 0;
     std::vector<std::array<bool, 2>> marks_; // per car: on the pit lane, a tire out
     bool first_step_ = true;
+    StepRate step_rate_ = StepRate::current(); // (the race's, as it was set up)
     u32 clock_ = 0; // the race's clock as the conductor keeps it (+0xF89C): 50 a step, a third of it in milliseconds
     // Per car (every car, driven or not): the proximity pass's results (the driver object's +0x44 .. +0x6A).
     std::vector<Near> near_;
