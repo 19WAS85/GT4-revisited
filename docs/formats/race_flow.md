@@ -546,7 +546,12 @@ log, and each car's place at the log's end. A replay restarts the race from the 
 ahead of the step shown (the states it shows, and the next one the frames between steps and the photo pause blend toward,
 kept; the Dive cameras' look ahead takes a car's speed past them), so the race runs to the same states bit for bit, its
 hits, wheels and torques heard from it; at the log's end the cars' places are checked against the record's (a log line
-says where they differ). `GT4R_RACE` `check=1` (with `replay=N`) keeps every step's car places as the race runs and plays the
+says where they differ). A replay loaded from
+its file (the Replay Theater's) is the replay shown after the race: its sequence, event and laps are the file's, its event's
+row and conductor the record's, and its start is read back from the log (`race/replay_start.*`): a hold's whole length from
+the first step's count (480 steps type 1, 600 type 2, any other the row's own seconds), else a start on the move (rolling;
+moving under a license test's or mission's conductor) or none, and the step a free run's car was handed over in. So the
+opening shots run over the whole hold, and the start's jingle, the count, the start's sound and the finish's jingle are heard. `GT4R_RACE` `check=1` (with `replay=N`) keeps every step's car places as the race runs and plays the
 replay through unseen first, every step against the run's: a log line gives the first step and car apart, or that every place
 is equal in every bit at every step. A replay run again from its record keeps keyframes as it plays and seeks (the engine's
 `KeyframeStore`, at GT3's spacing: every 300 steps, at most 120 of them and 256 MiB, past either every other one dropped):

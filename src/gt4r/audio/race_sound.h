@@ -164,6 +164,10 @@ public:
     // master rising over 3 s as a replay's (replay()), the start as the run has it and the play list's next piece chosen at
     // once (its caption shows before the start; first_song()), played at the start.
     void begin_run(RaceMusic kind, int start, bool as_replay = false);
+    // A replay loaded from its file, before replay(): its race's kind and start as begin_run takes them, and the steps heard
+    // before the start's signal (none: a start without one of its own, a rolling one). replay() then plays it as the replay
+    // after the race: the start's jingle, count and signal, the play list's next piece as the race's first.
+    void begin_saved_replay(RaceMusic kind, int start, std::optional<size_t> before_start);
     // Ours: the racing music's next song, or the one heard before this one (-1), while the racing music plays. After a
     // song before, the next ones are those heard again, in turn, then new ones from the list. On the pause the song
     // waits silent until the race goes on.
