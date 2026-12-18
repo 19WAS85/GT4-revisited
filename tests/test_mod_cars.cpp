@@ -995,7 +995,7 @@ TEST(mod_car_upgrades_and_body_mounts) {
     CHECK(track && cars);
     if (!track || !cars) return;
     const auto track_row = cars->row(track->car_id);
-    CHECK(track_row.size() > 0x16 && track_row[0x16] != 0);
+    CHECK(track_row.size() > 0x16 && track_row[0x11] % 100 == 1 && track_row[0x16] == 0); // (allow_wing in any category)
     const auto fixed_car = db::car_parts(sdb, "gt4r_test_fixed_26");
     const auto original = db::car_parts(sdb, "m3_04");
     CHECK(fixed_car && fixed_car->car_row.size() > 0x16 && fixed_car->car_row[0x16] != 0);
@@ -1037,14 +1037,14 @@ TEST(mod_car_upgrades_and_body_mounts) {
     };
     const std::optional<u32> rx8_id = sdb.labels("GENERIC_CAR")->id("rx8_03");
     const std::optional<Bytes> rx8_fits = rx8_id ? sdb.car_file(u64(*rx8_id)) : std::nullopt;
-    std::set<u64> rx8_asp, mod_asp;
+    std::set<u64> rx8_asp, mod_asp, stock_asp;
     if (rx8_fits && rx8_fits->size() >= 8) {
         u64 rn = 0;
         std::memcpy(&rn, rx8_fits->data(), 8);
         for (u64 i = 0; i < rn && 8 + (i + 1) * 16 <= rx8_fits->size(); ++i) {
             u64 code = 0;
             std::memcpy(&code, rx8_fits->data() + 8 + i * 16, 8);
-            if (is_asp(u32(code >> 32))) rx8_asp.insert(code);
+            if (is_asp(u32(code >> 32)) && (*rx8_fits)[8 + i * 16 + 8] != 0) rx8_asp.insert(code);
         }
     }
     for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= fits->size(); ++i) {
@@ -1052,7 +1052,8 @@ TEST(mod_car_upgrades_and_body_mounts) {
         std::memcpy(&code, fits->data() + 8 + i * 16, 8);
         const u32 t = u32(code >> 32), row = u32(code);
         if (t == u32(db::PartTable::Suspension)) susp_rows.push_back(row);
-        if (is_asp(t)) mod_asp.insert(code);
+        if (is_asp(t) && (*fits)[8 + i * 16 + 8] != 0) mod_asp.insert(code);
+        else if (is_asp(t)) stock_asp.insert(code);
     }
     CHECK(susp_rows.size() >= 2);
     size_t overrides = 0;
@@ -1072,7 +1073,40 @@ TEST(mod_car_upgrades_and_body_mounts) {
         const ByteSpan stock_s = db::part_row(sdb, cp->part(db::PartTable::Suspension));
         CHECK(stock_s.size() > 0x35 && stock_s[0x34] == 85 && stock_s[0x35] != 111);
     }
-    // engine_fits_donor = rx8_03 replaces Impreza's aspiration fits with RX-8's exact set.
+    // engine_fits_donor = rx8_03: the RX-8's upgrades in place of the Impreza's, whose stock turbine stays.
     CHECK(!rx8_asp.empty());
     CHECK(mod_asp == rx8_asp);
+    CHECK(cp && stock_asp == std::set<u64>{u64(cp->part(db::PartTable::TurbineKit))});
+}
+
+// The wing's flag is the donor's on racing cars too, [raw.<TABLE>.all] writes every table's shop parts, and the stock part in
+// the shop's list is the car's own.
+TEST(mod_car_wing_flag_and_shop_rows) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_lm_26.ini", "[car]\nlabel = gt4r_test_lm_26\nname = LM `26\ndonor = nsx_r_proto_lm_01\ncategory = racing\n") +
+                                        write_car("gt4r_test_shop_26.ini", "[car]\nlabel = gt4r_test_shop_26\nname = Shop `26\ndonor = impreza_wrx_sti_00\n"
+                                                                           "[raw.GEAR.all]\n0x16:u16 = 3333\n[raw.LSD]\n0x1A = 20\n"));
+    const auto donor = db::car_parts(sdb, "nsx_r_proto_lm_01"), lm = db::car_parts(sdb, "gt4r_test_lm_26"), car = db::car_parts(sdb, "gt4r_test_shop_26");
+    CHECK(donor && lm && car);
+    if (!donor || !lm || !car) return;
+    CHECK(donor->car_row.size() > 0x16 && lm->car_row.size() > 0x16 && donor->car_row[0x16] == 0 && lm->car_row[0x16] == 0);
+    const auto fits = sdb.car_file(u64(car->car_id));
+    CHECK(fits && fits->size() >= 8);
+    if (!fits) return;
+    size_t gears = 0, stock = 0;
+    for (size_t at = 8; at + 16 <= fits->size(); at += 16) {
+        const u32 table = rd32(*fits, at + 4);
+        const auto part = db::part_id(table, rd32(*fits, at));
+        if (table == u32(db::PartTable::Gear)) {
+            const ByteSpan row = db::part_row(sdb, part);
+            CHECK(row.size() > 0x17 && (row[0x16] | row[0x17] << 8) == 3333);
+            ++gears;
+        }
+        if ((*fits)[at + 8] == 0 && (table == u32(db::PartTable::Gear) || table == u32(db::PartTable::Lsd))) {
+            CHECK(part == car->part(db::PartTable(table)));
+            ++stock;
+        }
+    }
+    CHECK(gears > 1 && stock == 2);
 }

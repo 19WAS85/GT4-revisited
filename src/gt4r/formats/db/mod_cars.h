@@ -35,7 +35,7 @@ std::string mod_folder_of(const std::string& file, std::string_view sub);
 // One car file. Unset values keep the donor's.
 struct ModCarDef {
     std::string label, name, maker, donor, body; // body: another disc car whose body and paints the car takes ([car] model)
-    std::string engine_fits_donor;               // another disc car whose NA/turbo/supercharger/intercooler shop fits are used ([car] engine_fits_donor)
+    std::string engine_fits_donor;               // another disc car whose NA/turbo/supercharger/intercooler upgrades the shop sells ([car] engine_fits_donor)
     // An exported disc car's (car_export.h): its rows' file (from the car file's folder) and its models' name; `imported` once
     // they are what the car is made of (this disc lacks the donor).
     std::string records, model_name;
@@ -48,7 +48,7 @@ struct ModCarDef {
     bool list_new = true;       // [dealer] list: on the dealer's New cars page (`new`, `both`)
     bool list_legendary = false; // ... and/or its Legendary (classic) cars page (`legendary`, `both`)
     bool fit_body = true;       // [car] fit_body: the borrowed body stretched to the car's dimensions
-    std::optional<bool> allow_wing; // [car] allow_wing: absent keeps the donor's restriction; racing cars always keep their own wing
+    std::optional<bool> allow_wing; // [car] allow_wing: absent keeps the donor's restriction
 
     // [body]
     std::optional<u16> weight_kg, length_mm, width_mm, height_mm, wheelbase_mm, front_track_mm, rear_track_mm, ride_height_mm;

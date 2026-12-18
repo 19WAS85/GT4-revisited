@@ -41,9 +41,9 @@ void putf(Bytes& b, size_t o, float v) {
 }
 u32 get8(const Bytes& b, size_t o) { return o < b.size() ? b[o] : 0; }
 
+// GENERIC_CAR +0x16: GT Auto changes no wing. The disc sets it car by car, not by category: without allow_wing it stays as it is.
 void apply_wing_policy(Bytes& car, const ModCarDef& d) {
-    if (get8(car, 0x11) % 100 == 1) put8(car, 0x16, 1);
-    else if (d.allow_wing) put8(car, 0x16, *d.allow_wing ? 0 : 1);
+    if (d.allow_wing) put8(car, 0x16, *d.allow_wing ? 0 : 1);
 }
 u32 get16(const Bytes& b, size_t o) { return o + 2 <= b.size() ? u32(b[o] | b[o + 1] << 8) : 0; }
 u32 get32(const Bytes& b, size_t o) { return o + 4 <= b.size() ? rd32(ByteSpan(b), o) : 0; }
@@ -599,7 +599,10 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         auto is_aspiration_table = [](u32 t) {
             return t == u32(PartTable::NaTune) || t == u32(PartTable::TurbineKit) || t == u32(PartTable::Supercharger) || t == u32(PartTable::Intercooler);
         };
-        fits.erase(std::remove_if(fits.begin(), fits.end(), [&](const Fit& e) { return is_aspiration_table(u32(e.code >> 32)); }), fits.end());
+        // The upgrades alone (+8 the category, 0 the part as sold): the car keeps its donor's stock parts, so fitting stock again
+        // brings back what it was sold with.
+        auto borrowed = [&](const Fit& e) { return is_aspiration_table(u32(e.code >> 32)) && e.rest[0] != 0; };
+        fits.erase(std::remove_if(fits.begin(), fits.end(), borrowed), fits.end());
         if (const std::optional<Bytes> ef = db.car_file(u64(*ef_id)); ef && ef->size() >= 8) {
             u64 n = 0;
             std::memcpy(&n, ef->data(), 8);
@@ -607,7 +610,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
                 Fit e{};
                 std::memcpy(&e.code, ef->data() + 8 + i * 16, 8);
                 std::memcpy(e.rest, ef->data() + 16 + i * 16, 8);
-                if (is_aspiration_table(u32(e.code >> 32))) fits.push_back(e);
+                if (borrowed(e)) fits.push_back(e);
             }
         }
     }
@@ -622,11 +625,11 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     std::vector<Clone> clones;
     std::map<std::pair<u32, u32>, size_t> remap; // donor's {table, row} -> clones
     std::set<u32> poked;
-    bool lsd_upgrades = false;
+    std::set<u32> poked_all; // those whose shop parts the file writes too ([raw.<TABLE>.all], [raw.<TABLE>.<n>])
     for (const ModCarDef::Poke& p : d.pokes) {
         const u32 table = *table_id_of(p.table);
         poked.insert(table);
-        if (table == u32(PartTable::Lsd) && p.row != -1) lsd_upgrades = true;
+        if (p.row != -1) poked_all.insert(table);
     }
     std::map<u32, u32> counts;
     auto clone = [&](u32 table, u32 row, bool stock) -> std::optional<u32> {
@@ -645,7 +648,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         return id;
     };
     auto wanted = [&](u32 table, bool stock) {
-        if (table == u32(PartTable::Lsd) && lsd_upgrades) return true;
+        if (poked_all.count(table)) return true;
         if (table == u32(PartTable::Lsd) || table == u32(PartTable::Steer) || table == u32(PartTable::BrakeController))
             return stock && poked.count(table) != 0;
         if (std::find(std::begin(kCloned), std::end(kCloned), table) == std::end(kCloned)) return false;
@@ -665,7 +668,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     }
     for (Fit& f : fits) {
         const u32 t = u32(f.code >> 32), row = u32(f.code);
-        if (!wanted(t, false)) continue;
+        if (!wanted(t, false) && !remap.count({t, row})) continue; // (the stock part in the shop's list is the car's own)
         if (const std::optional<u32> id = clone(t, row, false)) f.code = (u64(t) << 32) | *id;
     }
     auto stock_of = [&](PartTable t) -> Bytes* {

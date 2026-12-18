@@ -379,7 +379,8 @@ price = 31500                ; credits (the donor's when left out)
 category = tuning            ; normal | racing | tuning | concept
 donor = impreza_wrx_sti_00   ; needed: every part the file leaves out is the donor's (gt4tool car <disc> lists the labels)
 model = rx8_03               ; optional: another car of the disc whose body and paints it has (else the donor's)
-engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/supercharger/intercooler shop fits are used
+engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/supercharger/intercooler upgrades
+                             ;   the shop sells; the parts as sold stay the donor's
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 [body]
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
@@ -424,14 +425,15 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
 [raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
 0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
-                             ;   its stock rows (or [raw.<TABLE>.all] / [raw.<TABLE>.<n>] for cloned shop upgrades):
+                             ;   its stock rows; [raw.<TABLE>.all] the shop's parts too, [raw.<TABLE>.<n>] one of
+                             ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
 
-GT Auto keeps the original wing on `category = racing` cars. On other cars `[car] allow_wing = no`
-blocks replacement (for example, a spoiler baked into the body), `yes` permits it, and omitting
-the key keeps the donor's restriction. For a road car with a removable spoiler, put the original spoiler
-only in the default body and model the stays from the boot surface to the `wing` mount in `wing_body`.
+Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
+`[car] allow_wing = no` blocks replacement (for example, a spoiler baked into the body) and `yes` permits it, in any
+category. For a road car with a removable spoiler, put the original spoiler only in the default body and model the
+stays from the boot surface to the `wing` mount in `wing_body`.
 The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
 
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.

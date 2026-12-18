@@ -46,7 +46,7 @@ japanese, korean, big5) holds the names; `UnistrDB` the units and short specific
 
 | Table | Rows x bytes | Contents |
 |---|---|---|
-| `GENERIC_CAR` | 722 x 24 | The cars; labels like `_117_coupe_68`. +0x00 the car's parts as sold {u32 row id, u32 table id 36}, +0x0C u16 model year, +0x11 u8 a kind the spec's byte +0x120 is made from, +0x13 u8 the car's category (2: a rally car, raised on loose courses; 2 .. 4 clear two spec bytes), +0x14 u8 copied into the spec ❓ the rest |
+| `GENERIC_CAR` | 722 x 24 | The cars; labels like `_117_coupe_68`. +0x00 the car's parts as sold {u32 row id, u32 table id 36}, +0x0C u16 model year, +0x11 u8 a kind the spec's byte +0x120 is made from, +0x13 u8 the car's category (2: a rally car, raised on loose courses; 2 .. 4 clear two spec bytes), +0x14 u8 copied into the spec, +0x16 u8 non-zero: GT Auto changes no wing (US: 221 cars; 117 of the 120 racing ones of kind 1) ❓ the rest |
 | `CAR_NAME_<language>` | 804 x 16 | Per car id: three string numbers of `<language>_StrDB`, the first the car's name, then +0x0C u32 the number of the car's description (the same in every language's table; 0 on 33 cars of the US disc: none; cars of one body share one, the Mitsubishi Eclipse GT '95 and the Eagle Talon ESi '97 number 5; [menu.md](menu.md) "The cars' descriptions") |
 | `CAR_VARIATION_<language>` | 722 x 8 | Per car id: the id of its rows in the paint table |
 | `VARIATION<language>` | 3,849 x 52 | A row per paint of a car, the rows of a car sharing an id; labelled `<model>_<n>`, where `<model>` names the car's files (`car/lod/<model>`, `car/menu/<model>`) |
@@ -255,8 +255,9 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   `df_pt_d_`, `df_pt_s_<donor>`) and the parts that fit it (its `CARS/` file). Of `BRAKE`, `SUSPENSION`, `CHASSIS`,
   `RACINGMODIFY`, `FRONTTIRE`, `REARTIRE` every one is cloned (the shop's parts take the car's weight, tires and treads too);
   of `ENGINE`, `DRIVETRAIN`, `GEAR`, `LSD`, `STEER`, `BRAKECONTROLLER` the stock rows (the last three only for the file's
-  `[raw.*]`: the differential, steering lock and brake balance range as sold). `[raw.LSD.all]` or `[raw.LSD.<n>]`
-  also clones the shop's differentials, keeping each one's type and ranges unless explicitly overridden. The
+  `[raw.*]`: the differential, steering lock and brake balance range as sold). `[raw.<TABLE>.all]` or
+  `[raw.<TABLE>.<n>]` also clones that table's shop parts, keeping each one's values unless explicitly overridden. A stock
+  part cloned is the clone in the `CARS/` file too, so fitting stock again fits the car's own. The
   other tables' rows (the shop's parts by percent, the aids,
   compounds and sizes) stay the donor's. Labels are the donor's with its label replaced by the car's (`ch_<car>_a`).
 - The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled as
