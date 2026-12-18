@@ -134,7 +134,7 @@ public:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
     // The device test (render/device_test.h; docs/ARCHITECTURE.md "Device test", app/device_test.cpp): Settings > Display's
-    // "Performance benchmark" starts a copy of the game that measures a held race and writes what each Automatic setting means on
+    // "Performance benchmark" starts a copy of the game that measures a section of a race and writes what each Automatic setting means on
     // this device; a hand-set value always wins.
     void start_device_test();
     struct DeviceTestStatus {
@@ -156,9 +156,11 @@ public:
     race::ReplayEffectSettings effect_settings() const;
     // The test's copy offers its ray tracing trial: the race's models keep their triangles to trace (set_ray_tracing).
     bool device_test_ray_tracing() const { return device_testing() && device_test_rt_; }
-    // This run is the test's copy (--device-test <file>); the held race tells it the scene is drawn, with its step's time.
+    // This run is the test's copy (--device-test <file>); its race tells it that it is under way, with what puts it back to its
+    // section's start, and each frame what it ran of it.
     bool device_testing() const { return !device_test_file_.empty(); }
-    void device_test_ready(double sim_ms);
+    void device_test_ready(std::function<void()> rewind);
+    void device_test_race(const gt3r::render::device_test::RaceTime& t) { device_race_ = t; }
     // The scale dynamic resolution has settled on now, null while it is off.
     const gt3r::render::DynamicScale* dynamic_scale() const { return dynamic_on_ ? &dynamic_ : nullptr; }
     // Automatic car detail: how much the race view's picture may have.
@@ -363,6 +365,7 @@ private:
     void device_test_setup();
     void device_test_scene(); // (the disc open)
     void device_test_frame(double cpu_ms, double gpu_ms);
+    void device_test_scale(double frame_ms, double present_ms); // (the copy's dynamic resolution, in its final passes)
     void poll_device_test();
     void load_device_result();
     void apply_device_result();
@@ -488,6 +491,8 @@ private:
     bool device_test_scene_given_ = false; // (GT4R_RACE set by the run)
     std::unique_ptr<gt3r::render::device_test::Runner> device_runner_;
     gt3r::render::device_test::Values device_trying_;
+    gt3r::render::device_test::RaceTime device_race_; // (this frame's steps of the race)
+    bool device_test_dynamic_ = false; // (the copy: dynamic resolution runs in the final passes)
     bool device_test_rt_ = false; // (the copy: ray tracing is tried, the device running the passes)
     Uint64 device_rt_seen_ = 0;   // (the copy: GpuContext::ray_traced_frames at the frame before)
     gt3r::render::device_test::Launcher device_launcher_;

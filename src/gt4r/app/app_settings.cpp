@@ -235,19 +235,18 @@ void App::reset_dynamic_scale() {
 #endif
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
-    // With 3D resolution on Automatic, the device test's scale for this device and window where it has one, and its floor
-    // for dynamic resolution (app/device_test.cpp).
-    const std::optional<std::pair<float, float>> tested =
-        !video_.render_scale && !device_testing() ? gt3r::render::device_test::result_scales(device_result_, device_text_, pw, ph) : std::nullopt;
-    float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
-    if (tested) scale = std::clamp(tested->first, gt3r::platform::kMinRenderScale, std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph)));
+    // With 3D resolution on Automatic, how low dynamic resolution may go: lower on a device whose test missed 60 frames a second
+    // with every setting lowered (app/device_test.cpp).
+    const float lowest = !video_.render_scale && gt3r::render::device_test::result_low_floor(device_result_, device_text_) ? gt3r::platform::kMinRenderScale
+                                                                                                                           : gt3r::render::DynamicScale::kMin;
+    const float scale = video_.render_scale ? *video_.render_scale : gt3r::platform::auto_render_scale(pw, ph, gt3r::platform::is_mobile());
     gpu_->set_render_scale(scale);
     gpu_->set_render_ceiling(0);
     // (A scripted run keeps the setting's size for its pictures; GT4R_DYNAMIC=1 lets one use dynamic resolution, to measure it.)
     if (!video_.dynamic_resolution || (scripted_ && !SDL_getenv("GT4R_DYNAMIC"))) return;
     dynamic_on_ = true;
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
-    dynamic_.reset(top, float(refresh_rate()), scale, tested ? tested->second : gt3r::render::DynamicScale::kMin);
+    dynamic_.reset(top, float(refresh_rate()), scale, lowest);
     gpu_->set_render_scale(dynamic_.scale());
     gpu_->set_render_ceiling(top); // (the targets sized once)
 }

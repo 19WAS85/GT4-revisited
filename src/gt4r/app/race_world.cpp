@@ -1116,7 +1116,9 @@ struct RaceWorld::Saved {
     sim::Session session;
     std::optional<sim::ai::Field> field;
     std::optional<sim::ai::PitStops> pits;
-    race::LogReader player;
+    std::optional<race::LogReader> player; // (a live race: none)
+    std::shared_ptr<const gt3r::race::TyreSmoke::State> smoke; // (a live race's: save_live_state)
+    Bytes particles;
     WorldSetup setup;
     std::vector<std::optional<WorldEntry>> overrides;
     std::vector<PlayerChoice> choices;
@@ -1142,11 +1144,12 @@ struct RaceWorld::Saved {
     size_t bytes = 0;
 
     explicit Saved(const RaceWorld& w)
-        : session(*w.session_), player(*w.player_), setup(w.setup_), overrides(w.overrides_), choices(w.choices_), commands(w.commands_),
+        : session(*w.session_), setup(w.setup_), overrides(w.overrides_), choices(w.choices_), commands(w.commands_),
           computer_player(w.computer_player_), played(w.played_), played_check(w.played_check_), ended(w.ended_), taken(w.taken_),
           pace_kmh(w.pace_kmh_), pit_asked(w.pit_asked_), service(w.service_), service_on(w.service_on_), bspec_driven(w.bspec_driven_),
           player_ps(w.player_ps_), soft(w.soft_), oil_from(w.oil_from_), gadget_bodies(w.gadget_bodies_), gadget_hits(w.gadget_hits_),
           animations(w.animations()), pit_cars(w.impl_->pit_cars), pit_shown(w.impl_->pit_shown) {
+        if (w.player_) player.emplace(*w.player_);
         if (w.field_) field.emplace(*w.field_);
         if (w.pits_) pits.emplace(*w.pits_);
         if (w.impl_->license_scene) license = w.impl_->license_scene->running();
@@ -1166,10 +1169,32 @@ size_t RaceWorld::saved_bytes(const Saved& s) { return s.bytes; }
 bool RaceWorld::load_state(const Saved& s) {
     if (!playing_ || !player_ || !session_ || sim_ != session_.get() || bool(field_) != s.field.has_value() || bool(pits_) != s.pits.has_value())
         return false;
+    put_back(s);
+    *player_ = *s.player;
+    clear_effects();
+    return true;
+}
+
+std::shared_ptr<const RaceWorld::Saved> RaceWorld::save_live_state() const {
+    if (playing_ || !session_ || sim_ != session_.get()) return nullptr;
+    auto s = std::make_shared<Saved>(*this);
+    s->smoke = impl_->smoke.state(), s->particles = particles_payload();
+    return s;
+}
+
+bool RaceWorld::load_live_state(const Saved& s) {
+    if (playing_ || !s.smoke || !session_ || sim_ != session_.get() || bool(field_) != s.field.has_value() || bool(pits_) != s.pits.has_value()) return false;
+    put_back(s);
+    impl_->vol_spray.clear();
+    impl_->smoke.set_state(*s.smoke);
+    restore_particles(s.particles);
+    return true;
+}
+
+void RaceWorld::put_back(const Saved& s) {
     *session_ = s.session;
     if (field_) *field_ = *s.field;
     if (pits_) *pits_ = *s.pits;
-    *player_ = s.player;
     setup_.entries = s.setup.entries, setup_.bspec_book = s.setup.bspec_book, setup_.bspec_course_marks = s.setup.bspec_course_marks;
     overrides_ = s.overrides, choices_ = s.choices, commands_ = s.commands, computer_player_ = s.computer_player;
     played_ = s.played, played_check_ = s.played_check;
@@ -1179,8 +1204,6 @@ bool RaceWorld::load_state(const Saved& s) {
     set_animations(s.animations);
     impl_->pit_cars = s.pit_cars, impl_->pit_shown = s.pit_shown;
     if (impl_->license_scene && s.license) impl_->license_scene->set_running(*s.license);
-    clear_effects();
-    return true;
 }
 
 void RaceWorld::check_steps(bool on) {

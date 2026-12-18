@@ -233,7 +233,14 @@ bool App::init(int argc, char** argv) {
     }
     if (const char* driver = SDL_GetCurrentAudioDriver()) LOG_INFO("Sound: SDL's %s driver", driver); // ("dummy": none)
     scripted_ = run_.scripted;
-    if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
+    // (the device test's copy: Esc and Android's back button stop it)
+    if (device_test)
+        SDL_SetEventFilter([](void*, SDL_Event* e) {
+            const bool stop = e->type == SDL_EVENT_KEY_DOWN && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_AC_BACK);
+            if (stop) e->key.scancode = SDL_SCANCODE_AC_BACK;
+            return stop || !settings::is_real_input(e->type);
+        }, nullptr);
+    else if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
     SDL_CreateDirectory(mods_dir().c_str());
@@ -767,11 +774,12 @@ SDL_AppResult App::iterate() {
         if (const bool row = top && !modal && top->touch_top_row(); row != touch_top_row_) place_touch_top(row);
         touch_.controls().set_extra_button(!modal && top && top->touch_nitrous() ? int(input::kNitrousControl) : -1, "NOS");
         touch_.controls().set_switches(!modal && top ? top->touch_switches() : gt3r::TouchSwitches{});
-        touch_.update(dt, modal || !top ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
+        touch_.update(dt, modal || !top || device_testing() ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
     }
     gt3r::PadState scripted = scripted_keys();
     if (back_pressed_) { // (Android's back button, this frame only)
         back_pressed_ = false;
+        if (device_testing()) quit_ = true; // (shutdown says the test was stopped)
         const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
         const PadButton b = !modal && top && top->back_is_start() ? PadButton::Start : PadButton::Triangle;
         scripted.buttons |= u16(1u << unsigned(b)), scripted.pressure[size_t(b)] = 255;
@@ -915,7 +923,10 @@ SDL_AppResult App::iterate() {
     }
     if (!run_.windowless) SDL_RenderPresent(renderer_);
     if (gpu_) gpu_->frame_presented();
-    if (device_testing()) device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
+    if (device_testing()) {
+        device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
+        device_test_scale(wall_ms, double(SDL_GetTicksNS() - before_present) / 1e6);
+    }
 #if GT3R_XR
     if (xr_) xr_->end_frame(); // (the canvases to the headset)
 #endif

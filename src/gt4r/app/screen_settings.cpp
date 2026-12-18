@@ -586,13 +586,10 @@ private:
                 PageRow& p = rows_.rows.back();
                 if (p.tag.empty()) p.tag = r.trials.empty() ? "tried at 60 fps only" : r.trial < 0 ? "no tier held 60 fps" : "";
             }
-            int pw = 0, ph = 0;
-            SDL_GetWindowSizeInPixels(app.window(), &pw, &ph);
-            if (const auto scales = gt3r::render::device_test::result_scales(*f, f->device, pw, ph)) {
-                // (60 fps out of reach: the 3D resolution is left to Automatic, from its usual start)
-                row("3D resolution", "render_scale", r.misses_60 ? std::string("Automatic") : settings::percent(scales->first));
-                rows_.info("Dynamic resolution's lowest", settings::percent(scales->second));
-            }
+            // (the 3D resolution is dynamic resolution's to move; the benchmark only lets it go lower)
+            row("3D resolution", "render_scale", "Automatic");
+            if (app.video().dynamic_resolution)
+                rows_.info("Dynamic resolution's lowest", settings::percent(r.low_floor ? gt3r::platform::kMinRenderScale : gt3r::render::DynamicScale::kMin));
         }
         rows_.action("Run again", "", "run", [&app] { app.start_device_test(); }).enabled = app.gpu() != nullptr && app.disc() && !t.running;
     }
