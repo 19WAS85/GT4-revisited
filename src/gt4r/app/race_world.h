@@ -187,6 +187,10 @@ public:
     std::shared_ptr<const Saved> save_state() const;
     bool load_state(const Saved& s);
     static size_t saved_bytes(const Saved& s); // its memory, bytes (about)
+    // The same of a live race of the computer's drivers, its smoke and particles too (the device test plays one section of it
+    // again and again). Its log keeps every step run, so the race is not to be replayed. Null off the game's simulation.
+    std::shared_ptr<const Saved> save_live_state() const;
+    bool load_live_state(const Saved& s);
     // A check of the replays (`GT4R_RACE` `check=1`): while on, every logged step's car places are kept as the race runs
     // (from its last restart), and a record played back after is compared with them step by step. `compared`: the steps
     // compared so far; `apart_step`: the first step (from 1) where a car's place differs in any bit, 0 none (that car, how
@@ -792,6 +796,7 @@ private:
         ~LogScope() { --w.log_depth_; }
     };
     void apply(race::LogOp op, race::ByteReader& p);
+    void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
     bool night_ = false, noted_ = false;
     gt3r::render::DrawOptions::PostGrade grade_;

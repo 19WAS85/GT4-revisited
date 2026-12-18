@@ -171,6 +171,9 @@ struct Setup {
     RaceWorld::PlayerChoice player; // the gearbox, the aids, the wheel's (`mt=1`, `asm=0`, `tcs=0`; a race of the menus: its choices)
     bool bspec = false;   // `bspec=1`: a B-spec run (the computer drives the player's car; its display and commands)
     int skip = 0;
+    // `section=1`: the device test's scene (render/device_test.h): after the skipped steps the race runs on, its section
+    // measured and played again and again (Race::note_section_step).
+    bool section = false;
     u32 paint = 0;
     bool hud = true;
     int laps = 3;
@@ -313,6 +316,7 @@ Setup setup_from_env() {
         else if (k == "asm") s.player.asm_on = v != "0";
         else if (k == "tcs") s.player.tcs_on = v != "0";
         else if (k == "skip") s.skip = std::max(0, std::atoi(v.c_str()));
+        else if (k == "section") s.section = v != "0";
         else if (k == "paint") s.paint = u32(std::max(0, std::atoi(v.c_str())));
         else if (k == "wing") s.wing = v;
         else if (k == "wheel") s.wheel = v;
@@ -2367,6 +2371,11 @@ public:
     gt3r::race::KeyframeStore<ReplayKeyframe>& keyframes() { return keyframes_; }
     // A seek in flight: the picture shown before it held (frozen at `freeze`, the first frame it runs over) until it lands.
     void hold_picture(bool held, bool freeze) { picture_held_ = held, picture_freeze_ = held && (picture_freeze_ || freeze); }
+    // The device test's section (Setup::section): after each of its steps, the race as its section starts (after the lead-in) kept
+    // once; then put back each time the section is over. The steps since the skipped ones are its place.
+    void note_section_step();
+    void back_to_section_start();
+    int section_place() const { return section_place_; }
     // A replay's step: a keyframe kept when one is due.
     void keep_keyframe() {
         if (keeps_keyframes() && keyframes_.should_capture(replay_step())) capture_keyframe();
@@ -4266,6 +4275,9 @@ private:
     static constexpr size_t kKeyframeEntries = gt3r::race::KeyframeStore<int>::kDefaultMaxEntries;
     static constexpr size_t kKeyframeBytes = gt3r::race::KeyframeStore<int>::kDefaultMaxBytes;
     gt3r::race::KeyframeStore<ReplayKeyframe> keyframes_;
+    int section_place_ = 0;
+    struct SectionStart;
+    std::shared_ptr<const SectionStart> section_start_;
     int event_steps_ = -1, event_lap_ = 0, beeps_ = 0;
     int name_steps_ = -1; // B-spec's Select Car: steps since the display was set up for another car (its name on the strip)
     std::map<int, std::pair<s64, size_t>> lap_first_; // laps done -> the clock (ms) when the first car completed them, and that car
@@ -4396,6 +4408,45 @@ bool Race::restore_keyframe(const ReplayKeyframe& k) {
     shown_past_.clear(); // (the photo mode's past starts again from here)
     return true;
 }
+
+// The race's own per-step state beside a replay's.
+#define GT4R_LIVE_STATE(X)                                                                                                            \
+    X(flow_) X(shown_steps_) X(ran_steps_) X(distance_) X(lateral_g_) X(last_v_) X(run_dist_) X(player_start_steps_)                  \
+    X(player_was_held_) X(opening_was_) X(graded_place_) X(inputs_)
+struct Race::SectionStart {
+    std::shared_ptr<const RaceWorld::Saved> world;
+    ReplayState screen;
+#define GT4R_REPLAY_MEMBER(m) std::remove_cvref_t<decltype(Race::m)> m;
+    GT4R_LIVE_STATE(GT4R_REPLAY_MEMBER)
+#undef GT4R_REPLAY_MEMBER
+};
+
+void Race::note_section_step() {
+    if (++section_place_ != gt3r::render::device_test::Runner::kLeadSteps || section_start_) return;
+    auto st = std::make_shared<SectionStart>();
+    st->world = world_->save_live_state();
+    if (!st->world) LOG_WARN("Device test: the race's state cannot be kept");
+#define GT4R_REPLAY_SAVE(m) st->screen.m = m;
+    GT4R_REPLAY_STATE(GT4R_REPLAY_SAVE)
+#undef GT4R_REPLAY_SAVE
+#define GT4R_LIVE_SAVE(m) st->m = m;
+    GT4R_LIVE_STATE(GT4R_LIVE_SAVE)
+#undef GT4R_LIVE_SAVE
+    section_start_ = std::move(st);
+}
+
+void Race::back_to_section_start() {
+    if (!section_start_ || !section_start_->world || !world_->load_live_state(*section_start_->world)) return;
+    const SectionStart& st = *section_start_;
+#define GT4R_REPLAY_LOAD(m) m = st.screen.m;
+    GT4R_REPLAY_STATE(GT4R_REPLAY_LOAD)
+#undef GT4R_REPLAY_LOAD
+#define GT4R_LIVE_LOAD(m) m = st.m;
+    GT4R_LIVE_STATE(GT4R_LIVE_LOAD)
+#undef GT4R_LIVE_LOAD
+    section_place_ = gt3r::render::device_test::Runner::kLeadSteps;
+}
+#undef GT4R_LIVE_STATE
 #undef GT4R_REPLAY_STATE
 
 class RaceScreen : public Screen {
@@ -4779,8 +4830,13 @@ public:
         pad_hints_ = !app.touch_ui() || app.input().kind(0) != gt3r::DeviceKind::Keyboard;
         const MenuInput& m = app.menu();
         if (editor_) return update_camera_editor(app, dt);
+        // (`section=1`: the race runs on from where the skipped steps left it; the device test told it is ready)
+        if (setup_.section && race_ && !section_told_) {
+            section_told_ = true;
+            app.device_test_ready([this] { race_->back_to_section_start(), clock_ = 0; });
+        }
         // (a race that can come to the results page: not the menus' scene, a demonstration or a replay; results_shown's)
-        if (race_ && !results_asked_ && app.vfs() && !race_->menu_scene() && !race_->replaying() && !race_->demonstrating() && !demo_ && !saved_replay_)
+        if (race_ && !results_asked_ && !setup_.section && app.vfs() && !race_->menu_scene() && !race_->replaying() && !race_->demonstrating() && !demo_ && !saved_replay_)
             results_asked_ = true, read_results_ahead(app);
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
@@ -4788,7 +4844,7 @@ public:
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";
-        if (race_) race_->set_effect_settings(race::ReplayEffectSettings::load(app.config())), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
+        if (race_) race_->set_effect_settings(app.effect_settings()), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
         if (!playing()) feedback_.stop(app.input(), 0);
         if (online_) {
             online_->frame(dt);
@@ -5073,6 +5129,7 @@ public:
                 scrub_steps_ -= steps;
             }
             for (int k = steps; k-- > 0;) race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
+            if (setup_.section) race_->note_section_step();
             if (const sim::Session* session = race_->world().session(); session && playing()) feedback_.step(input::car_feel(*session, 0), float(kStep));
             if (export_) {
                 export_->stepped(app.audio(), race_->replay_done());
@@ -5086,6 +5143,7 @@ public:
             blend = std::min(1.0f, float(scrub_steps_ + clock_ / kStep * scrubber_.transport().speed()));
         race_->set_blend(blend);
         step_ns_ += SDL_GetTicksNS() - t0;
+        if (setup_.section) app.device_test_race({race_->section_place(), due, double(SDL_GetTicksNS() - t0) / 1e6});
     }
 
     // Another window in front: the player's input stops coming, so the race he drives waits (with the motors and the wheel
@@ -8069,6 +8127,7 @@ private:
     int course_sel_ = 0, car_sel_ = 0, column_ = 0;
     RowPointer mouse_; // Drive's lists'
     std::unique_ptr<Race> race_;
+    bool section_told_ = false; // (`section=1`: the device test was told the scene is ready)
     OnlineRaceUi online_ui_;
     bool online_left_ = false, pause_leaving_ = false; // an online race left before its end; the pause window asks
     std::unique_ptr<net::NetRace> online_; // an online race between its machines (null: a race of this one)

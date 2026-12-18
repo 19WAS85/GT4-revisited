@@ -85,6 +85,52 @@ its uploads kept for the main thread, and the race takes it when its disc, cours
 section are the same (a license test and a mission build their own). It must be forgotten
 before the disc, its mods or the texture packs change.
 
+## Device test
+
+Settings > Display > *Performance benchmark* runs the shared engine's device test (its
+docs/dev/RENDERING.md "Device test"): a copy of the game in a process of its own (`--device-test
+<file>`, re-launched on computers; `GT4DeviceTestActivity` in the `:devicetest` process on Android)
+loads Tsukuba in the wet with six cars, the computer driving, and plays one section of the race
+again and again: from a second after the start (`GT4R_RACE` `skip=60,section=1`: the field bunched
+ahead, their spray on the road), 2 s of lead-in and then the 5 s measured. Of the race's first 25 s
+they are the heaviest on a Galaxy A15, and at fixed settings their half seconds stay within 7% of
+their average. Settings change live between short blocks of frames while the race runs. At the
+lead-in's end the race keeps its whole state (`Race::note_section_step`:
+`RaceWorld::save_live_state` with its smoke and particles, and the screen's as a replay's keyframes
+keep it) and goes back to it at the section's end (`back_to_section_start`). The copy shows the
+scene as it measures it (the phone's screen; on a computer a window over the game's), its frames
+overlapping as the game's (the GPU's time of each from a fence after it; on OpenGL ES, or with
+`GT4R_DEVICE_TEST_WAIT=1` for comparisons, each frame waited for before it is shown), without vsync;
+it is silent, the player's input never reaches it, and closing it stops the test.
+`app/device_test.cpp` holds the scene and the settings it may lower, best first and in the order
+they come down: MSAA 4x, every car's nearest model (`car_detail = full`) and the tire smoke's and
+spray's picture at the view's size, then the smoke's picture at a quarter of it, MSAA 2x (where the
+GPU offers it: Mali does not), the game's own car models, no MSAA. Where the optional passes run
+(Vulkan, Metal; `GT4R_DEVICE_TEST_RT=0` leaves it out) the best mix has the default lighting and no
+ray tracing, and when it holds 60 frames a second Full lighting with ray tracing Full, Standard,
+then Shadows only is tried on top of it, the first that holds kept (`lighting_shading`,
+`ray_tracing`). Races and replays draw both alike (`race/replay_effects.h`), so the race measures
+them; it takes the settings live (`App::effect_settings` each frame), its models load with the
+triangles to trace (`App::device_test_ray_tracing`), and a trial is sampled from the first frame
+that traced. The result (`device_test.ini` in the data folder, for this GPU and driver) gives what
+Automatic means where the player set nothing in `[video]`: `App::msaa`, `App::car_detail`,
+`App::smaller_smoke` and `App::effect_settings` (lighting and ray tracing) read it. The 3D
+resolution stays Automatic; the result only says how low dynamic resolution may go. A hand-set value
+always wins. 60 frames a second is the only target, and the settings are measured at one 3D
+resolution, where Automatic starts. The section is then played at the settings chosen as a race
+runs, dynamic resolution working, until two passes agree (six at most). A device that cannot reach
+60 keeps the settings that measured as saving time, dynamic resolution may go down to 35% on it, and
+the result has the frame rate and the resolution it ran at. The phone's touch controls are not shown
+meanwhile; Android's back button stops the test. When a run ends the row opens a results page (the
+GPU, the target, 60 fps, the frame rate and 3D resolution of the last passes, whether 60 was out of
+reach, the frame time and what limits it, each ray tracing tier tried and its frame time, each
+Automatic setting it chose with Lighting & shading and Ray tracing, and dynamic resolution's
+lowest), and the game's log has a `Performance benchmark:` line with the same; the copy's own log
+(`gt4r-device-test.log`) has every sample. On an Apple M1 Max the copy takes about 14 s, on a Galaxy
+A15 (Mali-G57 MC2) 23 to 28 s, 10 of them the two final passes. `GT4R_DEVICE_TEST=1` starts the test
+with the game and `GT4R_DEVICE_TEST_TARGET=<ms>` aims it at another frame time (checks of the search
+on a fast computer); `GT4R_DEVICE_TEST_DYNAMIC=0` keeps the last passes at the settings' resolution.
+
 ## What comes from the shared engine
 
 On a Gran Turismo 4 or Prologue disc no value of Gran Turismo 3's serves as a fallback for one of
