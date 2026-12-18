@@ -83,6 +83,7 @@
 #include "app/video_export.h"
 #include "platform/render_scale.h"
 #include "gt4r/app/race_photo.h"
+#include "gt4r/app/sixtieths.h"
 #include "gt4r/photo/film.h"
 #include "gt4r/photo/picture.h"
 #include "gt4r/race/photo_pause.h"
@@ -6442,7 +6443,7 @@ private:
             try {
                 send_menu_keys(*menus_, m);
                 if (painter_) painter_->pointer(app, *menus_); // (taps on the page)
-                menus_->update();
+                step_menus(app, dt);
             } catch (const std::exception& e) {
                 menus_->note(std::string("stopped: ") + e.what());
                 menus_->finish();
@@ -7084,6 +7085,14 @@ private:
             }
     }
 
+    // The race's menus run at the program's 60 pictures a second, whatever the display's rate. The pad as the pages read it
+    // (the Analyzer's sticks) is given with each step: what went down in a frame without one counts in the next.
+    void step_menus(App& app, double dt) {
+        menus_time_ += dt;
+        const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
+        for (int steps = take_sixtieths(menus_time_); steps > 0 && !menus_->finished(); --steps) menus_->set_pad(pad), menus_->update();
+    }
+
     void update_quick(App& app, const MenuInput& m, double dt) {
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
@@ -7091,8 +7100,7 @@ private:
             send_menu_keys(*menus_, m);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
-            menus_->set_pad(menu_runtime_pad(app.menu_pad())); // (the pad as the pages read it: the Analyzer's sticks)
-            menus_->update();
+            step_menus(app, dt);
             options_tiles_.tidy(*menus_); // (drawn as ours after the page's own changes this picture)
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
             else if (tile == OptionsTiles::Tile::Controller) return app.push(make_controls_screen(app, 0, true, ControlsSection::Top, running_game_options(menus_->game())));
@@ -8341,6 +8349,7 @@ private:
     std::vector<u32> replay_picture_; // the run's, for a saved replay (replay_picture.h)
     bool quick_ = false, option_ = false, car_settings_ = false, spectator_ = false;
     double clock_ = 0;
+    double menus_time_ = 0; // display time not yet stepped by the race's menus (step_menus)
     gt3r::race::FramePacer pacer_;
     Uint64 step_ns_ = 0, last_frame_ns_ = 0, render_end_ns_ = 0, outside_ns_ = 0;
     std::vector<float> work_ms_, interval_ms_, scale_;
