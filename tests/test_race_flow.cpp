@@ -833,6 +833,8 @@ TEST(race_replay_start_from_log) {
     using race::StartType;
     CHECK(race::replay_start(log(600, 0), Conductor::Other, 0, 0).type == StartType::Ten);
     CHECK(race::replay_start(log(480, 0), Conductor::License, 0, 0).type == StartType::Eight);
+    CHECK(race::replay_start(log(500, 0), Conductor::Other, 0, 0, 50).type == StartType::Ten); // (a recording of 50 steps a second)
+    CHECK(race::replay_start(log(400, 0), Conductor::Other, 0, 0, 50).type == StartType::Eight);
     const race::ReplayStart given = race::replay_start(log(420, 0), Conductor::Other, 0, 0);
     CHECK(given.type == StartType::Given && given.seconds == 7);
     const race::ReplayStart rolling = race::replay_start(log(0, 300), Conductor::Other, 22, 0);

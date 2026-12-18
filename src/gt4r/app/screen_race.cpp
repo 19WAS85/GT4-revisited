@@ -1060,7 +1060,8 @@ public:
     // replay is (race_flow.md "The time trial's and free run's Demonstration").
     void begin_run(bool watched = false, bool demo = false, bool shown = false) {
         if (!demo && demo_run_) end_demo();
-        if (!demo) world_->set_step_rate({}); // (a replay of a recording's race before it)
+        // (a saved replay's race at its own; else 60 again after a recording's)
+        if (!demo) world_->set_step_rate(setup_.world_record ? setup_.world_record->setup.rate : sim::StepRate{});
         live_demo_ = shown;
         start_driving_line(demo && !setup_.demo_run); // (a saved test's run played: a replay, not a demonstration)
         // (A demonstration drives the player's car by its recording.)
@@ -7538,7 +7539,7 @@ private:
     void take_saved_race(App& app, const race::ReplayFile& f) {
         const WorldRecord& r = *setup_.world_record;
         const WorldEntry me = !r.overrides.empty() && r.overrides[0] ? *r.overrides[0] : r.setup.entries.empty() ? WorldEntry{} : r.setup.entries[0];
-        saved_start_ = race::replay_start(r.log, r.setup.conductor, me.start_speed, me.start_kind);
+        saved_start_ = race::replay_start(r.log, r.setup.conductor, me.start_speed, me.start_kind, r.setup.rate.hz);
         setup_.sequence = f.sequence, setup_.race = f.race, setup_.event_row = r.setup.event_row;
         setup_.start = saved_start_.type, setup_.start_seconds = saved_start_.seconds, setup_.start_given = true, setup_.course_start = false;
         setup_.start_speed = me.start_speed, setup_.start_kind = me.start_kind;
