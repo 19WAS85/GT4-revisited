@@ -201,6 +201,8 @@ TEST(disc_course_glb_round_trip) {
             const Bytes glb = course::export_course_glb(data, e.path.substr(4), o);
             const Bytes back = course::import_course_glb(glb);
             ++courses;
+            // Every custom property one a 3D program keeps (Blender: docs/formats/course.md "Course .glb files").
+            for (const std::string& p : gt3r::glb_extras_problems(glb)) std::printf("  %s: %s\n", e.path.c_str(), p.c_str()), ++failed;
             if (back != data) std::printf("  %s differs\n", e.path.c_str()), ++failed;
             const course::CourseFile file = course::CourseFile::parse(data);
             const ByteSpan road = file.section(data, course::kSlotRunway);
@@ -208,6 +210,10 @@ TEST(disc_course_glb_round_trip) {
             const RoadMesh mesh = course::rnw4_road_mesh(road);
             triangles += mesh.triangles.size();
             if (edited) continue;
+            // With its models too: their custom properties as well.
+            course::CourseGlbOptions with_models;
+            for (const std::string& p : gt3r::glb_extras_problems(course::export_course_glb(data, e.path.substr(4), with_models)))
+                std::printf("  %s (models): %s\n", e.path.c_str(), p.c_str()), ++failed;
             // Retyped: the first primitive's triangles to a surface none of them has.
             edited = true;
             gt3r::GlbPlainLayer layer = gt3r::course::road_glb_layer(mesh, course::gt4_road_surfaces());

@@ -70,6 +70,15 @@ Code: `course_glb.*`, `gt4tool course-glb <disc> <course> <out.glb> [nomodels] [
   its section, so edits to it are not read back. A Prologue course's `GTM1` scenery has no layer.
 - **A scenery of one's own**: a layer "scenery" without that mark (a model made in a 3D program) becomes the scenery
   (slot 1), below.
+- **Through Blender**: opened in Blender and exported with the settings the shared engine lists
+  ([engine/gt3r/docs/formats/gltf.md](../../engine/gt3r/docs/formats/gltf.md) "Through Blender": glTF Binary, Include >
+  Custom Properties, Data > Mesh > Attributes, Use Vertex Color: Active, Data > Mesh > Loose Edges), an untouched course
+  comes back byte for byte (`engine/gt3r/tools/blender_course_round_trip.py`; checked on Tsukuba, Autumn Ring, Grand
+  Canyon and Yosemite (dirt): with the road retyped, raised 1 m or a start place moved, only the road section changes,
+  the drivers' file staying the disc's). Every custom property the export writes is one Blender keeps (`glb_extras_problems`,
+  checked on every course in `disc_course_glb_round_trip`), and a file whose "gt3r" Blender wrote back as text is
+  refused, naming the object. A layout layer with none of its lines (exported without Loose Edges) is refused when the
+  course has some; deleting some of them is an edit.
 - **The road** as the layer "road", in the shared engine's form (gltf.md "Road"): the RNW4 section's triangles (on
   Prologue's courses, the `GTRW` road of slot 28), all in the mesh "segment 0", a flat unlit material per
   (material, flags) pair named "surface <material>[ <flag>...]": the material "tarmac" for 0 and its number for the

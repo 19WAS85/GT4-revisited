@@ -238,6 +238,26 @@ TEST(disc_course_layout_edits) {
         const course::Runway orig = course::Runway::parse(rnw4);
         const gt3r::GlbPlainLayer layer = course::rnw4_layout_layer(rnw4, ad);
 
+        // Every line gone, the places kept (a 3D program that left the edges out): refused, naming its setting. One wall
+        // gone: an edit.
+        {
+            gt3r::GlbPlainLayer l = layer;
+            std::erase_if(l.meshes, [](const gt3r::GlbPlainMesh& m) {
+                return std::any_of(m.primitives.begin(), m.primitives.end(), [](const gt3r::GlbPlainPrimitive& p) { return p.lines; });
+            });
+            std::string why;
+            try {
+                (void)course::rnw4_layout_from_glb(glb_of(l), rnw4, ad);
+            } catch (const FormatError& e) {
+                why = e.what();
+            }
+            CHECK(why.find("Loose Edges") != std::string::npos);
+            gt3r::GlbPlainLayer one = layer;
+            std::erase_if(one.meshes, [](const gt3r::GlbPlainMesh& m) { return m.name == "wall 0"; });
+            CHECK(one.meshes.size() + 1 == layer.meshes.size());
+            CHECK(course::rnw4_layout_from_glb(glb_of(one), rnw4, ad).walls);
+        }
+
         // A wall point 1 m out: only its own record, and the walls of the triangles near it.
         {
             gt3r::GlbPlainLayer l = layer;

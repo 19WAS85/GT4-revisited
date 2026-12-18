@@ -249,6 +249,7 @@ Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad,
     const std::vector<std::string> layers = gt3r::glb_layers(glb);
     if (std::find(layers.begin(), layers.end(), "layout") == layers.end()) return out;
     const gt3r::GlbPlainLayer layer = gt3r::glb_plain_layer(glb, "layout");
+    gt3r::course::layout_require_lines(layer, rnw4_layout_layer(rnw4, ad));
     const Runway road = Runway::parse(rnw4);
     const bool fresh = opt.always_rebuilt;
     Rnw4Layout edit;
