@@ -110,8 +110,10 @@ void fill_player_car(Runtime& rt, QuickWork& w, const std::string& label) {
             w.set("carCategory", s32(car[0x11] % 100));
             w.set("carYear", s32(s16(u16(car[0x0C] | car[0x0D] << 8))));
         }
-        const int t = d.spec(label).drivetrain;
-        w.set("driveTrainType", t >= 0 && t < 5 ? t : -1);
+        // The row's own drive, also where the catalog lists none (concept and race cars). The pages write "--" only for a number
+        // past their five names: a negative one stops their script before an icon has the focus.
+        const int t = d.spec(label).drive;
+        w.set("driveTrainType", t >= 0 ? t : 0xFF);
     } catch (const std::exception&) {
     }
 }

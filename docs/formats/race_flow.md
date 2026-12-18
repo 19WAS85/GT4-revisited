@@ -481,7 +481,9 @@ CONTINUE, SPECTATOR, SETTINGS, QUICK_TUNE, RETURN_MENU, NEXT_RACE, RETIRE_CHAMPI
 FREE_QUALIFY, LOGGER, OPTION 22), `raceLabel`, `courseLabel`, `goldTime` / `silverTime` /
 `bronzeTime` (text; no time 0x157529FF is the font's dashes), and per grid row
 `getGridCarName`, `getColorChipInfo` (the paint's chip words), `getPower`, `getWeight`,
-`getTireType`, `getGridTime`, and `getCatPs` / `getCatTq` of the player's car.
+`getTireType`, `getGridTime`, and `getCatPs` / `getCatTq` of the player's car. `driveTrainType` is the
+car's `DRIVETRAIN` +0x10 (0x445E20) whether or not the catalog lists it (+0x0F): the free run's and time trial's pages
+write "--" only for a number past their five names, and a negative one stops their script before an icon has the focus.
 
 A license test's **BestTime** (+0x498, the page's "Best") is the session's own: the test's sequence (0x11CB38; the
 short tests' 0x114E38) keeps a best of its own from no time (0x157529FF) and writes it to +0x498 after each run

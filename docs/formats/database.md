@@ -141,7 +141,8 @@ accessors' addresses are the US program's, v1.01). Code: `src/gt4r/menu/game_nat
 | | +0x14 u8 | The kind of open top (0x448968): 0 a closed car, 1 a convertible with a closed and an open body, 2 an open car (Arcade refuses it in battles and gives it two cars); which body a race draws: [model.md](model.md) "Cars: `CAR4`" |
 | `ENGINE` (113) | +0x00 to +0x14, six u32 | Texts of `UnistrDB`: displacement, layout, valve gear, aspiration, the engine speeds of the power and of the torque |
 | | +0x1A u16, +0x1C u16 | Power in PS; torque in kgf.m x 100 |
-| `DRIVETRAIN` (21) | +0x10 u8 | 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR |
+| `DRIVETRAIN` (21) | +0x0F u8 | 1: the catalog lists the drivetrain; else the car pages write "--" (0x445EB0; 12 cars of the US and European discs, concept and race cars most) |
+| | +0x10 u8 | 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR |
 | `VARIATION<language>` (52) | +0x0C u32 | The paint's name, a text of `<language>_StrDB` |
 | | +0x24 u8 x 3 | The paint's color, red, green, blue |
 | `COURSE` (110 x 22) | +0x10 u8 | The surface: 0 dry, 1 wet, 2 dirt, 3 snow (0x1B2F10) |
