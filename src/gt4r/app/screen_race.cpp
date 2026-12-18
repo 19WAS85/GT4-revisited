@@ -965,7 +965,7 @@ public:
                     const sim::Program program = sim::Program::load(*app.disc());
                     const auto real = [&](u32 at) { return std::bit_cast<float>(program.w(at)); };
                     if (is_license(setup.sequence)) // (the judge's pit zone, 0x42A670)
-                        if (const std::optional<course::AiData> data = sim::ai::Field::read(*app.disc(), setup.course)) {
+                        if (const std::optional<course::AiData> data = sim::ai::Field::read(*app.disc(), setup.course, app.vfs())) {
                             const sim::RoadGround ground(r);
                             pit_zone_ = race::prologue::pit_zone(sim::ai::CourseLines(*data, ground, sim::ai::Tables::load(program)));
                         }
@@ -1883,7 +1883,7 @@ public:
         if (!lap.seed || !(r.car = lap.seed->solo(0)) || !lap.given.empty() || !disc_) return r;
         try {
             const std::vector<size_t> one{0};
-            r.planner = sim::ai::Field::open(*disc_, setup_.course, *r.car, one);
+            r.planner = sim::ai::Field::open(*disc_, setup_.course, *r.car, one, {}, app_ ? app_->vfs() : nullptr);
             r.planner->set_shadow(0);
             r.planner->load_plan(0, lap.record);
         } catch (const std::exception& e) {
