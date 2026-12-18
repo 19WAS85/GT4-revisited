@@ -107,16 +107,18 @@ struct Field::Near {
     F threat_gap{1000.0f}, threat_rate{-1000.0f};
 };
 
-std::optional<course::AiData> Field::read(Disc& disc, const std::string& course, const gt3r::Vfs* vfs) {
-    if (vfs) { // The mods' files over the disc's: a mod's course and its lines.
-        if (const std::optional<Bytes> ad = vfs->read("crs/" + course + ".ad")) {
-            if (!course::AiData::looks_like(*ad)) return std::nullopt;
-            return course::AiData::parse(*ad);
-        }
-        const std::optional<Bytes> file = vfs->read("crs/" + course);
-        if (!file || !course::CourseFile::looks_like_course(*file)) return std::nullopt;
-        return course::ai_from_course(course::CourseFile::parse(*file), *file);
+std::optional<course::AiData> Field::read(const gt3r::Vfs& vfs, const std::string& course) {
+    if (const std::optional<Bytes> ad = vfs.read("crs/" + course + ".ad")) {
+        if (!course::AiData::looks_like(*ad)) return std::nullopt;
+        return course::AiData::parse(*ad);
     }
+    const std::optional<Bytes> file = vfs.read("crs/" + course);
+    if (!file || !course::CourseFile::looks_like_course(*file)) return std::nullopt;
+    return course::ai_from_course(course::CourseFile::parse(*file), *file);
+}
+
+std::optional<course::AiData> Field::read(Disc& disc, const std::string& course, const gt3r::Vfs* vfs) {
+    if (vfs) return read(*vfs, course); // The mods' files over the disc's: a mod's course and its lines.
     gt3r::Volume& vol = disc.volume();
     const gt3r::Volume::Entry* e = vol.find("crs/" + course + ".ad");
     if (!e) { // Prologue: the lines and sets in the course file (ai_line_course.h)

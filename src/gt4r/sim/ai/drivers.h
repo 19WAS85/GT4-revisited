@@ -206,6 +206,7 @@ public:
                                        const Pace& pace = {}, const gt3r::Vfs* vfs = nullptr);
     // The file of a course (crs/<course>.ad), nullopt when the disc has none. With `vfs`, from the mods' files and
     // the disc's (a mod's course is not on the disc's volume).
+    static std::optional<course::AiData> read(const gt3r::Vfs& vfs, const std::string& course);
     static std::optional<course::AiData> read(Disc& disc, const std::string& course, const gt3r::Vfs* vfs = nullptr);
 
     // The inputs during a start's countdown: the engines held around their shift speed.
