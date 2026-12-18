@@ -55,6 +55,7 @@
 #include "gt4r/race/split_lists.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
+#include "gt4r/race/replay_start.h"
 #include "gt4r/race/replay_view.h"
 #include "gt4r/race/race_recording.h"
 #include "gt4r/race/recorded_race.h"
@@ -1277,15 +1278,23 @@ public:
     void keep_record() {
         if (!record_) record_ = run_record();
     }
-    void play_saved(race::ReplayFile&& f) {
-        (void)f;
+    // `start`: how its race started (race/replay_start.h), so its replay is the one shown after the race: the opening shots over
+    // the start's whole hold, the start's jingle, count and signal, the finish's jingle.
+    void play_saved(const race::ReplayStart& start) {
         record_ = setup_.world_record;
         if (!record_) return;
         ran_steps_ = record_->steps;
-        if (audio::RaceSound* sound = world_->sound()) sound->forget_recording(); // (heard from the race run again)
         ran_ = true;
-        // (The replay's music: the play list's next piece, as a race's first.)
-        if (audio::RaceSound* sound = world_->sound()) sound->rolling();
+        hand_over_step_ = start.hand_over_step;
+        if (audio::RaceSound* sound = world_->sound()) {
+            sound->forget_recording(); // (heard from the race run again)
+            // The steps heard before the player's car was let go, where the race's start is one the replay sounds again
+            // (RaceSound::start): the race's hold and the car's own, or a moving start's first crossing.
+            std::optional<size_t> before;
+            if (const int hold = flow_.hold_total(); hold > 0) before = size_t(hold) + world_->start_counter(0) - 1;
+            else if (start.type == race::StartType::Moving && start.release_step > 0) before = size_t(start.release_step - 1);
+            sound->begin_saved_replay(audio::race_music(setup_.sequence, setup_.race, last_race_), int(start.type), before);
+        }
         start_replay();
     }
 
@@ -4649,7 +4658,7 @@ public:
                     const Bytes* record = saved->world_record();
                     if (!record) throw FormatError("the saved replay has no race record");
                     setup_.world_record = std::make_shared<const WorldRecord>(WorldRecord::decode(*record));
-                    setup_.course = saved->course, setup_.laps = std::max(1, saved->laps);
+                    setup_.course = saved->course, setup_.laps = std::max(0, saved->laps);
                     setup_.cars = int(saved->cars.size());
                     setup_.opponents.clear(), setup_.paints.clear();
                     for (size_t i = 0; i < saved->cars.size(); ++i) {
@@ -4657,7 +4666,8 @@ public:
                         else setup_.opponents.push_back(saved->cars[i].label);
                         setup_.paints.push_back(saved->cars[i].paint);
                     }
-                    setup_.skip = 0, setup_.replay = 0, setup_.start = race::StartType::None, setup_.sequence.clear();
+                    setup_.skip = 0, setup_.replay = 0;
+                    take_saved_race(app, *saved);
                     saved_replay_ = true;
                 }
             } catch (const std::exception& e) {
@@ -4694,7 +4704,7 @@ public:
         // A new championship's field kept in its series from its start (menu::record_championship_field), so that leaving it
         // before its first race keeps the same opponents.
         if (menus_ && sequence_ == "championship" && race_) menu::record_championship_field(*menus_, race_field());
-        if (saved && race_) race_->play_saved(std::move(*saved));
+        if (saved && race_) race_->play_saved(saved_start_);
         if (setup_.demo_run && race_) race_->play_demo(*setup_.demo_run, setup_.demo_skip), demo_ = true;
         if (setup_.save_replay && race_ && race_->has_run()) save_replay(app);
         if (menus_ && sequence_ == "photo_develop") {
@@ -4957,6 +4967,7 @@ public:
         // A replay: Start ends it; the title's time-out's any button, and the time-out with it (0x10BBB0's end code 2).
         if (race_->replaying()) {
             if (is_license(sequence_) && !prologue_hud_ && menus_) race_->license_replay_sound(prize_level());
+            else if (saved_replay_ && is_license(setup_.sequence) && !prologue_hud_) race_->license_replay_sound(saved_prize_level());
             if (attract_ && menus_ && any_button_pressed(m)) menus_->game().menu_result = "terminate", race_->stop_replay();
             if (m.pressed(PadButton::Start)) race_->stop_replay(), replay_quit_ = true;
             if (race_->replay_done()) return finish_run(app);
@@ -7505,6 +7516,27 @@ private:
         return false;
     }
 
+    // A saved replay's race as it was run: its sequence and event, its start, its event's rules (its time limit, a machine test's
+    // goal, a license test's times).
+    void take_saved_race(App& app, const race::ReplayFile& f) {
+        const WorldRecord& r = *setup_.world_record;
+        const WorldEntry me = !r.overrides.empty() && r.overrides[0] ? *r.overrides[0] : r.setup.entries.empty() ? WorldEntry{} : r.setup.entries[0];
+        saved_start_ = race::replay_start(r.log, r.setup.conductor, me.start_speed, me.start_kind);
+        setup_.sequence = f.sequence, setup_.race = f.race, setup_.event_row = r.setup.event_row;
+        setup_.start = saved_start_.type, setup_.start_seconds = saved_start_.seconds, setup_.start_given = true, setup_.course_start = false;
+        setup_.start_speed = me.start_speed, setup_.start_kind = me.start_kind;
+        setup_.qualify = f.sequence == "championship" && me.start_kind == 6; // (its Free Qualify: a pit start)
+        if (f.sequence == "photo_drive" && saved_start_.type == race::StartType::Rolling) {
+            // (the photo drive's moving start is the row's own, on the single player's conductor)
+            setup_.start = saved_start_.type = race::StartType::Moving;
+            setup_.row_start_kmh = int(std::lround(me.start_speed * 3.6f)), setup_.row_start_m = int(std::lround(me.start_distance));
+        }
+        setup_.test_starts.clear();
+        if (app.db() && app.db()->prologue() && is_license(f.sequence) && saved_start_.type == race::StartType::Rolling)
+            for (const WorldEntry& e : r.setup.entries) setup_.test_starts.push_back({e.start_speed * 3.6f, e.start_distance});
+        saved_mode_ = {f.mode, f.submode}, saved_ms_ = f.time_ms;
+    }
+
     // The race sequence is over: the menus go on where the scripts said (their next project), as
     // after the program's sequence routine (last_sequence = the race's, next_sequence = menu).
     void leave_to_menus(App& app) {
@@ -7585,7 +7617,7 @@ private:
     // The test's title: "License B-1" from its race code (usl0b0001 or l0b0001: a region's two letters, 'l', '0' or
     // 'i' for the international class, the class letter, the number; ❓ the program's own title routine is not read).
     std::string license_title() const {
-        const std::string code = menus_ ? menus_->game().race.race : std::string();
+        const std::string code = setup_.world_record ? setup_.race : menus_ ? menus_->game().race.race : std::string();
         const size_t l = code.size() > 2 && code[2] == 'l' ? 2 : 0;
         if (code.size() < l + 7 || code[l] != 'l') return "License";
         std::string cls;
@@ -7662,6 +7694,14 @@ private:
         const s64 times[3] = {g, sv, b};
         for (int k = 0; k < 3; ++k)
             if (!known(times[k]) || t <= times[k]) return k;
+        return 3;
+    }
+
+    // A saved replay's: the time its file keeps against the test's own times, as prize_level.
+    int saved_prize_level() const {
+        if (saved_ms_ == 0) return 3;
+        for (int k = 0; k < 3; ++k)
+            if (targets_[k] <= 0 || s64(saved_ms_) <= targets_[k]) return k;
         return 3;
     }
 
@@ -7940,7 +7980,7 @@ private:
         if (!setup_.start_given && setup_.start == race::StartType::Ten && app.db() && !app.db()->prologue())
             race::row_start(setup_.event_row, setup_.start, setup_.start_seconds);
         try {
-            load_test(app, setup_, menus_ && !setup_.demo_run ? menus_->game().race.race : setup_.race);
+            load_test(app, setup_, menus_ && !setup_.demo_run && !setup_.world_record ? menus_->game().race.race : setup_.race);
             if (setup_.penalty_given && !setup_.event_row.empty()) race::arcade_rules(setup_.event_row, setup_.penalty_option, setup_.tire_damage);
             // An endurance race of a time limit (RACE +0x18 minutes, its laps +0x43 0): no number of laps, the time ends it.
             if (!setup_.online && race::row_time_limit_ms(setup_.event_row) > 0 && setup_.event_row.size() > 0x43 && setup_.event_row[0x43] == 0) setup_.laps = 0;
@@ -7994,7 +8034,8 @@ private:
             // 1, the free run's 11, the free practice's 12, RaceGTmode's 13 (an event's race, the photo drive), the championship's
             // 14; a mission's with its number, 0x3BFA78: "Mission 5"). ✔ The original's photo drive replay: "Event Race".
             const std::string& seq = setup_.sequence;
-            const std::pair<std::string, int> mode = menus_ && !is_license(seq) ? race_mode() : std::pair<std::string, int>{"NOTHING", -1};
+            std::pair<std::string, int> mode = menus_ && !is_license(seq) ? race_mode() : std::pair<std::string, int>{"NOTHING", -1};
+            if (setup_.world_record && !saved_mode_.first.empty()) mode = saved_mode_; // (a saved replay's, as its file says)
             race_->set_card(menus_ ? menus_->game().race.tire : 4, is_license(seq) ? "=" + license_title() : mode.first != "NOTHING" ? mode.first : "ARCADE_SINGLE_RACE",
                             seq == "mission" ? mode.second : -1);
             work_ms_.clear(), interval_ms_.clear(), scale_.clear();
@@ -8185,6 +8226,9 @@ private:
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
     bool saved_replay_ = false; // the screen plays a saved replay (then leaves)
+    race::ReplayStart saved_start_;                  // that replay's start (take_saved_race),
+    std::pair<std::string, int> saved_mode_{"", -1}; // its race's mode and number by its file,
+    u32 saved_ms_ = 0;                               // and its time
     // ...one of the original's, from the memory card (a time trial's best lap: save::write_best_lap), its race run again
     // from its recording as a demonstration is: our photo mode and the video export as a replay's (not a disc's
     // demonstrations).
