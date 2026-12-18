@@ -25,6 +25,20 @@ namespace {
 // multiplied by 100 (the engine's item depth scale, DrawItem::depth_scale), so its sheen's viewer and its reflections' camera
 // stay at the camera.
 void backdrop_depth(render::DrawItem& it) { it.depth_scale = 0.01f; }
+// The cut-outs of the scenery drawn by alpha-to-coverage (DrawItem::alpha_coverage: the sky, the backdrop and the scenery):
+// the textures of its opaque alpha-tested primitives get coverage-preserving mip levels at their test's threshold
+// (scene::Texture::coverage_ref; the primitive's own, else View3D's 0.5), so a distant fence keeps its wires.
+void coverage_cut_outs(scene::Model& m, const std::string&) {
+    for (const scene::Mesh& mesh : m.meshes)
+        for (const scene::Primitive& p : mesh.primitives) {
+            if (!(p.flags & scene::kAlphaTest) || (p.flags & (scene::kAlphaBlend | scene::kAdditive | scene::kMultiplyDest)) ||
+                p.texture < 0 || size_t(p.texture) >= m.textures.size())
+                continue;
+            const float ref = p.alpha_ref >= 0 ? p.alpha_ref : 0.5f;
+            u8& mark = m.textures[size_t(p.texture)].coverage_ref;
+            mark = std::max(mark, u8(std::clamp(std::lround(ref * 255.0f), 1L, 255L)));
+        }
+}
 float rd_float(ByteSpan d, size_t o) {
     const u32 v = gt3r::rd32(d, o);
     float f;
@@ -231,7 +245,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     if (std::optional<course::Runway> road = course::course_road(file_, data_)) road_ = std::move(*road); // (RNW4, or Prologue's GTRW)
 
     scene::Model scenery;
-    scenery_ = build(ctx, course::kSlotWorld, name + "/scenery", true, true, &scenery, &animated_, true);
+    scenery_ = build(ctx, course::kSlotWorld, name + "/scenery", true, true, &scenery, &animated_, true, coverage_cut_outs);
     if (!scenery_) throw FormatError("The course has no scenery.");
     {
         std::vector<u8> have;
@@ -284,7 +298,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     scenery = {};
 
     scene::Model backdrop;
-    backdrop_ = build(ctx, course::kSlotFar, name + "/backdrop", true, true, &backdrop, nullptr, true);
+    backdrop_ = build(ctx, course::kSlotFar, name + "/backdrop", true, true, &backdrop, nullptr, true, coverage_cut_outs);
     occluder_.add(backdrop);
     try {
         occluder_job_ = std::async(std::launch::async, [this] { occluder_.build(); });
@@ -293,7 +307,7 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
     }
 
     scene::Model sky;
-    sky_ = build(ctx, course::kSlotSky, name + "/sky", false, false, &sky, &animated_sky_, true);
+    sky_ = build(ctx, course::kSlotSky, name + "/sky", false, false, &sky, &animated_sky_, true, coverage_cut_outs);
     if (sky_ || animated_sky_.gpu) {
         auto mean_rows = [&](float out[3], bool lower) {
             double acc[3] = {}, n = 0;
