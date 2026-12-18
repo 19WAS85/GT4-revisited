@@ -5,6 +5,7 @@
 // docs/formats/database.md.
 
 #include "gt4r/base/types.h"
+#include "formats/course/course_weather.h"
 
 #include <functional>
 #include <map>
@@ -144,11 +145,15 @@ public:
     // row (a recipe's `base` by its label, else the disc's first row) with its own surface at +0x10
     // (course::mod_course_surface); its name stands in courses(). Its course file is crs/<label> as the reader has it
     // (a recipe's: course_recipe.h). One whose label the disc has, or whose INI is wrong, is left out with its error.
+    // Its [weather] (the shared engine's course_weather.h) is kept here, beside the course file, not in it.
     struct ModCourse {
         std::string label, name, mod, file, error;
         u32 id = 0; // its COURSE row; 0: left out
+        gt3r::course::CourseWeather weather;
     };
     const std::vector<ModCourse>& mod_courses();
+    // A course's weather: a loaded mod course's [weather], none for the disc's courses.
+    gt3r::course::CourseWeather course_weather(const std::string& label);
 
     // The mods' cars (mod_cars.h): the cars of the files the reader lists (gt3r::Vfs::kModCarsList), worked out when the first
     // table, label list or pool is read and added to each as it is. `makers` (menu::ProgramTables::makers) match a car's

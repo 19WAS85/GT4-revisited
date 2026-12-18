@@ -178,7 +178,10 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   by default (grouped on phones and tablets, the game's order on computers), taken at once; the menus' cars and prizes at the 3D resolution or the
   console's 640x448; *Menu car reflections* (the floor's reflection of the car, its shadow on the stage and the Arcade
   backdrop): Enhanced (the page's size, anti-aliased) or Original (at most 640x480, without anti-aliasing, as the console
-  draws them: less work for the GPU), Automatic by default (Original on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
+  draws them: less work for the GPU), Automatic by default (Original on phones and tablets); *Weather effects* (the rain,
+  lightning and storm light of mod courses that ask for them, "Mod courses" below): Full (as the course asks), Reduced
+  (fewer raindrops, less work for the GPU) or Off (no rain, no flashes, no thunder, the course's own light), Automatic by
+  default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 - *Audio*: the output device; the music's and the effects' volume, on top of the game's own options (both at 100% to start, so the
@@ -562,6 +565,18 @@ part's sections of the file. The course's row in the database is its base's (a c
 with the surface the recipe gives. A recipe that names only its base gives that course's files byte for byte;
 `gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
 the log, and its course is left out of the lists.
+
+A mod course may also have **weather**, drawn and played over the race and not part of the course's files:
+
+```ini
+[weather]
+rain = heavy                ; off | light | heavy | 0..1: rain falling round the camera, and its hiss
+lightning = on              ; on | off: the picture flashing now and then, thunder a few seconds after each flash
+darkness = 0.35             ; 0..1: the share of light taken from the picture (an overcast sky comes from [parts])
+```
+
+The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
+of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
 
 , WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
 depth; on Android the Files app shows it as *GT4 Revisited > music*) play as race songs. Settings > Audio > *Race songs*:

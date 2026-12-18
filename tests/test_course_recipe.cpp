@@ -116,6 +116,9 @@ TEST(course_recipe_small) {
     CHECK(section_text(from_file, 21) == "file 21" && section_text(from_file, 23) == "file 23" && section_text(from_file, 30) == "one 30");
     // The mod's own file as the start.
     const Bytes two_with_billboards = build("[course]\nbase = two\n[parts]\nbillboards = one\n");
+    // [weather] is kept beside the course file, not in it: the same bytes with or without it.
+    CHECK(build("[course]\nbase = two\n[parts]\nbillboards = one\n[weather]\nrain = heavy\nlightning = on\ndarkness = 0.3\n") ==
+          two_with_billboards);
     files["files/crs/mine"] = courses["two"];
     files["files/crs/mine.ad"] = bytes_of("mine.ad");
     CHECK(build("[parts]\nbillboards = one\n") == two_with_billboards);
@@ -259,6 +262,8 @@ TEST(disc_course_recipe_mod) {
     write("courses/tsukuba.ini", "[course]\nbase = autumn\n");      // the disc's label
     write("courses/nowhere.ini", "[course]\nbase = nowhere\n");     // no such course
     write("courses/muddy.ini", "[course]\nsurface = dirt\nbase = autumn\n[conditions]\nroad = wet\n");
+    write("courses/storm.ini", "[course]\nbase = tsukuba\n[conditions]\nroad = wet\nlike = tsukuba_wet\n[weather]\nrain = heavy\nlightning = on\ndarkness = 0.25\n");
+    write("courses/bad_storm.ini", "[course]\nbase = tsukuba\n[weather]\nrain = buckets\n");
     auto vfs = std::make_shared<gt3r::Vfs>(&disc->volume());
     vfs->set_course_recipes(course::mod_course_recipes(&disc->volume()));
     vfs->scan_mods(mods.generic_string(), nullptr);
@@ -274,7 +279,13 @@ TEST(disc_course_recipe_mod) {
         [vfs](const std::string& p) { return vfs->read(p); }, [vfs](const std::string& dir) { return vfs->list_dir(dir); }, "american");
     std::map<std::string, const db::SpecDb::ModCourse*> listed;
     for (const db::SpecDb::ModCourse& c : sdb.mod_courses()) listed[c.label] = &c;
-    CHECK(listed.size() == 6);
+    CHECK(listed.size() == 8);
+    // A course's [weather] (the shared engine's course_weather.h) is kept by the database, not in the course file.
+    CHECK(listed["storm"]->id && listed["storm"]->weather.rain == 1.0f && listed["storm"]->weather.lightning && listed["storm"]->weather.darkness == 0.25f);
+    CHECK(!listed["bad_storm"]->id && !listed["bad_storm"]->error.empty());
+    CHECK(sdb.course_weather("storm") == listed["storm"]->weather && !sdb.course_weather("autumn_wet").any() && !sdb.course_weather("tsukuba").any());
+    const std::optional<gt3r::IniDocument> storm = gt3r::IniDocument::load((mod / "courses/storm.ini").generic_string());
+    CHECK(storm && vfs->read("crs/storm") == course::build_course_recipe(gt3r::IniDocument::parse("[course]\nbase = tsukuba\n[conditions]\nroad = wet\nlike = tsukuba_wet\n"), "storm", s));
     CHECK(listed["autumn_wet"]->id && listed["autumn_wet"]->name == "Autumn Ring Wet" && listed["autumn_wet"]->mod == "wet");
     CHECK(listed["tsukuba_snow"]->id && listed["tsukuba_wet_too"]->id);
     CHECK(!listed["tsukuba"]->id && !listed["nowhere"]->id && !listed["muddy"]->id);

@@ -638,6 +638,7 @@ void SpecDb::read_mod_courses(std::string_view list) {
             if (const std::optional<std::string> n = ini->get("course", "name"); n && !n->empty()) c.name = *n;
             if (disc_labels->id(c.label)) throw FormatError("the disc has a course " + c.label);
             if (!taken.insert(c.label).second) throw FormatError("another mod has a course " + c.label);
+            c.weather = gt3r::course::course_weather(*ini);
             const std::optional<u8> surface = course::mod_course_surface(*ini);
             // The row: its base's (a disc course by its label), else the disc's first.
             ByteSpan row = disc_rows->row_at(0);
@@ -671,6 +672,12 @@ void SpecDb::extend_courses(const std::string& name, Labels& l) const {
 const std::vector<SpecDb::ModCourse>& SpecDb::mod_courses() {
     prepare_mods();
     return mod_courses_;
+}
+
+gt3r::course::CourseWeather SpecDb::course_weather(const std::string& label) {
+    for (const ModCourse& c : mod_courses())
+        if (c.id && c.label == label) return c.weather;
+    return {};
 }
 
 std::vector<CourseEntry> SpecDb::courses() {

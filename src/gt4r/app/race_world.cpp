@@ -52,6 +52,7 @@
 #include "race/tyre_smoke.h"
 #include "race/cinema_scene.h"
 #include "race/volumetric_spray.h"
+#include "race/weather.h"
 #include "render/detail_plan.h"
 #include "render/view3d.h"
 
@@ -229,6 +230,24 @@ struct RaceWorld::Impl {
     std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
     gt3r::race::VolumetricSpray vol_spray;
+    // A mod course's weather (the shared engine's race/weather.h): what its [weather] asks for at the player's level
+    // ([video] weather_effects), the lightning's schedule from the course's label, the rain's streaks, the sounds made for it.
+    // weather_steps is its clock (Animations::weather_steps), weather_heard where its thunder has been played to; the views'
+    // eyes, for the streaks' slant by the camera's movement.
+    gt3r::course::CourseWeather weather;
+    gt3r::render::WeatherEffects weather_level = gt3r::render::WeatherEffects::Off;
+    mutable gt3r::race::LightningSchedule lightning;
+    gt3r::race::Rain rain;
+    gt3r::race::WeatherSound weather_sound;
+    u32 weather_steps = 0;
+    double weather_heard = 0;
+    struct WeatherEye {
+        RVec eye, velocity;
+        bool known = false;
+        u32 step = 0;
+    };
+    std::array<WeatherEye, 2> weather_eyes;
+    bool weather_on() const { return weather_level != gt3r::render::WeatherEffects::Off && weather.any(); }
     render::CinemaFluidFrame fluid_frame;
     bool smoke_fog = false; // the course's fog thins the smoke (Env0 +0x10 bit 18)
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
@@ -598,6 +617,17 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         // The cars' lamp streaks in it (Env0 +0x10 bit 17, slot 40's picture; Prologue's pass is not read).
         if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
     }
+    // A mod course's weather (none for the disc's courses: nothing loaded, drawn or played).
+    if (app.db()) m.weather = app.db()->course_weather(setup.course);
+    if (m.weather.any()) {
+        m.weather_level = gt3r::render::weather_effects_level(app.video().weather_effects, gt3r::platform::is_mobile());
+        m.lightning = gt3r::race::LightningSchedule(gt3r::race::weather_seed(setup.course));
+        if (m.weather_on() && m.weather.rain > 0)
+            m.rain.load(gpu, m.weather_level == gt3r::render::WeatherEffects::Full ? gt3r::race::Rain::kFull : gt3r::race::Rain::kReduced);
+        if (m.weather_on() && app.sound()) m.weather_sound.load(m.weather);
+        LOG_INFO("Race: weather rain %.2f, lightning %s, darkness %.2f (%s)", double(m.weather.rain), m.weather.lightning ? "on" : "off",
+                 double(m.weather.darkness), gt3r::render::weather_effects_word(m.weather_level));
+    }
     if (setup.smoke) {
         // The puffs straight into every view, blended as Env0 +0x918 says (course::smoke_blend): added on `tsukuba_wet`.
         gt3r::race::TyreSmoke::LoadOptions smoke_options;
@@ -615,7 +645,10 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
     LOG_INFO("Drive: %zu lamps, %zu billboards, sun %s", m.lamps.count(), m.billboards.count(), m.sun.params().enabled ? "on" : "off");
 }
 
-RaceWorld::~RaceWorld() { release_gap_pictures(); }
+RaceWorld::~RaceWorld() {
+    release_gap_pictures();
+    if (impl_->weather_sound.loaded()) impl_->weather_sound.stop(app_.audio().voices()); // (the rain's loop ends with the race)
+}
 
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
@@ -891,6 +924,7 @@ void RaceWorld::restart_world() {
     open_license_scene();
     gadget_bodies_.reset(course_->gadgets(), course_->road());
     course_->restart_animations();
+    impl_->weather_steps = 0, impl_->weather_heard = 0;
     for (auto& [key, visual] : impl_->visuals_by_model)
         if (visual) visual->restart_animation();
     for (size_t i = 0; i < impl_->motions.size() && i < car_visuals_.size(); ++i)
@@ -903,6 +937,7 @@ void RaceWorld::restart_world() {
 void RaceWorld::begin_animations(float countdown_seconds) {
     course_->restart_animations();
     course_->restart_colors(countdown_seconds);
+    impl_->weather_steps = 0, impl_->weather_heard = 0;
     impl_->billboards.clut_animations().restart(countdown_seconds), impl_->wet.clut_animations().restart(countdown_seconds);
 }
 
@@ -912,16 +947,26 @@ void RaceWorld::animate_colors(float seconds) {
 }
 
 RaceWorld::Animations RaceWorld::animations() const {
-    return {course_->animation_state(), impl_->billboards.clut_animations().state(), impl_->wet.clut_animations().state()};
+    return {course_->animation_state(), impl_->billboards.clut_animations().state(), impl_->wet.clut_animations().state(), impl_->weather_steps};
 }
 
 void RaceWorld::set_animations(const Animations& a) {
     course_->set_animation_state(a.course);
     impl_->billboards.clut_animations().set_state(a.billboards), impl_->wet.clut_animations().set_state(a.wet);
+    // (a jump of the weather's clock: no thunder for the strikes it passed)
+    impl_->weather_steps = a.weather_steps, impl_->weather_heard = weather_seconds();
+}
+
+double RaceWorld::weather_seconds() const { return double(impl_->weather_steps) / 60.0; }
+
+float RaceWorld::weather_flash() const {
+    const Impl& m = *impl_;
+    return m.weather_on() && m.weather.lightning ? m.lightning.flash(weather_seconds()) : 0.0f;
 }
 
 void RaceWorld::animate_on(int steps, std::span<const race::CarState> cars) {
     for (int i = 0; i < steps; ++i) course_->animate(kStep, cars), animate_colors(kStep);
+    impl_->weather_steps += u32(std::max(steps, 0));
 }
 
 void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool player_by_computer, u32 hold_left) {
@@ -1740,6 +1785,22 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         }
         m.sound->refueling(live && m.pit_scene && m.pit_scene->hose());
     }
+    // A mod course's weather sounds: the rain's hiss while the race's sound plays, a peal of thunder for each strike whose
+    // thunder time the weather's clock passed since the last picture (none across a jump).
+    if (m.weather_sound.loaded() && m.sound) {
+        const double t = weather_seconds();
+        if (t < m.weather_heard || t - m.weather_heard > 1.0) m.weather_heard = t;
+        std::vector<float> thunder;
+        if (m.weather.lightning)
+            for (size_t k : m.lightning.thunder_between(m.weather_heard, t)) {
+                const gt3r::race::LightningStrike& st = m.lightning.strike(k);
+                thunder.push_back(0.45f + 0.55f * st.strength);
+                LOG_INFO("Race: thunder of strike %zu (its flash at %.3f s, %d pulses, strength %.2f) at %.3f s", k + 1, st.t, st.pulses,
+                         double(st.strength), t);
+            }
+        m.weather_heard = t;
+        m.weather_sound.update(app_.audio().voices(), camera && !m.sound->paused(), 0.5f * m.weather.rain, thunder);
+    }
     m.pit_sounds.clear();
     // The cars' own scripts (a pace car's light bar), each model once a step shown: a model's time runs on with its
     // draws (0x451110), the start's hold and the replays too.
@@ -1913,6 +1974,7 @@ void RaceWorld::clear_effects() {
 
 void RaceWorld::quiet() {
     if (impl_->sound) impl_->sound->stop();
+    impl_->weather_sound.stop(app_.audio().voices());
 }
 
 audio::RaceSound* RaceWorld::sound() { return impl_->sound.get(); }
@@ -2343,7 +2405,25 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             for (size_t k = smoke_first; k < m.items.size(); ++k) m.items[k].transform = at * m.items[k].transform;
         }
     }
-
+    // A mod course's rain (the shared engine's race/weather.h): the main view, a split screen's halves, the replays and the
+    // photos; not the mirrors nor the wet road's reflection (their items are gathered apart). Slanted by the eye's movement
+    // over the weather's clock (none across a jump or a cut), lit by the lightning's flash.
+    if (m.rain.loaded()) {
+        Impl::WeatherEye& we = m.weather_eyes[first_view ? 0 : 1];
+        if (!we.known || we.step != m.weather_steps) {
+            const RVec moved = pose.eye - we.eye;
+            const u32 steps = m.weather_steps - we.step;
+            const bool fresh = we.known && m.weather_steps > we.step && steps <= 4 && render::length(moved) < 5.0f * float(steps);
+            we.velocity = fresh ? we.velocity * 0.7f + moved * (0.3f * 60.0f / float(steps)) : RVec{};
+            we.eye = pose.eye, we.step = m.weather_steps, we.known = true;
+        }
+        gt3r::race::Rain::View rv;
+        rv.eye = pose.eye, rv.right = cam_right, rv.velocity = we.velocity;
+        rv.forward = RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)};
+        rv.proj_x = 1.0f / (std::tan(pose.fovy(aspect) * 0.5f) * std::max(aspect, 1e-3f));
+        rv.pixels_across = v.view && v.view->pixel_width() > 0 ? float(v.view->pixel_width()) : 1280.0f;
+        m.rain.add_items(m.items, rv, weather_seconds(), m.weather.rain, weather_flash());
+    }
     render::DrawOptions& o = s.options;
     o = draw_options(*course_, far, !app_.db()->prologue());
     const float scale = course_->color_scale();
@@ -2532,6 +2612,22 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 m.glow_cars.push_back(g);
             }
             glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
+        }
+    }
+    // A mod course's darkness and lightning flash (race/weather.h): under the glare and the glows added above (drawn first).
+    if (m.weather_on()) {
+        gt3r::render::ScreenBatch w;
+        w.rect = rect;
+        gt3r::race::add_weather_overlay(w, m.weather.darkness, weather_flash());
+        if (!w.empty()) {
+            gt3r::render::ScreenBatch& ob = m.overlay;
+            const u32 base = u32(w.verts.size());
+            for (gt3r::render::ScreenBatch::Draw& d : ob.draws) d.first += u32(w.idx.size());
+            for (u32& i : ob.idx) i += base;
+            w.verts.insert(w.verts.end(), ob.verts.begin(), ob.verts.end());
+            w.idx.insert(w.idx.end(), ob.idx.begin(), ob.idx.end());
+            w.draws.insert(w.draws.end(), ob.draws.begin(), ob.draws.end());
+            ob.verts.swap(w.verts), ob.idx.swap(w.idx), ob.draws.swap(w.draws);
         }
     }
     o.overlay = &m.overlay;
