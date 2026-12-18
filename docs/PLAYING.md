@@ -273,6 +273,12 @@ the textures of the 3D models, the menus' pictures and the race display's pictur
 race display picture drawn larger than the original takes the original's place on screen. Mods' cars and events are below; their
 liveries are not read.
 
+**Mod courses** are a course file in a mod's `files/crs/<label>` (and its computer drivers' `crs/<label>.ad`) with a
+text file `courses/<label>.ini`: `[course]` with `name` (shown in the lists; the label without it) and `cars` (the most
+cars on it, the player's included, 1 to 6; 6 without it). The Quick race lists them after the disc's courses, in Arcade's
+Single Race and in a custom race's courses. A label the disc has is left out. The disc's own menus, Gran Turismo mode and
+mod events do not offer them.
+
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
 series joins the end of the Gran Turismo mode list selected by `[event] league`: `beginner` (default), `professional`
 (`r/pro/pro` also works), `extreme`, `japanese`, `american`, `european`, `endurance`, `rally` or `dealer:<key>`.

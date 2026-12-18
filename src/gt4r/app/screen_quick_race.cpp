@@ -28,6 +28,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
+#include "gt4r/app/mod_courses.h"
 #include "gt4r/app/page.h"
 
 #include "base/log.h"
@@ -372,6 +373,15 @@ private:
                 if (!seen.insert(c.label).second || !app.vfs()->exists("crs/" + c.label)) continue;
                 QuickEvent q;
                 q.kind = Kind::Arcade, q.id = "arcade:" + c.label, q.course = c.label, q.name = q.course_name = course_name(c.label);
+                cat.events.push_back(events_.size());
+                events_.push_back(std::move(q));
+            }
+            // Then the mods' own courses (courses/<label>.ini), their field from the file (the menus' scripts know
+            // only the disc's courses).
+            for (const ModCourse& c : mod_courses(*app.vfs(), seen)) {
+                QuickEvent q;
+                q.kind = Kind::Arcade, q.id = "arcade:" + c.label, q.course = c.label, q.name = q.course_name = c.name;
+                fields_[c.label] = c.cars, mod_courses_.insert(c.label);
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
@@ -798,6 +808,7 @@ private:
         g.major_menu_project = "arcade", g.next_sequence = "single_race", g.next_menu_project = "arcade";
         // The field: the course's most cars, two for an open car of model type 2 (the open-top option's page is not asked).
         int max_entry = int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(e.course)}).as_float());
+        if (mod_courses_.count(e.course)) max_entry = field_size(e.course); // (a mod's course: its file's field)
         if (call(vm, "main::menu::MCarData::GetOpenModelType", {Value::string(car_.label)}).as_float() == 2 && max_entry > 2) max_entry = 2;
         q.max_entry = std::max(1, max_entry);
         call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(e.course)});
@@ -968,6 +979,7 @@ private:
     std::vector<CustomRace> saved_;
     std::vector<std::string> course_list_;
     std::map<std::string, int> fields_;
+    std::set<std::string> mod_courses_; // the mods' own courses in the lists (mod_courses.h)
     int fill_level_ = 0;
     // Prologue's arcade: the cars' own races, the dirt courses.
     bool prologue_ = false;
