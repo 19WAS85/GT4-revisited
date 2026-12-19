@@ -713,8 +713,12 @@ TEST(disc_menu_arcade_next_maker_starts_at_its_first_car) {
         std::string before;
         int makers = 0, longest = 0;
         for (int m = 0; m < 6; ++m) {
-            const std::string maker = f.focus();
-            if (maker == before) break;
+            std::string maker = f.focus();
+            if (maker == before) { // the row's last maker (the Korean disc's first row holds one): the next country's row
+                f.press({menu::Key::Down});
+                maker = f.focus();
+                if (maker == before) break;
+            }
             f.press({menu::Key::Accept});
             CHECK(f.page() == "CarRoot");
             if (f.page() != "CarRoot") break;
