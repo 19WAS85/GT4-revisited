@@ -1648,10 +1648,19 @@ float RaceWorld::license_brightness() const { return impl_->license_scene && imp
 int RaceWorld::license_state() const { return impl_->license_scene && impl_->license_scene->on() ? impl_->license_scene->state() : -1; }
 int RaceWorld::license_outcome() const { return impl_->license_scene && impl_->license_scene->on() ? impl_->license_scene->result() : 0; }
 
-bool RaceWorld::pit_camera(size_t car, race::ViewPose& out, bool before) const {
+int RaceWorld::pit_leaving_view(size_t car) const {
+    const Impl& m = *impl_;
+    const int view = m.pit_scene && car < car_visuals_.size() ? m.pit_scene->leaving_view(car) : -1;
+    if (view <= 0) return view;
+    const std::vector<race::CameraMount>& mounts = car_visuals_[car]->mounts();
+    return size_t(view) < mounts.size() && mounts[size_t(view)].flags != 0 ? view : 0; // (a place the car does not have: in the car)
+}
+
+bool RaceWorld::pit_camera(size_t car, race::ViewPose& out, bool before, int* cut) const {
     const Impl& m = *impl_;
     race::PitScene::CameraShot shot;
     if (!m.pit_scene || !m.pit_scene->camera(car, shot, before)) return false;
+    if (cut) *cut = shot.shot;
     out = {};
     out.eye = shot.eye, out.view = shot.view, out.fov = shot.angle;
     return true;
