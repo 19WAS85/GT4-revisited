@@ -765,6 +765,9 @@ void RaceWorld::build_simulation() {
                         if (auto f = pit_hooks.set_fuel) pit_hooks.set_fuel = [f, note](size_t i, gt3r::ee::F l) { f(i, l), i == 0 ? note(true, K::Fuel, l.bits) : void(); };
                         if (auto f = pit_hooks.flags) pit_hooks.flags = [f, note](size_t i, u8 x) { f(i, x), i == 0 ? note(true, K::Flags, x) : void(); };
                     }
+                    pit_hooks.display_event = [this](size_t i, int event) {
+                        if (event == 6 && i < left_pits_.size()) left_pits_[i] = 1;
+                    };
                     sim::ai::PitRace pr;
                     pr.laps = setup_.laps;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
@@ -773,6 +776,7 @@ void RaceWorld::build_simulation() {
                     if (std::any_of(setup_.entries.begin(), setup_.entries.end(), [](const WorldEntry& e) { return e.remote; }))
                         for (const WorldEntry& e : setup_.entries) pr.box_places.push_back(std::max(e.grid_place, 0)); // (an online race's)
                     pit_asked_.assign(setup_.entries.size(), 0);
+                    left_pits_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
                     open_pit_scene();
@@ -975,6 +979,7 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     } else sim_->step(inputs, setup_.rate.length());
     if (field_ && session_) taken_ = std::move(driven); // (the drivers' decisions written in)
     else taken_.assign(inputs.begin(), inputs.end());
+    std::fill(left_pits_.begin(), left_pits_.end(), u8(0));
     if (!hold && pits_ && session_) pits_->after(*session_, *field_);
     // (an online race: the pace and shift factor its drivers gave the player's car for the step, for the others)
     if (service_on_ && session_ && !hold && service_.size() < 256)
