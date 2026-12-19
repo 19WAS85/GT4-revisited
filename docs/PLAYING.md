@@ -110,7 +110,8 @@ throttle. Without a clutch binding, and in replays, the display is unchanged.
 Menus on a keyboard: arrows move, Enter (or W) is Cross, Escape and Backspace Triangle, Space Circle, S Square,
 Q and E L1 and R1, Z and C L2 and R2, P Start, Tab Select. On the name entry a keyboard types: each letter presses the
 page's own key (the game's capital and small letters as its keyboard gives them), Backspace deletes, Enter is the page's
-Enter; its keys can also be chosen with the arrows, or tapped on a phone (whose own keyboard stays closed). F11 switches full screen (remembered), F12 saves a screenshot in `screenshots/` in the data folder. The
+Enter; its keys can also be chosen with the arrows, or tapped on a phone (whose own keyboard stays closed). The app's own text fields (an event's
+title, a race's or a camera's name) open a keyboard that the pad, the mouse or a finger types on; a real keyboard types in them too. F11 switches full screen (remembered), F12 saves a screenshot in `screenshots/` in the data folder. The
 mouse's arrow goes after two seconds without it.
 
 **The game's own Options** work as the console's, but for the controller pages: the button configurations (every pad's and
