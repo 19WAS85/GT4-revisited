@@ -3,6 +3,7 @@
 #include "gt4r/sim/rules_drive.h"
 
 #include "gt4r/sim/program.h"
+#include "gt4r/sim/step_rate.h"
 #include "sim/exact/tick.h"
 
 namespace gt4r::sim::rules {
@@ -193,6 +194,7 @@ F awd5_gain(const ex::Car& c, const DrivelineBlock& d, F tg, F ff, F fr, const e
 
 // 0x36C098: the kick-down level (pedal styles 2): the throttle pedal in three steps, changed after a hold.
 void kickdown_level(ex::Car& c) {
+    const StepRate rate = StepRate::current();
     s32 level = -1;
     if (!(c.throttle_pedal <= k0)) level = gt3r::ee::to_int((kOne - c.throttle_pedal) * F::raw(0x40400000));
     if (c.brake_pedal == kOne) level = 0;
@@ -203,8 +205,8 @@ void kickdown_level(ex::Car& c) {
         return;
     }
     c.kickdown_count = u8(c.kickdown_count + 1);
-    if (c.kickdown_count < (level < cur ? 13 : 61)) return;
-    c.kickdown_timer = 60;
+    if (c.kickdown_count < (level < cur ? rate.steps(13, 11) : rate.steps(61, 51))) return;
+    c.kickdown_timer = rate.steps(60, 50);
     c.kickdown_count = 0;
     c.kickdown = u8(level < cur ? cur - 1 : cur + 1);
 }
@@ -242,11 +244,11 @@ int shift_auto(ex::Car& c, const DriveExtra& x, const WheelLayout& l, const Tire
         if (c.shift_req != 0) return -1;
     } else if (t.gears.mode == 2) {
         if (c.shift_req > 0 && g < d.gears) {
-            c.shift_lockout = 1, c.antihunt = 240;
+            c.shift_lockout = 1, c.antihunt = StepRate::current().steps(240, 200);
             return g + 1;
         }
         if (c.shift_req < 0 && !(g < 2)) {
-            c.antihunt = 240, c.shift_lockout = 1;
+            c.antihunt = StepRate::current().steps(240, 200), c.shift_lockout = 1;
             return g - 1;
         }
         if (c.antihunt != 0) return -1;
@@ -952,7 +954,7 @@ void engine_speed(ex::Car& c, DriveExtra& x, const WheelLayout& l, const DriveTa
             }
             if (lock) {
                 c.clutch = 1;
-                c.shift_lockout = 12;
+                c.shift_lockout = StepRate::current().steps(12, 10);
                 c.omega = ws;
                 w = ws;
                 s = 1;

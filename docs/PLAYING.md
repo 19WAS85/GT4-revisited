@@ -110,7 +110,8 @@ throttle. Without a clutch binding, and in replays, the display is unchanged.
 Menus on a keyboard: arrows move, Enter (or W) is Cross, Escape and Backspace Triangle, Space Circle, S Square,
 Q and E L1 and R1, Z and C L2 and R2, P Start, Tab Select. On the name entry a keyboard types: each letter presses the
 page's own key (the game's capital and small letters as its keyboard gives them), Backspace deletes, Enter is the page's
-Enter; its keys can also be chosen with the arrows, or tapped on a phone (whose own keyboard stays closed). F11 switches full screen (remembered), F12 saves a screenshot in `screenshots/` in the data folder. The
+Enter; its keys can also be chosen with the arrows, or tapped on a phone (whose own keyboard stays closed). The app's own text fields (an event's
+title, a race's or a camera's name) open a keyboard that the pad, the mouse or a finger types on; a real keyboard types in them too. F11 switches full screen (remembered), F12 saves a screenshot in `screenshots/` in the data folder. The
 mouse's arrow goes after two seconds without it.
 
 **The game's own Options** work as the console's, but for the controller pages: the button configurations (every pad's and
@@ -259,6 +260,7 @@ source = yours           ; game | yours | both (unset: yours, the game's until a
 next_race = next         ; next | same
 show_song = on           ; on | off (the song on the race's pause, L1 / R1 there)
 race_song =              ; the song the last race ended on (disc:<piece> or yours:<id>)
+list_position = 0        ; the place the game's music list has come to (written by the game; Quick race goes on from it)
 [saves]
 folder =                 ; empty: the data folder (Android: a picked folder's content:// tree URI)
 [game]
@@ -382,6 +384,8 @@ price = 31500                ; credits (the donor's when left out)
 category = tuning            ; normal | racing | tuning | concept
 donor = impreza_wrx_sti_00   ; needed: every part the file leaves out is the donor's (gt4tool car <disc> lists the labels)
 model = rx8_03               ; optional: another car of the disc whose body and paints it has (else the donor's)
+engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/supercharger/intercooler upgrades
+                             ;   the shop sells; the parts as sold stay the donor's
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 [body]
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
@@ -407,6 +411,12 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
                              ;   of day), each falling back to the others; lower_mm = moves it down
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
+exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
+wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
+; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
+; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
+; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
+; Without that variant the default body and its poses are used in both cases.
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
 reflection = 1
@@ -418,9 +428,23 @@ Carmine Red = #9B1B24
 [opponent]
 races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may be drawn among (gt4tool ai <disc> events
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
-[raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, SUSPENSION, CHASSIS, RACINGMODIFY, DRIVETRAIN,
-0x1D = 120                   ;   GEAR, ENGINE, FRONTTIRE or REARTIRE (docs/formats/database.md): 0x30:u16 = 1000
+[raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
+0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
+                             ;   its stock rows; [raw.<TABLE>.all] the shop's parts too, [raw.<TABLE>.<n>] one of
+                             ;   them (0 the stock part, then the rest in the disc's order):
+                             ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
+`[car] allow_wing = no` blocks replacement (for example, a spoiler baked into the body) and `yes` permits it, in any
+category. For a road car with a removable spoiler, put the original spoiler only in the default body and model the
+stays from the boot surface to the `wing` mount in `wing_body`.
+The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
+
+Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
+Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
+minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
+type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
 The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
 is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
@@ -546,6 +570,7 @@ base = autumn               ; the course it starts from: a course of the disc (g
                             ;   or a file of the mod (a course file, or a .glb gt4tool course-glb wrote); without a base
                             ;   the mod's own course file, files/crs/<label> (with files/crs/<label>.ad)
 surface = tarmac            ; tarmac | dirt | snow: the tires the course asks for (else the base's)
+cars = 6                    ; the most cars in a race on it, yours included, 1 to 6 (else the base's; 6 without a base)
 [parts]                     ; in this order, each from a course of the disc or a file of the mod
 sky = tsukuba_wet           ; scenery, reflection_scenery, road_reflection, after_cars, sky, backdrop, smoke, road,
                             ;   billboards, environment, ambience, effects (docs/formats/course.md "Course recipes")
@@ -562,7 +587,7 @@ where they were). A course .glb's "scenery" layer replaced by a model made in a 
 made in a 3D program"). A part is the group of sections that only work together: the road part is the road with its walls, start grid and
 checkpoints, the drivers' lines (the drivers' file), the map, the replay cameras and the cones. A file part takes only the
 part's sections of the file. The course's row in the database is its base's (a course of the disc), else the disc's first,
-with the surface the recipe gives. A recipe that names only its base gives that course's files byte for byte;
+with the surface and the most cars the recipe gives. A recipe that names only its base gives that course's files byte for byte;
 `gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
 the log, and its course is left out of the lists.
 
@@ -578,7 +603,7 @@ darkness = 0.35             ; 0..1: the share of light taken from the picture (a
 The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
 of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
 
-, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
+**Your music.** MP3, FLAC, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
 depth; on Android the Files app shows it as *GT4 Revisited > music*) play as race songs. Settings > Audio > *Race songs*:
 the game's music list (the jukebox's, on Gran Turismo mode's map), *Your songs*, or *Both, mixed* (shuffled, each song
 drawn from both lists by how many each has left in its round; in order, one of each in turn). The order or shuffle is the
@@ -964,7 +989,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   the save folder's documents and the user data folder in the Files app are the shared engine's Java, compiled from the
   submodule; the app is ours (`GT4Activity`, the manifest, `org.gt4revisited.gt4r`). The on-screen touch controls are the
   shared engine's (`input/touch_controls`, `app/screen_touch_overlay`): its D-pad and buttons over the game's menus and pauses,
-  its driving controls while the player drives (`Screen::touch_layout`); the title's hint is a button there. Ours: NOS above
+  its driving controls while the player drives, the D-pad and buttons again while the PIT STOP menu is up and while the car is refueled (the button stops it) (`Screen::touch_layout`); the title's hint is a button there. Ours: NOS above
   shift down while the player's own car has nitrous (its meter shown), held the nitrous (`Screen::touch_nitrous`, the engine's
   extra button for kNitrousControl, `[touch] drive.extra`; always shown in the layout editor); a racing line button and, under
   it, a ghost button at the edge over the steering, which show or hide a test's driving line and the best lap's ghost, each only

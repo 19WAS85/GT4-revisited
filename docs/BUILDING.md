@@ -446,20 +446,28 @@ together: a new save folder is added at the end of the list, and a moved one kee
 
 ### Nightly builds
 
-Every day at 08:47 UTC the workflow (jobs `nightly` and `nightly-release`) packages `master` for
-testers as the prerelease **nightly** (`https://github.com/<owner>/<repository>/releases/tag/nightly`).
+Every day the workflow (jobs `nightly` and `nightly-release`) packages `master` for testers as the
+prerelease **nightly** (`https://github.com/<owner>/<repository>/releases/tag/nightly`).
 Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at once.
 
-- **Which commit.** `master`'s newest commit, whether or not its push run has passed (the nightly
-  run builds packages only; its tests run in the push run). A nightly is made whenever something
-  merged since the last one; a night when the nightly already holds that commit builds nothing.
+- **When.** Scheduled starts at 08:17, 09:47 and 11:17 UTC, because GitHub starts scheduled runs
+  late, or skips them, when it is busy. The first that runs makes the day's nightly; the later ones
+  do nothing, unless it failed, when they try again. A run still going after 75 minutes is stuck:
+  the next start cancels it and builds instead. The package jobs stop after 60 minutes.
+- **Which commit.** `master`'s newest commit when the run starts, whether or not its push run has
+  passed (the nightly run builds packages only; its tests run in the push run). A nightly is made
+  whenever something merged since the last one; a day when the nightly already holds that commit
+  builds nothing.
+- **Failures.** A failed nightly opens the issue "Nightly build failed" (or comments on it); the next
+  nightly made closes it.
 - **Version.** `CMakeLists.txt`'s x.y.z, with the patch one higher once `vx.y.z` is tagged, plus
   `-nightly.YYYYMMDD`: after 0.1.2 is released, 0.1.3-nightly.20261201
   (`tools/release/nightly-version.sh` sets it in the CI checkout; never committed). The app, its
   log and the APK's versionName show it. The APK's version code is that x.y.z's, so a nightly APK
   installs over the release before it, and the release of its x.y.z installs over it.
 - **Files.** The packages under the releases' stable names, `SHA256SUMS` and attestations,
-  replaced only when every package job passed (a failure keeps the previous nightly whole). The tag
+  replaced only when every package job passed (a failure keeps the previous nightly whole). The
+  release is made again each time (same tag, same links), so its date is the build's. The tag
   `nightly` moves to the nightly's commit. Direct links: `.../releases/download/nightly/<name>`. The
   package jobs pass their files on as artifacts kept two days. The notes list the commits since the
   newest release.

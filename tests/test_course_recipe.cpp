@@ -264,6 +264,9 @@ TEST(disc_course_recipe_mod) {
     write("courses/muddy.ini", "[course]\nsurface = dirt\nbase = autumn\n[conditions]\nroad = wet\n");
     write("courses/storm.ini", "[course]\nbase = tsukuba\n[conditions]\nroad = wet\nlike = tsukuba_wet\n[weather]\nrain = heavy\nlightning = on\ndarkness = 0.25\n");
     write("courses/bad_storm.ini", "[course]\nbase = tsukuba\n[weather]\nrain = buckets\n");
+    write("courses/duel.ini", "[course]\nbase = tsukuba\ncars = 2\n");
+    write("courses/crowd.ini", "[course]\nbase = tsukuba\ncars = 7\n"); // more than a race holds
+    write("courses/own_file.ini", "[course]\nname = Own file\n");        // (no base: files/crs/own_file)
     auto vfs = std::make_shared<gt3r::Vfs>(&disc->volume());
     vfs->set_course_recipes(course::mod_course_recipes(&disc->volume()));
     vfs->scan_mods(mods.generic_string(), nullptr);
@@ -279,7 +282,7 @@ TEST(disc_course_recipe_mod) {
         [vfs](const std::string& p) { return vfs->read(p); }, [vfs](const std::string& dir) { return vfs->list_dir(dir); }, "american");
     std::map<std::string, const db::SpecDb::ModCourse*> listed;
     for (const db::SpecDb::ModCourse& c : sdb.mod_courses()) listed[c.label] = &c;
-    CHECK(listed.size() == 8);
+    CHECK(listed.size() == 11);
     // A course's [weather] (the shared engine's course_weather.h) is kept by the database, not in the course file.
     CHECK(listed["storm"]->id && listed["storm"]->weather.rain == 1.0f && listed["storm"]->weather.lightning && listed["storm"]->weather.darkness == 0.25f);
     CHECK(!listed["bad_storm"]->id && !listed["bad_storm"]->error.empty());
@@ -299,6 +302,9 @@ TEST(disc_course_recipe_mod) {
     CHECK(row("autumn_wet").size() > 0x10 && row("autumn_wet")[0x10] == 1);
     CHECK(row("tsukuba_snow")[0x10] == 3);
     CHECK(row("tsukuba_wet_too")[0x10] == row("tsukuba_wet")[0x10] && row("tsukuba_wet")[0x10] == 1 && row("tsukuba")[0x10] == 0);
+    // The most cars on it: its own, its base's, 6 without a base.
+    CHECK(row("duel").size() > 0x11 && row("duel")[0x11] == 2 && row("tsukuba_snow")[0x11] == row("tsukuba")[0x11]);
+    CHECK(!listed["crowd"]->id && !listed["crowd"]->error.empty() && row("own_file")[0x11] == 6);
     // The rest of the row is the base's.
     const ByteSpan a = row("autumn"), aw = row("autumn_wet");
     for (size_t o = 0; o < a.size(); ++o)

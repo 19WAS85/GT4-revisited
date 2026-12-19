@@ -156,6 +156,10 @@ std::string user_data_dir() {
 bool App::init(int argc, char** argv) {
     SDL_SetAppMetadata(kAppName, GT4R_VERSION, kAppId);
     name_the_engine();
+    // The device test's copy keeps a log of its own (gt4r-device-test.log; the game's stays as it is).
+    bool device_test = false;
+    for (int i = 1; i < argc; ++i) device_test = device_test || std::string_view(argv[i]) == "--device-test";
+    if (device_test) gt3r::set_app_identity({kAppName, GT4R_VERSION, "gt4r-device-test"});
     // The log file first, so that it has everything after it: gt4r.log in the data folder (app_identity.h), the session before
     // in gt4r.prev.log, and why the game closed when it did not close by itself.
     {
@@ -170,7 +174,7 @@ bool App::init(int argc, char** argv) {
     // there sets a variable the run reads.
     std::vector<std::string> arg_list(argv, argv + argc);
     std::vector<char*> arg_ptrs;
-    if (mobile)
+    if (mobile && !device_test) // (the device test's copy: its own arguments only)
         if (const std::optional<Bytes> extra = gt3r::read_host_file(user_data_dir() + "args.txt")) {
             for (std::string_view line : gt3r::split(std::string_view(reinterpret_cast<const char*>(extra->data()), extra->size()), '\n'))
                 if (const std::string_view a = gt3r::trim(line); !a.empty()) arg_list.emplace_back(a);
@@ -189,6 +193,7 @@ bool App::init(int argc, char** argv) {
         }
     for (std::string& a : arg_list) arg_ptrs.push_back(a.data());
     argc = int(arg_ptrs.size()), argv = arg_ptrs.data();
+    device_test = device_test_args(arg_list); // (app/device_test.cpp: its scene in GT4R_RACE, before the run's mode is read)
 #ifdef SDL_PLATFORM_WINDOWS
     // Xbox pads through SDL's RAWINPUT driver, for their impulse triggers, unless [input] xbox_driver = xinput: SDL takes it
     // as it starts its joysticks.
@@ -213,6 +218,7 @@ bool App::init(int argc, char** argv) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         LOG_INFO("No window, no sound, no real input (--visible shows a scripted run)");
     }
+    if (device_test) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy"); // the benchmark's copy is silent (a phone's too)
 #ifdef SDL_PLATFORM_ANDROID
     // Logitech wheels' force feedback (G29 in PS3 mode, G27, G25, Driving Force GT): Android plays none for them, so SDL's Logitech
     // driver talks to the wheel over USB itself (the player is asked to allow it; refused, the wheel steers without it).
@@ -228,7 +234,14 @@ bool App::init(int argc, char** argv) {
     }
     if (const char* driver = SDL_GetCurrentAudioDriver()) LOG_INFO("Sound: SDL's %s driver", driver); // ("dummy": none)
     scripted_ = run_.scripted;
-    if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
+    // (the device test's copy: Esc and Android's back button stop it)
+    if (device_test)
+        SDL_SetEventFilter([](void*, SDL_Event* e) {
+            const bool stop = e->type == SDL_EVENT_KEY_DOWN && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_AC_BACK);
+            if (stop) e->key.scancode = SDL_SCANCODE_AC_BACK;
+            return stop || !settings::is_real_input(e->type);
+        }, nullptr);
+    else if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
     SDL_CreateDirectory(mods_dir().c_str());
@@ -270,7 +283,7 @@ bool App::init(int argc, char** argv) {
     gt3r::render::GpuOptions gpu;
     gpu.msaa = video_.msaa, gpu.anisotropy = video_.anisotropy, gpu.texture_compression = video_.texture_compression;
     gpu.scenery_sort = gt3r::render::scenery_sort_on(video_.scenery_sort, gt3r::platform::is_mobile());
-    gpu.vsync = video_.vsync && !run_.windowless;
+    gpu.vsync = video_.vsync && !run_.windowless && !device_test;
     gpu.gles = video_.gpu == settings::Gpu::Gles || video_.gpu == settings::Gpu::GlesDriver;
     // The Vulkan pipelines built in one run, kept for the next (the Android build's SDL, android/fetch-sdl.sh; other builds' SDL
     // ignores it).
@@ -297,6 +310,12 @@ bool App::init(int argc, char** argv) {
 #endif
     if (gpu_) {
         renderer_ = gpu_->renderer2d();
+        // The device test's result for this GPU (app/device_test.cpp): its MSAA where the player chose none, before any
+        // pipeline is built.
+        device_text_ = gpu_->device_text();
+        load_device_result();
+        if (!device_test && msaa() != gpu_->msaa()) gpu_->set_msaa(msaa());
+        if (device_test) device_test_setup();
         gpu_->warm_pipelines();
         gt4_pipelines_.start(*gpu_);
         prepare_rendering_passes();
@@ -358,6 +377,7 @@ bool App::init(int argc, char** argv) {
         else if (a == "--sweep" && has_value) sweep_ = argv[++i];
         else if (a == "--sweep-out" && has_value) sweep_out_ = argv[++i];
         else if (a == "--pace" && has_value) ++i; // (run_)
+        else if ((a == "--device-test" || a == "--device-test-size" || a == "--device-test-at") && has_value) ++i; // (device_test_args)
         else if (a == "--env" && has_value) ++i;  // (args.txt's, taken above)
         else if (a == "--keys" && has_value) {
             // "@<file>" among the keys: the keys of that file there (files may name files).
@@ -379,6 +399,12 @@ bool App::init(int argc, char** argv) {
     if (recorder_) apply_sound(); // (no music in a recording)
     if (disc_path.empty()) disc_path = config_.get("game", "disc").value_or("");
     if (!disc_path.empty()) last_error_ = open_disc(disc_path);
+    if (device_test) { // the test's copy: its scene only
+        if (disc_ && gpu_) device_test_scene(), push(make_race_screen(*this));
+        else LOG_WARN("Device test: no disc or no 3D renderer"), quit_ = true;
+        last_ticks_ = start_ticks_ = SDL_GetTicksNS();
+        return true;
+    }
     if (disc_) {
         push(make_hub_screen());
         if (!sweep_.empty()) push(make_sweep_screen(sweep_, sweep_out_.empty() ? std::string("sweep") : sweep_out_));
@@ -423,6 +449,8 @@ bool App::init(int argc, char** argv) {
     const char* dc = SDL_getenv("GT4R_DISCORD");
     updates().startup(*this, !scripted_ || (uc && *uc == '1'));
     discord_status().startup(*this, !scripted_ || (dc && *dc == '1'));
+    // GT4R_DEVICE_TEST=1 (checks): the device test starts with the game, as Settings' button starts it.
+    if (const char* t = SDL_getenv("GT4R_DEVICE_TEST"); t && *t == '1') start_device_test();
     last_ticks_ = start_ticks_ = SDL_GetTicksNS();
     return true;
 }
@@ -454,8 +482,8 @@ std::string App::open_disc(const std::string& path) {
     // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
     // their destruction waits for.
     gt3r::flight_recorder::record("screen", "clear (another disc)");
-    screens_.clear();
-    pending_.clear();
+    gt3r::clear_screens(pending_); // (above the stack's: first)
+    gt3r::clear_screens(screens_);
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
@@ -518,6 +546,7 @@ db::SpecDb* App::db() {
 }
 
 void App::save_config() {
+    if (device_testing()) return; // (the test's copy changes settings for its samples only)
     if (!config_.save(config_path_)) LOG_WARN("Could not save %s", config_path_.c_str());
 }
 
@@ -696,6 +725,7 @@ SDL_AppResult App::iterate() {
     if (xr_dt_ > 0) dt = std::min(xr_dt_, 0.1);
 #endif
     idle_cursor(now);
+    poll_device_test();
     if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
     fps_last_ = now;
     if (fps_time_ >= 0.5) fps_shown_ = fps_frames_ / fps_time_, fps_frames_ = 0, fps_time_ = 0;
@@ -736,6 +766,7 @@ SDL_AppResult App::iterate() {
     // (the song a run ended on, for the next run's [music] next_race = same, and the next start's)
     if (const std::string last = music_.last_song().text(); !last.empty() && last != config_.get("music", "race_song").value_or("")) {
         config_.set("music", "race_song", last);
+        config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
@@ -746,11 +777,12 @@ SDL_AppResult App::iterate() {
         if (const bool row = top && !modal && top->touch_top_row(); row != touch_top_row_) place_touch_top(row);
         touch_.controls().set_extra_button(!modal && top && top->touch_nitrous() ? int(input::kNitrousControl) : -1, "NOS");
         touch_.controls().set_switches(!modal && top ? top->touch_switches() : gt3r::TouchSwitches{});
-        touch_.update(dt, modal || !top ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
+        touch_.update(dt, modal || !top || device_testing() ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
     }
     gt3r::PadState scripted = scripted_keys();
     if (back_pressed_) { // (Android's back button, this frame only)
         back_pressed_ = false;
+        if (device_testing()) quit_ = true; // (shutdown says the test was stopped)
         const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
         const PadButton b = !modal && top && top->back_is_start() ? PadButton::Start : PadButton::Triangle;
         scripted.buttons |= u16(1u << unsigned(b)), scripted.pressure[size_t(b)] = 255;
@@ -878,8 +910,10 @@ SDL_AppResult App::iterate() {
     }
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 before_present = SDL_GetTicksNS();
-    if (!run_.windowless) SDL_RenderPresent(renderer_);
-    else {
+    // (The device test's copy: its frames overlap as the game's, their GPU times from fences (GpuContext::time_frames); without
+    // them (OpenGL ES) it reads each frame back before showing it, a phone's too, the wait the GPU's time.)
+    const bool read_back = run_.windowless || (device_testing() && !(gpu_ && gpu_->timing_frames()));
+    if (read_back) {
         // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
         // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
         // game's picture whatever its shape; a viewport without it has all of itself read.)
@@ -890,7 +924,12 @@ SDL_AppResult App::iterate() {
         SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
         gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
     }
+    if (!run_.windowless) SDL_RenderPresent(renderer_);
     if (gpu_) gpu_->frame_presented();
+    if (device_testing()) {
+        device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
+        device_test_scale(wall_ms, double(SDL_GetTicksNS() - before_present) / 1e6);
+    }
 #if GT3R_XR
     if (xr_) xr_->end_frame(); // (the canvases to the headset)
 #endif
@@ -1062,9 +1101,12 @@ void App::write_stats(double frame_ms) {
 void App::shutdown() {
     gt3r::flight_recorder::record("app", "shutdown");
     discord_status().shutdown(); // clears the Discord status
+    // The device test's copy ended before its result (the player closed it): a stop, not a failure.
+    if (device_runner_ && !device_runner_->done()) device_runner_->stop();
     recorder_.reset(); // (the video and its sound closed)
-    screens_.clear(); // (screens stop their streams before the audio and the disc go)
-    pending_.clear();
+    // Screens stop their streams before the audio and the disc go, the top one first: a race reads the menus below it.
+    gt3r::clear_screens(pending_);
+    gt3r::clear_screens(screens_);
     course_ahead_.forget();
     music_.library().cancel(); // (a scan's and the measuring's threads)
     forget_disc_music();

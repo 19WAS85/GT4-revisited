@@ -5,6 +5,7 @@
 #include "base/ee_math.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/record.h"
+#include "gt4r/sim/step_rate.h"
 #include "sim/exact/build_math.h"
 #include "sim/exact/tick.h"
 
@@ -38,7 +39,7 @@ const F kSteerUnit = F::raw(0x40747648);     // 12 / pi
 const F kComputerView = F::raw(0x3F2AACD9);  // 0.6667
 const F kWheelView = F::raw(0x3F8E38E3);     // 1.1111
 const F kWheel6View = F::raw(0x40A00000);    // 5
-const F kSixty = F::raw(0x42700000), kHundred = F::raw(0x42C80000), kNineHundred = F::raw(0x44610000), k4096 = F::raw(0x45800000);
+const F kHundred = F::raw(0x42C80000), kNineHundred = F::raw(0x44610000), k4096 = F::raw(0x45800000);
 const F kThree = F::raw(0x40400000), kFour = F::raw(0x40800000), kEight = F::raw(0x41000000);
 const F kThousandth = F::raw(0x3A83126E);
 
@@ -150,7 +151,7 @@ PadTables pad_tables(const Program& program, u8 course_road) {
     auto w = [&](u32 a) { return F::raw(program.w(a)); };
     // 0x620270 ..: 100 / (60 b), at most 1
     for (u32 k = 0; k < 6; ++k) {
-        const F r = kHundred / (f_of(b(0x14 + k)) * kSixty);
+        const F r = kHundred / (f_of(b(0x14 + k)) * StepRate::current().a_second());
         t.ramp[k] = kOne < r ? kOne : r;
     }
     t.analog_jump = f_of(b(0x04)) * kHundredth;
@@ -821,7 +822,7 @@ void pit_answer(ex::Car& c, sim::Extra& x, const PadFrame& f) {
         const u16 a = flags;
         if (!(a & 0x100)) return;
         flags = u16(a ^ 0x100);
-        if ((flags & 0xC0) == 0) c.hold = 90;
+        if ((flags & 0xC0) == 0) c.hold = StepRate::current().steps<u16>(90, 75);
     }
 }
 
@@ -882,7 +883,7 @@ void driver_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTabl
     // (not a ghost: the conductor's virtual 25, nothing in a single player's race)
     // the nitrous
     if (f.nitrous != 0 && c.driver_kind == 0 && k0 < x.drive.fuel.nitrous_share && k0 < x.drive.fuel.nitrous_left) {
-        x.drive.fuel.nitrous_steps = 6;
+        x.drive.fuel.nitrous_steps = StepRate::current().steps(6, 5);
         c.torque_wot = c.torque_wot * (x.drive.fuel.nitrous_share + kOne);
     }
     c.full_throttle = 1;

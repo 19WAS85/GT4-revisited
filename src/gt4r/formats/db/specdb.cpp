@@ -11,6 +11,7 @@
 #include "base/log.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstring>
 
 namespace gt4r::db {
@@ -642,13 +643,23 @@ void SpecDb::read_mod_courses(std::string_view list) {
             const std::optional<u8> surface = course::mod_course_surface(*ini);
             // The row: its base's (a disc course by its label), else the disc's first.
             ByteSpan row = disc_rows->row_at(0);
+            bool has_base = false; // a course of the disc
             if (const std::optional<std::string> base = ini->get("course", "base"); base && !gt3r::course::recipe_value_is_file(*base)) {
                 const std::optional<u32> id = disc_labels->id(*base);
                 if (!id) throw FormatError("base: there is no course '" + *base + "'");
-                row = disc_rows->row(*id);
+                row = disc_rows->row(*id), has_base = true;
             }
             Bytes r(row.begin(), row.end());
             if (surface && r.size() > 0x10) r[0x10] = *surface;
+            // The most cars on it (+0x11), the player's included: its own, else its base course's; 6 without one.
+            if (r.size() > 0x11) {
+                if (const std::optional<std::string> n = ini->get("course", "cars")) {
+                    int cars = 0;
+                    const auto [end_at, ec] = std::from_chars(n->data(), n->data() + n->size(), cars);
+                    if (ec != std::errc() || end_at != n->data() + n->size() || cars < 1 || cars > 6) throw FormatError("cars: 1 to 6, not '" + *n + "'");
+                    r[0x11] = u8(cars);
+                } else if (!has_base) r[0x11] = 6;
+            }
             c.id = next++;
             mod_course_rows_.emplace_back(c.id, std::move(r));
         } catch (const std::exception& e) {
