@@ -380,6 +380,8 @@ price = 31500                ; credits (the donor's when left out)
 category = tuning            ; normal | racing | tuning | concept
 donor = impreza_wrx_sti_00   ; needed: every part the file leaves out is the donor's (gt4tool car <disc> lists the labels)
 model = rx8_03               ; optional: another car of the disc whose body and paints it has (else the donor's)
+engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/supercharger/intercooler upgrades
+                             ;   the shop sells; the parts as sold stay the donor's
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 [body]
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
@@ -405,6 +407,12 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
                              ;   of day), each falling back to the others; lower_mm = moves it down
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
+exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
+wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
+; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
+; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
+; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
+; Without that variant the default body and its poses are used in both cases.
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
 reflection = 1
@@ -416,9 +424,23 @@ Carmine Red = #9B1B24
 [opponent]
 races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may be drawn among (gt4tool ai <disc> events
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
-[raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, SUSPENSION, CHASSIS, RACINGMODIFY, DRIVETRAIN,
-0x1D = 120                   ;   GEAR, ENGINE, FRONTTIRE or REARTIRE (docs/formats/database.md): 0x30:u16 = 1000
+[raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
+0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
+                             ;   its stock rows; [raw.<TABLE>.all] the shop's parts too, [raw.<TABLE>.<n>] one of
+                             ;   them (0 the stock part, then the rest in the disc's order):
+                             ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
+`[car] allow_wing = no` blocks replacement (for example, a spoiler baked into the body) and `yes` permits it, in any
+category. For a road car with a removable spoiler, put the original spoiler only in the default body and model the
+stays from the boot surface to the `wing` mount in `wing_body`.
+The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
+
+Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
+Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
+minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
+type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
 The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
 is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
