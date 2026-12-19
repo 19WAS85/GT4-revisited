@@ -25,6 +25,7 @@
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
+#include "gt4r/sim/step_rate.h"
 
 #include <array>
 #include <future>
@@ -91,6 +92,7 @@ struct WorldSetup {
     // An online race's rules (a battle's conductor sets them in place of the event's: net/lan_rules.h): the tire damage (-1: no
     // such race) and the boost.
     int lan_wear = -1, lan_boost = 0;
+    sim::StepRate rate; // its steps a second: 60, or the 50 of Europe's own recordings (sim/step_rate.h)
     int laps = 0;       // the race's laps (the pit stops' last lap; 0 a run without an end)
     int players = 1;    // the first cars are players' (two in the two-player battle), the others the computer's
     bool split_screen = false; // the two-player battle on one screen (its convertibles keep their tops up: race::open_body)
@@ -147,6 +149,9 @@ public:
     // The entries' cars as a demonstration's file enters them (each its equipment, grid place, gearbox and
     // aids; sim/ai/demo_driver.h), or back as set up (empty); the world starts again.
     void set_entry_overrides(std::vector<std::optional<WorldEntry>> overrides);
+    // The race's steps a second, from its next restart (a recording's).
+    void set_step_rate(sim::StepRate rate) { setup_.rate = rate; }
+    sim::StepRate step_rate() const { return setup_.rate; }
     // An entry's condition block from the next restart (a garage car's, as the last run left it: each run of a sequence
     // starts from the riding car's, 0x10F948).
     void set_condition(size_t entry, const std::optional<std::array<u8, 0x20>>& c);

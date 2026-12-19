@@ -764,6 +764,7 @@ SDL_AppResult App::iterate() {
     // (the song a run ended on, for the next run's [music] next_race = same, and the next start's)
     if (const std::string last = music_.last_song().text(); !last.empty() && last != config_.get("music", "race_song").value_or("")) {
         config_.set("music", "race_song", last);
+        config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());

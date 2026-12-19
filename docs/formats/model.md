@@ -1012,4 +1012,4 @@ A `VARIATION<language>` row (52 bytes; a car's rows share the id that its
 
 Checked on the R34 (`niss0021`: 7 paints) and the MX-5 (`mazd0039`: 4): the palettes of Pat0
 paint (number - 1) average to the row's chip (R34 paint 2: chip 18 23 62, the blue).
-❓ How a race picks an opponent's paint (`ENEMY_CARS`) has not been read.
+How a race picks an opponent's paint: [specs/ai.md](../specs/ai.md) "Who races", **The paint**.

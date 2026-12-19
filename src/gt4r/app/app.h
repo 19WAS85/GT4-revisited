@@ -560,6 +560,9 @@ using ModelLoader = std::function<gt3r::scene::Model(App& app, size_t index)>;
 std::unique_ptr<Screen> make_model_viewer(std::string title, std::vector<std::string> items, ModelLoader load);
 // Drive: a car on a course (screen_race.cpp). Throws FormatError when the disc's lists are not read.
 std::unique_ptr<Screen> make_race_screen(App& app);
+namespace audio {
+class RacePlaylist;
+}
 // The same for a race already chosen (the menus' request): no lists, and leaving it returns to
 // the screen below.
 namespace menu {
@@ -587,6 +590,9 @@ struct RaceStart {
     // game's options (menu::GameState::options; empty: a new game's).
     std::shared_ptr<const net::OnlineRace> online;
     std::map<std::string, std::variant<s32, float, std::string>> options;
+    // The races' music of a race without `menus` (an online race: the game's play list, which the lobby takes back after it);
+    // null: a new game's, from where the last race left it.
+    std::shared_ptr<audio::RacePlaylist> playlist;
     // Each entry's start place (0 the front) by the entry's number, 0 the player's (Quick race's custom race); empty: the race's own.
     std::vector<int> grid_slots;
 };

@@ -16,10 +16,10 @@
 #include "gt4r/menu/app_button.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/keyboard_typing.h"
-#include "app/text_keyboard.h"
 #include "gt4r/menu/game_network.h"
 #include "gt4r/menu/no_card.h"
 #include "gt4r/app/menu_page_drawer.h"
+#include "gt4r/app/text_field.h"
 #include "gt4r/app/logger_face.h"
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/menu_pointer.h"
@@ -1195,8 +1195,8 @@ private:
     bool button_shown_ = false;
     Uint64 button_time_ = 0, button_fade_time_ = 0;
     float button_lit_ = 0;
-    // Typing on the page's own keyboard: SDL's text input on while the page has one (the engine's start_text_input with the
-    // game's keyboard: the system's screen keyboard stays closed), the letters and the typing keys held.
+    // Typing on the page's own keyboard: SDL's text input on while the page has one (start_typing: the system's screen
+    // keyboard stays closed), the letters and the typing keys held.
     menu::KeyboardTyping typing_;
     bool typing_on_ = false;
     SDL_Window* typing_window_ = nullptr;
@@ -1206,12 +1206,7 @@ private:
         if (want == typing_on_) return;
         if (!want) return typing_stop();
         typing_window_ = SDL_GetRenderWindow(app.renderer());
-#if defined(SDL_PLATFORM_IOS)
-        // (iOS opens its screen keyboard with any text input, whatever the hint: only with a keyboard connected, whose keys
-        // then type; without one the game's keyboard is tapped and the system's stays closed, as on Android)
-        if (SDL_HasKeyboard())
-#endif
-            gt3r::start_text_input(typing_window_, true);
+        start_typing(typing_window_);
         typing_on_ = true;
     }
     void typing_stop() {
