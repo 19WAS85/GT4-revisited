@@ -13,6 +13,7 @@
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_flow.h"
+#include "gt4r/sim/step_rate.h"
 
 #include <array>
 #include <optional>
@@ -144,6 +145,7 @@ private:
     PitLine line_;
     PitHooks hooks_;
     PitRace race_;
+    StepRate rate_ = StepRate::current(); // (the race's, as it was set up)
     bool japan_ = false; // SCPS-17001 v1.05's program
     std::vector<PitCar> cars_;
     std::vector<F> last_d_;

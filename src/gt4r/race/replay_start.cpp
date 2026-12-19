@@ -4,7 +4,7 @@
 
 namespace gt4r::race {
 
-ReplayStart replay_start(ByteSpan log, Conductor conductor, float start_speed, int start_kind) {
+ReplayStart replay_start(ByteSpan log, Conductor conductor, float start_speed, int start_kind, int hz) {
     constexpr int kPitStart = 6, kFreeRun = 3; // (WorldEntry::start_kind: a free practice's, a free run's)
     ReplayStart s;
     const bool moving = start_speed > 0 && start_kind != kPitStart;
@@ -19,10 +19,10 @@ ReplayStart replay_start(ByteSpan log, Conductor conductor, float start_speed, i
             if (first.hold) {
                 // (The step's count is the one after it: the whole hold less one.)
                 const int hold = int(first.hold_left) + 1;
-                s.type = hold == start_hold_steps(StartType::Ten, 0)     ? StartType::Ten
-                         : hold == start_hold_steps(StartType::Eight, 0) ? StartType::Eight
+                s.type = hold == start_hold_steps(StartType::Ten, 0, hz)     ? StartType::Ten
+                         : hold == start_hold_steps(StartType::Eight, 0, hz) ? StartType::Eight
                                                                          : StartType::Given;
-                if (s.type == StartType::Given) s.seconds = hold / 60;
+                if (s.type == StartType::Given) s.seconds = hold / hz;
                 return s;
             }
             if (!moving) return s;
