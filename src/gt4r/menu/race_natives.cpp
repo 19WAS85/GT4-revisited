@@ -55,6 +55,12 @@ bool next_license_request(Runtime& rt, RaceRequest& request) {
     return true;
 }
 
+RaceRequest kept_race_request(const GameState& g, const std::string& sequence) {
+    RaceRequest q = g.race;
+    q.sequence = sequence;
+    return q;
+}
+
 using script::Args;
 using script::Kind;
 using script::Value;

@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 using script::Value;
 
@@ -503,6 +504,13 @@ TEST(disc_gt_mode_loop_championship_left) {
         CHECK(menu::resumed_championship_field(*f.rt, field) && field.overwrite_enemy_num == 5 && field.entries.size() == 6);
         for (size_t k = 1; k < field.entries.size() && k < g.series.entrants.size(); ++k)
             CHECK(field.entries[k] == n->db().label(g.series.entrants[k].code));
+        // The race takes the game's kept request as its own sequence's, also after a license test's Next left "license" there:
+        // the championship's field and its paints, not a test's pool in order.
+        const std::string left = std::exchange(f.rt->game().race.sequence, "license");
+        menu::RaceRequest kept = menu::kept_race_request(f.rt->game(), "championship");
+        CHECK(kept.sequence == "championship" && kept.race == again->race);
+        CHECK(menu::resumed_championship_field(*f.rt, kept) && kept.entries == field.entries && kept.entry_paints == field.entry_paints);
+        f.rt->game().race.sequence = left;
     }
     print_stubs(f);
     CHECK(f.clean());
