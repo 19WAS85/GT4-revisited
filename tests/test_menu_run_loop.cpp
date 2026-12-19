@@ -499,7 +499,7 @@ TEST(disc_gt_mode_loop_championship_left) {
         stale.course = "tsukuba";
         menu::complete_race_request(*f.rt, stale);
         CHECK(stale.course == race2_course);
-        menu::RaceRequest field = *again;
+        menu::RaceRequest field = g.race; // (the menus' own request, as the race screen reads it: it names no sequence)
         CHECK(menu::resumed_championship_field(*f.rt, field) && field.overwrite_enemy_num == 5 && field.entries.size() == 6);
         for (size_t k = 1; k < field.entries.size() && k < g.series.entrants.size(); ++k)
             CHECK(field.entries[k] == n->db().label(g.series.entrants[k].code));
@@ -580,7 +580,7 @@ TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
     menu::record_championship_field(*f.rt, {{q.request.car, 0}, {"falcon_xr8_race_00", 0}});
     CHECK(g.series.entrants.size() == 6);
     // A new championship is not a kept one: no field taken from the series for it.
-    menu::RaceRequest fresh = q.request;
+    menu::RaceRequest fresh = g.race;
     CHECK(!menu::championship_kept(g) && !menu::resumed_championship_field(*f.rt, fresh));
     // Exit before any race: kept, 0 races run.
     g.suspend_series(true);
@@ -592,7 +592,7 @@ TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
     CHECK(again && again->course == roadster_course(f, 1));
     CHECK(menu::championship_kept(g));
     if (!again) return;
-    menu::RaceRequest resumed = *again;
+    menu::RaceRequest resumed = g.race; // (the menus' own request, as the race screen reads it: it names no sequence)
     CHECK(menu::resumed_championship_field(*f.rt, resumed) && resumed.overwrite_enemy_num == 5 && resumed.entries.size() == 6);
     for (size_t k = 1; k < resumed.entries.size() && k < field.size(); ++k) {
         CHECK(resumed.entries[k] == field[k].first && resumed.entry_paints[k] == field[k].second);
@@ -689,7 +689,7 @@ TEST(disc_gt_mode_loop_championship_tuning_car_grand_prix_taken_up_again) {
         const std::string course = row.size() >= 8 ? n->db().label(u64(rd32(row, 0)) | u64(rd32(row, 4)) << 32) : std::string();
         CHECK(asked && !course.empty() && asked->course == course && g.series.races_run == race - 1);
         if (asked) std::printf("  taken up again: race %d on %s\n", race, asked->course.c_str());
-        menu::RaceRequest grid_q = asked ? *asked : again.request;
+        menu::RaceRequest grid_q = g.race; // (the menus' own request, as the race screen reads it: it names no sequence)
         CHECK(menu::resumed_championship_field(*f.rt, grid_q) && grid_q.entries.size() == drawn.size());
         for (size_t k = 1; k < grid_q.entries.size() && k < drawn.size(); ++k) CHECK(grid_q.entries[k] == drawn[k]);
         std::vector<std::string> cars = {drawn[0]};
