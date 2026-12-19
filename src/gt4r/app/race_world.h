@@ -368,6 +368,8 @@ public:
     // Where the car is in a pit visit (0x35BBD8): 0 none, 1 down the lane or waiting for the choice, 2 the stop's start, 3 its work,
     // 4 its end, 5 out of the box to the lane's end.
     int pit_stage(size_t car) const;
+    // The car came out of the pit lane onto the course in the last step (the race display's event 6, 0x35ADF0).
+    bool left_pits(size_t car) const { return car < left_pits_.size() && left_pits_[car] != 0; }
     // F +0x62E (the arcade's "Passing pit lane" mark, the pit pass's pad visit): 0 none.
     int pit_mark(size_t car) const { return session_ && car < car_visuals_.size() ? session_->pit_mark(car) : 0; }
     // A car's own start count: the steps it is still held once the race's count has run out (a mission's later starts).
@@ -401,7 +403,10 @@ public:
     bool refuel_begun(size_t car);
     bool refuelling(size_t car) const;
     // The pit's camera for a car (race/pit_scene.h), now or as it was before the last step; false: the race's view.
-    bool pit_camera(size_t car, race::ViewPose& out, bool before = false) const;
+    // `cut` takes the count of the camera's cuts.
+    bool pit_camera(size_t car, race::ViewPose& out, bool before = false, int* cut = nullptr) const;
+    // The place on the car that shows the rest of the pit lane in the course's cameras' stead (race/pit_scene.h); -1 none.
+    int pit_leaving_view(size_t car) const;
     // A license test's staff (race/license_scene.h): the run's result once it has ended with a time (passed, or slower than every
     // target), the scene's own camera (now or before the last step; false: the race's view) and the race's picture brightness.
     void set_license_scene_shown(bool on);
@@ -729,6 +734,7 @@ private:
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops
     bool counts_fuel_ = false;
     mutable std::optional<float> oil_from_;   // the oil's distance its sign lights from
+    std::vector<u8> left_pits_;               // each car came out of the pit lane in the last step (left_pits)
     std::vector<u8> pit_asked_;               // each car's choice was already asked at the last look (pit_offer)
     std::function<std::pair<int, int>(size_t)> tires_fitted_; // (their hook: the kinds on the car)
     std::shared_ptr<const sim::Program> program_; // (what their tire change reads)
