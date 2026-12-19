@@ -59,7 +59,7 @@ int cmd_course_glb(Disc& disc, const std::vector<std::string>& a) {
 
 int cmd_course_recipe(Disc& disc, const std::vector<std::string>& a) {
     const std::string ini_path = a[0];
-    const std::optional<gt3r::IniDocument> ini = gt3r::IniDocument::load(ini_path);
+    const std::optional<gt3r::IniDocument> ini = gt3r::course::load_course_ini(ini_path);
     if (!ini) return std::fprintf(stderr, "error: cannot read %s\n", ini_path.c_str()), 1;
     // The label is the INI's name; the mod's folder holds courses/.
     const std::string generic = gt3r::normalize_vfs_path(ini_path);

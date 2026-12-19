@@ -117,7 +117,7 @@ std::optional<course::AiData> Field::read(Disc& disc, const std::string& course)
 
 std::optional<course::AiData> Field::read(const Reader& read, const std::string& course) {
     std::optional<Bytes> data = read("crs/" + course + ".ad");
-    if (!data) { // Prologue: the lines and sets in the course file (ai_line_course.h)
+    if (!data || data->empty()) { // Prologue (and a mod course made from one: an empty drivers' file): the lines and sets in the course file (ai_line_course.h)
         const std::optional<Bytes> file = read("crs/" + course);
         if (!file || !course::CourseFile::looks_like_course(*file)) return std::nullopt;
         return course::ai_from_course(course::CourseFile::parse(*file), *file);

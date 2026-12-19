@@ -141,7 +141,7 @@ public:
     bool car_wheels(const std::string& car_label, WheelLayout& out);
     std::vector<CourseEntry> courses();
     // The mods' courses (docs/PLAYING.md "Mod courses"): each enabled mod's courses/<label>.ini, the files the reader lists
-    // (gt3r::Vfs::kModCarsList). A course the set takes is a COURSE label numbered after the disc's, with its base course's
+    // (gt3r::Vfs::kModCarsList). A course the set takes is a COURSE label numbered by its label (mod_row_id), with its base course's
     // row (a recipe's `base` by its label, else the disc's first row) with its own surface at +0x10
     // (course::mod_course_surface); its name stands in courses(). Its course file is crs/<label> as the reader has it
     // (a recipe's: course_recipe.h). One whose label the disc has, or whose INI is wrong, is left out with its error.
@@ -214,6 +214,7 @@ private:
     std::unique_ptr<ModMakers> makers_of_mods_;
     std::unique_ptr<ModWheels> wheels_;
     std::vector<ModCourse> mod_courses_;
+    bool courses_ready_ = false; // mod_courses_ worked out: each COURSE table and label list read gets them
     std::vector<std::pair<u32, Bytes>> mod_course_rows_;
     void read_mod_courses(std::string_view list);
     void extend_courses(const std::string& name, Table& t) const;

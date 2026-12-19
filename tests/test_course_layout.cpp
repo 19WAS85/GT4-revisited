@@ -256,6 +256,41 @@ TEST(disc_course_layout_edits) {
             std::erase_if(one.meshes, [](const gt3r::GlbPlainMesh& m) { return m.name == "wall 0"; });
             CHECK(one.meshes.size() + 1 == layer.meshes.size());
             CHECK(course::rnw4_layout_from_glb(glb_of(one), rnw4, ad).walls);
+            // The checkpoints gone: refused (nothing would count the laps).
+            gt3r::GlbPlainLayer none = layer;
+            std::erase_if(none.meshes, [](const gt3r::GlbPlainMesh& m) { return m.name == "checkpoints"; });
+            CHECK(none.meshes.size() + 1 == layer.meshes.size());
+            why.clear();
+            try {
+                (void)course::rnw4_layout_from_glb(glb_of(none), rnw4, ad);
+            } catch (const FormatError& e) {
+                why = e.what();
+            }
+            CHECK(why.find("checkpoint") != std::string::npos);
+        }
+        // Every wall taken away, then drawn again on the road left without: the same walls, each triangle's run in the
+        // lookups, the other tables where their pointers say.
+        {
+            gt3r::GlbPlainLayer bare = layer;
+            std::erase_if(bare.meshes, [](const gt3r::GlbPlainMesh& m) { return m.name.rfind("wall ", 0) == 0; });
+            const Bytes without = course::rnw4_layout_from_glb(glb_of(bare), rnw4, ad).rnw4;
+            const course::Runway w = course::Runway::parse(without);
+            CHECK(w.wall_vertices.empty() && w.wall_indices.empty() && w.triangles.size() == orig.triangles.size());
+            const course::Runway b = course::Runway::parse(course::rnw4_layout_from_glb(glb_of(layer), without, ad).rnw4);
+            CHECK(b.wall_vertices.size() == orig.wall_vertices.size() && b.grid.size() == orig.grid.size() && b.pit_stops.size() == orig.pit_stops.size());
+            CHECK(b.checkpoints.size() == orig.checkpoints.size() && b.checkpoint_lookup == orig.checkpoint_lookup && b.tree == orig.tree);
+            bool same = b.wall_vertices.size() == orig.wall_vertices.size();
+            for (size_t i = 0; same && i < b.wall_vertices.size(); ++i) same = std::memcmp(&b.wall_vertices[i].pos, &orig.wall_vertices[i].pos, 12) == 0;
+            CHECK(same);
+            size_t walled = 0, was_walled = 0, wrong = 0;
+            for (size_t t = 0; t < b.triangles.size(); ++t) {
+                const u32 f = b.triangles[t].flags;
+                walled += (f >> 24) != 0, was_walled += (orig.triangles[t].flags >> 24) != 0;
+                for (u32 k = f & 0xFFFFFF; k < (f & 0xFFFFFF) + (f >> 24); ++k)
+                    wrong += k >= b.wall_indices.size() || u16(b.wall_indices[k]) >= b.wall_vertices.size();
+            }
+            std::printf("  %s: walls drawn again: %zu triangles with walls (%zu before)\n", disc->info().key.c_str(), walled, was_walled);
+            CHECK(wrong == 0 && walled > 0 && walled * 10 > was_walled * 9 && walled * 10 < was_walled * 11);
         }
 
         // A wall point 1 m out: only its own record, and the walls of the triangles near it.

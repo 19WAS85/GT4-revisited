@@ -69,8 +69,9 @@ struct Reader {
         if (gt3r::course::recipe_value_is_file(value)) {
             data = sources.file ? sources.file(value) : std::nullopt;
             if (!data) throw FormatError(what + ": the mod has no file " + value);
-            if (has_magic_glb(*data)) try {
-                    data = import_course_glb(*data);
+            if (has_magic_glb(*data)) try { // (its AI lines go into the drivers' file beside it: drivers())
+                    const std::optional<Bytes> beside = sources.file(value + ".ad");
+                    data = import_course_glb_files(*data, beside ? std::optional<ByteSpan>(*beside) : std::nullopt).course;
                 } catch (const std::exception& e) {
                     throw FormatError(what + ": " + value + " (" + e.what() + ")");
                 }
@@ -159,22 +160,25 @@ Bytes env0_with_wet_settings(ByteSpan env0, ByteSpan like) {
     return out;
 }
 
-std::optional<u8> mod_course_surface(const gt3r::IniDocument& ini) {
+std::optional<u8> mod_course_surface(const gt3r::IniDocument& ini, std::optional<u8> base) {
     const gt3r::course::CourseConditions c = gt3r::course::course_conditions(ini);
-    std::optional<u8> surface;
+    std::optional<u8> own;
     if (const std::optional<std::string> s = ini.get("course", "surface")) {
         const std::string v = gt3r::to_lower(*s);
-        if (v == "tarmac") surface = 0;
-        else if (v == "dirt") surface = 2;
-        else if (v == "snow") surface = 3;
+        if (v == "tarmac") own = 0;
+        else if (v == "dirt") own = 2;
+        else if (v == "snow") own = 3;
         else throw FormatError("surface is tarmac, dirt or snow, not '" + *s + "'");
     }
+    const u8 ground = own ? *own : base.value_or(0);
     if (c.wet && *c.wet) {
-        if (surface && *surface != 0) throw FormatError("surface = " + *ini.get("course", "surface") + " and road = wet: a course is one or the other");
+        if (ground >= 2)
+            throw FormatError((own ? "surface = " + *ini.get("course", "surface") : std::string(ground == 2 ? "a dirt" : "a snow") + " base") +
+                              " and road = wet: a course is one or the other");
         return u8(1);
     }
-    if (c.wet && !surface) return u8(0); // road = dry
-    return surface;
+    if (c.wet) return ground == 1 ? u8(0) : ground; // road = dry
+    return own;
 }
 
 Bytes build_course_recipe(const gt3r::IniDocument& ini, const std::string& label, const RecipeSources& sources) {

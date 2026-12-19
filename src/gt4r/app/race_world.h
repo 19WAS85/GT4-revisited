@@ -151,6 +151,8 @@ public:
     // began (Animations::weather_steps: kept by a replay, its keyframes and a photo's moment), the lightning's flash now.
     double weather_seconds() const;
     float weather_flash() const;
+    // The race's sound held or going again, and with it a mod course's rain (present() starts it again).
+    void pause_sound(bool paused);
     // The entries' cars as a demonstration's file enters them (each its equipment, grid place, gearbox and
     // aids; sim/ai/demo_driver.h), or back as set up (empty); the world starts again.
     void set_entry_overrides(std::vector<std::optional<WorldEntry>> overrides);

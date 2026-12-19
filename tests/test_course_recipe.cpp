@@ -9,6 +9,9 @@
 #include "gt4r/formats/course/course_glb.h"
 #include "gt4r/formats/course/course_recipe.h"
 #include "gt4r/formats/course/runway.h"
+#include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/mod_events.h"
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/sim/ground.h"
 
@@ -267,6 +270,25 @@ TEST(disc_course_recipe_mod) {
     write("courses/duel.ini", "[course]\nbase = tsukuba\ncars = 2\n");
     write("courses/crowd.ini", "[course]\nbase = tsukuba\ncars = 7\n"); // more than a race holds
     write("courses/own_file.ini", "[course]\nname = Own file\n");        // (no base: files/crs/own_file)
+    write("courses/canyon_dry.ini", "[course]\nbase = grandcanyon  ; a dirt course\n[conditions]\nroad = dry ; no tarmac for it\n");
+    write("courses/canyon_wet.ini", "[course]\nbase = grandcanyon\n[conditions]\nroad = wet\n");
+    write("courses/wet_dried.ini", "[course]\nbase = tsukuba_wet\n[conditions]\nroad = dry\n");
+    write("courses/CAPITALS.INI", "[course]\nbase = tsukuba\n");
+    // Another mod's course of the same label, of a lower priority (first by name): the other's wins, as its file does.
+    std::filesystem::create_directories(mods / "a_first" / "courses");
+    CHECK(gt3r::write_host_file((mods / "a_first" / "courses/autumn_wet.ini").generic_string(), bytes_of("[course]\nname = Not this\nbase = tsukuba\ncars = 1\n")));
+    // An event on a mod's course.
+    {
+        gt3r::data::ModEventDef d;
+        d.id = "wetcup", d.title = "Wet Cup", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+        d.prizes = {5000, 3000, 2000, 1000, 500, 250};
+        d.field = {{"civic_sir2_92", 1}};
+        gt3r::data::ModEventRace r;
+        r.course = "autumn_wet", r.laps = 2, r.cars = 3;
+        d.races = {r};
+        std::filesystem::create_directories(mod / "events");
+        write("events/wetcup.ini", gt3r::data::format_mod_event(d));
+    }
     auto vfs = std::make_shared<gt3r::Vfs>(&disc->volume());
     vfs->set_course_recipes(course::mod_course_recipes(&disc->volume()));
     vfs->scan_mods(mods.generic_string(), nullptr);
@@ -281,8 +303,20 @@ TEST(disc_course_recipe_mod) {
     db::SpecDb sdb(
         [vfs](const std::string& p) { return vfs->read(p); }, [vfs](const std::string& dir) { return vfs->list_dir(dir); }, "american");
     std::map<std::string, const db::SpecDb::ModCourse*> listed;
-    for (const db::SpecDb::ModCourse& c : sdb.mod_courses()) listed[c.label] = &c;
-    CHECK(listed.size() == 11);
+    size_t second = 0;
+    for (const db::SpecDb::ModCourse& c : sdb.mod_courses())
+        if (c.mod == "a_first") second += !c.id && !c.error.empty();
+        else listed[c.label] = &c;
+    CHECK(second == 1 && listed.size() == 15 && listed["CAPITALS"]->id);
+    CHECK(!listed["canyon_wet"]->id);
+    size_t events = 0;
+    for (const db::ModEventStatus& e : sdb.mod_events().statuses()) {
+        if (!e.loaded()) std::printf("  event %s: %s\n", e.series.c_str(), e.error.c_str());
+        events += e.loaded();
+    }
+    CHECK(events == 1);
+    // Its number comes from its label, not from the mods beside it.
+    CHECK(listed["autumn_wet"]->id == db::mod_row_id("autumn_wet", "COURSE", 0));
     // A course's [weather] (the shared engine's course_weather.h) is kept by the database, not in the course file.
     CHECK(listed["storm"]->id && listed["storm"]->weather.rain == 1.0f && listed["storm"]->weather.lightning && listed["storm"]->weather.darkness == 0.25f);
     CHECK(!listed["bad_storm"]->id && !listed["bad_storm"]->error.empty());
@@ -302,6 +336,7 @@ TEST(disc_course_recipe_mod) {
     CHECK(row("autumn_wet").size() > 0x10 && row("autumn_wet")[0x10] == 1);
     CHECK(row("tsukuba_snow")[0x10] == 3);
     CHECK(row("tsukuba_wet_too")[0x10] == row("tsukuba_wet")[0x10] && row("tsukuba_wet")[0x10] == 1 && row("tsukuba")[0x10] == 0);
+    CHECK(row("grandcanyon")[0x10] == 2 && row("canyon_dry")[0x10] == 2 && row("wet_dried")[0x10] == 0);
     // The most cars on it: its own, its base's, 6 without a base.
     CHECK(row("duel").size() > 0x11 && row("duel")[0x11] == 2 && row("tsukuba_snow")[0x11] == row("tsukuba")[0x11]);
     CHECK(!listed["crowd"]->id && !listed["crowd"]->error.empty() && row("own_file")[0x11] == 6);

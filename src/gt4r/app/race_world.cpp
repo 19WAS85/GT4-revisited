@@ -970,6 +970,11 @@ float RaceWorld::weather_flash() const {
     return m.weather_on() && m.weather.lightning ? m.lightning.flash(weather_seconds()) : 0.0f;
 }
 
+void RaceWorld::pause_sound(bool paused) {
+    if (impl_->sound) impl_->sound->pause(paused);
+    if (paused && impl_->weather_sound.loaded()) impl_->weather_sound.stop(app_.audio().voices());
+}
+
 void RaceWorld::animate_on(int steps, std::span<const race::CarState> cars) {
     for (int i = 0; i < steps; ++i) course_->animate(setup_.rate.length(), cars), animate_colors(setup_.rate.length());
     impl_->weather_steps += u32(std::max(steps, 0));

@@ -1852,7 +1852,7 @@ public:
         world_->present(cars, &l, int(heard), live, rerun ? rerun : replaying_ && behind_ ? &behind_->session() : nullptr);
     }
     void pause_sound(bool paused) {
-        if (audio::RaceSound* sound = world_->sound()) sound->pause(paused);
+        world_->pause_sound(paused);
         if (audio::Narration* n = narration(); n && narrating_) paused ? n->pause() : n->resume();
     }
 
@@ -3297,7 +3297,8 @@ public:
     void set_rock(float angle) { rock_ = angle; }
     // Nothing heard (the camera editor's race).
     void silence() {
-        if (audio::RaceSound* sound = world_->sound()) sound->set_music_on(false), sound->pause(true);
+        if (audio::RaceSound* sound = world_->sound()) sound->set_music_on(false);
+        world_->pause_sound(true);
     }
 
     // Where the followed car's driver sits across it: its figure's seat (metres right of the centre line); none without a figure.

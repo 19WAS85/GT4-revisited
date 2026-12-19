@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <numbers>
 
@@ -82,7 +83,7 @@ void pt_put(std::array<u8, 0x40>& r, size_t o, float f) { putf(r.data() + o, f);
 
 // The angle nearest `near` that is `h` plus a whole number of turns.
 float near_turn(double h, std::optional<float> near) {
-    if (near && std::isfinite(*near)) {
+    if (near && std::fabs(*near) < 1e4f) { // (a heading past that is no heading)
         while (h - *near > kPi) h -= 2 * kPi;
         while (*near - h > kPi) h += 2 * kPi;
     }
@@ -318,6 +319,8 @@ Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad,
     // --- checkpoints ---
     {
         const std::vector<Runway::Checkpoint>& was = road.checkpoints;
+        if (!was.empty() && layout_checkpoint_lines(layer, fresh).empty())
+            throw FormatError("layer \"layout\" has no checkpoint lines (the mesh \"checkpoints\"): a race measures its laps by them");
         // (the middle rounded once: the disc's are, on every checkpoint)
         auto mid3 = [](const Vec3& a, const Vec3& b) {
             return Vec3{float((double(a.x) + b.x) / 2), float((double(a.y) + b.y) / 2), float((double(a.z) + b.z) / 2)};

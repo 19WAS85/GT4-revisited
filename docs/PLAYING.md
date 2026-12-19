@@ -591,6 +591,9 @@ with the surface and the most cars the recipe gives. A recipe that names only it
 `gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
 the log, and its course is left out of the lists.
 
+Of two mods' courses of the same label the one of the mod with the higher priority is taken. A dirt or snow base keeps its
+surface (it cannot be made wet). A mod's event may be raced on a mod course (`course = <label>`).
+
 A mod course may also have **weather**, drawn and played over the race and not part of the course's files:
 
 ```ini

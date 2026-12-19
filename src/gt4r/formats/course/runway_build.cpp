@@ -217,8 +217,11 @@ std::vector<std::vector<u16>> rnw4_triangle_walls(const std::vector<std::array<f
     std::unordered_map<u64, std::vector<u32>> cells;
     auto key = [](s64 x, s64 z) { return (u64(x) << 32) ^ (u64(z) & 0xFFFFFFFFu); };
     auto cell = [](double v) { return s64(std::floor(v / kCell)); };
+    u64 held = 0; // (cells in all: a wall point far from the road would fill the memory with them)
     for (size_t k = 0; k < nw; ++k) {
         const auto &a = walls[k].pos, &b = walls[next[k]].pos;
+        const double wide = std::fabs(double(a.x) - b.x) / kCell + 2, deep = std::fabs(double(a.z) - b.z) / kCell + 2;
+        if (!(wide * deep < 1e7) || (held += u64(wide * deep)) > 20000000) throw FormatError("RNW4: a wall point is too far from the others");
         for (s64 x = cell(std::min(a.x, b.x) - kWallReach); x <= cell(std::max(a.x, b.x) + kWallReach); ++x)
             for (s64 z = cell(std::min(a.z, b.z) - kWallReach); z <= cell(std::max(a.z, b.z) + kWallReach); ++z) cells[key(x, z)].push_back(u32(k));
     }
@@ -677,8 +680,10 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
 
     // The tables a layout gives (each record's bytes), where the road has a table of them.
     struct Made {
+        size_t pointer = 0;
         u32 at = 0, count0 = 0, record = 0;
         Bytes bytes;
+        u32 placed = 0; // where it starts in `out`
     };
     std::vector<Made> made;
     auto place_bytes = [](const std::vector<Runway::Place>& ps) {
@@ -691,7 +696,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         const u32 at = rd32(d, pointer);
         const u32 count0 = count_at == 0x88 ? rd32(d, count_at) : rd16(d, count_at);
         if (at < 0xA0 || at > size) throw FormatError(std::string("RNW4: the road has no table of ") + what + " to make again");
-        made.push_back({at, count0, record, std::move(bytes)});
+        made.push_back({pointer, at, count0, record, std::move(bytes)});
     };
     if (layout && layout->grid) table(0x5C, 0x3A, 0x10, place_bytes(*layout->grid), "start places");
     if (layout && layout->pit_stops) table(0x90, 0x52, 0x10, place_bytes(*layout->pit_stops), "pit stops");
@@ -716,11 +721,16 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         for (size_t k = 0; k < wall_table.size(); ++k) put16(b, 2 * k, u16(wall_table[k]));
         table(0x8C, 0x88, 2, std::move(b), "wall lookups");
     }
-    // (a made table's start shared with another table of the road: only an empty table may share it, and goes after it)
+    if (rd16(d, 0x3E) == 0 && !lookup.empty()) { // (a road without checkpoint lookups gets a table of them)
+        Bytes b(2 * lookup.size());
+        for (size_t k = 0; k < lookup.size(); ++k) put16(b, 2 * k, lookup[k]);
+        table(0x64, 0x3E, 2, std::move(b), "checkpoint lookups");
+    }
+
+    // (a table the road has none of points where the next one starts: those made again go before it, each on its own)
     for (const Made& m : made)
-        for (size_t p : kPointers)
-            if (rd32(d, p) == m.at && m.count0 && std::find_if(made.begin(), made.end(), [&](const Made& o) { return &o != &m && o.at == m.at; }) != made.end())
-                throw FormatError("RNW4: two tables made again share a place");
+        for (const Made& o : made)
+            if (&m != &o && m.at == o.at && m.count0 && o.count0) throw FormatError("RNW4: two tables made again share a place");
 
     Bytes out(d.begin(), d.begin() + starts.front());
     std::map<u32, u32> moved; // an original region's start -> its start in `out`
@@ -731,16 +741,19 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     for (size_t r = 0; r + 1 < starts.size(); ++r) {
         const u32 s = starts[r], e = starts[r + 1];
         moved[s] = u32(out.size());
-        const auto mk = std::find_if(made.begin(), made.end(), [&](const Made& m) { return m.at == s; });
-        if (mk != made.end()) {
-            out.insert(out.end(), mk->bytes.begin(), mk->bytes.end());
-            const u32 old_end = std::min<u32>(e, s + mk->count0 * mk->record);
-            if (mk->count0 == 0) {
-                // (an empty table: the region's other tables follow it, 16-aligned)
+        for (Made& m : made)
+            if (m.at == s && m.count0 == 0) {
+                m.placed = u32(out.size());
+                out.insert(out.end(), m.bytes.begin(), m.bytes.end());
                 while ((out.size() & 15) != (s & 15)) out.push_back(0);
                 after_made[s] = u32(out.size());
-                out.insert(out.end(), d.begin() + s, d.begin() + e);
-            } else if (mk->bytes.size() == size_t(old_end - s)) {
+            }
+        const auto mk = std::find_if(made.begin(), made.end(), [&](const Made& m) { return m.at == s && m.count0; });
+        if (mk != made.end()) {
+            mk->placed = u32(out.size());
+            out.insert(out.end(), mk->bytes.begin(), mk->bytes.end());
+            const u32 old_end = std::min<u32>(e, s + mk->count0 * mk->record);
+            if (mk->bytes.size() == size_t(old_end - s)) {
                 out.insert(out.end(), d.begin() + old_end, d.begin() + e);
             } else
                 pad_to(e);
@@ -798,11 +811,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     for (size_t p : kPointers)
         if (const u32 v = rd32(d, p); v >= 0xA0 && v <= size) put32(out, p, remap(v));
     // (a made table: the pointer to it, not to what follows an empty one)
-    for (const Made& m : made)
-        for (size_t p : {size_t(0x5C), size_t(0x60), size_t(0x84), size_t(0x8C), size_t(0x90)})
-            if (rd32(d, p) == m.at && ((p == 0x5C && layout && layout->grid) || (p == 0x90 && layout && layout->pit_stops) ||
-                                       (p == 0x60 && new_checkpoints) || (p == 0x84 && new_walls) || (p == 0x8C && new_wall_table)))
-                put32(out, p, moved[m.at]);
+    for (const Made& m : made) put32(out, m.pointer, m.placed);
     if (layout && layout->grid) put16(out, 0x3A, count16(layout->grid->size(), "start places"));
     if (layout && layout->pit_stops) put16(out, 0x52, count16(layout->pit_stops->size(), "pit stops"));
     if (new_checkpoints) put16(out, 0x3C, u16(ncp));
@@ -818,7 +827,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     }
     if (const u32 lists_at = rd32(d, 0x58); lists_at >= 0xA0)
         for (u32 i = 0; i < rd16(d, 0x38) && lists_at + 8 * i + 8 <= size; ++i) {
-            const size_t o = moved[lists_at] + 8 * size_t(i) + 4;
+            const size_t o = remap(lists_at) + 8 * size_t(i) + 4;
             if (const u32 v = rd32(d, lists_at + 8 * i + 4); v >= 0xA0 && v < size) put32(out, o, remap(v));
         }
     if (const u32 sections_at = rd32(d, 0x9C); sections_at >= 0xA0)

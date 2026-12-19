@@ -57,8 +57,8 @@ std::optional<Bytes> build_course_recipe_drivers(const gt3r::IniDocument& ini, c
 
 // The Vfs's serving of the mods' recipes (gt3r::Vfs::set_course_recipes): crs/<label> (build_course_recipe) and
 // crs/<label>.ad (build_course_recipe_drivers; a recipe whose road's source has none serves an empty file, which reads
-// as no drivers' file), the game's files read through the Vfs (other mods' courses and recipes too, but not recipes
-// that name each other in a loop), the mod's own from its folder. A recipe whose label is a course of `disc` is not
+// as no drivers' file), the game's files read through the Vfs (recipes too, but not
+// ones that name each other in a loop), the mod's own from its folder. A recipe whose label is a course of `disc` is not
 // served (the database leaves it out too: db::SpecDb::mod_courses).
 gt3r::Vfs::CourseRecipes mod_course_recipes(const gt3r::Volume* disc);
 
@@ -70,9 +70,10 @@ Bytes rnw4_with_wet_road(ByteSpan rnw4, bool wet);
 // (+0xC10..+0xC57) and its lamp streaks (+0xE60..+0xE7F).
 Bytes env0_with_wet_settings(ByteSpan env0, ByteSpan like);
 
-// The surface of a mod course (its COURSE row's +0x10: 0 dry, 1 wet, 2 dirt, 3 snow) from its INI: `[course] surface`
-// (tarmac, dirt or snow) and `[conditions] road` (wet: 1). nullopt when the INI sets neither (a recipe then takes its
-// base's). Throws FormatError on another surface, and on dirt or snow with a wet road.
-std::optional<u8> mod_course_surface(const gt3r::IniDocument& ini);
+// The surface of a mod course (its COURSE row's +0x10: 0 dry, 1 wet, 2 dirt, 3 snow) from its INI and its base
+// course's (`base`): `[course] surface` (tarmac, dirt or snow), else the base's, then `[conditions] road`: wet makes
+// tarmac wet, dry makes wet tarmac dry. nullopt when the INI sets neither (a recipe then takes its base's). Throws
+// FormatError on another surface, and on dirt or snow with a wet road.
+std::optional<u8> mod_course_surface(const gt3r::IniDocument& ini, std::optional<u8> base = std::nullopt);
 
 } // namespace gt4r::course
