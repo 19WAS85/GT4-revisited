@@ -68,12 +68,12 @@ CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> dri
 
 // The sections that name slot 1's models: its visibility lists (2, 3, 4, 7, 8) and the lamp glows' lists (29).
 std::vector<int> scenery_list_slots();
-// The scenery (MDLS) for a model made in a 3D program: a model per mesh, each drawn pre-lit and untextured in its
-// vertices' colors (glTF: COLOR_0 times the base color; a double-sided material without backface culling), stored at
-// 1 / the picture's scale of Env0 block `env` (scenery_color_scale) so the race shows the model's colors, with the
-// packet settings and material records of the first pre-lit untextured draw of scenery `like` (the shared engine's
-// course_native.h plain_source, through mdls::from_gtm1). Throws FormatError when `like` is no MDLS or has no such
-// draw, or a mesh has more triangles than a model can draw.
+// The scenery (MDLS) for a model made in a 3D program: a model per mesh, then one per mesh with blended faces, each drawn
+// pre-lit with its materials' textures (written as Tex1 sets) and its vertices' colors (glTF: COLOR_0 times the base
+// color), opaque, cut out or blended, a double-sided material without backface culling (the shared engine's
+// course_native.h plain_source, through mdls::from_gtm1). Its colors are stored at 1 / the picture's scale of Env0 block
+// `env` (scenery_color_scale) so the race shows the model's own; its packet settings and material records are those of a
+// pre-lit draw of scenery `like`. Throws FormatError when `like` is no MDLS or has no such draw.
 Bytes plain_scenery(const gt3r::scene::Model& model, ByteSpan like, ByteSpan env);
 
 } // namespace gt4r::course

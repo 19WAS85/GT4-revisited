@@ -839,18 +839,31 @@ Bytes to_gtm1(ByteSpan mdls, ConvertStats* stats, const Scene& scene) {
 Bytes from_gtm1(ByteSpan g) {
     if (g.size() < 0x50 || !gt3r::has_magic(g, "GTM1")) throw FormatError("not a GTM1 block");
     const u32 nodes = rd16(g, 0x10), shapes = rd16(g, 0x12), materials = rd16(g, 0x14);
-    if (rd16(g, 0x16) || rd16(g, 0x18) || rd16(g, 0x1A) || rd32(g, 0x3C))
-        throw FormatError("GTM1 to MDLS: a block with texture sets, paint sets or animators");
+    if (rd16(g, 0x1A) || rd32(g, 0x3C)) throw FormatError("GTM1 to MDLS: a block with paint sets or animators");
     const u32 node_tab = rd32(g, 0x20), chunk_tab = rd32(g, 0x24), material_tab = rd32(g, 0x28), sphere_tab = rd32(g, 0x30);
     auto in = [&](u32 off, u64 bytes) { return off >= 0x50 && off <= g.size() && g.size() - off >= bytes; };
     if (!in(node_tab, 4 * u64(nodes)) || !in(chunk_tab, 4 * u64(shapes)) || !in(sphere_tab, 16 * u64(nodes)) ||
         (materials && !in(material_tab, 0x50 * u64(materials))))
         throw FormatError("GTM1 to MDLS: a table out of range");
+    // The texture sets (the base table; offsets from the block's start, the sets at its end as gtm1_writer.h writes them):
+    // put behind the body at 64-byte steps, as the disc's are.
+    const u32 sets = rd16(g, 0x16), set_tab = rd32(g, 0x2C);
+    if (sets && !in(set_tab, 4 * u64(sets))) throw FormatError("GTM1 to MDLS: a table out of range");
+    std::map<u32, u32> set_at; // where a set is in the GTM1 block -> in the model set
+    for (u32 i = 0; i < sets; ++i)
+        if (const u32 at = rd32(g, set_tab + 4 * size_t(i))) {
+            if (!in(at, 0x28) || !gt3r::has_magic(g.subspan(at), "Tex1") || !in(at, rd32(g, at + 0x0C)))
+                throw FormatError("GTM1 to MDLS: a texture set out of range");
+            set_at.emplace(at, 0);
+        }
+    const size_t body_end = set_at.empty() ? g.size() : set_at.begin()->first;
+    if (std::max({node_tab + 4 * size_t(nodes), chunk_tab + 4 * size_t(shapes), sphere_tab + 16 * size_t(nodes), material_tab + 0x50 * size_t(materials)}) > body_end)
+        throw FormatError("GTM1 to MDLS: the texture sets are not at the end");
     // The header (0x80 bytes, as the disc's sets have), then GTM1's body moved by 0x30 (16-byte steps keep its alignment;
     // programs and shapes hold no offsets from the block's start).
     constexpr u32 kHeader = 0x80, kMove = kHeader - 0x50;
     Bytes out(kHeader, 0);
-    out.insert(out.end(), g.begin() + 0x50, g.end());
+    out.insert(out.end(), g.begin() + 0x50, g.begin() + std::ptrdiff_t(body_end));
     while (out.size() & 15) out.push_back(0);
     for (u32 s = 0; s < shapes; ++s) {
         const u32 so = rd32(g, chunk_tab + 4 * size_t(s));
@@ -870,6 +883,19 @@ Bytes from_gtm1(ByteSpan g) {
     const size_t shape_tab = out.size();
     out.resize(shape_tab + 4 * size_t(shapes), 0);
     for (u32 s = 0; s < shapes; ++s) put32(out, shape_tab + 4 * size_t(s), rd32(g, chunk_tab + 4 * size_t(s)) + kMove);
+    if (sets) { // one list: its offset, then its sets' (0: none)
+        const size_t lists = out.size();
+        out.resize(lists + 4 + 4 * size_t(sets), 0);
+        put32(out, lists, u32(lists + 4));
+        for (auto& [from, to] : set_at) {
+            while (out.size() & 63) out.push_back(0);
+            to = u32(out.size());
+            out.insert(out.end(), g.begin() + from, g.begin() + from + std::ptrdiff_t(rd32(g, from + 0x0C)));
+        }
+        for (u32 i = 0; i < sets; ++i)
+            if (const u32 at = rd32(g, set_tab + 4 * size_t(i))) put32(out, lists + 4 + 4 * size_t(i), set_at.at(at));
+        put16(out, 0x1C, sets), put16(out, 0x1E, 1), put32(out, 0x44, u32(lists));
+    }
     while (out.size() & 15) out.push_back(0);
     std::memcpy(out.data(), "MDLS", 4);
     put32(out, 0x04, u32(out.size())), put32(out, 0x10, u32(out.size()));

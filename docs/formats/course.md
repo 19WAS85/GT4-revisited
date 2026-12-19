@@ -165,17 +165,20 @@ Code: `course_glb.*` (`plain_scenery`), `mdls.*` (`from_gtm1`), the shared engin
 ([engine/gt3r/docs/formats/gltf.md](../../engine/gt3r/docs/formats/gltf.md), "A model of your own"). A course .glb's layer
 "scenery" whose root carries no mark of a carried set is made into an `MDLS` scenery, a native section of the course file:
 
-- **A model per mesh**, in the file's order, each drawn pre-lit and untextured in its vertices' colors (glTF: `COLOR_0`
-  times the material's base color); a double-sided material is drawn without
-  backface culling. Textures, normals and lighting are not taken: the model is flat-shaded by its colors.
+- **A model per mesh**, in the file's order, then one per mesh with blended faces, drawn after everything solid. Each is
+  pre-lit: the material's picture times its vertices' colors, or the colors alone (glTF: `COLOR_0` times the base color);
+  opaque, cut out or see-through as the material says; a double-sided material without backface culling. Normals and
+  lighting are not taken.
+- **Its textures** are written as the game's `Tex1` sets, one list: 256 or 16 colors, sides a power of two up to 1024, in
+  sets no larger than the base scenery's largest where the pictures allow it.
 - **Its draw settings** (each packet's GIF tag, its texture-and-material word, the shape's kind) and its material records
-  are those of the first pre-lit untextured draw of the scenery the .glb carries (slot 1; Autumn Ring has one). A scenery
-  without such a draw, or a .glb without a scenery section, is refused with a message, as is a Prologue course.
+  are those of a pre-lit draw of the scenery the .glb carries (slot 1). A .glb without a scenery section is refused with a
+  message, as is a Prologue course.
 - **Its colors** are stored at 1 / the picture's scale (`Env0` +0x38, 2.0 on every disc course; "The picture's scale"),
   so the race shows the model's own colors.
 - **The set** is written as the disc's sets are laid out (the 0x80-byte header, a model record per model with its
-  bounding sphere and program, shapes with float vertex data: scale 0, no packed mark) with no texture sets, no script
-  and no relocation list (+0x04 = the block's size, +0x08 = 0; the disc's lists are an encoding not established ❓).
+  bounding sphere and program, shapes with float vertex data: scale 0, no packed mark), its texture sets at 64-byte steps behind
+  them, no script and no relocation list (+0x04 = the block's size, +0x08 = 0; the disc's lists are an encoding not established ❓).
 - **The lists that name the old scenery's models are left out**: the visibility lists (slots 2, 3, 4, 7, 8) and the lamp
   glows (29). Without slot 2 the race view draws every model of slot 1 (as the original draws a course without slot 8 for
   its photos), the mirror and the two-player halves too; without slot 29 the course has no lamp glows. The other parts

@@ -583,7 +583,8 @@ like = tsukuba_wet          ; the wet settings of that course: the road reflecti
 A course .glb's road layer may be reshaped in a 3D program (vertices moved, triangles added or taken away): the course's
 road is made again around it, and the cars drive on the new shape (the scenery, the walls and the start places stay
 where they were). A course .glb's "scenery" layer replaced by a model made in a 3D program (`[parts] scenery =
-<file>.glb`) becomes the course's scenery: drawn whole, untextured, in its vertex colors (docs/formats/course.md "A scenery
+<file>.glb`) becomes the course's scenery: drawn whole, with its own textures (PNG pictures up to 1024 pixels a side, tiled, cut out or
+see-through; GT3 Revisited's MODDING.md "Textures of your own scenery") and its vertex colors, without lighting (docs/formats/course.md "A scenery
 made in a 3D program"). A part is the group of sections that only work together: the road part is the road with its walls, start grid and
 checkpoints, the drivers' lines (the drivers' file), the map, the replay cameras and the cones. A file part takes only the
 part's sections of the file. The course's row in the database is its base's (a course of the disc), else the disc's first,

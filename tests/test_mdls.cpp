@@ -190,7 +190,7 @@ TEST(mdls_becomes_gtm1) {
 }
 
 // A GTM1 block as a model set (mdls::from_gtm1): the same triangles, positions and colors decoded through both, the model
-// records' spheres the block's; a block with texture sets refused.
+// records' spheres the block's; its texture sets carried as they are.
 TEST(mdls_from_gtm1) {
     gt3r::gtm1::Source s;
     s.materials.push_back(Bytes(0x50, 0));
@@ -224,7 +224,24 @@ TEST(mdls_from_gtm1) {
             CHECK(a.meshes[i].vertices[v].color == b.meshes[i].vertices[v].color);
         }
     }
-    s.texsets.push_back(Bytes(16, 0)), s.texset_table = {0};
+    // With texture sets: each where the list says, whole, at 64-byte steps; data that is no set is refused.
+    auto set_of = [](u8 fill) {
+        Bytes t(0x40, fill);
+        std::memcpy(t.data(), "Tex1", 4);
+        gt3r::wr32(t, 0x0C, u32(t.size()));
+        return t;
+    };
+    s.texsets = {set_of(1), set_of(2)}, s.texset_table = {1, 0, 1};
+    const Bytes w = mdls::from_gtm1(gt3r::gtm1::write_gtm1(s));
+    const mdls::Header wh = mdls::read_header(w);
+    CHECK(wh.texture_lists == 1 && wh.texture_sets == 3 && wh.shapes == 2 && wh.size == w.size());
+    const u32 list = gt3r::rd32(w, wh.texture_table);
+    for (u32 i = 0; i < 3; ++i) {
+        const u32 at = gt3r::rd32(w, list + 4 * i);
+        const Bytes& want = s.texsets[s.texset_table[i]];
+        CHECK((at & 63) == 0 && at + want.size() <= w.size() && std::equal(want.begin(), want.end(), w.begin() + at));
+    }
+    s.texsets = {Bytes(16, 0)}, s.texset_table = {0};
     bool refused = false;
     try {
         mdls::from_gtm1(gt3r::gtm1::write_gtm1(s));
