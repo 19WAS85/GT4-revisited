@@ -4484,7 +4484,7 @@ public:
             }
             if (menus_) setup_.race = menus_->game().race.race;
             if (menus_) {
-                const menu::RaceRequest& q = menus_->game().race;
+                const menu::RaceRequest q = menu::kept_race_request(menus_->game(), sequence_);
                 setup_.options = menus_->game().options;
                 pictures_from_options(setup_.options);
                 // The garage car's own parts and settings (the sheet in use).
@@ -7363,6 +7363,7 @@ private:
             return false;
         }
         g.race = q;
+        g.race.sequence.clear(); // (the next test's "license" is this sequence's, not a later race's)
         // The race again on the new course: a championship's with the same entrants, a test with its own car and field.
         report();
         setup_.course = q.course, setup_.race = q.race;
