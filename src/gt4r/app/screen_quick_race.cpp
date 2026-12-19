@@ -29,6 +29,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/race_common.h"
 
 #include "base/log.h"
 #include "gt4r/formats/db/race_events.h"
@@ -754,6 +755,7 @@ private:
         menu::hold_every_license(*rt); // (nothing to unlock: an event that asks for a license offers A-spec)
         // The player's options (the view, the units, the sound's volumes) as the data folder keeps them, read only.
         if (const std::optional<std::string> t = host::read_text(app.save_dir() + "gt4r-options.txt")) rt->game().options_from_text(*t);
+        resume_playlist(app, rt->game().bgm_playlist); // (its next song, not the list's first in every race)
         // The first view: the one the last race was left in ([cameras] last_view, kept by every race), as in the player's game.
         if (const std::string last = app.config().get("cameras", "last_view").value_or(""); !last.empty())
             rt->game().options["view_type"] = std::string(race::DriveCamera::option(std::atoi(last.c_str())));
