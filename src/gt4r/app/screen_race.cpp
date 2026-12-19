@@ -1621,6 +1621,7 @@ public:
         step_gear(world_->cars()[f]);
         if (shown && diving()) step_dive(world_->cars());
         else if (mount_ == kTvView || opening || shown) step_tv(world_->cars()[f], f);
+        step_pit_view(f);
         if (event_steps_ >= 0) ++event_steps_;
         if (split_steps_ >= 0) ++split_steps_;
         if (lead_gap_steps_ >= 0) ++lead_gap_steps_;
@@ -1817,13 +1818,14 @@ public:
         const size_t heard = focus(); // the car the camera follows: a replay's, B-spec's chosen car, else the player's
         // The camera's own velocity; at a cut the car's it rides on, none beside the course. (A view changed by a button is told
         // by the view itself: the step clears view_cut_ before it is heard.)
-        const bool ride = viewing() && view_.ride_on(), course = !ride && (viewing() || opening_tv() || mount_ == kTvView);
+        const int leaving = pit_leaving();
+        const bool ride = viewing() && view_.ride_on(), course = !ride && leaving < 0 && (viewing() || opening_tv() || mount_ == kTvView);
         const bool opening = start_camera_.active() && !ride;
         race::ViewPose pit;
-        const bool pit_cam = !replaying_ && world_->pit_camera(heard, pit);
+        const bool pit_cam = pit_views() && world_->pit_camera(heard, pit);
         const bool own = !opening && !course && !replaying_ && !menu_scene_ && !pit_cam && !finish_view() && !license_fail_view() && mount_ != kTvView;
         const bool chase = race::DriveCamera::chase(mount_) || (custom() && custom()->mount == gt3r::race::CustomCamera::Mount::Follow);
-        const audio::CameraVelocity::View view{int(heard), opening, course, ride ? view_.mount() : (opening || course ? kTvView : mount_), ride && view_.look_back(), pit_cam, license_fail_view(), finish_view()};
+        const audio::CameraVelocity::View view{int(heard), opening, course, ride ? view_.mount() : (opening || course ? kTvView : leaving >= 0 ? leaving : mount_), ride && view_.look_back(), pit_cam, license_fail_view(), finish_view()};
         const std::optional<race::Vec3> velocity = heard_vel_.step(l.position, view, view_cut_);
         l.velocity = velocity ? *velocity : opening || (course && tv_valid_) ? race::Vec3{} : cars[heard].velocity;
         l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
@@ -3199,7 +3201,7 @@ public:
         const float dissolve_weight = dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f;
         // (A seek in flight: the picture before it, frozen, over the whole of the steps it passes through.)
         if (picture_held_) world_->set_dissolve(picture_freeze_, 1.0f, true), picture_freeze_ = false;
-        else world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0), snapshot_ = false;
+        else world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0 || pit_shows_ != 0 || (pit_views() && world_->pit_stage(focus()) != 0)), snapshot_ = false;
         world_->set_cars_hidden(pose.cars_hidden);
         // The passes of the views the player does not drive in (the race's play mode 1 .. 4).
         race::EffectView fx;
@@ -3556,6 +3558,21 @@ public:
     // The race's own dissolve, when a change of view brings no length of its own (+0xCF44, set by the race's constructors: 0.5 s;
     // 1 s in the two players' race).
     static constexpr float kRaceDissolveSeconds = 0.5f;
+    // The pit's camera and the view down the rest of the lane after it take over from the race's view and give way to it with
+    // a dissolve (0x377898, 0x377A60; back, the race's own); the pit camera's cuts are cuts.
+    bool pit_views() const { return !replaying_ && !menu_scene_ && !diving(); }
+    int pit_leaving() const {
+        return pit_views() && mount_ == kTvView && !(viewing() && view_.ride_on()) ? world_->pit_leaving_view(focus()) : -1;
+    }
+    void step_pit_view(size_t f) {
+        race::ViewPose pose;
+        int cut = 0;
+        const int shows = pit_views() && world_->pit_camera(f, pose, false, &cut) ? 1 : pit_leaving() >= 0 ? 2 : 0;
+        if (shows != pit_shows_) view_cut_ = true, begin_dissolve(int(std::lround(kRaceDissolveSeconds * 60)));
+        else if (shows == 1 && cut != pit_cut_) view_cut_ = true;
+        pit_shows_ = shows, pit_cut_ = cut;
+    }
+    int pit_shows_ = 0, pit_cut_ = 0; // 1 the pit's camera, 2 the view after it; the camera's cuts
     void begin_dissolve(int steps) {
         if (steps <= 0) return;
         snapshot_ = true;
@@ -3591,7 +3608,9 @@ public:
         const race::CarState& me = cars[f];
         const render::Mat4 body = world_->visual(f).body_matrix(me);
         race::ViewPose pose;
+        const int leaving = pit_leaving();
         const int view = viewing() && view_.ride_on() ? view_.mount()
+                         : leaving >= 0                ? leaving
                          : replaying_ || demonstrating() || (menu_scene_ && preview_ && guide_ != 1) || (!menu_scene_ && opening_tv()) ? kTvView
                                                                                                                                 : mount_;
         bool posed = menu_scene_ && (!preview_ || guide_ == 1) && scenic_.pose(pose);
@@ -3605,9 +3624,9 @@ public:
         if (!posed && license_fail_view()) pose = fail_orbit_pose(me), posed = true;
         // The replay cameras' shot for the car; the chase view where the script has none.
         if (!posed && finish_view()) posed = finish_camera_.pose(RVec{me.position.x, me.position.y, me.position.z}, pose);
+        // The pit's own camera from the lane until the car has left its box, over the course's cameras and the car's alike.
+        if (!posed && pit_views()) posed = world_->pit_camera(f, pose, before_);
         if (!posed && view == kTvView && tv_valid_) pose = tv_pose_, posed = true;
-        // The pit's own camera from the car's nearing its box until it has left it.
-        if (!posed && !replaying_ && !menu_scene_) posed = world_->pit_camera(f, pose, before_);
         // Prologue's shots: a lens of A degrees shows 10 / 7 of the width ours does (✔ against the original's start, grid page and
         // trackside shots at Tsukuba: 1.43; 4/3 x 480/448, the angle up its 448 lines).
         if (posed && gt3_road_) pose.fov = 2 * std::atan(std::tan(pose.fov * 0.5f) * 10 / 7);
@@ -3631,7 +3650,7 @@ public:
             const bool own = viewing() && view_.ride_on();
             const bool high = mount == race::DriveCamera::kHighChase; // (at no place of the car's)
             if (own && mount != race::DriveCamera::kChase && !high && (size_t(mount) >= mounts.size() || mounts[size_t(mount)].flags == 0)) mount = race::DriveCamera::kInCar; // (a place the car does not have)
-            pose = camera_.pose(me, body, mounts, mount, own ? view_.look_back() : look_back || setup_.look_back);
+            pose = camera_.pose(me, body, mounts, mount, own ? view_.look_back() : leaving < 0 && (look_back || setup_.look_back));
             if (!gt3_road_ && !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount)) pose.fov = race::shown_angle(pose.fov);
         }
         if (setup_.eye) {

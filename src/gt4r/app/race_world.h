@@ -396,7 +396,10 @@ public:
     bool refuel_begun(size_t car);
     bool refuelling(size_t car) const;
     // The pit's camera for a car (race/pit_scene.h), now or as it was before the last step; false: the race's view.
-    bool pit_camera(size_t car, race::ViewPose& out, bool before = false) const;
+    // `cut` takes the count of the camera's cuts.
+    bool pit_camera(size_t car, race::ViewPose& out, bool before = false, int* cut = nullptr) const;
+    // The place on the car that shows the rest of the pit lane in the course's cameras' stead (race/pit_scene.h); -1 none.
+    int pit_leaving_view(size_t car) const;
     // A license test's staff (race/license_scene.h): the run's result once it has ended with a time (passed, or slower than every
     // target), the scene's own camera (now or before the last step; false: the race's view) and the race's picture brightness.
     void set_license_scene_shown(bool on);
