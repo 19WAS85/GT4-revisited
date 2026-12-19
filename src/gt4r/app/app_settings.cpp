@@ -65,6 +65,7 @@ void App::load_settings() {
     music_.set_source(audio::parse_song_source(config_.get("music", "source").value_or("")));
     music_.set_same_song(gt3r::to_lower(config_.get("music", "next_race").value_or("")) == "same");
     music_.set_last_song(audio::RaceSong::parse(config_.get("music", "race_song").value_or("")));
+    music_.set_list_position(std::atoi(config_.get("music", "list_position").value_or("").c_str()));
     follow_music_folder(false);
 }
 

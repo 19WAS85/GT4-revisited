@@ -524,7 +524,7 @@ void PitScene::step_camera(Stop& c, float dt) {
         if (random(0, 1) < often) c.shake_to[a] = random(-1, 1);
         c.shake[a] += (c.shake_to[a] - c.shake[a]) * rate * 0.4f;
     }
-    const bool moves = render::length(eye - c.eye) * 60 > 0.5f;
+    const bool moves = render::length(eye - c.eye) > 0.5f * dt;
     c.eye = eye;
     const float by = (held ? 1.4f : moves ? 0.7f : 0.0f) * cam.angle / 80;
     c.shot.eye = eye;

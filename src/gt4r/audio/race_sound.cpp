@@ -285,6 +285,7 @@ bool RaceSound::play_song(const RaceSong& s) {
     if (yours_) {
         yours_->started(s);
         if (remember_song_) yours_->set_last_song(s);
+        if (remember_song_ && playlist_ && !s.yours()) yours_->set_list_position(playlist_->position());
     }
     return true;
 }
