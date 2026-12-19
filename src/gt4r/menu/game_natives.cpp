@@ -325,7 +325,7 @@ const Database::Spec& Database::spec(const std::string& label) {
             if (const ByteSpan r = chassis->row(*id); r.size() >= 0x0E) sp.weight = u16at(r, 0x0C), sp.length = u16at(r, 0x08), sp.height = u16at(r, 0x0A);
     if (const std::optional<u32> id = part(10))
         if (const db::Table* trains = db->table("DRIVETRAIN"))
-            if (const ByteSpan r = trains->row(*id); r.size() > 0x10) sp.drivetrain = r.size() > 0x0F && r[0x0F] == 1 ? r[0x10] : -1;
+            if (const ByteSpan r = trains->row(*id); r.size() > 0x10) sp.drive = r[0x10], sp.drivetrain = r[0x0F] == 1 ? r[0x10] : -1;
     // The paints: the car's rows of VARIATION<language>; paint c is the row whose +0x04 is
     // c + 1 (0x4458D0).
     const db::Labels* cars_ = db->labels("GENERIC_CAR");
