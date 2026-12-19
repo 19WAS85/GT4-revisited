@@ -23,7 +23,7 @@ namespace gt4r::race {
 //   heat_haze = on | off (default off: sharp pictures show its lenses slide)
 //   replay_vignette = on | off (default on)
 //   replay_trail = off | trail | on (default on): trail, the trail as the game draws it; on, with Full lighting a
-//       shutter blur from each pixel's motion in its place, else the trail
+//       shutter blur from each pixel's motion in its place (not in the driver's own views), else the trail
 //   depth_of_field = off | standard | high (default high); with Full lighting drawn as a bokeh depth of field
 //   lighting_shading = original | hdr | full (default original)
 //   ray_tracing = off | shadows | standard | full (default off; requires lighting_shading = full)
