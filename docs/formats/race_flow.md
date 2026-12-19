@@ -21,6 +21,12 @@ pushes event 1, the run over. Codes: 1 Start in mode 4; 2 Start in a replay (0.5
 pause's "exit"; 3 a set length ran out (a demo, a replay's end) or the pause's idle time-out; 4
 the pause's "retry"; 5 a restart inside the run (free run only); 6 the time limit.
 
+**The end's fade** (`RacePS2Base::vf106` 0x33F890 -> 0x3429E0): the run over, the last picture is kept and its level (race +0xCF3C)
+falls evenly from 1 to 0 over the race's +0xCF44 seconds, which every sequence sets to 0.5; the picture is drawn over
+black at the level's square (0x342B28; here `race::end_fade_cover`). ✔ A recording of the original (30-championship, race 1) is
+black 0.5 s after it begins. The results movie has already gone to
+black on its other ways out, so the fade shows after a championship's first race only ([strobe.md](strobe.md) "The results movie").
+
 ## The start (`fn_003C0208`, every frame; reset by `fn_003C0190`)
 
 The start type is the race information's byte +0x40, its seconds byte +0x41: the event's `RACE` row's

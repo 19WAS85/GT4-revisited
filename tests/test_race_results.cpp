@@ -3,6 +3,7 @@
 #include "test_framework.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/race/end_fade.h"
 #include "gt4r/race/license_rules.h"
 #include "gt4r/race/license_trophy.h"
 #include "gt4r/race/race_display.h"
@@ -122,6 +123,63 @@ TEST(result_movie_fadeout_layers_disc) {
         CHECK(icon_count == 6);
         CHECK(curtain_after_icons);
     }
+}
+
+// How result.strb ends on each way out: a single race's and a championship's from its second race on go to black in the movie;
+// after the first race (isStage1) it ends from Drivers Point with the race in view, so the run's end fade has to follow (#664).
+TEST(result_movie_endings_disc) {
+    int run = 0;
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        const gt3r::Volume::Entry* e = disc->volume().find("menu/common/result.strb");
+        CHECK(e != nullptr);
+        if (!e) continue;
+        ++run;
+        const auto m = std::make_shared<race::StrobeMovie>(race::StrobeMovie::parse(disc->volume().read(*e)));
+        struct Ending {
+            bool championship, first;
+            int frame;
+            bool black;
+        };
+        for (const Ending& want : {Ending{false, false, 30, true}, Ending{true, true, 66, false}, Ending{true, false, 141, true}}) {
+            bool exited = false, points = false, added = false;
+            race::StrobePlayer p(m, [&](const std::string& name, const std::vector<race::StrobePlayer::Value>&) {
+                using V = race::StrobePlayer::Value;
+                std::string n = name;
+                for (char& c : n) c = char(std::toupper(static_cast<unsigned char>(c)));
+                if (n == "CB_RACEEXIT") exited = true;
+                if (n == "TOPOINTDISP") points = true;
+                if (n == "TOPOINTADDPHASE") added = true;
+                if (n == "ISCHAMPIONSHIP") return V::boolean(want.championship);
+                if (n == "ISSTAGE1") return V::boolean(want.first);
+                if (n == "CB_ISVISIBLE" || n == "CB_ENABLEEXIT") return V::boolean(true);
+                return V{};
+            });
+            p.navigate(true, true);
+            for (int step = 0; step < 6000 && !exited; ++step) {
+                p.advance(1.0f / 60);
+                if (step % 120 == 119) p.key(0x20);
+            }
+            bool black = false;
+            for (const race::StrobePlayer::Draw& d : p.draw_list()) {
+                if (!d.group || d.mul[3] < 0.99f) continue;
+                float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                for (const auto& pt : d.group->triangles) {
+                    const float x = d.m[0] * pt.x + d.m[2] * pt.y + d.m[4], y = d.m[1] * pt.x + d.m[3] * pt.y + d.m[5];
+                    x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                }
+                black = black || (x0 <= 0.5f && x1 >= 639.5f && y0 <= 0.5f && y1 >= 479.5f);
+            }
+            CHECK(exited && p.frame() == want.frame && black == want.black);
+            CHECK(points == want.championship && added == (want.championship && !want.first));
+        }
+    }
+    if (!run) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+}
+
+TEST(race_end_fade) {
+    CHECK(race::end_fade_cover(0) == 0 && race::end_fade_cover(race::kEndFadeSeconds) == 1 && race::end_fade_cover(2) == 1);
+    for (int i = 1; i <= 30; ++i) CHECK(race::end_fade_cover(float(i) / 60) > race::end_fade_cover(float(i - 1) / 60));
 }
 
 // The license results page's places: the menus' language, the disc's, the US one, each once; Prologue's own last, on its disc only.

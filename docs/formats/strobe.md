@@ -380,7 +380,10 @@ the points pages). The program puts it at frame 0 when the page goes up (0x4751D
 player's row `cb_playerrank()`, else 2), the name (`cb_getname(row)`) and the time
 (`cb_gettime(row)`); `cb_isvisible(row)` hides the rows past the field. Frame 20 stops with an
 invisible full-screen button whose press asks `cb_EnableExit()`, plays `ok` and plays on; frame
-30 calls `cb_raceexit()` (the run ends). Here the callbacks answer from the race's results
+30 calls `cb_raceexit()` (the run ends). A full-screen black comes in over frames 22 to 29, and over 133 to 140 at a
+championship's end (frame 141). After a championship's first race (`isStage1()`, asked at frame 66) there is no Point Ranking:
+the movie calls `cb_raceexit()` there, its rows gone and the race in view with no black over it, and the run's end fade
+([race_flow.md](race_flow.md) "The end's fade") darkens the picture before the replay. Here the callbacks answer from the race's results
 (`RaceFlow::results`): rows in finishing order, times written `M'SS.mmm`. Every row starts as a
 running car's (0x3E0530, from ResultArcade::vf2): no car, its time the race text's `Running`
 ("Running..." on the US disc), its changed mark set; a car's finish writes its time over it, so the

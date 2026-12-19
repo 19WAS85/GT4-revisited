@@ -50,6 +50,7 @@
 #include "gt4r/input/race_feedback.h"
 #include "gt4r/race/display_mode_prologue.h"
 #include "gt4r/race/drive_camera.h"
+#include "gt4r/race/end_fade.h"
 #include "app/camera_editor.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/split_lists.h"
@@ -4995,6 +4996,9 @@ public:
                 result_.reset();
                 return app.pop();
             }
+            // After a championship's first race the movie ends with the points' rows gone and the race in view, with no fade to
+            // black of its own: the run's end fade (race +0xCF44) takes the picture out before the replay.
+            if (leave && points_phase_ == 1 && end_fade_ < race::kEndFadeSeconds) end_fade_ += float(dt), leave = false;
             if (leave && is_license(sequence_) && license_retry_) {
                 // RETRY: the result given, the test again at once (end code 4).
                 license_retry_ = false;
@@ -5378,6 +5382,7 @@ public:
             // The plain page only where the disc has no results movie: the frame the car finishes in, its movie is not open
             // yet (the next update opens it), and nothing is drawn in its place.
             else if (result_tried_) draw_results(ui);
+            if (end_fade_ > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(race::end_fade_cover(end_fade_) * 255.0f)});
         }
         if (panel_ && hud_ && !results_shown()) hud_->draw_movie(*monitor_movie_, *panel_);
         if (monitor_ && hud_ && race_ && race_->watched() && !race_->replaying()) {
@@ -7736,7 +7741,7 @@ private:
     }
 
     void open_results(App& app) {
-        result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
+        result_tried_ = true, result_exit_ = false, points_phase_ = 0, end_fade_ = 0, ranking_shown_.clear();
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
         const bool ahead = results_read_.valid();
@@ -8259,6 +8264,7 @@ private:
     bool results_asked_ = false;
     std::unique_ptr<race::StrobePlayer> result_;
     bool result_tried_ = false, result_exit_ = false;
+    float end_fade_ = 0;   // seconds into the run's end fade after a championship's first race (0: not begun)
     int points_phase_ = 0; // a championship's results movie: 0 the times, 1 Drivers Point, 2 the points added, 3 Point Ranking
     std::vector<size_t> ranking_shown_; // the finishing row each row of the points pages names
     std::shared_ptr<const race::StrobeMovie> license_movie_;
