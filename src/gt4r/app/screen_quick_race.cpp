@@ -376,7 +376,8 @@ private:
             for (const db::SpecDb::ModCourse& m : app.db()->mod_courses()) {
                 if (!m.id || !seen.insert(m.label).second || !app.vfs()->exists("crs/" + m.label)) continue;
                 QuickEvent q;
-                q.kind = Kind::Arcade, q.id = "arcade:" + m.label, q.course = m.label, q.name = q.course_name = m.name;
+                q.kind = Kind::Arcade, q.id = "arcade:" + m.label, q.course = m.label;
+                q.name = q.course_name = can_show(m.name) ? m.name : m.label;
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
