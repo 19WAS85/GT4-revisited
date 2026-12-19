@@ -4811,8 +4811,10 @@ public:
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
         if (export_) return gt3r::TouchLayout::None;  // (a video export: its panel is tapped to stop it)
         if (race_ && free_photo_ && !export_setup_) return gt3r::TouchLayout::Photo;
-        // (The PIT STOP menu up: the pad, the computer driving the car down the pit lane; the driving controls again with the choice.)
-        return !race_ ? gt3r::TouchLayout::None : playing() && !(pit_open_ && pit_) ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
+        // (The pad while the PIT STOP menu is up, the computer driving the car down the pit lane, and while the car is refueled, whose
+        // button stops it; the driving controls otherwise.)
+        const bool pit = (pit_open_ && pit_) || (race_ && race_->world().refuelling(0));
+        return !race_ ? gt3r::TouchLayout::None : playing() && !pit ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
     }
     bool touch_nitrous() const override { return playing() && race_->world().nitrous_share(0).has_value(); } // (its meter shown)
     gt3r::TouchSwitches touch_switches() const override {
@@ -5100,8 +5102,11 @@ public:
                 return;
             }
         }
-        // The refuelling stopped (0x3BAC80: the bar's accept, the help strip's "%Be").
-        if (!pit_menu && race_->world().refuelling(0) && m.pressed(PadButton::Circle) && !race_->replaying()) race_->stop_refuel();
+        // The refuelling stopped (0x3BAC80: the bar's accept; the help strip's "%Be" is Cross).
+        if (!pit_menu && race_->world().refuelling(0) && (m.pressed(PadButton::Cross) || m.pressed(PadButton::Circle)) && !race_->replaying()) {
+            LOG_INFO("Drive: the refuelling stopped at %.1f s", double(race_->flow().time_ms()) / 1000);
+            race_->stop_refuel();
+        }
         update_panel(app, dt);
         // Into the pits, or at the player's finish, the live view again: FINISH and the results page are seen over the race
         // (✔ the original's championship race watched in the monitor at x3: its last lap, then FINISH on the live view).
