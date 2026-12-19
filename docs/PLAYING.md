@@ -257,6 +257,7 @@ source = yours           ; game | yours | both (unset: yours, the game's until a
 next_race = next         ; next | same
 show_song = on           ; on | off (the song on the race's pause, L1 / R1 there)
 race_song =              ; the song the last race ended on (disc:<piece> or yours:<id>)
+list_position = 0        ; the place the game's music list has come to (written by the game; Quick race goes on from it)
 [saves]
 folder =                 ; empty: the data folder (Android: a picked folder's content:// tree URI)
 [game]
