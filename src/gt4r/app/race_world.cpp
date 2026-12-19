@@ -2115,6 +2115,7 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
         SDL_RenderClear(r);
         draw_view(ui, *m.eye_views[i % m.eye_views.size()], {0, 0, float(e.w), float(e.h)}, cars, pose, proj, f, scene);
+        scene.new_frame = false;
     }
     for (const auto& [k, t] : round_eye) m.items[k].transform = t;
     ++v.frame;
@@ -2600,7 +2601,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The displayed frames' time, smoothed (motion blur's shutter, the auto-exposure's pace); a physics step when
     // scripted or split.
     if (!app_.scripted() && !scene.split) {
-        const Uint64 now_ns = SDL_GetTicksNS();
+        const Uint64 now_ns = scene.new_frame ? SDL_GetTicksNS() : cinema_prev_ns_; // (both eyes: one time)
         if (cinema_prev_ns_ != 0 && now_ns > cinema_prev_ns_) {
             const float raw_dt = float(now_ns - cinema_prev_ns_) * 1e-9f;
             if (raw_dt > 0.002f && raw_dt < 0.1f) {
@@ -2639,8 +2640,9 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.lights = &m.cinema_lights;
     }
     if (o.cinema.tier4 && o.cinema.volumetric_spray && m.vol_spray.loaded()) {
-        const RVec focus = o.cinema.has_focus_pos ? o.cinema.focus_pos : pose.eye;
-        m.vol_spray.build_frame(focus, true, m.fluid_frame);
+        // Built once a frame: build_frame hands over the time since its last call, and each eye's view steps a spray of its
+        // own by it. Both eyes get the same.
+        if (scene.new_frame) m.vol_spray.build_frame(o.cinema.has_focus_pos ? o.cinema.focus_pos : pose.eye, true, m.fluid_frame);
         o.cinema.fluid = &m.fluid_frame;
     } else {
         o.cinema.fluid = nullptr;

@@ -684,6 +684,7 @@ private:
     struct Impl;
     // render's two halves: the frame's scene from one place (the items, the cars' reflection picture), then a view of it.
     struct Scene {
+        bool new_frame = true; // false: a second drawing of the same frame (a headset's other eye), in which no time passes
         gt3r::render::DrawOptions options;
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
