@@ -916,7 +916,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   the save folder's documents and the user data folder in the Files app are the shared engine's Java, compiled from the
   submodule; the app is ours (`GT4Activity`, the manifest, `org.gt4revisited.gt4r`). The on-screen touch controls are the
   shared engine's (`input/touch_controls`, `app/screen_touch_overlay`): its D-pad and buttons over the game's menus and pauses,
-  its driving controls while the player drives (`Screen::touch_layout`); the title's hint is a button there. Ours: NOS above
+  its driving controls while the player drives, the D-pad and buttons again while the PIT STOP menu is up (`Screen::touch_layout`); the title's hint is a button there. Ours: NOS above
   shift down while the player's own car has nitrous (its meter shown), held the nitrous (`Screen::touch_nitrous`, the engine's
   extra button for kNitrousControl, `[touch] drive.extra`; always shown in the layout editor); a racing line button and, under
   it, a ghost button at the edge over the steering, which show or hide a test's driving line and the best lap's ghost, each only

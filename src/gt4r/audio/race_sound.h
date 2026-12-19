@@ -138,6 +138,8 @@ public:
     // A rolling start: the racing music as the race begins to run, the start's sound at the line.
     void rolling();
     void start_signal();
+    // The start's sound again as the display's car comes out of the pits (0x3A06B0's event 6).
+    void pit_start() { play_effect("count_s", master()); }
     // The replay begins: the replay's two options instead of the race's; a run started from a hold
     // its start again (the jingle, then count() and start() heard as in the race, the race's first
     // piece from the step the run started), any other the race's first piece from its beginning.

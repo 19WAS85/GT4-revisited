@@ -1130,7 +1130,7 @@ public:
         distance_ = 0, bspec_distance_ = 0, shown_steps_ = 0, hand_over_step_ = -1;
         car_start_initial_.resize(world_->car_count());
         for (size_t i = 0; i < car_start_initial_.size(); ++i) car_start_initial_[i] = int(world_->start_counter(i));
-        player_start_steps_ = -1;
+        player_start_steps_ = -1, pit_start_steps_ = -1;
         player_was_held_ = flow_.hold_left() + (car_start_initial_.empty() ? 0 : car_start_initial_[0]) > 0;
         replaying_ = page_replay_ = false, over_ = false;
         forget_keyframes();
@@ -1555,6 +1555,13 @@ public:
         if (player_released) player_start_steps_ = 0;
         else if (player_start_steps_ >= 0) ++player_start_steps_;
         player_was_held_ = player_left > 0;
+        // START again as the display's car comes out of the pit lane (0x3A06B0, event 6: the middle message and its sound).
+        if (pit_start_steps_ >= 0) ++pit_start_steps_;
+        const bool pit_start = !demonstrating() && !menu_scene_ && !flow_.player_finished() && world_->left_pits(display_car());
+        if (pit_start) {
+            pit_start_steps_ = 0;
+            LOG_INFO("Drive: START out of the pits at %.1f m, %.2f s", double(world_->cars()[display_car()].course_v), double(flow_.time_ms()) / 1000);
+        }
         if (audio::RaceSound* sound = page_demo_ ? nullptr : world_->sound()) {
             if (player_left > 0 && flow_.hold_total() > 0 && !demo_lead_) sound->count(player_left);
             // A rolling start: the racing music with the run's beginning (begin_run), the start's sound when the player's
@@ -1562,6 +1569,7 @@ public:
             const bool runs_up = flow_.setup().start == race::StartType::Rolling || flow_.setup().start == race::StartType::Moving;
             if (ev.start && runs_up && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
             else if (player_released) sound->start(); // (a standing start: the last held step is let go, so not counted above)
+            if (pit_start) sound->pit_start();
             if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
         }
         if (ev.start && demonstrating()) free_run_start();
@@ -2975,6 +2983,8 @@ public:
             if (msg.start) h.message = hud.word("RaceStart");
             else if (msg.seconds > 0) h.message = std::to_string(msg.seconds);
             if (!h.message.empty()) h.message_opacity = window(msg.steps, msg.hold, msg.fade);
+            // (out of the pits: START as at the race's start, RaceDisplay::vf40)
+            if (const float a = window(pit_start_steps_, 1.0f, 0.15f); a > 0) h.message = hud.word("RaceStart"), h.message_opacity = a;
         }
         // The A-spec points: offered as the race begins (RaceDisplay::vf43: a moving start's 0.2 s in for 2 s; a standing one's
         // 0.5 s in for the hold less 3.5 s, 2 .. 5 s), taken at the finish (vf44: 1 s in for 2.7 s); each length ends with its
@@ -4177,6 +4187,7 @@ private:
     float distance_ = 0, bspec_distance_ = 0;
     int shown_steps_ = 0; // since the run began, its hold included
     std::vector<int> car_start_initial_; // each car's own start count at the run's start
+    int pit_start_steps_ = -1;           // steps since the display's car came out of the pits (-1: not yet)
     int player_start_steps_ = -1;        // steps since the player's car was let go (-1 before)
     bool player_was_held_ = false;       // the player's car still held: the race's count or its own
     int hand_over_step_ = -1; // the run's step of a free run's hand-over (its START), for its replay; -1 none
@@ -4421,7 +4432,7 @@ bool Race::restore_keyframe(const ReplayKeyframe& k) {
 
 // The race's own per-step state beside a replay's.
 #define GT4R_LIVE_STATE(X)                                                                                                            \
-    X(flow_) X(shown_steps_) X(ran_steps_) X(distance_) X(lateral_g_) X(last_v_) X(run_dist_) X(player_start_steps_)                  \
+    X(flow_) X(shown_steps_) X(ran_steps_) X(distance_) X(lateral_g_) X(last_v_) X(run_dist_) X(player_start_steps_) X(pit_start_steps_) \
     X(player_was_held_) X(opening_was_) X(graded_place_) X(inputs_)
 struct Race::SectionStart {
     std::shared_ptr<const RaceWorld::Saved> world;
@@ -4800,14 +4811,15 @@ public:
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
         if (export_) return gt3r::TouchLayout::None;  // (a video export: its panel is tapped to stop it)
         if (race_ && free_photo_ && !export_setup_) return gt3r::TouchLayout::Photo;
-        return !race_ ? gt3r::TouchLayout::None : playing() ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
+        // (The PIT STOP menu up: the pad, the computer driving the car down the pit lane; the driving controls again with the choice.)
+        return !race_ ? gt3r::TouchLayout::None : playing() && !(pit_open_ && pit_) ? gt3r::TouchLayout::Driving : gt3r::TouchLayout::Menu;
     }
     bool touch_nitrous() const override { return playing() && race_->world().nitrous_share(0).has_value(); } // (its meter shown)
     gt3r::TouchSwitches touch_switches() const override {
         if (!playing()) return {};
         return {.ghost = race_->ghost_to_switch(), .line = race_->line_to_switch(), .ghost_off = race_->ghost_off(), .line_off = race_->line_off()};
     }
-    // The pit stop menu's items, tapped over the driving controls (its look-round's open screen, the steering zone).
+    // The pit stop menu's items, tapped before any on-screen control over them.
     bool takes_touch(float x, float y) const override { return pit_open_ && pit_ && !race_->replaying() && RaceHud::movie_button_at(*pit_, x, y); }
     bool touch_top_row() const override { return race_ != nullptr; } // (its display's top corners under the menu layout's buttons)
     // A replay, a demonstration or a Prologue lesson's guide film watched: not a pause, a quick menu, the results or a replay
