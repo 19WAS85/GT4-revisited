@@ -7424,9 +7424,10 @@ private:
         paused_ = false;
         pause_.reset();
         race_->pause_sound(false);
-        if (menus_ && career_linked_) menus_->game().next_menu_project = "arcade";
-        if (menus_) leave_to_menus(app);
-        else {
+        if (menus_) {
+            menus_->request_suspend_exit();
+            leave_to_menus(app);
+        } else {
             report();
             app.pop();
         }

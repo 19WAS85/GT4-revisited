@@ -502,6 +502,11 @@ private:
     }
 
     void update_running(App& app, const MenuInput& m) {
+        if (runtime_->take_suspend_exit()) {
+            stop();
+            if (player_) app.pop();
+            return;
+        }
         if (player_ && app.disc()) {
             const std::string stamp = suspend_saves_of(app).stamp();
             if (stamp != suspend_stamp_) {

@@ -1034,7 +1034,7 @@ void Runtime::update() {
     step_frame_objects();
     if (!transition_defers_focus(vm_->attribute(render_context_, "transition"))) queue_focus_events();
     pump();
-    if (autosave_due_ && running_.empty() && events_.empty()) {
+    if (autosave_due_ && !suspend_exit_ && running_.empty() && events_.empty()) {
         autosave_due_ = false;
         if (!config_.console_card) autosave(*this);
     } else if (!warmed_ && running_.empty() && events_.empty()) {
