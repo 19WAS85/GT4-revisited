@@ -465,7 +465,7 @@ Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at 
   nightly made closes it.
 - **Version.** `CMakeLists.txt`'s x.y.z, with the patch one higher once `vx.y.z` is tagged, plus
   `-nightly.YYYYMMDD`: after 0.1.2 is released, 0.1.3-nightly.20261201
-  (`tools/release/nightly-version.sh` sets it in the CI checkout; never committed). The app, its
+  (`tools/release/nightly-version.sh` gives it to CMake and Gradle; the checkout stays as it is). The app, its
   log and the APK's versionName show it. The APK's version code is that x.y.z's, so a nightly APK
   installs over the release before it, and the release of its x.y.z installs over it.
 - **Files.** The packages under the releases' stable names, `SHA256SUMS` and attestations,

@@ -155,6 +155,13 @@ set(GT4R_VERSION_SUFFIX "" CACHE STRING "Suffix for builds that are not releases
 if(NOT GT4R_VERSION_SUFFIX STREQUAL "" AND NOT GT4R_VERSION_SUFFIX MATCHES "^-[A-Za-z0-9.]+$")
   message(FATAL_ERROR "GT4R_VERSION_SUFFIX must look like -dev (got '${GT4R_VERSION_SUFFIX}')")
 endif()
+# A nightly is the next release's x.y.z (tools/release/nightly-version.sh), without a change to this file.
+set(GT4R_VERSION_NUMBER "" CACHE STRING "x.y.z instead of project()'s (nightly builds; empty: project()'s)")
+if(GT4R_VERSION_NUMBER MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  set(PROJECT_VERSION ${GT4R_VERSION_NUMBER})
+elseif(NOT GT4R_VERSION_NUMBER STREQUAL "")
+  message(FATAL_ERROR "GT4R_VERSION_NUMBER must be x.y.z (got '${GT4R_VERSION_NUMBER}')")
+endif()
 set(GT4R_VERSION "${PROJECT_VERSION}${GT4R_VERSION_SUFFIX}")
 configure_file(${CMAKE_SOURCE_DIR}/cmake/gt4r_version.h.in ${CMAKE_BINARY_DIR}/generated/gt4r_version.h @ONLY)
 file(GLOB_RECURSE GT4R_ENGINE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/gt4r/*.cpp)
