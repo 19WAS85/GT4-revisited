@@ -24,8 +24,13 @@ fi
 if [ ! -d third_party/SDL ]; then
   git clone --depth 1 --branch "$TAG" https://github.com/libsdl-org/SDL.git third_party/SDL
 fi
-# The shared engine's change to SDL: the Vulkan device keeps its pipelines in a file between runs (GpuOptions::pipeline_cache).
-patch=../../../engine/gt3r/android/sdl-pipeline-cache.patch
-if ! git -C third_party/SDL apply --reverse --check "$patch" 2>/dev/null; then
-  git -C third_party/SDL apply "$patch"
+# The shared engine's changes to SDL: the Vulkan device keeps its pipelines in a file between runs (GpuOptions::pipeline_cache),
+# and counts the frames that did and did not reach the screen (render/screen_watch.h). The second changes the tree the
+# first leaves, so a tree that has the second has both.
+patches=../../../engine/gt3r/android
+if ! git -C third_party/SDL apply --reverse --check "$patches/sdl-frame-counts.patch" 2>/dev/null; then
+  if ! git -C third_party/SDL apply --reverse --check "$patches/sdl-pipeline-cache.patch" 2>/dev/null; then
+    git -C third_party/SDL apply "$patches/sdl-pipeline-cache.patch"
+  fi
+  git -C third_party/SDL apply "$patches/sdl-frame-counts.patch"
 fi
