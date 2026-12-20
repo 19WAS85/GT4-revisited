@@ -6,6 +6,7 @@
 #include "gt4r/app/presence.h"
 #include "gt4r/app/updates.h"
 
+#include "gt4r/formats/course/course_recipe.h"
 #include "gt4r/input/player_controls.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
@@ -244,6 +245,7 @@ bool App::init(int argc, char** argv) {
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
     SDL_CreateDirectory(mods_dir().c_str());
+    gt3r::delete_removed_mods(mods_dir()); // (what a game closed meanwhile left)
     config_path_ = data_dir_ + "config.ini";
     if (auto cfg = gt3r::IniDocument::load(config_path_)) config_ = std::move(*cfg);
     // iOS: the disc images and folders picked in the Files app's picker are readable again (their bookmarks), and those of the
@@ -481,8 +483,8 @@ std::string App::open_disc(const std::string& path) {
     // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
     // their destruction waits for.
     gt3r::flight_recorder::record("screen", "clear (another disc)");
-    screens_.clear();
-    pending_.clear();
+    gt3r::clear_screens(pending_); // (above the stack's: first)
+    gt3r::clear_screens(screens_);
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
@@ -494,6 +496,7 @@ std::string App::open_disc(const std::string& path) {
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
     vfs_->set_wheel_dirs({"wheel/lod/", "wheel/menu/"}); // (mod wheels' rims served where the disc keeps its: formats/db/mod_wheels.h)
+    vfs_->set_course_recipes(course::mod_course_recipes(&disc_->volume())); // (the mods' course recipes at crs/<label>: formats/course/course_recipe.h)
     vfs_->scan_mods(mods_dir(), &config_);
     gt3r::ui_font::set_borrowed_font(disc_letters(*vfs_, disc_->info().language));
     use_texture_packs();
@@ -764,6 +767,7 @@ SDL_AppResult App::iterate() {
     // (the song a run ended on, for the next run's [music] next_race = same, and the next start's)
     if (const std::string last = music_.last_song().text(); !last.empty() && last != config_.get("music", "race_song").value_or("")) {
         config_.set("music", "race_song", last);
+        config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
@@ -1043,6 +1047,11 @@ SDL_AppResult App::event(const SDL_Event& e) {
     // Songs copied in while the game was away (the Files app on phones), music access allowed or taken back meanwhile; no songs
     // measured while a phone's game is in the background.
     if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) follow_music_folder(true);
+    // The device test's copy left for another app: the test is over (Android ends its activity, perhaps without a quit).
+    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND && device_runner_ && !device_runner_->done()) {
+        device_runner_->stop();
+        return SDL_APP_SUCCESS;
+    }
     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) gt3r::flight_recorder::record("app", "background");
     else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) gt3r::flight_recorder::record("app", "foreground");
     else if (e.type == SDL_EVENT_TERMINATING) gt3r::flight_recorder::record("app", "terminating");
@@ -1101,8 +1110,9 @@ void App::shutdown() {
     // The device test's copy ended before its result (the player closed it): a stop, not a failure.
     if (device_runner_ && !device_runner_->done()) device_runner_->stop();
     recorder_.reset(); // (the video and its sound closed)
-    screens_.clear(); // (screens stop their streams before the audio and the disc go)
-    pending_.clear();
+    // Screens stop their streams before the audio and the disc go, the top one first: a race reads the menus below it.
+    gt3r::clear_screens(pending_);
+    gt3r::clear_screens(screens_);
     course_ahead_.forget();
     music_.library().cancel(); // (a scan's and the measuring's threads)
     forget_disc_music();

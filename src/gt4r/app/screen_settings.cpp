@@ -14,12 +14,12 @@
 #include "gt4r/app/settings_vr.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
+#include "gt4r/app/text_field.h"
 #include "gt4r/app/updates.h"
 #include "gt4r/app/texture_dump.h"
 #include "gt4r/input/player_controls.h"
 #include "gt4r/settings/mod_files.h"
 #include "formats/pcsx2_textures.h"
-#include "app/text_keyboard.h"
 #include "race/custom_cameras.h"
 
 #include "base/file.h"
@@ -104,12 +104,7 @@ public:
     static bool is_zip(const std::string& path) { return path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip"; }
 
     void on_event(App& app, const SDL_Event& e) override {
-        if (naming_) { // (a camera's name: a real keyboard types, ours is not needed)
-            if (e.type == SDL_EVENT_TEXT_INPUT) keys_.close();
-            const gt3r::TextKeyboard::Result r = gt3r::text_field_event(e, typed_text_, !keys_.is_open());
-            if (r != gt3r::TextKeyboard::Result::None) typed_ = r;
-            return;
-        }
+        if (name_field_.active()) return name_field_.event(e);
         if (e.type == SDL_EVENT_DROP_FILE && e.drop.data && is_zip(e.drop.data)) install(app, e.drop.data);
         // (back from a file manager: what was copied in or taken away)
         if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) look_again_ = true;
@@ -125,7 +120,7 @@ public:
         poll_music_pick(app);
         poll_save_pick(app);
         poll_camera_file(app);
-        if (naming_) return name_camera(app);
+        if (name_field_.active()) return name_camera(app);
         if (look_again_ && !job_ && !dump_.running()) {
             look_again_ = false;
             discs_known_ = false;
@@ -167,9 +162,9 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
-        if (naming_ && keys_.is_open()) {
+        if (name_field_.keyboard_open()) {
             page_header(app, ui, "SETTINGS", "The camera's name");
-            return keys_.draw(ui, typed_text_);
+            return name_field_.draw(ui);
         }
         const bool sub = sub_page();
         if (sub) { // a sub-page: its name in the title, back to its tab, and no tabs
@@ -187,7 +182,7 @@ public:
         if (page_ == kMods && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
             ui.text(30, 150, "No mods are installed.", colors::kDim);
         rows_.render(ui, sub ? gt3r::UiRect{20, 28, 600, 17 * 17 + 1} : gt3r::UiRect{20, 48, 600, 17 * 16 + 1}, !on_tabs_);
-        if (naming_) ui.text(24, 327, Ui::elide("Type its name, then Enter: " + typed_text_ + "_", 590), colors::kAccent);
+        if (name_field_.active()) ui.text(24, 327, Ui::elide("Type its name, then Enter: " + name_field_.text + "_", 590), colors::kAccent);
         else if (!message_.empty()) ui.text(24, 327, Ui::elide(message_, 590), message_bad_ ? colors::kBad : colors::kGood);
         std::string hint = on_tabs_ ? std::string("{Left/Right}: page") : rows_.hint();
         hint += (hint.empty() ? "" : "  ") + (sub ? std::string("{Triangle}: back to ") + kNames[page_] : std::string(on_tabs_ ? "" : "{L1} {R1}: page  ") + "{Triangle}: back");
@@ -322,7 +317,7 @@ private:
         // and the 3D resolution, measured in a copy of the game.
         if (gt3r::platform::device_test_available()) {
             const App::DeviceTestStatus t = app.device_test_status();
-            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : "";
+            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : t.stopped ? "Stopped" : "Uses its own settings";
             const bool results = app.device_test_result() != nullptr;
             PageRow& r = rows_.action(kBenchRow, value, results ? "results" : "run", [this, &app, results] {
                 if (results) open_bench_results();
@@ -338,7 +333,7 @@ private:
             names.push_back(levels[i] > 1 ? std::to_string(levels[i]) + "x MSAA" : "None");
             if (in_use >= levels[i]) at = i;
         }
-        rows_.choice("Anti-aliasing", names, at, [set, levels](size_t i) { set([&](auto& n) { n.msaa = levels[i]; }); }).enabled = app.gpu() != nullptr;
+        rows_.choice("Anti-aliasing", names, at, [a, levels](size_t i) { a->choose_msaa(levels[i]); }).enabled = app.gpu() != nullptr;
         static constexpr int kAniso[] = {1, 2, 4, 8, 16};
         const int aniso = app.gpu() ? app.gpu()->anisotropy() : v.anisotropy;
         at = 0;
@@ -381,6 +376,12 @@ private:
                      {gt3r::platform::is_mobile() ? "Automatic (grouped)" : "Automatic (game's order)", "Grouped", "Game's order"},
                      size_t(v.scenery_sort), [set](size_t i) { set([&](auto& n) { n.scenery_sort = settings::ScenerySort(i); }); })
             .enabled = app.gpu() != nullptr;
+        // A mod course's rain, lightning and storm light (the shared engine's race/weather.h), from the next race: as the course
+        // asks (Full), fewer raindrops (Reduced), or none of it (Off: no rain, flashes or thunder, the course's own light).
+        rows_.choice("Weather effects",
+                     {gt3r::platform::is_mobile() ? "Automatic (Reduced)" : "Automatic (Full)", "Full", "Reduced", "Off"},
+                     size_t(v.weather_effects), [set](size_t i) { set([&](auto& n) { n.weather_effects = settings::WeatherEffects(i); }); })
+            .enabled = app.gpu() != nullptr;
         rows_.choice("Cars and prizes in menus", {"640x448, as the console's", "The 3D resolution"}, v.sharp_menu_models, [set](size_t i) { set([&](auto& n) { n.sharp_menu_models = i == 1; }); }).enabled = app.gpu() != nullptr;
         // The car pages' floor reflection, stage shadow and Arcade backdrop: at the page's size with anti-aliasing (Enhanced), or
         // at most 640x480 without it, the console's size and look (Original).
@@ -389,8 +390,8 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
             .enabled = app.gpu() != nullptr;
 
-        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
-                     [set](size_t i) { set([&](auto& n) { n.car_detail = settings::CarDetail(i); }); });
+        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(app.car_detail()),
+                     [a](size_t i) { a->choose_car_detail(settings::CarDetail(i)); });
         rows_.choice("Generate LODs for mod cars", {"Off", "On"}, v.generate_mod_lods,
                      [set](size_t i) { set([&](auto& n) { n.generate_mod_lods = i == 1; }); });
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),
@@ -552,8 +553,11 @@ private:
         page_title_ = kBenchRow;
         if (t.running) rows_.info("Running", "");
         else if (t.failed) rows_.info("The benchmark could not finish.", "");
+        else if (t.stopped) rows_.info("The benchmark was stopped.", "");
+        rows_.info("Measured with the benchmark's settings, not yours.", "");
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
+            if (app.device_test_hand_set()) rows_.action("Use the benchmark's settings", "", "use", [&app] { app.use_device_result(); });
             rows_.info("Graphics", app.device_test_gpu());
             for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
@@ -568,7 +572,7 @@ private:
             // (a setting chosen by hand keeps its value: shown beside the benchmark's)
             const auto row = [&](const char* label, const char* key, const std::string& shown) {
                 PageRow& p = rows_.info(label, shown);
-                if (app.config().get("video", key)) p.tag = "set by you";
+                if (gt3r::render::device_test::set_by_hand(app.config(), key)) p.tag = "set by you";
             };
             const std::string msaa = value("msaa");
             row("Anti-aliasing", "msaa", msaa.empty() || msaa == "1" ? "None" : msaa + "x MSAA");
@@ -798,9 +802,9 @@ private:
             a->save_config();
         };
         page_title_ = c.name;
-        rows_.action("Name", c.name, "type a new one", [this, c] {
-            naming_ = true, naming_started_ = false, naming_id_ = c.id, typed_text_ = c.name, typed_ = gt3r::TextKeyboard::Result::None;
-            if (!Ui::prompts_keyboard()) keys_.open("Camera name", "OK", false);
+        rows_.action("Name", c.name, "type a new one", [this, a, c] {
+            naming_id_ = c.id;
+            name_field_.open(*a, "Camera name", "OK", c.name);
         });
         rows_.choice("Status", {"Disabled", "Enabled"}, c.enabled ? 1 : 0, [cams, i, store](size_t v) {
             std::vector<gt3r::race::CustomCamera> n = cams;
@@ -880,21 +884,10 @@ private:
 
     // A camera's name: a real keyboard's typing, or ours on a pad.
     void name_camera(App& app) {
-        if (!naming_started_) {
-            naming_started_ = true;
-            window_ = SDL_GetRenderWindow(app.renderer());
-            if (window_) SDL_StartTextInput(window_);
-            return; // (the press that opened it is not its first key)
-        }
-        gt3r::TextKeyboard::Result r = std::exchange(typed_, gt3r::TextKeyboard::Result::None);
-        if (keys_.is_open())
-            if (const gt3r::TextKeyboard::Result pressed = keys_.update(app.menu(), {}, typed_text_); pressed != gt3r::TextKeyboard::Result::None) r = pressed;
-        if (r == gt3r::TextKeyboard::Result::None) return;
-        naming_ = false;
-        keys_.close();
-        if (window_) SDL_StopTextInput(window_), window_ = nullptr;
-        std::string name(gt3r::trim(typed_text_));
-        if (r != gt3r::TextKeyboard::Result::Done || name.empty()) return;
+        const TextField::Result r = name_field_.update(app);
+        if (r == TextField::Result::None) return;
+        std::string name(gt3r::trim(name_field_.text));
+        if (r != TextField::Result::Done || name.empty()) return;
         std::vector<gt3r::race::CustomCamera> cams = gt3r::race::load_custom_cameras(app.config());
         for (gt3r::race::CustomCamera& c : cams)
             if (c.id == naming_id_) c.name = name.substr(0, gt3r::race::CustomCamera::kMaxName);
@@ -1404,12 +1397,8 @@ private:
     FileWindow camera_file_;
     bool camera_import_ = false;
     std::vector<gt3r::race::CustomCamera> camera_export_;
-    bool naming_ = false, naming_started_ = false;
     int naming_id_ = 0;
-    std::string typed_text_;
-    gt3r::TextKeyboard keys_;
-    gt3r::TextKeyboard::Result typed_ = gt3r::TextKeyboard::Result::None;
-    SDL_Window* window_ = nullptr;
+    TextField name_field_;
 };
 
 } // namespace

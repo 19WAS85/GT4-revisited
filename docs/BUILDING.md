@@ -398,7 +398,10 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
-3. On the Releases page, open the draft, check its eight files and the notes, then publish.
+3. On the Releases page, open the draft, check its eight files and the notes, then publish. The workflow
+   `.github/workflows/discord.yml` then posts the release on the project's Discord, with the notes' opening
+   paragraphs (secret `DISCORD_WEBHOOK_URL`). **Actions → discord → Run workflow** previews a published release's
+   message without posting it.
 
 The files keep the same names in every release, so
 `https://github.com/<owner>/<repository>/releases/latest/download/gt4r-macos-arm64.zip` (and the
@@ -446,20 +449,28 @@ together: a new save folder is added at the end of the list, and a moved one kee
 
 ### Nightly builds
 
-Every day at 08:47 UTC the workflow (jobs `nightly` and `nightly-release`) packages `master` for
-testers as the prerelease **nightly** (`https://github.com/<owner>/<repository>/releases/tag/nightly`).
+Every day the workflow (jobs `nightly` and `nightly-release`) packages `master` for testers as the
+prerelease **nightly** (`https://github.com/<owner>/<repository>/releases/tag/nightly`).
 Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at once.
 
-- **Which commit.** `master`'s newest commit, whether or not its push run has passed (the nightly
-  run builds packages only; its tests run in the push run). A nightly is made whenever something
-  merged since the last one; a night when the nightly already holds that commit builds nothing.
+- **When.** Scheduled starts at 08:17, 09:47 and 11:17 UTC, because GitHub starts scheduled runs
+  late, or skips them, when it is busy. The first that runs makes the day's nightly; the later ones
+  do nothing, unless it failed, when they try again. A run still going after 75 minutes is stuck:
+  the next start cancels it and builds instead. The package jobs stop after 60 minutes.
+- **Which commit.** `master`'s newest commit when the run starts, whether or not its push run has
+  passed (the nightly run builds packages only; its tests run in the push run). A nightly is made
+  whenever something merged since the last one; a day when the nightly already holds that commit
+  builds nothing.
+- **Failures.** A failed nightly opens the issue "Nightly build failed" (or comments on it); the next
+  nightly made closes it.
 - **Version.** `CMakeLists.txt`'s x.y.z, with the patch one higher once `vx.y.z` is tagged, plus
   `-nightly.YYYYMMDD`: after 0.1.2 is released, 0.1.3-nightly.20261201
   (`tools/release/nightly-version.sh` sets it in the CI checkout; never committed). The app, its
   log and the APK's versionName show it. The APK's version code is that x.y.z's, so a nightly APK
   installs over the release before it, and the release of its x.y.z installs over it.
 - **Files.** The packages under the releases' stable names, `SHA256SUMS` and attestations,
-  replaced only when every package job passed (a failure keeps the previous nightly whole). The tag
+  replaced only when every package job passed (a failure keeps the previous nightly whole). The
+  release is made again each time (same tag, same links), so its date is the build's. The tag
   `nightly` moves to the nightly's commit. Direct links: `.../releases/download/nightly/<name>`. The
   package jobs pass their files on as artifacts kept two days. The notes list the commits since the
   newest release.

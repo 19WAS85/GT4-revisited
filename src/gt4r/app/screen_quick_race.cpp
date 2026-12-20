@@ -28,8 +28,9 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
-#include "gt4r/app/mod_courses.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/race_common.h"
+#include "gt4r/app/text_field.h"
 
 #include "base/log.h"
 #include "gt4r/formats/db/race_events.h"
@@ -42,8 +43,6 @@
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/script/vm.h"
-
-#include "app/text_keyboard.h"
 
 #include <algorithm>
 #include <cctype>
@@ -181,7 +180,7 @@ public:
     }
 
     void update(App& app, double) override {
-        if (typing_) return edit(app);
+        if (name_field_.active()) return edit(app);
         if (!error_.empty() && app.menu().pressed(PadButton::Cross)) error_.clear();
         if (script_start_) {
             script_start_ = false;
@@ -214,18 +213,15 @@ public:
     }
 
     void on_event(App&, const SDL_Event& e) override {
-        if (!typing_) return;
-        if (e.type == SDL_EVENT_TEXT_INPUT) keys_.close(); // (a real keyboard types: ours is not needed)
-        const gt3r::TextKeyboard::Result r = gt3r::text_field_event(e, typed_text_, !keys_.is_open());
-        if (r != gt3r::TextKeyboard::Result::None) typed_ = r;
+        name_field_.event(e);
     }
 
     void render(App& app, Ui& ui) override {
         Page& p = pages_.back();
         build(p);
-        if (typing_ && keys_.is_open()) {
+        if (name_field_.keyboard_open()) {
             page_header(app, ui, "QUICK RACE", "Save the custom race");
-            return keys_.draw(ui, typed_text_);
+            return name_field_.draw(ui);
         }
         page_header(app, ui, "QUICK RACE", title(p));
         p.rows.render(ui, {20, 28, 410, 17 * 18 + 1});
@@ -248,7 +244,7 @@ public:
             line(field <= 1 ? std::string("This course races one car.") : "Up to " + std::to_string(field) + " cars on this course.", colors::kDim);
             y += 8;
             line("The opponents drive as Arcade's single race has them: the game sets no skill per driver (Arcade's difficulty chooses which cars race). Fill the grid like Arcade draws them at a level, or choose each car.", colors::kDim);
-            if (typing_) y += 8, line("Type a name, then Enter.", colors::kAccent), line(typed_text_ + "_", colors::kText);
+            if (name_field_.active()) y += 8, line("Type a name, then Enter.", colors::kAccent), line(name_field_.text + "_", colors::kText);
         } else if (p.kind == Page::Top)
             line("Any event of the game with any car. Nothing is unlocked and nothing is saved to your game.", colors::kDim);
         if (p.kind == Page::Setup) {
@@ -376,12 +372,12 @@ private:
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
-            // Then the mods' own courses (courses/<label>.ini), their field from the file (the menus' scripts know
-            // only the disc's courses).
-            for (const ModCourse& c : mod_courses(*app.vfs(), seen)) {
+            // The mods' courses (db::SpecDb::mod_courses) after the disc's.
+            for (const db::SpecDb::ModCourse& m : app.db()->mod_courses()) {
+                if (!m.id || !seen.insert(m.label).second || !app.vfs()->exists("crs/" + m.label)) continue;
                 QuickEvent q;
-                q.kind = Kind::Arcade, q.id = "arcade:" + c.label, q.course = c.label, q.name = q.course_name = c.name;
-                fields_[c.label] = c.cars, mod_courses_.insert(c.label);
+                q.kind = Kind::Arcade, q.id = "arcade:" + m.label, q.course = m.label;
+                q.name = q.course_name = can_show(m.name) ? m.name : m.label;
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
@@ -671,26 +667,13 @@ private:
         write_saved();
     }
     void ask_name() {
-        typed_text_ = custom_.name, typed_ = gt3r::TextKeyboard::Result::None;
-        typing_ = true, typing_started_ = false;
-        if (!Ui::prompts_keyboard()) keys_.open("Name of this race", "Save", true);
+        name_field_.open(app_, "Name of this race", "Save", custom_.name, true);
     }
     void edit(App& app) {
-        if (!typing_started_) {
-            typing_started_ = true;
-            window_ = SDL_GetRenderWindow(app.renderer());
-            if (window_) SDL_StartTextInput(window_);
-            return; // (the press that opened it is not its first key)
-        }
-        gt3r::TextKeyboard::Result r = std::exchange(typed_, gt3r::TextKeyboard::Result::None);
-        if (keys_.is_open())
-            if (const gt3r::TextKeyboard::Result pressed = keys_.update(app.menu(), {}, typed_text_); pressed != gt3r::TextKeyboard::Result::None) r = pressed;
-        if (r == gt3r::TextKeyboard::Result::None) return;
-        typing_ = false;
-        keys_.close();
-        if (window_) SDL_StopTextInput(window_), window_ = nullptr;
-        const std::string t(gt3r::trim(typed_text_));
-        if (r == gt3r::TextKeyboard::Result::Done && !t.empty()) save_as(t);
+        const TextField::Result r = name_field_.update(app);
+        if (r != TextField::Result::Done) return;
+        const std::string t(gt3r::trim(name_field_.text));
+        if (!t.empty()) save_as(t);
     }
 
     // Arcade's single race (its race row sample_entry_6: its start, tires and drivers) with the custom race's cars and places.
@@ -764,6 +747,7 @@ private:
         menu::hold_every_license(*rt); // (nothing to unlock: an event that asks for a license offers A-spec)
         // The player's options (the view, the units, the sound's volumes) as the data folder keeps them, read only.
         if (const std::optional<std::string> t = host::read_text(app.save_dir() + "gt4r-options.txt")) rt->game().options_from_text(*t);
+        resume_playlist(app, rt->game().bgm_playlist); // (its next song, not the list's first in every race)
         // The first view: the one the last race was left in ([cameras] last_view, kept by every race), as in the player's game.
         if (const std::string last = app.config().get("cameras", "last_view").value_or(""); !last.empty())
             rt->game().options["view_type"] = std::string(race::DriveCamera::option(std::atoi(last.c_str())));
@@ -808,7 +792,6 @@ private:
         g.major_menu_project = "arcade", g.next_sequence = "single_race", g.next_menu_project = "arcade";
         // The field: the course's most cars, two for an open car of model type 2 (the open-top option's page is not asked).
         int max_entry = int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(e.course)}).as_float());
-        if (mod_courses_.count(e.course)) max_entry = field_size(e.course); // (a mod's course: its file's field)
         if (call(vm, "main::menu::MCarData::GetOpenModelType", {Value::string(car_.label)}).as_float() == 2 && max_entry > 2) max_entry = 2;
         q.max_entry = std::max(1, max_entry);
         call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(e.course)});
@@ -979,7 +962,6 @@ private:
     std::vector<CustomRace> saved_;
     std::vector<std::string> course_list_;
     std::map<std::string, int> fields_;
-    std::set<std::string> mod_courses_; // the mods' own courses in the lists (mod_courses.h)
     int fill_level_ = 0;
     // Prologue's arcade: the cars' own races, the dirt courses.
     bool prologue_ = false;
@@ -987,11 +969,7 @@ private:
     std::map<std::string, bool> prologue_dirt_;
     bool probe_arcade_ = false, script_custom_start_ = false, script_cars_ = false;
     // A name typed.
-    gt3r::TextKeyboard keys_;
-    gt3r::TextKeyboard::Result typed_ = gt3r::TextKeyboard::Result::None;
-    std::string typed_text_;
-    bool typing_ = false, typing_started_ = false;
-    SDL_Window* window_ = nullptr;
+    TextField name_field_;
     std::string error_;
 };
 

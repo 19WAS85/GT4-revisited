@@ -127,6 +127,10 @@ public:
         return video_.stretch_16_9 == settings::Stretch::On || (video_.stretch_16_9 == settings::Stretch::Automatic && mods_squeezed_);
     }
     void set_video(const settings::Video& v);
+    // The settings the performance benchmark also chooses: the player's choice is written even when it is the default, so it wins
+    // over the benchmark's.
+    void choose_msaa(int samples);
+    void choose_car_detail(settings::CarDetail d);
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
@@ -138,13 +142,16 @@ public:
     // this device; a hand-set value always wins.
     void start_device_test();
     struct DeviceTestStatus {
-        bool running = false, done = false, failed = false;
+        bool running = false, done = false, failed = false, stopped = false;
         std::string text; // what it chose (beside the row's value)
     };
     DeviceTestStatus device_test_status() const;
     // The last result for this GPU (null: none), and the GPU it names ("Apple M1 Max"; the driver's word left out).
     const gt3r::render::device_test::FileState* device_test_result() const;
     std::string device_test_gpu() const;
+    // The result's settings the player chose by hand, which win over it: how many, and using the result's instead.
+    int device_test_hand_set() const;
+    void use_device_result();
     // The test's value for a setting of [video] the player has not set (none: the setting's own Automatic).
     std::optional<std::string> device_value(const std::string& key) const;
     // The settings the test may choose, as the race and the GPU take them.
@@ -560,6 +567,9 @@ using ModelLoader = std::function<gt3r::scene::Model(App& app, size_t index)>;
 std::unique_ptr<Screen> make_model_viewer(std::string title, std::vector<std::string> items, ModelLoader load);
 // Drive: a car on a course (screen_race.cpp). Throws FormatError when the disc's lists are not read.
 std::unique_ptr<Screen> make_race_screen(App& app);
+namespace audio {
+class RacePlaylist;
+}
 // The same for a race already chosen (the menus' request): no lists, and leaving it returns to
 // the screen below.
 namespace menu {
@@ -587,6 +597,9 @@ struct RaceStart {
     // game's options (menu::GameState::options; empty: a new game's).
     std::shared_ptr<const net::OnlineRace> online;
     std::map<std::string, std::variant<s32, float, std::string>> options;
+    // The races' music of a race without `menus` (an online race: the game's play list, which the lobby takes back after it);
+    // null: a new game's, from where the last race left it.
+    std::shared_ptr<audio::RacePlaylist> playlist;
     // Each entry's start place (0 the front) by the entry's number, 0 the player's (Quick race's custom race); empty: the race's own.
     std::vector<int> grid_slots;
 };

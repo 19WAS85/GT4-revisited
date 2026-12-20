@@ -12,6 +12,7 @@
 #include "gt4r/menu/earlier_saves.h"
 #include "gt4r/menu/game_network.h"
 #include "gt4r/menu/game_bspec.h"
+#include "gt4r/audio/race_playlist.h"
 #include "gt4r/formats/sound/sound_index.h"
 #include "gt4r/menu/game_opponents.h"
 #include "gt4r/sim/ai/bspec_skill.h"
@@ -194,6 +195,9 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         cars = db->cars();
         for (size_t i = 0; i < cars.size(); ++i) by_label[cars[i].label] = i;
         courses = db->courses();
+        // The mods' courses, as the menus' own text has the disc's.
+        for (const db::SpecDb::ModCourse& c : db->mod_courses())
+            if (c.id) rt->add_text("CourseName", c.label, c.name);
     } catch (const std::exception& e) {
         rt->note(std::string("no car database: ") + e.what());
         db.reset();
@@ -324,7 +328,7 @@ const Database::Spec& Database::spec(const std::string& label) {
             if (const ByteSpan r = chassis->row(*id); r.size() >= 0x0E) sp.weight = u16at(r, 0x0C), sp.length = u16at(r, 0x08), sp.height = u16at(r, 0x0A);
     if (const std::optional<u32> id = part(10))
         if (const db::Table* trains = db->table("DRIVETRAIN"))
-            if (const ByteSpan r = trains->row(*id); r.size() > 0x10) sp.drivetrain = r.size() > 0x0F && r[0x0F] == 1 ? r[0x10] : -1;
+            if (const ByteSpan r = trains->row(*id); r.size() > 0x10) sp.drive = r[0x10], sp.drivetrain = r[0x0F] == 1 ? r[0x10] : -1;
     // The paints: the car's rows of VARIATION<language>; paint c is the row whose +0x04 is
     // c + 1 (0x4458D0).
     const db::Labels* cars_ = db->labels("GENERIC_CAR");
@@ -507,13 +511,13 @@ for (const char* nothing : {"applyRaceDisplayMode", "applyMenuDisplayMode"})
         option->method(nothing, [](Vm&, const Value&, Args) { return Value{}; });
     install_controllers(s, *option);
     // The music and slide-show play lists (GameState::PlayList): `play_data` is a row a piece of
-    // the streamed `racing` group, each [place in the order, played, enabled, the place's copy]
+    // the streamed `racing` group, each [place on the jukebox's page, played, enabled, place in the playing order] (0x19E900:
+    // the last is the row's +0xA, which the races play by; a shuffled list's is the scripts' own draw)
     // ([played, enabled, place] on the Japanese disc, whose scripts write and read rows of three:
     // Runtime::play_row_fields) (the configuration's init_raceplaylist writes them: places for the region's pieces, -1 and
     // disabled for the others). A list not filled yet has the group's count of rows (the disc's
     // bgm/<region>/ads.inf, its third group; ❓ the slide show's list as long, as a saved game
-    // has it). ❓ initShuffle is taken as the program's making of the order again: position 0,
-    // every enabled row unplayed, "none" when no row is enabled.
+    // has it). initStraight (0x437EF0) and initShuffle (0x437F58) make the playing order again.
     for (const auto& [list_name, list] : {std::pair<const char*, GameState::PlayList*>{"bgm_playlist", &s->bgm_playlist}, {"slide_playlist", &s->slide_playlist}}) {
         auto p = std::make_shared<Object>("MPlayList");
         GameState::PlayList* l = list;
@@ -535,7 +539,7 @@ for (const char* nothing : {"applyRaceDisplayMode", "applyMenuDisplayMode"})
             for (u32 i = 0; i < rows(); ++i) {
                 const GameState::PlayList::Row& row = l->row[i];
                 if (r->play_row_fields == 3) out.push_back(Value::array({number(row.played), number(row.enabled), number(row.order)}));
-                else out.push_back(Value::array({number(row.order), number(row.played), number(row.enabled), number(row.order2)}));
+                else out.push_back(Value::array({number(row.order2), number(row.played), number(row.enabled), number(row.order)}));
             }
             return Value::array(std::move(out));
         }, [s, l, rows, r](const Value& v) {
@@ -551,21 +555,34 @@ for (const char* nothing : {"applyRaceDisplayMode", "applyMenuDisplayMode"})
                     row.played = u8((*d)[0].as_float() != 0), row.enabled = u8((*d)[1].as_float() != 0), row.order = row.order2 = gt3r::s8((*d)[2].as_float());
                 } else {
                     r->play_row_fields = 4;
-                    row.order = gt3r::s8((*d)[0].as_float()), row.played = u8((*d)[1].as_float() != 0), row.enabled = u8((*d)[2].as_float() != 0), row.order2 = gt3r::s8((*d)[3].as_float());
+                    row.order2 = gt3r::s8((*d)[0].as_float()), row.played = u8((*d)[1].as_float() != 0), row.enabled = u8((*d)[2].as_float() != 0);
+                    row.order = d->size() > 3 ? gt3r::s8((*d)[3].as_float()) : row.order2;
                 }
             }
             // ❓ "none" follows the rows given (a saved game after the configuration's list has 0).
-            l->none = 1;
+            l->none = 1, l->position = 0; // (the order from its first place: 0x438150)
             for (u32 i = 0; i < rows(); ++i)
                 if (l->row[i].enabled) l->none = 0;
         });
-        p->method("initShuffle", [s, l, rows](Vm&, const Value&, Args) {
-            bool any = false;
-            for (u32 i = 0; i < rows(); ++i) l->row[i].played = !l->row[i].enabled, any |= l->row[i].enabled != 0;
-            l->none = !any, l->position = 0;
-            return Value{};
+        const auto remake = [l, rows](bool shuffled) {
+            audio::RacePlaylist order(rows());
+            for (size_t i = 0; i < order.rows().size(); ++i) order.rows()[i].enabled = l->row[i].enabled != 0;
+            order.set_shuffle(shuffled, l->seed);
+            order.build();
+            l->none = 1, l->position = 0, l->seed = order.seed();
+            for (size_t i = 0; i < order.rows().size(); ++i) {
+                const audio::RacePlaylist::Row& made = order.rows()[i];
+                l->row[i].played = made.played, l->row[i].order = gt3r::s8(made.order);
+                if (made.enabled) l->none = 0;
+            }
+        };
+        for (const bool shuffled : {false, true}) // (the list's `shuffle` stays as it is)
+            p->method(shuffled ? "initShuffle" : "initStraight", [remake, shuffled](Vm&, const Value&, Args) { return remake(shuffled), Value{}; });
+        // (the Japanese disc's rows have no playing order of the scripts': there setting `shuffle` makes it, 0x430890 in its program)
+        p->property("shuffle", [s, l] { return number(l->shuffle); }, [l, r, remake](const Value& v) {
+            l->shuffle = v.truthy();
+            if (r->play_row_fields == 3) remake(l->shuffle != 0);
         });
-        p->property("shuffle", [s, l] { return number(l->shuffle); }, [s, l](const Value& v) { l->shuffle = v.truthy(); });
         option->set(list_name, object_value(p));
     }
     return option;

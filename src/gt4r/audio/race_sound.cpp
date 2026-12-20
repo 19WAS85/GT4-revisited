@@ -4,6 +4,7 @@
 #include "gt4r/audio/sim_sound_state.h"
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/sound/sound_index.h"
+#include "gt4r/race/race_flow.h"
 #include "gt4r/sim/ground.h"
 #include "gt4r/sim/session.h"
 
@@ -284,6 +285,7 @@ bool RaceSound::play_song(const RaceSong& s) {
     if (yours_) {
         yours_->started(s);
         if (remember_song_) yours_->set_last_song(s);
+        if (remember_song_ && playlist_ && !s.yours()) yours_->set_list_position(playlist_->position());
     }
     return true;
 }
@@ -370,6 +372,12 @@ void RaceSound::begin_run(RaceMusic kind, int start, bool as_replay) {
     intro_ = start == 1 || start == 2;
     if (intro_) intro();
     else if (start == -1) rolling();
+}
+
+void RaceSound::begin_saved_replay(RaceMusic kind, int start, std::optional<size_t> before_start) {
+    begin_run(kind, int(race::StartType::None), true); // (nothing played yet: replay() does)
+    intro_ = start == 1 || start == 2;
+    start_step_ = before_start.value_or(SIZE_MAX);
 }
 
 void RaceSound::license_result(int grade) {

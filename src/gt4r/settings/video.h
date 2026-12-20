@@ -28,6 +28,8 @@
 //   scenery_sort = auto      ; auto (phones and tablets: on) | on | off (Scenery draw order): the color pass draws runs of solid
 //                            ; scenery grouped (surfaces without cutouts first, then by model, pipeline and texture) or in the
 //                            ; model's order (render/video_settings.h)
+//   weather_effects = auto   ; auto (phones and tablets: reduced) | full | reduced | off (Weather effects): a mod course's
+//                            ; rain, lightning and storm light (the shared engine's race/weather.h); from the next race
 //   gamma = 1.00             ; 0.50 .. 2.00, above 1 lighter
 //   menu_models = screen     ; screen (the 3D resolution, render_scale) | console (640x448): the cars and prizes in the menus
 //   gpu = auto               ; auto | gles | gles_driver | off (the 2D pages only); taken at the start
@@ -81,6 +83,9 @@ using CarReflections = gt3r::render::CarReflections;
 // The solid scenery drawn grouped or in the model's order (the shared engine's render::ScenerySort, GpuContext::scenery_sort).
 // Automatic: grouped on phones and tablets.
 using ScenerySort = gt3r::render::ScenerySort;
+// A mod course's weather drawn and played: all of it, fewer raindrops, or none (no rain, flashes, thunder or darkening).
+// Automatic: Full on computers, Reduced on phones and tablets (the shared engine's render::WeatherEffects, weather_effects_level).
+using WeatherEffects = gt3r::render::WeatherEffects;
 // Course draw distance in races: Original follows the disc's Vls0 visibility lists and far plane;
 // Unlimited draws all active-course static scenery nodes (with mutually exclusive LOD proxies
 // suppressed) and raises the far plane and gadget cull distance.
@@ -107,6 +112,7 @@ struct Video {
     CarReflections car_reflections = CarReflections::Automatic;
     ScenerySort scenery_sort = ScenerySort::Automatic; // (taken at the next frame)
     MenuCarStage menu_car_stage = MenuCarStage::Automatic; // (taken at each picture)
+    WeatherEffects weather_effects = WeatherEffects::Automatic; // (taken as a race loads)
     float gamma = 1.0f;
     gt3r::platform::Aspect aspect = gt3r::platform::Aspect::Fill; // (16:9 and 4:3 are the player's choices)
     // A two-player race's halves: one above the other, or side by side (a picture narrower than 16:9: above each other all the same).

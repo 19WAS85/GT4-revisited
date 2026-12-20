@@ -70,6 +70,7 @@ struct SpeedPose {
     gt3r::scene::Model model;
 };
 std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options, const gt3r::scene::Model& rest);
+std::string wing_body_layer(ByteSpan glb);
 
 // Showroom wheels for a car file in Gran Turismo 3's layout (Prologue's): each wheel's nearest rim and tire from its showroom
 // file (`menu_file`, car/menu/<model>), and the race rim they stand in for, in meters about the hub's center (a right

@@ -173,21 +173,22 @@ TEST(ai_mod_course_vfs) {
 
     gt3r::Vfs vfs(nullptr);
     vfs.scan_mods(root.string(), nullptr);
+    const sim::ai::Field::Reader read = [&vfs](const std::string& path) { return vfs.read(path); };
 
-    const std::optional<course::AiData> from_ad = sim::ai::Field::read(vfs, "mod_ad_track");
+    const std::optional<course::AiData> from_ad = sim::ai::Field::read(read, "mod_ad_track");
     CHECK(from_ad.has_value());
     if (from_ad) {
         CHECK(from_ad->format == course::AiData::Format::Floats);
         CHECK(from_ad->lines[6].size() == 2);
     }
-    const std::optional<course::AiData> from_slot = sim::ai::Field::read(vfs, "mod_slot_track");
+    const std::optional<course::AiData> from_slot = sim::ai::Field::read(read, "mod_slot_track");
     CHECK(from_slot.has_value());
     if (from_slot) {
         CHECK(from_slot->format == course::AiData::Format::Fixed);
         CHECK(from_slot->lines[6].size() == 1);
         CHECK(from_slot->sets[0] && (*from_slot->sets[0])[0] == 105);
     }
-    CHECK(!sim::ai::Field::read(vfs, "no_such_course").has_value());
+    CHECK(!sim::ai::Field::read(read, "no_such_course").has_value());
     fs::remove_all(root);
 }
 

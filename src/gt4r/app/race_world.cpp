@@ -52,6 +52,7 @@
 #include "race/tyre_smoke.h"
 #include "race/cinema_scene.h"
 #include "race/volumetric_spray.h"
+#include "race/weather.h"
 #include "render/detail_plan.h"
 #include "render/view3d.h"
 
@@ -85,7 +86,6 @@ std::optional<Bytes> read_pit_file(gt3r::Vfs& vfs, const std::string& name) {
 namespace render = gt3r::render;
 using RVec = render::Vec3;
 
-constexpr float kStep = 1.0f / 60;
 constexpr float kPi = 3.14159265f;
 
 // A car being made for the race: what it is made from, and its shapes once decoded.
@@ -229,6 +229,24 @@ struct RaceWorld::Impl {
     std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
     gt3r::race::VolumetricSpray vol_spray;
+    // A mod course's weather (the shared engine's race/weather.h): what its [weather] asks for at the player's level
+    // ([video] weather_effects), the lightning's schedule from the course's label, the rain's streaks, the sounds made for it.
+    // weather_steps is its clock (Animations::weather_steps), weather_heard where its thunder has been played to; the views'
+    // eyes, for the streaks' slant by the camera's movement.
+    gt3r::course::CourseWeather weather;
+    gt3r::render::WeatherEffects weather_level = gt3r::render::WeatherEffects::Off;
+    mutable gt3r::race::LightningSchedule lightning;
+    gt3r::race::Rain rain;
+    gt3r::race::WeatherSound weather_sound;
+    u32 weather_steps = 0;
+    double weather_heard = 0;
+    struct WeatherEye {
+        RVec eye, velocity;
+        bool known = false;
+        u32 step = 0;
+    };
+    std::array<WeatherEye, 2> weather_eyes;
+    bool weather_on() const { return weather_level != gt3r::render::WeatherEffects::Off && weather.any(); }
     render::CinemaFluidFrame fluid_frame;
     bool smoke_fog = false; // the course's fog thins the smoke (Env0 +0x10 bit 18)
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
@@ -600,6 +618,17 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         // The cars' lamp streaks in it (Env0 +0x10 bit 17, slot 40's picture; Prologue's pass is not read).
         if (gt4 && m.wet.active()) m.streaks.load(gpu, env0, course_->section(course::kSlotReflectionStreak));
     }
+    // A mod course's weather (none for the disc's courses: nothing loaded, drawn or played).
+    if (app.db()) m.weather = app.db()->course_weather(setup.course);
+    if (m.weather.any()) {
+        m.weather_level = gt3r::render::weather_effects_level(app.video().weather_effects, gt3r::platform::is_mobile());
+        m.lightning = gt3r::race::LightningSchedule(gt3r::race::weather_seed(setup.course));
+        if (m.weather_on() && m.weather.rain > 0)
+            m.rain.load(gpu, m.weather_level == gt3r::render::WeatherEffects::Full ? gt3r::race::Rain::kFull : gt3r::race::Rain::kReduced);
+        if (m.weather_on() && app.sound()) m.weather_sound.load(m.weather);
+        LOG_INFO("Race: weather rain %.2f, lightning %s, darkness %.2f (%s)", double(m.weather.rain), m.weather.lightning ? "on" : "off",
+                 double(m.weather.darkness), gt3r::render::weather_effects_word(m.weather_level));
+    }
     if (setup.smoke) {
         // The puffs straight into every view, blended as Env0 +0x918 says (course::smoke_blend): added on `tsukuba_wet`.
         gt3r::race::TyreSmoke::LoadOptions smoke_options;
@@ -617,11 +646,15 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
     LOG_INFO("Drive: %zu lamps, %zu billboards, sun %s", m.lamps.count(), m.billboards.count(), m.sun.params().enabled ? "on" : "off");
 }
 
-RaceWorld::~RaceWorld() { release_gap_pictures(); }
+RaceWorld::~RaceWorld() {
+    release_gap_pictures();
+    if (impl_->weather_sound.loaded()) impl_->weather_sound.stop(app_.audio().voices()); // (the rain's loop ends with the race)
+}
 
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
+    const sim::StepRate::Scope at_rate(setup_.rate);
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
     sim_ = nullptr;
@@ -724,7 +757,7 @@ void RaceWorld::build_simulation() {
                     pace.start_speed = u8(std::lround(std::clamp(first.start_speed * 3.6f, 0.0f, 255.0f)));
                     const race::CourseStart cs = race::course_start(*app_.db(), setup_.course);
                     pace.strip = cs.strip, pace.start_look = u8(std::max(0, race::start_code_digit(cs.code, 3)));
-                    field_ = sim::ai::Field::open(*app_.disc(), setup_.course, *session_, computer, pace, app_.vfs());
+                    field_ = sim::ai::Field::open(*app_.disc(), [v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course, *session_, computer, pace);
                     // B-spec: the player's car's driver takes his commands.
                     if (computer_player_) field_->set_bspec(0);
                     for (size_t i = 0; i < setup_.entries.size(); ++i)
@@ -765,6 +798,9 @@ void RaceWorld::build_simulation() {
                         if (auto f = pit_hooks.set_fuel) pit_hooks.set_fuel = [f, note](size_t i, gt3r::ee::F l) { f(i, l), i == 0 ? note(true, K::Fuel, l.bits) : void(); };
                         if (auto f = pit_hooks.flags) pit_hooks.flags = [f, note](size_t i, u8 x) { f(i, x), i == 0 ? note(true, K::Flags, x) : void(); };
                     }
+                    pit_hooks.display_event = [this](size_t i, int event) {
+                        if (event == 6 && i < left_pits_.size()) left_pits_[i] = 1;
+                    };
                     sim::ai::PitRace pr;
                     pr.laps = setup_.laps;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
@@ -773,6 +809,7 @@ void RaceWorld::build_simulation() {
                     if (std::any_of(setup_.entries.begin(), setup_.entries.end(), [](const WorldEntry& e) { return e.remote; }))
                         for (const WorldEntry& e : setup_.entries) pr.box_places.push_back(std::max(e.grid_place, 0)); // (an online race's)
                     pit_asked_.assign(setup_.entries.size(), 0);
+                    left_pits_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
                     open_pit_scene();
@@ -811,7 +848,7 @@ void RaceWorld::plan_starts(const sim::Program& program, std::vector<sim::Entry>
         on_line = on_line || we.start_speed > 0 || !std::isnan(we.start_distance) || we.start_kind == 6; // (a pit start: the stop line's box)
     }
     if (on_line && !start_course_->has_lines() && app_.disc())
-        if (const std::optional<course::AiData> data = sim::ai::Field::read(*app_.disc(), setup_.course, app_.vfs())) start_course_->add_lines(*data, sim::ai::Tables::load(program));
+        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program));
     starts_.clear();
     for (size_t i = 0; i < entries.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
@@ -893,6 +930,7 @@ void RaceWorld::restart_world() {
     open_license_scene();
     gadget_bodies_.reset(course_->gadgets(), course_->road());
     course_->restart_animations();
+    impl_->weather_steps = 0, impl_->weather_heard = 0;
     for (auto& [key, visual] : impl_->visuals_by_model)
         if (visual) visual->restart_animation();
     for (size_t i = 0; i < impl_->motions.size() && i < car_visuals_.size(); ++i)
@@ -905,6 +943,7 @@ void RaceWorld::restart_world() {
 void RaceWorld::begin_animations(float countdown_seconds) {
     course_->restart_animations();
     course_->restart_colors(countdown_seconds);
+    impl_->weather_steps = 0, impl_->weather_heard = 0;
     impl_->billboards.clut_animations().restart(countdown_seconds), impl_->wet.clut_animations().restart(countdown_seconds);
 }
 
@@ -914,16 +953,31 @@ void RaceWorld::animate_colors(float seconds) {
 }
 
 RaceWorld::Animations RaceWorld::animations() const {
-    return {course_->animation_state(), impl_->billboards.clut_animations().state(), impl_->wet.clut_animations().state()};
+    return {course_->animation_state(), impl_->billboards.clut_animations().state(), impl_->wet.clut_animations().state(), impl_->weather_steps};
 }
 
 void RaceWorld::set_animations(const Animations& a) {
     course_->set_animation_state(a.course);
     impl_->billboards.clut_animations().set_state(a.billboards), impl_->wet.clut_animations().set_state(a.wet);
+    // (a jump of the weather's clock: no thunder for the strikes it passed)
+    impl_->weather_steps = a.weather_steps, impl_->weather_heard = weather_seconds();
+}
+
+double RaceWorld::weather_seconds() const { return double(impl_->weather_steps) * (setup_.rate.fifty() ? 1.0 / 50 : 1.0 / 60); }
+
+float RaceWorld::weather_flash() const {
+    const Impl& m = *impl_;
+    return m.weather_on() && m.weather.lightning ? m.lightning.flash(weather_seconds()) : 0.0f;
+}
+
+void RaceWorld::pause_sound(bool paused) {
+    if (impl_->sound) impl_->sound->pause(paused);
+    if (paused && impl_->weather_sound.loaded()) impl_->weather_sound.stop(app_.audio().voices());
 }
 
 void RaceWorld::animate_on(int steps, std::span<const race::CarState> cars) {
-    for (int i = 0; i < steps; ++i) course_->animate(kStep, cars), animate_colors(kStep);
+    for (int i = 0; i < steps; ++i) course_->animate(setup_.rate.length(), cars), animate_colors(setup_.rate.length());
+    impl_->weather_steps += u32(std::max(steps, 0));
 }
 
 void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool player_by_computer, u32 hold_left) {
@@ -971,10 +1025,11 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
         std::vector<race::CarInput> held(inputs.begin(), inputs.end());
         held.resize(car_visuals_.size());
         for (race::CarInput& in : held) in = {}, in.brake = 1;
-        sim_->step(held, kStep);
-    } else sim_->step(inputs, kStep);
+        sim_->step(held, setup_.rate.length());
+    } else sim_->step(inputs, setup_.rate.length());
     if (field_ && session_) taken_ = std::move(driven); // (the drivers' decisions written in)
     else taken_.assign(inputs.begin(), inputs.end());
+    std::fill(left_pits_.begin(), left_pits_.end(), u8(0));
     if (!hold && pits_ && session_) pits_->after(*session_, *field_);
     // (an online race: the pace and shift factor its drivers gave the player's car for the step, for the others)
     if (service_on_ && session_ && !hold && service_.size() < 256)
@@ -1004,7 +1059,7 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
             }
             boxes.push_back(b);
         }
-        gadget_hits_ = gadget_bodies_.step(course_->gadgets(), course_->road(), boxes, kStep);
+        gadget_hits_ = gadget_bodies_.step(course_->gadgets(), course_->road(), boxes, setup_.rate.length());
     }
     if (logged && checking_)
         for (const race::CarState& c : cars()) checked_.push_back(c.position);
@@ -1563,7 +1618,7 @@ void RaceWorld::step_pit_scene() {
             }
         }
     }
-    m.pit_scene->step(m.pit_cars, m.pit_shown, kStep, [&](const char* name) { m.pit_sounds.push_back(name); });
+    m.pit_scene->step(m.pit_cars, m.pit_shown, setup_.rate.length(), [&](const char* name) { m.pit_sounds.push_back(name); });
 }
 
 // The license test's staff (race/license_scene.h): set up as the test starts, the men placed by the test car's seat and front wheels.
@@ -1615,7 +1670,7 @@ void RaceWorld::step_license_scene() {
     if (!m.license_scene || !m.license_scene->on()) return;
     const int was = m.license_scene->state();
     // The men at the stopping place: the test car put there at the scene's heading (0x3FAB10).
-    if (m.license_scene->step(kStep)) {
+    if (m.license_scene->step(setup_.rate.length())) {
         const RVec& at = m.license_scene->place();
         stand_car(0, at.x, at.z, m.license_scene->heading());
         LOG_INFO("Drive: the license staff come out (%s)", m.license_scene->result() == 1 ? "passed" : "slower than the targets");
@@ -1643,10 +1698,19 @@ float RaceWorld::license_brightness() const { return impl_->license_scene && imp
 int RaceWorld::license_state() const { return impl_->license_scene && impl_->license_scene->on() ? impl_->license_scene->state() : -1; }
 int RaceWorld::license_outcome() const { return impl_->license_scene && impl_->license_scene->on() ? impl_->license_scene->result() : 0; }
 
-bool RaceWorld::pit_camera(size_t car, race::ViewPose& out, bool before) const {
+int RaceWorld::pit_leaving_view(size_t car) const {
+    const Impl& m = *impl_;
+    const int view = m.pit_scene && car < car_visuals_.size() ? m.pit_scene->leaving_view(car) : -1;
+    if (view <= 0) return view;
+    const std::vector<race::CameraMount>& mounts = car_visuals_[car]->mounts();
+    return size_t(view) < mounts.size() && mounts[size_t(view)].flags != 0 ? view : 0; // (a place the car does not have: in the car)
+}
+
+bool RaceWorld::pit_camera(size_t car, race::ViewPose& out, bool before, int* cut) const {
     const Impl& m = *impl_;
     race::PitScene::CameraShot shot;
     if (!m.pit_scene || !m.pit_scene->camera(car, shot, before)) return false;
+    if (cut) *cut = shot.shot;
     out = {};
     out.eye = shot.eye, out.view = shot.view, out.fov = shot.angle;
     return true;
@@ -1765,11 +1829,27 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         }
         m.sound->refueling(live && m.pit_scene && m.pit_scene->hose());
     }
+    // A mod course's weather sounds: the rain's hiss while the race's sound plays, a peal of thunder for each strike whose
+    // thunder time the weather's clock passed since the last picture (none across a jump).
+    if (m.weather_sound.loaded() && m.sound) {
+        const double t = weather_seconds();
+        if (t < m.weather_heard || t - m.weather_heard > 1.0) m.weather_heard = t;
+        std::vector<float> thunder;
+        if (m.weather.lightning)
+            for (size_t k : m.lightning.thunder_between(m.weather_heard, t)) {
+                const gt3r::race::LightningStrike& st = m.lightning.strike(k);
+                thunder.push_back(0.45f + 0.55f * st.strength);
+                LOG_INFO("Race: thunder of strike %zu (its flash at %.3f s, %d pulses, strength %.2f) at %.3f s", k + 1, st.t, st.pulses,
+                         double(st.strength), t);
+            }
+        m.weather_heard = t;
+        m.weather_sound.update(app_.audio().voices(), camera && !m.sound->paused(), 0.5f * m.weather.rain, thunder);
+    }
     m.pit_sounds.clear();
     // The cars' own scripts (a pace car's light bar), each model once a step shown: a model's time runs on with its
     // draws (0x451110), the start's hold and the replays too.
     for (auto& [key, visual] : m.visuals_by_model)
-        if (visual) visual->animate(kStep);
+        if (visual) visual->animate(setup_.rate.length());
     m.brake_ramps.resize(cars.size());
     for (size_t i = 0; i < cars.size(); ++i) m.brake_ramps[i] = Impl::ramp_step(m.brake_ramps[i], cars[i].brake_lamps);
     m.ghost_ramp = ghost_state_ ? Impl::ramp_step(m.ghost_ramp, ghost_state_->brake_lamps) : 0.0f;
@@ -1778,7 +1858,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         for (Impl::MovingDriver& d : m.drivers) {
             if (d.car >= cars.size()) continue;
             using F = race::posture::F;
-            const F aim(-11.25f * 0.5f * (cars[d.car].wheels[0].steer + cars[d.car].wheels[1].steer)), dt(kStep);
+            const F aim(-11.25f * 0.5f * (cars[d.car].wheels[0].steer + cars[d.car].wheels[1].steer)), dt(setup_.rate.length());
             d.follow_rate = d.follow_rate + (((aim - d.follow) * F(200.0f)) - (d.follow_rate * F(20.0f))) * dt;
             d.follow = d.follow + d.follow_rate * dt;
             // The car's place and turn (a quaternion of its axes).
@@ -1837,7 +1917,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
                     if (b.lever)
                         for (size_t k = 0; k < 16; ++k) in.lever[k] = b.lever_matrix[k].host();
                 }
-            car_visuals_[i]->step_motion(*m.motions[i], kStep, in);
+            car_visuals_[i]->step_motion(*m.motions[i], setup_.rate.length(), in);
         }
     const course::Runway& road = course_->road();
     if (m.particles) {
@@ -1918,8 +1998,8 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
             m.vol_spray.set_car(c, center, cvel, cright, cup, cfwd, half_ext, car_ground_y);
         }
     }
-    m.smoke.update(kStep);
-    if (want_vol_spray) m.vol_spray.end_step(kStep);
+    m.smoke.update(setup_.rate.length());
+    if (want_vol_spray) m.vol_spray.end_step(setup_.rate.length());
 }
 
 Bytes RaceWorld::particles_payload() const {
@@ -1940,6 +2020,7 @@ void RaceWorld::clear_effects() {
 
 void RaceWorld::quiet() {
     if (impl_->sound) impl_->sound->stop();
+    impl_->weather_sound.stop(app_.audio().voices());
 }
 
 audio::RaceSound* RaceWorld::sound() { return impl_->sound.get(); }
@@ -2115,6 +2196,7 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
         SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
         SDL_RenderClear(r);
         draw_view(ui, *m.eye_views[i % m.eye_views.size()], {0, 0, float(e.w), float(e.h)}, cars, pose, proj, f, scene);
+        scene.new_frame = false;
     }
     for (const auto& [k, t] : round_eye) m.items[k].transform = t;
     ++v.frame;
@@ -2132,7 +2214,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     const bool unlimited = !split && !photo && app_.video().draw_distance == settings::DrawDistance::Unlimited;
     const race::CourseScene::View lists = split ? race::CourseScene::View::Half : photo ? race::CourseScene::View::Photo : race::CourseScene::View::Race;
     // (what both views show steps once a picture; a photo's lens: still wheels, Lens::still_wheels)
-    const float dt = first_view && !(lens_ && lens_->still_wheels) ? kStep : 0.0f;
+    const float dt = first_view && !(lens_ && lens_->still_wheels) ? setup_.rate.length() : 0.0f;
     const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
     s.focus_car_pos = RVec{me.position.x, me.position.y + 0.6f, me.position.z};
     s.has_focus_car_pos = true;
@@ -2153,7 +2235,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // (A photo's pictures take their lists whole: a step of the fade's whole time.) Unlimited draw distance fades its own lists
     // the same way (a node of a far model the view's list swaps for its near one, and the near one, fade over and out).
     const std::vector<u16>* list = unlimited ? course_->unlimited_nodes(pose.eye, lists) : course_->visible_nodes(pose.eye, lists);
-    v.fade.update(list, pose.eye, photo ? gt3r::race::SceneryFade::kSeconds : kStep);
+    v.fade.update(list, pose.eye, photo ? gt3r::race::SceneryFade::kSeconds : setup_.rate.length());
     const std::vector<u16>* solid = v.fade.solid();
     if (unlimited && solid && !m.eyes && aspect > 0.0f) // (the extra nodes outside the view or behind walls near it left out)
         solid = course_->cull_unlimited(solid, pose.eye, lists, render::perspective(pose.fovy(aspect), aspect, pose.near, far) * pose.view);
@@ -2373,7 +2455,25 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             for (size_t k = smoke_first; k < m.items.size(); ++k) m.items[k].transform = at * m.items[k].transform;
         }
     }
-
+    // A mod course's rain (the shared engine's race/weather.h): the main view, a split screen's halves, the replays and the
+    // photos; not the mirrors nor the wet road's reflection (their items are gathered apart). Slanted by the eye's movement
+    // over the weather's clock (none across a jump or a cut), lit by the lightning's flash.
+    if (m.rain.loaded()) {
+        Impl::WeatherEye& we = m.weather_eyes[first_view ? 0 : 1];
+        if (!we.known || we.step != m.weather_steps) {
+            const RVec moved = pose.eye - we.eye;
+            const u32 steps = m.weather_steps - we.step;
+            const bool fresh = we.known && m.weather_steps > we.step && steps <= 4 && render::length(moved) < 5.0f * float(steps);
+            we.velocity = fresh ? we.velocity * 0.7f + moved * (0.3f / (float(steps) * setup_.rate.length())) : RVec{};
+            we.eye = pose.eye, we.step = m.weather_steps, we.known = true;
+        }
+        gt3r::race::Rain::View rv;
+        rv.eye = pose.eye, rv.right = cam_right, rv.velocity = we.velocity;
+        rv.forward = RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)};
+        rv.proj_x = 1.0f / (std::tan(pose.fovy(aspect) * 0.5f) * std::max(aspect, 1e-3f));
+        rv.pixels_across = v.view && v.view->pixel_width() > 0 ? float(v.view->pixel_width()) : 1280.0f;
+        m.rain.add_items(m.items, rv, weather_seconds(), m.weather.rain, weather_flash());
+    }
     render::DrawOptions& o = s.options;
     o = draw_options(*course_, far, !app_.db()->prologue());
     const float scale = course_->color_scale();
@@ -2391,7 +2491,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         m.env_items.clear();
         const RVec at{me.position.x, me.position.y + 0.8f, me.position.z};
         const render::Mat4 sky_rot = render::rotate_x(env.sky_pitch * kPi / 180) * render::rotate_y(env.sky_yaw * kPi / 180);
-        if (course_->add_env_items(m.env_items, at, sky_rot, &v.env_fade, photo ? gt3r::race::SceneryFade::kSeconds : kStep)) {
+        if (course_->add_env_items(m.env_items, at, sky_rot, &v.env_fade, photo ? gt3r::race::SceneryFade::kSeconds : setup_.rate.length())) {
             if (focus < m.lights.size()) course_->add_env_highlights(m.env_items, at, m.lights[focus]);
             race::light_at_picture_scale(m.env_items, 0, scale);
             render::DrawOptions eo = draw_options(*course_, far, !app_.db()->prologue());
@@ -2407,7 +2507,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
-    if (first_view) m.lamps.tick(kStep);
+    if (first_view) m.lamps.tick(setup_.rate.length());
     return s;
 }
 
@@ -2564,6 +2664,22 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
             glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
         }
     }
+    // A mod course's darkness and lightning flash (race/weather.h): under the glare and the glows added above (drawn first).
+    if (m.weather_on()) {
+        gt3r::render::ScreenBatch w;
+        w.rect = rect;
+        gt3r::race::add_weather_overlay(w, m.weather.darkness, weather_flash());
+        if (!w.empty()) {
+            gt3r::render::ScreenBatch& ob = m.overlay;
+            const u32 base = u32(w.verts.size());
+            for (gt3r::render::ScreenBatch::Draw& d : ob.draws) d.first += u32(w.idx.size());
+            for (u32& i : ob.idx) i += base;
+            w.verts.insert(w.verts.end(), ob.verts.begin(), ob.verts.end());
+            w.idx.insert(w.idx.end(), ob.idx.begin(), ob.idx.end());
+            w.draws.insert(w.draws.end(), ob.draws.begin(), ob.draws.end());
+            ob.verts.swap(w.verts), ob.idx.swap(w.idx), ob.draws.swap(w.draws);
+        }
+    }
     o.overlay = &m.overlay;
     o.post_grade = grade_;
     race::apply_glow(o, glow_);
@@ -2600,7 +2716,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The displayed frames' time, smoothed (motion blur's shutter, the auto-exposure's pace); a physics step when
     // scripted or split.
     if (!app_.scripted() && !scene.split) {
-        const Uint64 now_ns = SDL_GetTicksNS();
+        const Uint64 now_ns = scene.new_frame ? SDL_GetTicksNS() : cinema_prev_ns_; // (both eyes: one time)
         if (cinema_prev_ns_ != 0 && now_ns > cinema_prev_ns_) {
             const float raw_dt = float(now_ns - cinema_prev_ns_) * 1e-9f;
             if (raw_dt > 0.002f && raw_dt < 0.1f) {
@@ -2610,7 +2726,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         cinema_prev_ns_ = now_ns;
         o.cinema.frame_dt = cinema_ema_dt_;
     } else {
-        o.cinema.frame_dt = kStep;
+        o.cinema.frame_dt = setup_.rate.length();
     }
     // Up to 48 lights for tier3: the cars' headlamp beams and brake and tail lamps, then the course's nearest lamps.
     if (o.cinema.tier3 && o.cinema.dyn_lights) {
@@ -2639,8 +2755,9 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.lights = &m.cinema_lights;
     }
     if (o.cinema.tier4 && o.cinema.volumetric_spray && m.vol_spray.loaded()) {
-        const RVec focus = o.cinema.has_focus_pos ? o.cinema.focus_pos : pose.eye;
-        m.vol_spray.build_frame(focus, true, m.fluid_frame);
+        // Built once a frame: build_frame hands over the time since its last call, and each eye's view steps a spray of its
+        // own by it. Both eyes get the same.
+        if (scene.new_frame) m.vol_spray.build_frame(o.cinema.has_focus_pos ? o.cinema.focus_pos : pose.eye, true, m.fluid_frame);
         o.cinema.fluid = &m.fluid_frame;
     } else {
         o.cinema.fluid = nullptr;
@@ -2985,7 +3102,7 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
         car_visuals_[i]->add_shadow_items(m.mirror_items, cars[i], light, &shadow_view);
         const size_t first = m.mirror_items.size();
         m.add_drivers(m.mirror_items, i, cars[i], pose.eye, &lod_view);
-        car_visuals_[i]->add_items(m.mirror_items, cars[i], pose.eye, half <= 0 ? kStep : 0.0f, &lod_view, true, m.motion(i));
+        car_visuals_[i]->add_items(m.mirror_items, cars[i], pose.eye, half <= 0 ? setup_.rate.length() : 0.0f, &lod_view, true, m.motion(i));
         set_lamp(m.mirror_items, first, m.brake_ramp(i, cars[i]));
         if (light) light_items(m.mirror_items, first, *light);
         if (const float a = car_alpha(i); a < 1)
