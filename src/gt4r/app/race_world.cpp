@@ -418,6 +418,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.paint = paints.empty() ? e.paint : paints[e.paint % paints.size()];
             o.lamp_level = lamp_level;
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
+            o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
             o.frame_alpha = app.per_pixel_reflections();
             if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body;
