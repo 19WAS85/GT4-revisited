@@ -28,6 +28,7 @@ namespace xs = gt3r::sim::exact::suspend;
 struct WriteMetadata {
     xs::Identity identity; // the execution environment's (app/race_world.cpp fills it: versions, platform, data fingerprints)
     u32 creation_reason = 1;
+    u32 feature_flags = 0; // GSNP feature flags (sim::suspend::kFeature*)
     u64 generation = 0;   // the slot store's (suspend_saves.cpp)
     u64 step_count = 0;   // the canonical prefix's steps at the capture
     std::string run_id;   // the run's own id (a fresh race's random draw at its launch)

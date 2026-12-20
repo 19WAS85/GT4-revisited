@@ -1,5 +1,8 @@
 #include "gt4r/sim/suspend_chunks.h"
 
+#include <bit>
+#include <cstring>
+
 namespace gt4r::sim::suspend {
 namespace {
 
@@ -265,6 +268,164 @@ LaunchShell parse_launch_shell(ByteSpan bytes) {
     v.quick_work = r.bytes32(kMaxBlobBytes);
     r.require_done("GLCH");
     validate_launch_shell(v);
+    return v;
+}
+
+namespace {
+
+constexpr std::array<u8, 8> kBestRunMagic = {'G', 'T', '4', 'B', 'R', 'N', '0', '1'};
+constexpr std::array<u8, 8> kGhostMagic = {'G', 'T', '4', 'G', 'H', 'O', '0', '1'};
+constexpr size_t kMaxBestRunSections = 16;
+constexpr size_t kMaxGhostFrames = 60u * 60u * 60u; // 1 hour lap at 60 Hz
+constexpr size_t kMaxGhostBlobBytes = 1u << 20;
+
+void validate_best_run(const BestRunChunk& v) {
+    need(v.total_ms == -1 || v.total_ms > 0, "invalid GBRN total time");
+    need(v.sections.size() <= kMaxBestRunSections, "GBRN sections over cap");
+    need(v.current_sections.size() <= kMaxBestRunSections, "GBRN current sections over cap");
+    for (s64 x : v.sections) need(x >= -1, "invalid GBRN section time");
+    for (s64 x : v.current_sections) need(x >= -1, "invalid GBRN current section time");
+}
+
+void validate_ghost(const GhostChunk& v) {
+    need(!v.seed_snapshot.empty() && v.seed_snapshot.size() <= kMaxGhostBlobBytes, "invalid GGHO seed snapshot size");
+    need(v.record.size() <= kMaxGhostBlobBytes, "GGHO record over cap");
+    need(v.ms > 0, "invalid GGHO lap time");
+    need(v.frames.size() <= kMaxGhostFrames, "GGHO frame count over cap");
+    need(v.sections.size() <= kMaxBestRunSections, "GGHO sections over cap");
+    for (s64 x : v.sections) need(x >= -1, "invalid GGHO section time");
+    need(v.given.empty() || v.given.size() == v.frames.size(), "GGHO given count does not match frames");
+    need(v.held.size() <= v.frames.size(), "GGHO held count exceeds frames");
+    need(v.from_line <= 1, "invalid GGHO from_line flag");
+    need(v.release_at == -1 || (v.release_at >= 0 && size_t(v.release_at) < v.frames.size()), "invalid GGHO release_at index");
+}
+
+} // namespace
+
+Bytes encode_best_run(const BestRunChunk& v) {
+    validate_best_run(v);
+    Writer w;
+    fixed_bytes(w, kBestRunMagic.data(), kBestRunMagic.size());
+    w.u32v(1);
+    w.u64v(u64(v.total_ms));
+    w.u32v(u32(v.sections.size()));
+    for (s64 x : v.sections) w.u64v(u64(x));
+    w.u32v(u32(v.current_sections.size()));
+    for (s64 x : v.current_sections) w.u64v(u64(x));
+    return w.finish();
+}
+
+BestRunChunk parse_best_run(ByteSpan bytes) {
+    Reader r(bytes);
+    const Bytes magic = r.bytes(kBestRunMagic.size());
+    need(std::equal(magic.begin(), magic.end(), kBestRunMagic.begin()), "bad GBRN magic");
+    need(r.u32v() == 1, "unsupported GBRN version");
+    BestRunChunk v;
+    v.total_ms = s64(r.u64v());
+    const u32 sn = r.u32v();
+    need(sn <= kMaxBestRunSections, "GBRN sections over cap");
+    v.sections.reserve(sn);
+    for (u32 i = 0; i < sn; ++i) v.sections.push_back(s64(r.u64v()));
+    const u32 cn = r.u32v();
+    need(cn <= kMaxBestRunSections, "GBRN current sections over cap");
+    v.current_sections.reserve(cn);
+    for (u32 i = 0; i < cn; ++i) v.current_sections.push_back(s64(r.u64v()));
+    r.require_done("GBRN");
+    validate_best_run(v);
+    return v;
+}
+
+Bytes encode_ghost(const GhostChunk& v) {
+    validate_ghost(v);
+    Writer w;
+    fixed_bytes(w, kGhostMagic.data(), kGhostMagic.size());
+    w.u32v(1);
+    w.bytes32(v.seed_snapshot, kMaxGhostBlobBytes);
+    w.u64v(u64(v.ms));
+    w.u32v(u32(v.sections.size()));
+    for (s64 x : v.sections) w.u64v(u64(x));
+    w.u8v(v.moment.units), w.u8v(v.moment.remainder), w.u32v(v.moment.frame), w.u32v(v.moment.share);
+    w.bytes32(v.record, kMaxGhostBlobBytes);
+    w.u8v(v.from_line);
+    w.u64v(u64(v.release_at));
+    w.u32v(u32(v.frames.size()));
+    for (const race::PadRecord& f : v.frames) fixed_bytes(w, f.bytes.data(), f.bytes.size());
+    w.u32v(u32(v.given.size()));
+    for (const Session::Given& g : v.given) {
+        w.u8v(g.line_heading ? 1 : 0);
+        if (g.line_heading) w.u32v(g.line_heading->bits);
+        w.u8v(g.line_mode), w.u8v(g.pit_flags);
+    }
+    w.u32v(u32(v.held.size()));
+    for (const race::CarInput& in : v.held) {
+        w.u32v(std::bit_cast<u32>(in.steer));
+        w.u32v(std::bit_cast<u32>(in.throttle));
+        w.u32v(std::bit_cast<u32>(in.brake));
+        const u8 flags = u8((in.handbrake ? 1u : 0u) | (in.shift_up ? 2u : 0u) | (in.shift_down ? 4u : 0u) |
+                            (in.reverse ? 8u : 0u) | (in.computer ? 16u : 0u));
+        w.u8v(flags);
+        w.u32v(std::bit_cast<u32>(in.steer_angle));
+        w.u8v(in.shift_lock), w.u8v(in.control);
+    }
+    return w.finish();
+}
+
+GhostChunk parse_ghost(ByteSpan bytes) {
+    Reader r(bytes);
+    const Bytes magic = r.bytes(kGhostMagic.size());
+    need(std::equal(magic.begin(), magic.end(), kGhostMagic.begin()), "bad GGHO magic");
+    need(r.u32v() == 1, "unsupported GGHO version");
+    GhostChunk v;
+    v.seed_snapshot = r.bytes32(kMaxGhostBlobBytes);
+    v.ms = s64(r.u64v());
+    const u32 sn = r.u32v();
+    need(sn <= kMaxBestRunSections, "GGHO sections over cap");
+    v.sections.reserve(sn);
+    for (u32 i = 0; i < sn; ++i) v.sections.push_back(s64(r.u64v()));
+    v.moment.units = r.u8v(), v.moment.remainder = r.u8v(), v.moment.frame = r.u32v(), v.moment.share = r.u32v();
+    v.record = r.bytes32(kMaxGhostBlobBytes);
+    v.from_line = r.u8v();
+    v.release_at = s64(r.u64v());
+    const u32 fn = r.u32v();
+    need(fn <= kMaxGhostFrames, "GGHO frame count over cap");
+    v.frames.resize(fn);
+    for (u32 i = 0; i < fn; ++i) {
+        const Bytes b = r.bytes(32);
+        std::copy(b.begin(), b.end(), v.frames[i].bytes.begin());
+    }
+    const u32 gn = r.u32v();
+    need(gn == 0 || gn == fn, "GGHO given count does not match frames");
+    v.given.reserve(gn);
+    for (u32 i = 0; i < gn; ++i) {
+        Session::Given g;
+        const u8 has = r.u8v();
+        need(has <= 1, "invalid GGHO heading flag");
+        if (has) g.line_heading = gt3r::ee::F::raw(r.u32v());
+        g.line_mode = r.u8v(), g.pit_flags = r.u8v();
+        v.given.push_back(g);
+    }
+    const u32 hn = r.u32v();
+    need(hn <= fn, "GGHO held count exceeds frames");
+    v.held.reserve(hn);
+    for (u32 i = 0; i < hn; ++i) {
+        race::CarInput in;
+        in.steer = std::bit_cast<float>(r.u32v());
+        in.throttle = std::bit_cast<float>(r.u32v());
+        in.brake = std::bit_cast<float>(r.u32v());
+        const u8 flags = r.u8v();
+        need((flags & ~0x1fu) == 0, "invalid GGHO input flags");
+        in.handbrake = (flags & 1u) != 0;
+        in.shift_up = (flags & 2u) != 0;
+        in.shift_down = (flags & 4u) != 0;
+        in.reverse = (flags & 8u) != 0;
+        in.computer = (flags & 16u) != 0;
+        in.steer_angle = std::bit_cast<float>(r.u32v());
+        in.shift_lock = r.u8v();
+        in.control = r.u8v();
+        v.held.push_back(in);
+    }
+    r.require_done("GGHO");
+    validate_ghost(v);
     return v;
 }
 

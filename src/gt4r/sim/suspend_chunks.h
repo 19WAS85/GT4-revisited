@@ -8,6 +8,9 @@
 // docs/formats/suspend.md is the format's specification.
 
 #include "gt4r/base/types.h"
+#include "gt4r/formats/replay/demonstration.h"
+#include "gt4r/race/simulation.h"
+#include "gt4r/sim/session.h"
 #include "sim/exact/suspend_chunks.h"
 #include "sim/exact/suspend_container.h"
 
@@ -168,6 +171,35 @@ struct LaunchShell {
 
 Bytes encode_launch_shell(const LaunchShell& v);
 LaunchShell parse_launch_shell(ByteSpan bytes);
+
+// GBRN version 1: a solo visit's BestRunRecord (total time and sector times, -1 unset).
+struct BestRunChunk {
+    s64 total_ms = -1;
+    std::vector<s64> sections;
+    std::vector<s64> current_sections;
+    bool operator==(const BestRunChunk&) const = default;
+};
+
+Bytes encode_best_run(const BestRunChunk& v);
+BestRunChunk parse_best_run(ByteSpan bytes);
+
+// GGHO version 1: a solo visit's best-lap ghost (exact solo Session snapshot in GSNP bytes plus the recorded frames,
+// per-step driver/pit context, held start inputs, moment, car record, and split times).
+struct GhostChunk {
+    Bytes seed_snapshot; // GSNP payload of the 1-car solo Session captured at the lap crossing
+    std::vector<race::PadRecord> frames;
+    s64 ms = -1;
+    std::vector<s64> sections;
+    replay::RecorderState moment{};
+    Bytes record;
+    std::vector<Session::Given> given;
+    u8 from_line = 0;
+    s64 release_at = -1;
+    std::vector<race::CarInput> held;
+};
+
+Bytes encode_ghost(const GhostChunk& v);
+GhostChunk parse_ghost(ByteSpan bytes);
 
 // The small chunks' codecs are the engine's (Identity, Context, ResumeMetadata, PaintMetadata: game-agnostic
 // transport types). Gran Turismo 4's probe decodes GTID / GCTX / GRTX / GLCH (without inflating the large chunks).

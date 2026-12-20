@@ -105,8 +105,20 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
     need(!meta.run_id.empty(), "run id empty");
     const u32 steps_per_second = snapshot_state.global.step_rate_fifty ? 50u : 60u;
     need(meta.identity.tick_hz == 0 || meta.identity.tick_hz == steps_per_second, "identity tick rate disagrees with snapshot");
+    u32 feature_flags = meta.feature_flags;
+    if (!meta.best_run.empty()) {
+        const sim::suspend::BestRunChunk br = sim::suspend::parse_best_run(meta.best_run);
+        if (meta.launch.best_run_ms > 0) need(br.total_ms == meta.launch.best_run_ms, "GBRN total time disagrees with GLCH");
+        feature_flags |= sim::suspend::kFeatureGhost;
+    }
+    if (!meta.ghost.empty()) {
+        const sim::suspend::GhostChunk gh = sim::suspend::parse_ghost(meta.ghost);
+        if (meta.launch.ghost_ms > 0) need(gh.ms == meta.launch.ghost_ms, "GGHO lap time disagrees with GLCH");
+        feature_flags |= sim::suspend::kFeatureGhost;
+    }
+    need((feature_flags & ~sim::suspend::kKnownFeatureFlags) == 0, "unknown snapshot feature flag");
     const u64 race_hash = sim::suspend::snapshot_hash(snapshot_state);
-    const Bytes gsnp = sim::suspend::encode_snapshot(snapshot_state, checkpoint_tick, race_hash, 0);
+    const Bytes gsnp = sim::suspend::encode_snapshot(snapshot_state, checkpoint_tick, race_hash, feature_flags);
     const xs::Context context = make_context(meta, checkpoint_tick, race_hash, u32(snapshot_state.cars.size()), steps_per_second);
 
     std::vector<xs::WriteChunk> chunks;
@@ -157,8 +169,17 @@ Checkpoint parse_checkpoint(ByteSpan file) {
     need(!out.run_id.empty(), "run id empty");
     out.launch = sim::suspend::parse_launch_shell(container.require(xs::tag("GLCH")).payload);
     if (const xs::ReadChunk* c = container.find(xs::tag("GPNT"))) out.paint = xs::parse_paint_metadata(c->payload);
-    if (const xs::ReadChunk* c = container.find(xs::tag("GBRN"))) out.best_run = c->payload;
-    if (const xs::ReadChunk* c = container.find(xs::tag("GGHO"))) out.ghost = c->payload;
+    if (const xs::ReadChunk* c = container.find(xs::tag("GBRN"))) {
+        const sim::suspend::BestRunChunk br = sim::suspend::parse_best_run(c->payload);
+        if (out.launch.best_run_ms > 0) need(br.total_ms == out.launch.best_run_ms, "GBRN total time mismatch");
+        out.best_run = c->payload;
+    }
+    if (const xs::ReadChunk* c = container.find(xs::tag("GGHO"))) {
+        const sim::suspend::GhostChunk gh = sim::suspend::parse_ghost(c->payload);
+        if (out.launch.ghost_ms > 0) need(gh.ms == out.launch.ghost_ms, "GGHO lap time mismatch");
+        out.ghost = c->payload;
+    }
+    need((out.snapshot.feature_flags & ~sim::suspend::kKnownFeatureFlags) == 0, "unknown snapshot feature flag");
     // The consistency the restore path relies on before it spends a reconstruction.
     need(out.context.snapshot_tick == out.snapshot.checkpoint_tick, "snapshot tick mismatch");
     need(out.context.checkpoint_tick == out.snapshot.checkpoint_tick, "context tick mismatch");
