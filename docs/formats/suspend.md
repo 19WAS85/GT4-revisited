@@ -156,8 +156,9 @@ Known limits of this version:
 - GT4 Prologue, online races, 2P split-screen, demos/attract playback, Replay Theater, and Analyzer remain excluded.
 - In GT Mode, the game's own Strobe pause exit confirmation runs before our **Exit race?** dialog (**SUSPEND & EXIT** /
   **EXIT** / **CANCEL**).
-- `GT4R_SUSPEND_CHECK` and full disc-backed menu/race resume verification require a user-supplied `GT4R_DISC`;
-  Android lifecycle backgrounding requires a device pass.
+- Verified with `GT4R_DISC` on `SCUS_973.28 v1.01` and `SCUS_973.28 v2.00` (`suspend_live_capture_install` and
+  `GT4R_SUSPEND_CHECK` plain, B-spec, start hold, and `pit=1` before/after first crossing all pass bit-for-bit);
+  full menu-driven GT Mode/championship/license resume and Android lifecycle backgrounding remain pending.
 - Opt-in synthetic endurance benchmark (`GT4R_SUSPEND_BENCH=full ./build/gt4r_tests suspend_endurance_benchmark`,
   6 cars with continuous player input and varied AI inputs every 6 ticks, measured on a `Debug` build):
   - `10 min` (`36,000` ticks): raw `3.66 MiB`, `zstd-3` `0.40 MiB` (`175.9 ms` write, `141.2 ms` read), `zlib-1`
