@@ -195,6 +195,9 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         cars = db->cars();
         for (size_t i = 0; i < cars.size(); ++i) by_label[cars[i].label] = i;
         courses = db->courses();
+        // The mods' courses, as the menus' own text has the disc's.
+        for (const db::SpecDb::ModCourse& c : db->mod_courses())
+            if (c.id) rt->add_text("CourseName", c.label, c.name);
     } catch (const std::exception& e) {
         rt->note(std::string("no car database: ") + e.what());
         db.reset();

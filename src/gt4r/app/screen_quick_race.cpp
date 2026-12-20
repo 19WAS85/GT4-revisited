@@ -372,6 +372,15 @@ private:
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
+            // The mods' courses (db::SpecDb::mod_courses) after the disc's.
+            for (const db::SpecDb::ModCourse& m : app.db()->mod_courses()) {
+                if (!m.id || !seen.insert(m.label).second || !app.vfs()->exists("crs/" + m.label)) continue;
+                QuickEvent q;
+                q.kind = Kind::Arcade, q.id = "arcade:" + m.label, q.course = m.label;
+                q.name = q.course_name = can_show(m.name) ? m.name : m.label;
+                cat.events.push_back(events_.size());
+                events_.push_back(std::move(q));
+            }
             if (!cat.events.empty()) categories_.push_back(std::move(cat));
         }
         LOG_INFO("Quick race: %zu events in %zu lists", events_.size(), categories_.size());

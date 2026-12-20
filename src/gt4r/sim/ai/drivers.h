@@ -21,6 +21,7 @@
 #include "gt4r/sim/step_rate.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -202,6 +203,11 @@ public:
                                        const Pace& pace = {});
     // The file of a course (crs/<course>.ad), nullopt when the disc has none.
     static std::optional<course::AiData> read(Disc& disc, const std::string& course);
+    // The same through a reader of the game's files (the mods' over the disc's: a mod course's), and a field with it.
+    using Reader = std::function<std::optional<Bytes>(const std::string&)>;
+    static std::optional<course::AiData> read(const Reader& read, const std::string& course);
+    static std::unique_ptr<Field> open(Disc& disc, const Reader& read, const std::string& course, const Session& session,
+                                       std::span<const size_t> computer, const Pace& pace = {});
 
     // The inputs during a start's countdown: the engines held around their shift speed.
     void hold(std::span<race::CarInput> inputs);

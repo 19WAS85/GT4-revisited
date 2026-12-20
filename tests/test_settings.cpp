@@ -99,6 +99,25 @@ TEST(settings_menu_car_stage) {
     CHECK(Video::load(ini) == Video{});
 }
 
+// Weather effects (a mod course's rain, lightning and darkness): Automatic, Full, Reduced or Off, written back as its word.
+TEST(settings_weather_effects) {
+    CHECK(Video{}.weather_effects == WeatherEffects::Automatic);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nweather_effects = reduced\n")).weather_effects == WeatherEffects::Reduced);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nweather_effects = Off\n")).weather_effects == WeatherEffects::Off);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nweather_effects = storm\n")).weather_effects == WeatherEffects::Automatic);
+    CHECK(gt3r::render::weather_effects_level(WeatherEffects::Automatic, false) == WeatherEffects::Full);
+    CHECK(gt3r::render::weather_effects_level(WeatherEffects::Automatic, true) == WeatherEffects::Reduced);
+    gt3r::IniDocument ini;
+    Video v;
+    v.weather_effects = WeatherEffects::Off;
+    v.save(ini);
+    CHECK(ini.get("video", "weather_effects") == std::optional<std::string>("off"));
+    CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())).weather_effects == WeatherEffects::Off);
+    CHECK(describe(v).find("weather_effects off") != std::string::npos);
+    Video{}.save(ini);
+    CHECK(ini.get("video", "weather_effects") == std::optional<std::string>("auto"));
+}
+
 // Stretch images to 16:9: Automatic unless the config says on or off.
 TEST(settings_stretch_images_to_16_9) {
     CHECK(Video{}.stretch_16_9 == Stretch::Automatic);
@@ -239,7 +258,7 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, weather_effects auto, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
