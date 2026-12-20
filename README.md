@@ -4,6 +4,8 @@ A reimplementation of Gran Turismo 4 for modern platforms, built on
 [GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited)'s engine. It contains no game
 code, data or assets: everything is read at runtime from your own disc image.
 
+[Join the official GT Revisited Discord](https://discord.gg/BaxPA5DRA7) · [Discussions](../../discussions)
+
 **Status: the whole game runs, with gaps.** From power on to the title, Arcade, Gran Turismo mode
 with its licenses, events, championships, missions, the garage, shops and saves, 2 Player Battle,
 the Replay Theater, Photo Travel and Prologue's School Mode, on macOS. The race step, the
