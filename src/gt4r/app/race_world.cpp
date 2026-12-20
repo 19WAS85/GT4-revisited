@@ -18,6 +18,8 @@
 #include "audio/audio_engine.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/mod_wheels.h"
+#include "base/file.h"
 #include "gt4r/menu/game_bspec.h"
 #include "gt4r/sim/ai/bspec_skill.h"
 #include "gt4r/sim/ai/pit_tire_change.h"
@@ -91,7 +93,7 @@ constexpr float kPi = 3.14159265f;
 // A car being made for the race: what it is made from, and its shapes once decoded.
 struct CarJob {
     std::string key, label;
-    std::optional<Bytes> file, pat, wing, wheel, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
+    std::optional<Bytes> file, pat, wing, wheel, wheel_blur, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
     race::CarSpec spec;
     race::CarVisual::Options options;
     std::promise<std::unique_ptr<race::CarVisual>> made;
@@ -429,6 +431,13 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                 if (!job.wheel) LOG_WARN("Race car %s: no wheel model %s", entry->label.c_str(), wheel_path.c_str());
             }
             if (job.wheel) o.wheel = *job.wheel;
+            // A mod wheel's turning rim ([wheel] race_blur), for its .glb race rim.
+            if (job.wheel && !showroom)
+                if (const db::ModWheel* mw = app.db()->mod_wheels().find(wheel); mw && !mw->race_blur.empty()) {
+                    job.wheel_blur = gt3r::read_host_file(mw->race_blur);
+                    if (job.wheel_blur) o.wheel_blur = *job.wheel_blur;
+                    else LOG_WARN("Race car %s: no turning rim %s", entry->label.c_str(), mw->race_blur.c_str());
+                }
             // Showroom wheels in races: the showroom model's wheels and tires up close (a fitted wheel's showroom file).
             if (showroom_wheels && !showroom && car::CarFile::is_car(*file)) {
                 job.showroom_car = app.vfs()->read("car/menu/" + entry->model);
@@ -436,6 +445,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                     o.showroom_car = *job.showroom_car;
                     o.showroom_rim_own_colors = std::binary_search(own_rims.begin(), own_rims.end(), gt3r::to_lower(entry->label));
                     if (!wheel.empty()) job.showroom_wheel = app.vfs()->read("wheel/menu/" + wheel);
+                    if (const db::ModWheel* mw = wheel.empty() ? nullptr : app.db()->mod_wheels().find(wheel)) o.showroom_rim_race_texture = mw->race_texture;
                     if (job.showroom_wheel) o.showroom_wheel = *job.showroom_wheel;
                 }
             }

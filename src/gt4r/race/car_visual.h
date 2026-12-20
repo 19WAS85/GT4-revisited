@@ -115,6 +115,9 @@ public:
         // A fitted wheel's model set (wheel/lod/<label>, wheel/menu/<label>: a WHEEL row's label), drawn in place of the
         // car file's own wheel set (the same four models and texture sets). Empty: the car's own.
         ByteSpan wheel;
+        // A GLB `wheel`'s turning rim (a mod wheel's [wheel] race_blur: its face blurred), drawn while the wheel turns as a disc
+        // set's turning face is. Empty: the same rim turning.
+        ByteSpan wheel_blur;
         // Showroom wheels in races ([video] showroom_wheels, ours): the nearest level's wheels and tires are the showroom
         // model's (`showroom_car`, car/menu/<model>: its wheel set and tire sets), a fitted wheel's `showroom_wheel`
         // (wheel/menu/<label>) in place of its wheel set; the farther level keeps the race's. A fitted wheel without a
@@ -126,7 +129,8 @@ public:
         // The showroom rim keeps its own picture's colors (Developer tools' Car wheel texture choice, settings/wheel_choice.h); else it takes the race wheel's
         // (race/rim_texture_transfer.h).
         bool showroom_rim_own_colors = false;
-        // The driver: a character file's set for a car without its own (driver_figure.h
+        // A mod wheel's .glb showroom rim takes the race rim's colors too (its .ini's race_texture = yes); else it keeps its own.
+        bool showroom_rim_race_texture = false;        // The driver: a character file's set for a car without its own (driver_figure.h
         // character_driver_file). Empty: the car's own set alone / no figure.
         ByteSpan driver_set;
         // The reflection passes' weight from the draw's own factors (DrawOptions::reflection_strength and _fresnel: the

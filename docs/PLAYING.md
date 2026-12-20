@@ -551,6 +551,11 @@ cursor or a finger's drag. Its rim is a rim of the disc (`model = disc:<rim>`,
 the files `wheel/lod/<rim>` and `wheel/menu/<rim>`), a file of the mod's in that format (MDLS), or a binary glTF rim made as
 GT3 Revisited's MODDING.md says ("The rim model"), which a `[shape]` may reshape; the car wears it in the showroom and in
 races. The shop shows the mod's `picture`, else the disc rim's own tile, else one drawn from the rim's face. A save keeps a fitted wheel by a code its label gives; with its mod off the car shows its own wheels.
+With showroom wheels in races on (`[video] showroom_wheels`), a glTF showroom rim (`menu`) keeps its own texture up close in races, unless the
+`[wheel]` section says `race_texture = yes`: then it takes the race rim's (`race`) colors, as a disc rim's showroom wheel does.
+A disc rim has a turning face, its picture blurred, which the races draw once the wheel turns fast; a glTF race rim is the same
+rim turning unless `race_blur = models/<rim>_blur.glb` names one for that (the mod folder's path, made as the race rim; a
+`[shape]` does not reshape it).
 
 The Car database's *Export wheels to shop* button (Select), beside *Export car*, puts the shown car's stock wheels (its rim,
 `wheel/lod/<the car's model>`) into this disc's wheel shop, under the car's maker (Acura's button, after the disc's makers),
