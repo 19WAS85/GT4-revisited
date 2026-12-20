@@ -4806,6 +4806,12 @@ public:
                 c.fov = 55;
                 c.body_roll = 0.5f;
                 break;
+            case CustomCamera::Mount::Roof: { // (pitch and field of view as the game's roof view)
+                const CustomCamera roof = race::DriveCamera::preset(race::DriveCamera::kRoof, mounts);
+                c.offset = {};
+                c.pitch = roof.pitch, c.fov = roof.fov;
+                break;
+            }
             case CustomCamera::Mount::Incar: c = race::DriveCamera::preset(race::DriveCamera::kInCar, mounts); break;
             case CustomCamera::Mount::Follow:
             default: c = race::DriveCamera::preset(race::DriveCamera::kChase, mounts); break;
