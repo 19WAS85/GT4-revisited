@@ -189,8 +189,8 @@ public:
     bool suspend_capture_possible() const;
     // The exact state captured into a checkpoint's snapshot: the session, the drivers and their pit stops and this
     // world's bookkeeping beside them — all but the flow, which is the screen's. False where suspend_capture_possible()
-    // is, and where the log's sweep does not land on the writer's own state (a bug: logged).
-    bool fill_suspension(sim::suspend::RaceSnapshot& out) const;
+    // is, and (when `check_log` is true) where the log's sweep does not land on the writer's own state (a bug: logged).
+    bool fill_suspension(sim::suspend::RaceSnapshot& out, bool check_log = true) const;
     // A checkpoint's state installed: the world built again from the record's start as restart() builds it, the
     // operations that rewrote the race's setup since applied over the restart's seeds in their order (unlogged — they
     // are the log's own), the snapshot installed into the fresh objects, the log taken over so the steps to come encode
@@ -830,8 +830,9 @@ private:
     };
     void apply(race::LogOp op, race::ByteReader& p);
     // A log's setup operation (SetPlayer, SetEquipment, SetCondition, SetBspecBook) written into the setup directly:
-    // install_suspension's, unlogged and without the live effects — the snapshot carries those.
-    void apply_setup_mutation(race::LogOp op, ByteSpan payload);
+    // install_suspension's pre-validation and post-restart seed update, unlogged and without the live effects — the
+    // snapshot carries those.
+    static void apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice>& choices, race::LogOp op, ByteSpan payload);
     void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
     bool night_ = false, noted_ = false;

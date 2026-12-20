@@ -25,18 +25,21 @@ The chunks, in written order:
 | Tag    | What it is |
 | ------ | ---------- |
 | `GTID` | The execution environment's identity (the engine's Identity codec): versions, platform, data fingerprints. Diagnostic; the restore derives compatibility from the canonical entries and course, not from this. |
-| `GCTX` | The fast context (the engine's Context codec): the checkpoint tick, the race hash pinned, the prefix's frame count, car count, course/event/car labels, creation reason (1 manual, 2 background, 3 diagnostic), the slot generation. Probeable without inflating the large chunks. |
+| `GCTX` | The fast context (the engine's Context codec): the checkpoint tick, the step rate (50 or 60 Hz, matching `SGLB`), the race hash pinned, the prefix's frame count, car count, course/event/car labels, creation reason (1 manual, 2 background, 3 diagnostic), the slot generation. Probeable without inflating the large chunks. |
 | `GRCP` | The canonical input record prefix: the race's `WorldRecord` (app/world_record.h) — setup, overrides, choices, commands, the log of every input and race call up to the checkpoint tick. The race. |
 | `GSNP` | The exact snapshot (below). |
-| `GRTX` | Two length-prefixed UTF-8 strings: the display line for the resume menu, and the run's id (a fresh race's draw at its launch; a replacement capture supersedes within the run, never adds). |
+| `GRTX` | Two length-prefixed UTF-8 strings: the display line for the resume menu, and the run's id (a fresh race's non-zero random draw at its first capture; a replacement capture supersedes within the run, never adds). |
 | `GLCH` | The launch and career shell (below), versioned as a whole. |
-| `GPNT` | Paint metadata (optional; unused in version 1). |
+| `GPNT` | Paint metadata (`PaintMetadata` codec, optional; unused in version 1). |
 | `GBRN` | The visit's best run as it stands (optional). |
 | `GGHO` | The visit's ghost as it stands (optional). |
 
-Consistency rules a strict reader enforces before any reconstruction: the context's tick is the snapshot's tick is
-the prefix's frame count; the race hash pinned in `GCTX` is the snapshot's hash is the hash recomputed over the
-snapshot's canonical sections; the launch shell's entry count is the car count.
+Consistency rules a strict reader (and `probe_checkpoint` for the directory/small chunks) enforces before any
+reconstruction: all six required chunks appear exactly once, optional known chunks at most once, known chunks are
+version 1, unknown mandatory chunks are rejected; the context's tick is the snapshot's tick is the prefix's frame
+count; the step rate is 50 or 60 Hz and agrees across `GCTX`, `SGLB` (and `GTID` when set); the race hash pinned in
+`GCTX` is the snapshot's hash is the hash recomputed over the snapshot's canonical sections; the launch shell's entry
+count is the car count.
 
 ## The exact snapshot (GSNP / GT4ESNAP)
 
@@ -50,7 +53,7 @@ flags; then the sections in fixed order, each framed as tag, schema version 1, r
 
 | Section | What it carries |
 | ------- | --------------- |
-| `SGLB` | The session's counters and switches: steps and run steps, the countdown, the hold, both random streams (the flaps' `0x874D50` and the VU0 random's `r`), pylons hit, the active steering's switch, the crossings switch, the step fraction pending, the course kind and road byte, the loose flag, the release validation echoes (GT4 rules, Japan, Simplified Chinese), the hit rules (`rules::HitRules`) and the aid block's race constants (`rules::AidRace` — its start speed is rewritten every step of a rolling start's run-up, so it is race state, not setup). |
+| `SGLB` | The session's counters and switches: steps and run steps, the countdown, the hold, both random streams (the flaps' `0x874D50` and the VU0 random's `r`), pylons hit, the active steering's switch, the crossings switch, the step fraction pending, the course kind and road byte, the loose flag, the release and step-rate validation echoes (GT4 rules, Japan, Simplified Chinese, 50 vs 60 Hz), the hit rules (`rules::HitRules`) and the aid block's race constants (`rules::AidRace` — its start speed is rewritten every step of a rolling start's run-up, so it is race state, not setup). |
 | `SCAR` | Per car, in car order: the engine's mirror of the record (sparse by the engine's car field schema: ordinal, type, width, bits, ordinals ascending), Gran Turismo 4's own part of the record (`sim/record.h`'s Extra, positional in its schema's visitation order — the same template writes and reads — plus what the schema does not reach: the camera follower `feel.view`, the conductor pad bytes `feel.pad`, the steering force's record `force`), the session's per-car state (`Session::Extra`: the distance hint, the wheel ground records, the contact of the last step), the pad mail, the wheel options, the pit box and line headings when held, the pit-by-caller flag, the start counter, the rolling start's pace, the backward crossings, the entry's equipment as the race has it now, and the completed tick's published `race::CarState` whole: body pose and velocity, controls and lamps, every wheel state, flaps and speed parts, course distance and lap, contact and landing records, view jolt/nod echoes, accelerations, and the rolling-start flag. |
 | `SPRM` | Per car: the parameter block, whole — the `0x1100` bytes, the base, the built down-shift speed. A pit stop's tire change rewrites the block; it is race state. |
 | `SBOD` | Per car: the collision body, whole — the sweep state, the committed pose and velocity, the hit records. |
@@ -100,8 +103,10 @@ checkpoint is written only of a log that sweeps back to the state its writer is 
 The capture and the restore are the live game's own (`app/screen_race.cpp`, `app/race_world.cpp`): the world fills and
 reads SWLD, the screen assembles the container (the shell counters into GLCH) and validates the install by capturing
 again and comparing the hash against the checkpoint's pinned one. `GT4R_SUSPEND_CHECK=<capture step>,<run steps>` with
-a scripted race (`GT4R_RACE`) is the self-check: capture at the step, run on recording the cars' places, install the
-checkpoint back, run on again — the places the run's own bit for bit. GBRN/GGHO are not written yet (the visit's best
+a scripted race (`GT4R_RACE`) is the self-check: capture at the step, run on recording each car's pose/velocity and final
+completed-tick snapshot hash, install the checkpoint back, run on again — every step and the final hash match the
+uninterrupted run bit for bit. Background captures (`creation_reason == 2`) write `zlib` level 1; manual/diagnostic
+captures write `zstd` level 3. GBRN/GGHO are not written yet (the visit's best
 run and ghost do not cross a suspend in this commit); the replacement shell's construction from a checkpoint file —
 the resume a player uses — is the store's and the UX's (C3, C5).
 

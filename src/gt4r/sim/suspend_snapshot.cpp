@@ -451,7 +451,7 @@ void write_sglb(xs::Writer& w, const SessionGlobalState& g) {
     w.u8v(g.crossings_set);
     flw(w, g.pending);
     w.u8v(g.course_kind), w.u8v(g.course_road), w.u8v(g.loose);
-    w.u8v(g.gt4_rules), w.u8v(g.japan), w.u8v(g.simplified_chinese);
+    w.u8v(g.gt4_rules), w.u8v(g.japan), w.u8v(g.simplified_chinese), w.u8v(g.step_rate_fifty);
     w.u8v(g.hit_pylons), w.u8v(g.hit_car_limit), w.u8v(g.hit_wall_limit), w.u8v(g.hit_penalty);
     w.u8v(g.aid_course_kind);
     w.u8v(g.aid_speed_cap[0]), w.u8v(g.aid_speed_cap[1]);
@@ -471,8 +471,9 @@ SessionGlobalState read_sglb(xs::Reader& r) {
     g.pending = flr(r);
     g.course_kind = r.u8v(), g.course_road = r.u8v(), g.loose = r.u8v();
     need(g.loose <= 1, "loose out of range");
-    g.gt4_rules = r.u8v(), g.japan = r.u8v(), g.simplified_chinese = r.u8v();
+    g.gt4_rules = r.u8v(), g.japan = r.u8v(), g.simplified_chinese = r.u8v(), g.step_rate_fifty = r.u8v();
     need(g.gt4_rules == 1, "not a Gran Turismo 4 session");
+    need(g.japan <= 1 && g.simplified_chinese <= 1 && g.step_rate_fifty <= 1, "release or step rate flag out of range");
     g.hit_pylons = r.u8v(), g.hit_car_limit = r.u8v(), g.hit_wall_limit = r.u8v(), g.hit_penalty = r.u8v();
     g.aid_course_kind = r.u8v();
     g.aid_speed_cap[0] = r.u8v(), g.aid_speed_cap[1] = r.u8v();
@@ -1054,6 +1055,7 @@ struct SessionAccess {
         g.gt4_rules = s.gt4_rules_ ? 1 : 0;
         g.japan = s.japan_ ? 1 : 0;
         g.simplified_chinese = s.simplified_chinese_ ? 1 : 0;
+        g.step_rate_fifty = s.rate_.fifty() ? 1 : 0;
         g.hit_pylons = s.hit_rules_.pylons, g.hit_car_limit = s.hit_rules_.car_limit;
         g.hit_wall_limit = s.hit_rules_.wall_limit, g.hit_penalty = s.hit_rules_.penalty;
         g.aid_course_kind = s.aid_race_.course_kind;
@@ -1111,6 +1113,7 @@ struct SessionAccess {
         need(s.loose_ == (g.loose != 0), "course surface mismatch against the rebuilt race");
         need(s.gt4_rules_ == (g.gt4_rules != 0) && s.japan_ == (g.japan != 0) && s.simplified_chinese_ == (g.simplified_chinese != 0),
              "release mismatch against the rebuilt race");
+        need(s.rate_.fifty() == (g.step_rate_fifty != 0), "step rate mismatch against the rebuilt race");
         s.hit_rules_.pylons = g.hit_pylons, s.hit_rules_.car_limit = g.hit_car_limit;
         s.hit_rules_.wall_limit = g.hit_wall_limit, s.hit_rules_.penalty = g.hit_penalty;
         s.aid_race_.course_kind = g.aid_course_kind;
@@ -1254,6 +1257,9 @@ struct FlowAccess {
 
 // ---- the public capture/install ---------------------------------------------------------------------------------
 
+void capture_session(const sim::Session& session, SessionGlobalState& global, std::vector<CarSnapshot>& cars) {
+    SessionAccess::capture(session, global, cars);
+}
 SessionGlobalState capture_session_global(const sim::Session& session) {
     SessionGlobalState g;
     std::vector<CarSnapshot> ignored;

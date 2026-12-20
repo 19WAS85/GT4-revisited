@@ -33,7 +33,7 @@ struct WriteMetadata {
     std::string run_id;   // the run's own id (a fresh race's random draw at its launch)
     std::string display;  // GRTX: what the resume menu shows
     Bytes best_run, ghost; // the visit's best run / ghost as they stand (empty: none)
-    Bytes paint;          // GPNT (empty: none in v1)
+    std::optional<xs::PaintMetadata> paint; // GPNT (absent: none in v1)
     sim::suspend::LaunchShell launch;
 };
 

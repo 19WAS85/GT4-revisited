@@ -100,7 +100,7 @@ struct LaunchShell {
     // ---- the screen's shell: what it counted of the run so far, beside the exact race ----
     u32 shown_steps = 0;       // the steps of the run shown (the results' and the HUD's own clock)
     u32 ran_steps = 0;         // the steps since the start signal
-    u32 hand_over_step = 0;    // a rolling start's hand-over step (0 none yet)
+    s32 hand_over_step = -1;   // a rolling start's hand-over step (-1 none yet)
     u8 player_was_held = 0;    // the player's car was held to the rolling start's pace
     u64 distance_bits = 0;     // the player's car's distance covered (m, double bits)
     u64 bspec_distance_bits = 0; // and how much of it the B-spec driver drove
@@ -109,7 +109,7 @@ struct LaunchShell {
     u32 bspec_start_valid = 0; // bspec_start holds the driver's record at the run's start
     std::array<u8, 0x40> bspec_start{};
     u32 top_speed_bits = 0;    // the visit's top speed (float bits; a machine test's machine_speed)
-    u64 license_line_bits = 0; // a license test's: the clock at the line (ms, double bits; -1 none)
+    u64 license_line_bits = 0xBFF0000000000000ull; // a license test's: the clock at the line (ms, double bits; -1 none)
     u32 machine_speed_bits = 0;
     u8 machine_line = 0;       // the machine test's finish line taken
     u8 wrong_way = 0;          // the wrong-way count's state as the screen keeps it
@@ -170,6 +170,6 @@ Bytes encode_launch_shell(const LaunchShell& v);
 LaunchShell parse_launch_shell(ByteSpan bytes);
 
 // The small chunks' codecs are the engine's (Identity, Context, ResumeMetadata, PaintMetadata: game-agnostic
-// transport types). Gran Turismo 4's probe fills them from a checkpoint's GTID / GCTX / GRTX / GLCH.
+// transport types). Gran Turismo 4's probe decodes GTID / GCTX / GRTX / GLCH (without inflating the large chunks).
 
 } // namespace gt4r::sim::suspend

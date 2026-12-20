@@ -3,6 +3,8 @@
 
 #include "gt4r/race/suspend_checkpoint.h"
 
+#include <array>
+
 namespace gt4r::race::suspend {
 
 namespace {
@@ -12,19 +14,73 @@ void need(bool ok, const char* message) {
     if (!ok) fail(message);
 }
 
-xs::ResumeMetadata make_resume(const WriteMetadata& meta) {
+constexpr std::array<xs::ChunkTag, 6> kRequiredChunks = {
+    xs::tag("GTID"), xs::tag("GCTX"), xs::tag("GRCP"), xs::tag("GSNP"), xs::tag("GRTX"), xs::tag("GLCH"),
+};
+constexpr std::array<xs::ChunkTag, 3> kOptionalChunks = {
+    xs::tag("GPNT"), xs::tag("GBRN"), xs::tag("GGHO"),
+};
+
+bool is_known_chunk(xs::ChunkTag t) {
+    for (xs::ChunkTag x : kRequiredChunks)
+        if (x == t) return true;
+    for (xs::ChunkTag x : kOptionalChunks)
+        if (x == t) return true;
+    return false;
+}
+
+template <class ChunkLike> void validate_envelope(const std::vector<ChunkLike>& chunks) {
+    for (const ChunkLike& chunk : chunks) {
+        const bool known = is_known_chunk(chunk.type);
+        need(!chunk.mandatory || known, "unknown mandatory checkpoint chunk");
+        if (known) need(chunk.version == 1, "unsupported checkpoint chunk schema");
+    }
+    for (xs::ChunkTag tag : kRequiredChunks) {
+        unsigned count = 0;
+        for (const ChunkLike& chunk : chunks) count += chunk.type == tag;
+        need(count == 1, "required checkpoint chunk missing or duplicated");
+    }
+    for (xs::ChunkTag tag : kOptionalChunks) {
+        unsigned count = 0;
+        for (const ChunkLike& chunk : chunks) count += chunk.type == tag;
+        need(count <= 1, "optional checkpoint chunk duplicated");
+    }
+}
+
+void validate_context(const xs::Context& c) {
+    need(c.steps_per_second == 50 || c.steps_per_second == 60, "unsupported step rate");
+    need(c.checkpoint_tick == c.input_prefix_frame_count && c.checkpoint_tick == c.snapshot_tick, "context tick facts disagree");
+    need(c.creation_reason >= 1 && c.creation_reason <= 3, "creation reason out of range");
+}
+
+u64 parse_run_id_hex(const std::string& s) {
+    if (s.size() != 16) return 0;
+    u64 id = 0;
+    for (char ch : s) {
+        u64 digit = 0;
+        if (ch >= '0' && ch <= '9') digit = u64(ch - '0');
+        else if (ch >= 'a' && ch <= 'f') digit = u64(10 + ch - 'a');
+        else if (ch >= 'A' && ch <= 'F') digit = u64(10 + ch - 'A');
+        else return 0;
+        id = (id << 4) | digit;
+    }
+    return id;
+}
+
+xs::ResumeMetadata make_resume(const std::string& display, const std::string& run_id, const sim::suspend::LaunchShell& launch, u8 origin) {
     xs::ResumeMetadata r;
-    r.display_title = meta.display;
-    r.course_display_label = meta.launch.course;
-    r.player_car_display_label = meta.launch.car;
-    r.origin = u8(meta.creation_reason);
+    r.display_title = display;
+    r.course_display_label = launch.course;
+    r.player_car_display_label = launch.car;
+    r.origin = origin;
+    r.run_id = parse_run_id_hex(run_id);
     return r;
 }
 
-xs::Context make_context(const WriteMetadata& meta, u64 checkpoint_tick, u64 race_hash, u32 car_count) {
+xs::Context make_context(const WriteMetadata& meta, u64 checkpoint_tick, u64 race_hash, u32 car_count, u32 steps_per_second) {
     xs::Context c;
     c.checkpoint_tick = checkpoint_tick;
-    c.steps_per_second = 60; // (the capture validates the run's own rate at restore: StepRate echo in SGLB/SAID/SFLW)
+    c.steps_per_second = steps_per_second;
     c.course_label = meta.launch.course;
     c.event_label = meta.launch.race;
     c.player_car_label = meta.launch.car;
@@ -47,10 +103,11 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
     need(meta.step_count == checkpoint_tick, "step count and snapshot tick disagree");
     need(meta.creation_reason >= 1 && meta.creation_reason <= 3, "creation reason out of range");
     need(!meta.run_id.empty(), "run id empty");
+    const u32 steps_per_second = snapshot_state.global.step_rate_fifty ? 50u : 60u;
+    need(meta.identity.tick_hz == 0 || meta.identity.tick_hz == steps_per_second, "identity tick rate disagrees with snapshot");
     const u64 race_hash = sim::suspend::snapshot_hash(snapshot_state);
     const Bytes gsnp = sim::suspend::encode_snapshot(snapshot_state, checkpoint_tick, race_hash, 0);
-    const xs::Context context = make_context(meta, checkpoint_tick, race_hash, u32(snapshot_state.cars.size()));
-    const xs::ResumeMetadata resume = make_resume(meta);
+    const xs::Context context = make_context(meta, checkpoint_tick, race_hash, u32(snapshot_state.cars.size()), steps_per_second);
 
     std::vector<xs::WriteChunk> chunks;
     auto put = [&](xs::ChunkTag tag, Bytes payload, bool compress, bool mandatory = true) {
@@ -75,7 +132,7 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
         put(xs::tag("GRTX"), w.finish(), false);
     }
     put(xs::tag("GLCH"), sim::suspend::encode_launch_shell(meta.launch), true);
-    if (!meta.paint.empty()) put(xs::tag("GPNT"), meta.paint, false, false);
+    if (meta.paint) put(xs::tag("GPNT"), xs::encode_paint_metadata(*meta.paint), false, false);
     if (!meta.best_run.empty()) put(xs::tag("GBRN"), meta.best_run, true, false);
     if (!meta.ghost.empty()) put(xs::tag("GGHO"), meta.ghost, true, false);
     return xs::write_container(chunks, compression_level, compression, sim::suspend::kGt4Container);
@@ -83,9 +140,11 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
 
 Checkpoint parse_checkpoint(ByteSpan file) {
     const xs::Container container = xs::parse_container(file, sim::suspend::kGt4Container);
+    validate_envelope(container.chunks);
     Checkpoint out;
     out.identity = xs::parse_identity(container.require(xs::tag("GTID")).payload);
     out.context = xs::parse_context(container.require(xs::tag("GCTX")).payload);
+    validate_context(out.context);
     out.record = container.require(xs::tag("GRCP")).payload;
     need(!out.record.empty(), "canonical record empty");
     out.snapshot = sim::suspend::parse_snapshot(container.require(xs::tag("GSNP")).payload);
@@ -106,47 +165,80 @@ Checkpoint parse_checkpoint(ByteSpan file) {
     need(out.context.checkpoint_hash == out.snapshot.race_hash, "race hash mismatch");
     need(out.context.checkpoint_hash == sim::suspend::snapshot_hash(out.snapshot.state), "snapshot hash mismatch");
     need(out.context.car_count == out.snapshot.car_count, "car count mismatch");
-    need(out.context.input_prefix_frame_count == out.snapshot.checkpoint_tick, "prefix length and snapshot tick disagree");
-    need(out.context.creation_reason >= 1 && out.context.creation_reason <= 3, "creation reason out of range");
+    const u32 snapshot_hz = out.snapshot.state.global.step_rate_fifty ? 50u : 60u;
+    need(out.context.steps_per_second == snapshot_hz, "step rate mismatch");
+    need(out.identity.tick_hz == 0 || out.identity.tick_hz == snapshot_hz, "identity tick rate mismatch");
     if (!out.launch.sequence.empty())
         need(out.launch.entries.empty() || out.launch.entries.size() == out.snapshot.car_count, "entry count mismatch");
-    out.resume = xs::ResumeMetadata{};
-    out.resume.display_title = out.display;
-    out.resume.course_display_label = out.launch.course;
-    out.resume.player_car_display_label = out.launch.car;
-    out.resume.origin = out.context.creation_reason;
+    out.resume = make_resume(out.display, out.run_id, out.launch, out.context.creation_reason);
     return out;
 }
 
 gt3r::race::suspend::CheckpointProbe probe_checkpoint(ByteSpan file) {
-    // The structural scan: directory only, small chunks decoded. Never throws; the store reads the state byte.
+    // The structural scan: directory envelope + required small chunks (GTID/GCTX/GRTX/GLCH), without inflating GRCP/GSNP/
+    // GBRN/GGHO. Never throws; if GCTX decoded cleanly before another small chunk failed, probe.context is retained so the
+    // store can still floor the next generation.
     gt3r::race::suspend::CheckpointProbe probe;
     std::vector<xs::DirectoryEntry> directory;
     try {
         directory = xs::parse_container_directory(file, sim::suspend::kGt4Container);
+        validate_envelope(directory);
     } catch (const std::exception& e) {
         probe.state = gt3r::race::suspend::CheckpointFileState::Invalid;
         probe.error = e.what();
         return probe;
     }
+    bool have_id = false, have_ctx = false, have_tx = false, have_launch = false;
+    std::string display, run_id;
+    sim::suspend::LaunchShell launch;
+    std::string first_error;
+    auto record_error = [&](const std::string& msg) {
+        if (first_error.empty()) first_error = msg;
+    };
     for (const xs::DirectoryEntry& entry : directory) {
-        if (entry.type != xs::tag("GTID") && entry.type != xs::tag("GCTX") && entry.type != xs::tag("GRTX")) continue;
+        if (entry.type != xs::tag("GTID") && entry.type != xs::tag("GCTX") && entry.type != xs::tag("GRTX") && entry.type != xs::tag("GLCH"))
+            continue;
         try {
             const Bytes payload = xs::decode_container_chunk(file, entry, sim::suspend::kGt4Container);
-            if (entry.type == xs::tag("GTID")) probe.identity = xs::parse_identity(payload);
-            else if (entry.type == xs::tag("GCTX")) probe.context = xs::parse_context(payload);
-            else {
+            if (entry.type == xs::tag("GTID")) {
+                probe.identity = xs::parse_identity(payload);
+                have_id = true;
+            } else if (entry.type == xs::tag("GCTX")) {
+                xs::Context ctx = xs::parse_context(payload);
+                validate_context(ctx);
+                probe.context = std::move(ctx);
+                have_ctx = true;
+            } else if (entry.type == xs::tag("GRTX")) {
                 xs::Reader r(payload);
-                xs::ResumeMetadata resume;
-                resume.display_title = r.str32();
-                r.str32(); // the run id: the store's grouping reads it from the context's generation scope
-                resume.origin = probe.context ? probe.context->creation_reason : 3;
-                probe.resume = resume;
+                display = r.str32();
+                run_id = r.str32();
+                r.require_done("GRTX");
+                need(!run_id.empty(), "run id empty");
+                have_tx = true;
+            } else {
+                launch = sim::suspend::parse_launch_shell(payload);
+                have_launch = true;
             }
-        } catch (const std::exception&) {
-            // A small chunk that does not decode leaves the probe partial: the store treats the file as a failed write.
+        } catch (const std::exception& e) {
+            record_error(e.what());
         }
     }
+    if (!first_error.empty() || !have_id || !have_ctx || !have_tx || !have_launch) {
+        probe.state = gt3r::race::suspend::CheckpointFileState::Invalid;
+        probe.error = !first_error.empty() ? first_error : "GT4SUSP1: required metadata chunk missing";
+        return probe;
+    }
+    if (!launch.sequence.empty() && !launch.entries.empty() && launch.entries.size() != probe.context->car_count) {
+        probe.state = gt3r::race::suspend::CheckpointFileState::Invalid;
+        probe.error = "GT4SUSP1: entry count mismatch";
+        return probe;
+    }
+    if (probe.identity->tick_hz != 0 && probe.identity->tick_hz != probe.context->steps_per_second) {
+        probe.state = gt3r::race::suspend::CheckpointFileState::Invalid;
+        probe.error = "GT4SUSP1: identity tick rate mismatch";
+        return probe;
+    }
+    probe.resume = make_resume(display, run_id, launch, probe.context->creation_reason);
     probe.state = gt3r::race::suspend::CheckpointFileState::StructurallyValid;
     return probe;
 }

@@ -42,6 +42,7 @@ struct SessionGlobalState {
     u8 loose = 0;
     u8 gt4_rules = 0;          // validation echo: the session runs Gran Turismo 4's rules
     u8 japan = 0, simplified_chinese = 0; // validation echoes of the release's rules
+    u8 step_rate_fifty = 0;               // validation echo: the race's StepRate (50 Hz vs 60 Hz)
     // The race's hit rules and the aid block's race constants (rules::HitRules, rules::AidRace: the start speed is
     // rewritten at every step of a rolling start's run-up, so the block is race state, not setup).
     u8 hit_pylons = 0, hit_car_limit = 0, hit_wall_limit = 0, hit_penalty = 0;
@@ -252,6 +253,7 @@ void install_snapshot(sim::Session& session, sim::ai::Field* field, sim::ai::Pit
                       const RaceSnapshot& state);
 
 // The capture/install access for one object at a time (the world fills SWLD itself, app/race_world.cpp).
+void capture_session(const sim::Session& session, SessionGlobalState& global, std::vector<CarSnapshot>& cars);
 SessionGlobalState capture_session_global(const sim::Session& session);
 std::vector<CarSnapshot> capture_session_cars(const sim::Session& session);
 FieldSnapshot capture_field(const sim::ai::Field& field);

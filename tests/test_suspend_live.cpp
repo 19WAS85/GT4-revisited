@@ -1,8 +1,7 @@
-// The suspend checkpoint's live wiring (docs/formats/suspend.md): the log's continuation across a resume — a writer
-// resumed from a record's prefix encodes the steps that follow bit for bit as the writer that never stopped — and,
-// with the disc, a live race captured, encoded, parsed and installed into fresh objects, going on bit for bit under
-// the scenarios the format core's test did not reach (fuel and wear, a pit stop open and made, B-spec commands, a
-// capture in the start's hold).
+// The suspend checkpoint's live-log continuation tests (docs/formats/suspend.md): a writer resumed from a record's
+// prefix (or a pre-validated LogSweep) encodes the steps that follow bit for bit as the writer that never stopped, and
+// malformed prefixes or sweeps are rejected. Disc-backed live race scenario tests (fuel/wear, pit stops, B-spec, start
+// hold) remain to be added alongside C3+.
 
 #include "net_machines.h"
 
@@ -131,6 +130,18 @@ TEST(suspend_log_resume_rejections) {
     try {
         const std::array<u8, 4> junk{0xFF, 0xFF, 0xFF, 0xFF};
         r.resume_from(ByteSpan(junk.data(), junk.size()), 0);
+    } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+    // Pre-validated sweep reuse matches, and an inconsistent sweep car count is rejected.
+    const race::LogSweep sweep = race::sweep_log(w.bytes());
+    r.resume_from(w.bytes(), sweep);
+    CHECK(r.steps() == w.steps());
+    CHECK(r.bytes() == w.bytes());
+    race::LogSweep bad = sweep;
+    bad.cars = u8(bad.cars + 1);
+    threw = false;
+    try {
+        r.resume_from(w.bytes(), bad);
     } catch (const std::exception&) { threw = true; }
     CHECK(threw);
 }

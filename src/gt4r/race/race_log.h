@@ -107,6 +107,8 @@ public:
     // as the writer that wrote them would have — the continued stream is the uninterrupted one bit for bit.
     // Throws FormatError where the log is malformed or holds another count of steps.
     void resume_from(ByteSpan log, u32 steps);
+    // Same as resume_from(log, steps), reusing an already-validated sweep of `log` (avoids re-scanning long logs).
+    void resume_from(ByteSpan log, const LogSweep& sweep);
     // True where a sweep of `log` lands on exactly this writer's continuation state: a capture pins a log into a
     // checkpoint only when its own stream sweeps back to the state its writer is in (the sweep proven on the very log).
     bool matches_sweep(ByteSpan log) const;

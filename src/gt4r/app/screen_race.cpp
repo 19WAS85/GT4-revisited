@@ -35,6 +35,7 @@
 #include "gt4r/app/race_world.h"
 #include "gt4r/app/world_record.h"
 #include "gt4r/race/suspend_checkpoint.h"
+#include "race/suspend_saves.h"
 #include "gt4r_version.h"
 #include "gt4r/app/race_vr.h"
 #include "gt4r/audio/app_sound.h"
@@ -1323,8 +1324,9 @@ public:
         if (flow_.player_finished() || run_ended_ || over_) return false;
         if (db_ && db_->prologue()) return false;
         // The launches a resume can build again (the mode matrix, suspend.md); empty: a scripted run, the diagnostic's own.
-        static const std::set<std::string> sequences = {"",          "single_race", "time_trial", "freerun",  "practice",     "championship",
-                                                        "license",   "license_race", "mission",    "machinetest", "photo_drive", "qualify"};
+        static const std::set<std::string> sequences = {"",           "single_race", "time_trial", "freerun",     "practice",    "solo_event",
+                                                        "championship", "license",   "license_race", "mission",   "machinetest", "photo_drive",
+                                                        "qualify"};
         return sequences.count(setup_.sequence) != 0;
     }
 
@@ -1348,7 +1350,7 @@ public:
         v.computer_player = watched_ ? 1 : 0;
         v.spectator = watched_ ? 1 : 0;
         v.shown_steps = u32(shown_steps_), v.ran_steps = u32(ran_steps_);
-        v.hand_over_step = hand_over_step_ < 0 ? 0 : u32(hand_over_step_);
+        v.hand_over_step = hand_over_step_ < 0 ? -1 : hand_over_step_;
         v.player_was_held = 0;
         u64 bits;
         double d = double(distance_);
@@ -1370,6 +1372,8 @@ public:
             double ms = double(license_line_ms_);
             std::memcpy(&bits, &ms, 8);
             v.license_line_bits = bits;
+        } else {
+            v.license_line_bits = 0xBFF0000000000000ull; // -1.0: none
         }
         if (best_run_.total_ms > 0) v.best_run_ms = best_run_.total_ms;
         if (ghost_best_) v.ghost_ms = ghost_best_->ms;
@@ -1389,9 +1393,8 @@ public:
         meta.creation_reason = reason;
         meta.step_count = rec.steps;
         if (run_id_.empty()) {
-            // The run's id, drawn once for the run (a replacement capture supersedes within it, never adds).
-            u64 id = 0;
-            for (u8& b : std::span(reinterpret_cast<u8*>(&id), 8)) b = u8(std::rand());
+            // The run's id, drawn once for the run via std::random_device (a replacement capture supersedes within it).
+            const u64 id = gt3r::race::suspend::new_run_id();
             char hex[17];
             std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)id);
             run_id_ = hex;
@@ -1399,8 +1402,11 @@ public:
         meta.run_id = run_id_;
         meta.display = setup_.course + " - lap " + std::to_string(flow_.car(0).laps_done + 1);
         fill_launch_shell(meta.launch);
+        const bool background = reason == 2;
+        const int level = background ? 1 : 3;
+        const auto compression = background ? gt3r::sim::exact::suspend::Compression::Zlib : gt3r::sim::exact::suspend::Compression::Zstd;
         try {
-            return race::suspend::write_checkpoint(snap, rec.steps, rec.encode(), meta, 3, gt3r::sim::exact::suspend::Compression::Zstd);
+            return race::suspend::write_checkpoint(snap, rec.steps, rec.encode(), meta, level, compression);
         } catch (const std::exception& e) {
             LOG_WARN("Suspend: the capture does not assemble: %s", e.what());
             return std::nullopt;
@@ -1416,7 +1422,7 @@ public:
             world_->install_suspension(rec, cp.snapshot.state);
             sim::suspend::install_flow(flow_, cp.snapshot.state.flow);
             sim::suspend::RaceSnapshot now;
-            if (!world_->fill_suspension(now)) {
+            if (!world_->fill_suspension(now, false)) {
                 LOG_WARN("Suspend: the installed race does not capture again");
                 return false;
             }
@@ -1428,7 +1434,7 @@ public:
             // The shell's counters of the run so far, back where the capture read them.
             const sim::suspend::LaunchShell& v = cp.launch;
             shown_steps_ = v.shown_steps, ran_steps_ = v.ran_steps;
-            hand_over_step_ = v.hand_over_step == 0 ? -1 : int(v.hand_over_step);
+            hand_over_step_ = v.hand_over_step;
             double dd;
             std::memcpy(&dd, &v.distance_bits, 8);
             distance_ = float(dd);
@@ -1436,12 +1442,13 @@ public:
             bspec_distance_ = float(dd);
             bspec_pace_ = v.bspec_pace;
             overtake_steps_ = v.overtake_steps;
+            machine_speed_ = gt3r::ee::F::raw(v.machine_speed_bits);
+            machine_line_ = v.machine_line ? "speed" : "";
+            wrong_way_ = v.wrong_way != 0;
             cones_met_ = int(v.cones_met);
-            if (v.license_line_bits) {
-                double ms;
-                std::memcpy(&ms, &v.license_line_bits, 8);
-                license_line_ms_ = s64(ms);
-            }
+            double ms = -1.0;
+            std::memcpy(&ms, &v.license_line_bits, 8);
+            license_line_ms_ = ms >= 0.0 ? s64(ms) : -1;
             run_id_ = cp.run_id;
             return true;
         } catch (const std::exception& e) {
@@ -1451,15 +1458,19 @@ public:
     }
 
     // The scripted self-check (GT4R_SUSPEND_CHECK=<capture step>[,<run steps>], with GT4R_RACE): capture at the step,
-    // run on recording the cars' places, install the checkpoint back, run on again — the places must be the run's own,
-    // bit for bit.
+    // run on recording each car's pose/velocity and final completed-tick snapshot hash, install the checkpoint back, run
+    // on again — every step's state and the final hash must match the run's own, bit for bit.
     struct SuspendCheck {
+        struct CarSample {
+            race::Vec3 position, right, up, velocity;
+        };
         int capture_at = -1, run = 120;
-        int phase = 0; // 0 to the capture, 1 recording the run's own places, 2 verifying after the install
+        int phase = 0; // 0 to the capture, 1 recording the run's own state, 2 verifying after the install
         int ticks = 0, at = 0;
         race::suspend::Checkpoint parsed;
-        bool have = false;
-        std::vector<race::Vec3> places; // the recorded run's, step by step car by car
+        bool have = false, have_hash = false;
+        u64 expected_hash = 0;
+        std::vector<CarSample> samples; // the recorded run's, step by step car by car
         size_t cars = 0;
         bool failed = false, done = false;
     };
@@ -1474,7 +1485,15 @@ public:
         if (suspend_check_.capture_at < 1 || suspend_check_.run < 1) suspend_check_.capture_at = -1;
     }
 
-    // Before the world's step: the capture at the completed tick.
+    bool suspend_check_hash(u64& out) const {
+        sim::suspend::RaceSnapshot now;
+        if (!world_ || !world_->fill_suspension(now, false)) return false;
+        now.flow = sim::suspend::capture_flow(flow_);
+        out = sim::suspend::snapshot_hash(now);
+        return true;
+    }
+
+    // Before the world's step: the capture / install / final-hash verification at completed-tick boundaries.
     void suspend_check_pre() {
         SuspendCheck& c = suspend_check_;
         if (c.capture_at < 0 || c.done) return;
@@ -1498,39 +1517,56 @@ public:
             return;
         }
         if (c.phase == 1 && c.at == c.run) {
+            c.have_hash = suspend_check_hash(c.expected_hash);
+            if (!c.have_hash) {
+                LOG_WARN("Suspend check: cannot capture reference final hash");
+                c.failed = c.done = true;
+                return;
+            }
             c.phase = 2, c.at = 0;
             if (!c.have || !install_suspension(c.parsed)) {
                 LOG_WARN("Suspend check: the checkpoint does not install");
                 c.failed = c.done = true;
             } else LOG_INFO("Suspend check: installed; running on");
+            return;
+        }
+        if (c.phase == 2 && c.at == c.run) {
+            u64 resumed_hash = 0;
+            if (!suspend_check_hash(resumed_hash) || resumed_hash != c.expected_hash) {
+                LOG_WARN("Suspend check: final snapshot hash differs from the uninterrupted run");
+                c.failed = true;
+            }
+            c.done = true;
+            LOG_INFO("Suspend check: %d steps after the install bit for bit as the run's own%s", c.run, c.failed ? " (FAILED)" : "");
+            if (!c.failed) LOG_INFO("Suspend check: PASS");
         }
     }
 
-    // After the world's step: the places of the run recorded, then verified against it.
+    // After the world's step: each car's pose and velocity recorded, then verified against it.
     void suspend_check_post() {
         SuspendCheck& c = suspend_check_;
         if (c.capture_at < 0 || c.done || c.phase == 0) return;
         const std::span<const race::CarState> cars = world_->cars();
         if (c.phase == 1) {
-            for (const race::CarState& car : cars) c.places.push_back(car.position);
+            for (const race::CarState& car : cars) c.samples.push_back({car.position, car.right, car.up, car.velocity});
             ++c.at;
             return;
         }
         if (c.phase == 2) {
             for (size_t i = 0; i < cars.size() && i < c.cars; ++i) {
                 const size_t at = size_t(c.at) * c.cars + i;
-                if (at >= c.places.size()) break;
-                if (std::memcmp(&cars[i].position, &c.places[at], sizeof(race::Vec3)) != 0) {
-                    LOG_WARN("Suspend check: step %d car %zu elsewhere than the run's own place", c.at, i);
+                if (at >= c.samples.size()) break;
+                const SuspendCheck::CarSample& ref = c.samples[at];
+                if (std::memcmp(&cars[i].position, &ref.position, sizeof(race::Vec3)) != 0 ||
+                    std::memcmp(&cars[i].right, &ref.right, sizeof(race::Vec3)) != 0 ||
+                    std::memcmp(&cars[i].up, &ref.up, sizeof(race::Vec3)) != 0 ||
+                    std::memcmp(&cars[i].velocity, &ref.velocity, sizeof(race::Vec3)) != 0) {
+                    LOG_WARN("Suspend check: step %d car %zu differs from the run's own state", c.at, i);
                     c.failed = c.done = true;
                     return;
                 }
             }
-            if (++c.at == c.run) {
-                c.done = true;
-                LOG_INFO("Suspend check: %d steps after the install bit for bit as the run's own%s", c.run, c.failed ? " (FAILED)" : "");
-                if (!c.failed) LOG_INFO("Suspend check: PASS");
-            }
+            ++c.at;
         }
     }
 

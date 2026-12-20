@@ -14,11 +14,31 @@ constexpr size_t kMaxEntries = 32;
 constexpr size_t kMaxLapRows = 65536;
 constexpr size_t kMaxBlobBytes = 1 << 20;
 
-void boolean(Writer& w, bool v) { w.u8v(v ? 1 : 0); }
-bool boolean(Reader& r) {
-    const u8 v = r.u8v();
-    need(v <= 1, "invalid GLCH boolean");
-    return v != 0;
+void validate_launch_shell(const LaunchShell& v) {
+    need(v.entries.size() <= kMaxEntries, "GLCH entries over cap");
+    need(v.entry_paints.size() == v.entries.size() || v.entry_paints.empty(), "GLCH entry paints do not match the entries");
+    need(v.entry_enemies.size() == v.entries.size() || v.entry_enemies.empty(), "GLCH entry enemies do not match the entries");
+    need(v.entry_equipment.size() == v.entries.size() || v.entry_equipment.empty(), "GLCH entry equipment does not match the entries");
+    need(v.entry_wings.size() == v.entries.size() || v.entry_wings.empty(), "GLCH entry wings do not match the entries");
+    need(v.entry_wheels.size() == v.entries.size() || v.entry_wheels.empty(), "GLCH entry wheels do not match the entries");
+    need(v.entry_conditions.size() == v.entries.size() || v.entry_conditions.empty(), "GLCH entry conditions do not match the entries");
+    need(v.grid_slots.size() <= kMaxEntries, "GLCH grid slots over cap");
+    need(v.start_delays.size() <= kMaxEntries, "GLCH start delays over cap");
+    need(v.computer_player <= 1 && v.is_quick_race <= 1 && v.qualify <= 1 && v.spectator <= 1, "invalid GLCH launch switch");
+    need(v.hand_over_step >= -1, "invalid GLCH hand-over step");
+    need(v.player_was_held <= 1, "invalid GLCH held byte");
+    need(v.bspec_start_valid <= 1, "invalid GLCH bspec start flag");
+    need(v.machine_line <= 1 && v.wrong_way <= 1, "invalid GLCH shell switch");
+    need(v.laps_ms.size() <= kMaxLapRows, "GLCH lap rows over cap");
+    need(v.career_linked <= 1 && v.base_save_existed <= 1, "invalid GLCH career switch");
+    need(v.save_layout <= 1, "invalid GLCH save layout");
+    need(v.series_entrants.size() <= kMaxEntries, "GLCH series entrants over cap");
+    need(v.series_entrant_paints.size() == v.series_entrants.size() || v.series_entrant_paints.empty(),
+         "GLCH series entrant paints do not match entrants");
+    need(v.series_entrant_points.size() == v.series_entrants.size() || v.series_entrant_points.empty(),
+         "GLCH series entrant points do not match entrants");
+    need(v.license_open <= 1, "invalid GLCH license open byte");
+    need(v.bspec_course_known <= 1, "invalid GLCH bspec course byte");
 }
 
 void strings(Writer& w, const std::vector<std::string>& v, size_t maximum) {
@@ -82,12 +102,7 @@ void fixed_bytes(Writer& w, const void* data, size_t n) { w.bytes(ByteSpan(stati
 } // namespace
 
 Bytes encode_launch_shell(const LaunchShell& v) {
-    need(v.entries.size() <= kMaxEntries, "GLCH entries over cap");
-    need(v.entry_paints.size() == v.entries.size() || v.entry_paints.empty(), "GLCH entry paints do not match the entries");
-    need(v.entry_enemies.size() == v.entries.size() || v.entry_enemies.empty(), "GLCH entry enemies do not match the entries");
-    need(v.entry_equipment.size() == v.entries.size() || v.entry_equipment.empty(), "GLCH entry equipment does not match the entries");
-    need(v.entry_conditions.size() == v.entries.size() || v.entry_conditions.empty(), "GLCH entry conditions do not match the entries");
-    need(v.save_layout <= 1, "invalid GLCH save layout");
+    validate_launch_shell(v);
     Writer w;
     // The launch.
     w.str32(v.sequence), w.str32(v.course), w.str32(v.race), w.str32(v.game), w.str32(v.car);
@@ -109,21 +124,18 @@ Bytes encode_launch_shell(const LaunchShell& v) {
     ints(w, v.grid_slots, kMaxEntries);
     w.s32v(v.player_slot);
     w.u8v(v.computer_player), w.u8v(v.is_quick_race), w.u8v(v.qualify), w.u8v(v.spectator);
-    need(v.computer_player <= 1 && v.is_quick_race <= 1 && v.qualify <= 1 && v.spectator <= 1, "invalid GLCH launch switch");
     w.s32v(v.license_section);
     for (s32 t : v.license_targets) w.s32v(t);
     w.s32v(v.machine_test);
     ints(w, v.start_delays, kMaxEntries);
     w.s32v(v.limit_minutes);
     // The screen's shell.
-    w.u32v(v.shown_steps), w.u32v(v.ran_steps), w.u32v(v.hand_over_step);
+    w.u32v(v.shown_steps), w.u32v(v.ran_steps), w.s32v(v.hand_over_step);
     w.u8v(v.player_was_held);
-    need(v.player_was_held <= 1, "invalid GLCH held byte");
     w.u64v(v.distance_bits), w.u64v(v.bspec_distance_bits);
     w.s32v(v.bspec_pace);
     w.u32v(v.overtake_steps);
     w.u32v(v.bspec_start_valid);
-    need(v.bspec_start_valid <= 1, "invalid GLCH bspec start flag");
     fixed_bytes(w, v.bspec_start.data(), v.bspec_start.size());
     w.u32v(v.top_speed_bits);
     w.u64v(v.license_line_bits);
@@ -136,7 +148,6 @@ Bytes encode_launch_shell(const LaunchShell& v) {
     w.u64v(u64(v.session_best_lap_ms)), w.u64v(u64(v.session_fastest_lap_ms));
     // The saved game the race belongs to.
     w.u8v(v.career_linked), w.u8v(v.base_save_existed), w.u8v(v.save_layout);
-    need(v.career_linked <= 1 && v.base_save_existed <= 1, "invalid GLCH career switch");
     w.str32(v.save_card_id);
     w.u32v(v.garage_key), w.u32v(v.garage_serial);
     fixed_bytes(w, v.base_career_sha256.data(), v.base_career_sha256.size());
@@ -153,7 +164,6 @@ Bytes encode_launch_shell(const LaunchShell& v) {
     w.s32v(v.session_best_place);
     w.str32(v.session_sequence);
     w.u8v(v.license_open);
-    need(v.license_open <= 1, "invalid GLCH license open byte");
     w.u32v(v.license_day_type), w.u32v(v.license_day_word), w.u64v(v.license_day_code);
     w.s32v(v.license_best);
     w.s32v(v.session_course_kind);
@@ -161,7 +171,6 @@ Bytes encode_launch_shell(const LaunchShell& v) {
     for (u16 x : v.bspec_book) w.u16v(x);
     fixed_bytes(w, v.bspec_course_marks.data(), v.bspec_course_marks.size());
     w.u8v(v.bspec_course_known);
-    need(v.bspec_course_known <= 1, "invalid GLCH bspec course byte");
     w.bytes32(v.quick_work, kMaxBlobBytes);
     return w.finish();
 }
@@ -196,7 +205,7 @@ LaunchShell parse_launch_shell(ByteSpan bytes) {
     v.start_delays = ints(r, kMaxEntries);
     v.limit_minutes = r.s32v();
     // The screen's shell.
-    v.shown_steps = r.u32v(), v.ran_steps = r.u32v(), v.hand_over_step = r.u32v();
+    v.shown_steps = r.u32v(), v.ran_steps = r.u32v(), v.hand_over_step = r.s32v();
     v.player_was_held = r.u8v();
     need(v.player_was_held <= 1, "invalid GLCH held byte");
     v.distance_bits = r.u64v(), v.bspec_distance_bits = r.u64v();
@@ -255,6 +264,7 @@ LaunchShell parse_launch_shell(ByteSpan bytes) {
     need(v.bspec_course_known <= 1, "invalid GLCH bspec course byte");
     v.quick_work = r.bytes32(kMaxBlobBytes);
     r.require_done("GLCH");
+    validate_launch_shell(v);
     return v;
 }
 

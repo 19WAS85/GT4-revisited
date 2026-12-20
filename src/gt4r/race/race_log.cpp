@@ -141,10 +141,16 @@ LogSweep sweep_log(ByteSpan log) {
 void LogWriter::resume_from(ByteSpan log, u32 steps) {
     const LogSweep sweep = sweep_log(log);
     if (sweep.steps != steps) throw FormatError("race log: the record's steps disagree with its log");
+    resume_from(log, sweep);
+}
+
+void LogWriter::resume_from(ByteSpan log, const LogSweep& sweep) {
+    if (sweep.last.size() > 32 || sweep.cars != sweep.last.size())
+        throw FormatError("race log: the sweep's car count is inconsistent");
     log_.b.assign(log.begin(), log.end());
     last_ = sweep.last;
     for (auto& [input, pad] : last_) input.pad = input.pad ? &pad : nullptr; // (the copies moved)
-    steps_ = steps;
+    steps_ = sweep.steps;
 }
 
 bool LogWriter::matches_sweep(ByteSpan log) const {
