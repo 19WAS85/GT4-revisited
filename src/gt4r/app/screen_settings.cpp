@@ -551,6 +551,9 @@ private:
         rows_.info("The benchmark tries its own settings in a heavy scene: your races can run faster.", "");
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
+            if (const int n = app.device_test_hand_set())
+                rows_.action("Use the benchmark's settings", "Replaces " + std::to_string(n) + " set by you", "use",
+                             [&app] { app.use_device_result(); });
             rows_.info("Graphics", app.device_test_gpu());
             for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
@@ -565,7 +568,7 @@ private:
             // (a setting chosen by hand keeps its value: shown beside the benchmark's)
             const auto row = [&](const char* label, const char* key, const std::string& shown) {
                 PageRow& p = rows_.info(label, shown);
-                if (app.config().get("video", key)) p.tag = "set by you";
+                if (gt3r::render::device_test::set_by_hand(app.config(), key)) p.tag = "set by you";
             };
             const std::string msaa = value("msaa");
             row("Anti-aliasing", "msaa", msaa.empty() || msaa == "1" ? "None" : msaa + "x MSAA");

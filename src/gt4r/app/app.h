@@ -145,6 +145,9 @@ public:
     // The last result for this GPU (null: none), and the GPU it names ("Apple M1 Max"; the driver's word left out).
     const gt3r::render::device_test::FileState* device_test_result() const;
     std::string device_test_gpu() const;
+    // The result's settings the player chose by hand, which win over it: how many, and using the result's instead.
+    int device_test_hand_set() const;
+    void use_device_result();
     // The test's value for a setting of [video] the player has not set (none: the setting's own Automatic).
     std::optional<std::string> device_value(const std::string& key) const;
     // The settings the test may choose, as the race and the GPU take them.

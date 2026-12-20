@@ -116,8 +116,9 @@ that traced. The result (`device_test.ini` in the data folder, for this GPU and 
 Automatic means where the player set nothing in `[video]`: `App::msaa`, `App::car_detail`,
 `App::smaller_smoke` and `App::effect_settings` (lighting and ray tracing) read it. The 3D
 resolution stays Automatic; the result only says how low dynamic resolution may go. A hand-set value
-always wins. 60 frames a second is the only target, and the settings are measured at one 3D
-resolution, where Automatic starts. The section is then played at the settings chosen as a race
+wins until the results page's *Use the benchmark's settings* (shown when there are any) takes out those
+of the settings the result names; the 3D resolution the player set stays. 60 frames a second is the
+only target, and the settings are measured at one 3D resolution, where Automatic starts. The section is then played at the settings chosen as a race
 runs, dynamic resolution working, until two passes agree (six at most). A device that cannot reach
 60 keeps the settings that measured as saving time, dynamic resolution may go down to 35% on it, and
 the result has the frame rate and the resolution it ran at. The phone's touch controls are not shown

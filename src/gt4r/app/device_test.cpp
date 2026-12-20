@@ -203,7 +203,7 @@ void App::poll_device_test() {
     if (const dt::FileState* f = device_test_result()) {
         const dt::Result& r = *f->result;
         std::string values;
-        for (const auto& [k, v] : r.values) values += (values.empty() ? "" : ", ") + k + " " + v + (config_.get("video", k) ? " (set by hand: kept)" : "");
+        for (const auto& [k, v] : r.values) values += (values.empty() ? "" : ", ") + k + " " + v + (dt::set_by_hand(config_, k) ? " (set by hand: kept)" : "");
         LOG_INFO("Performance benchmark: %s, %.1f s, %d samples, %d final passes%s; %.1f ms a frame at %s (%s-bound)%s; %s", device_text_.c_str(),
                  f->seconds, r.samples, r.passes, r.varied ? " (the frame rate kept varying)" : "", r.frame_ms, settings::percent(r.ran_scale).c_str(),
                  r.gpu_bound ? "GPU" : "CPU", r.misses_60 ? ", 60 fps not reached with every setting lowered that helps" : "", values.c_str());
@@ -241,6 +241,22 @@ std::string App::device_test_gpu() const {
     return colon == std::string::npos ? device_text_ : device_text_.substr(colon + 2);
 }
 
+int App::device_test_hand_set() const {
+    const dt::FileState* f = device_test_result();
+    return f ? dt::hand_set_count(config_, *f->result) : 0;
+}
+
+void App::use_device_result() {
+    const dt::FileState* f = device_test_result();
+    if (!f) return;
+    LOG_INFO("Performance benchmark: its settings in place of %d set by hand", device_test_hand_set());
+    dt::clear_hand_set(config_, *f->result);
+    const settings::Video now = settings::Video::load(config_);
+    video_.msaa = now.msaa, video_.car_detail = now.car_detail, video_.smoke_picture = now.smoke_picture;
+    save_config();
+    apply_device_result();
+}
+
 void App::load_device_result() {
     device_result_ = {};
     if (std::optional<gt3r::IniDocument> doc = gt3r::IniDocument::load(result_path(data_dir_))) device_result_ = dt::read_file(*doc);
@@ -252,7 +268,7 @@ std::optional<std::string> App::device_value(const std::string& key) const {
             if (k == key) return v;
         return std::nullopt;
     }
-    if (config_.get("video", key)) return std::nullopt; // chosen by hand
+    if (dt::set_by_hand(config_, key)) return std::nullopt;
     return dt::result_value(device_result_, device_text_, key);
 }
 
