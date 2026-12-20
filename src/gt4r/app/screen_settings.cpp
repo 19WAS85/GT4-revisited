@@ -333,7 +333,7 @@ private:
             names.push_back(levels[i] > 1 ? std::to_string(levels[i]) + "x MSAA" : "None");
             if (in_use >= levels[i]) at = i;
         }
-        rows_.choice("Anti-aliasing", names, at, [set, levels](size_t i) { set([&](auto& n) { n.msaa = levels[i]; }); }).enabled = app.gpu() != nullptr;
+        rows_.choice("Anti-aliasing", names, at, [a, levels](size_t i) { a->choose_msaa(levels[i]); }).enabled = app.gpu() != nullptr;
         static constexpr int kAniso[] = {1, 2, 4, 8, 16};
         const int aniso = app.gpu() ? app.gpu()->anisotropy() : v.anisotropy;
         at = 0;
@@ -384,8 +384,8 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
             .enabled = app.gpu() != nullptr;
 
-        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
-                     [set](size_t i) { set([&](auto& n) { n.car_detail = settings::CarDetail(i); }); });
+        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(app.car_detail()),
+                     [a](size_t i) { a->choose_car_detail(settings::CarDetail(i)); });
         rows_.choice("Generate LODs for mod cars", {"Off", "On"}, v.generate_mod_lods,
                      [set](size_t i) { set([&](auto& n) { n.generate_mod_lods = i == 1; }); });
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),

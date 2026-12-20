@@ -244,6 +244,7 @@ bool App::init(int argc, char** argv) {
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
     SDL_CreateDirectory(mods_dir().c_str());
+    gt3r::delete_removed_mods(mods_dir()); // (what a game closed meanwhile left)
     config_path_ = data_dir_ + "config.ini";
     if (auto cfg = gt3r::IniDocument::load(config_path_)) config_ = std::move(*cfg);
     // iOS: the disc images and folders picked in the Files app's picker are readable again (their bookmarks), and those of the
