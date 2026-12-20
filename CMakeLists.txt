@@ -229,6 +229,7 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
   add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES} ${GT4R_TEST_UI_SOURCES})
   target_include_directories(gt4r_tests PRIVATE ${GT3R_DIR}/tools/diffharness ${CMAKE_SOURCE_DIR}/tools/gt4diff)
   target_link_libraries(gt4r_tests PRIVATE gt4r_engine gt3r_ui_fonts ${CMAKE_DL_LIBS})
+  target_compile_definitions(gt4r_tests PRIVATE GT4R_SOURCE_DIR="${CMAKE_SOURCE_DIR}") # (packaging/recomplauncher.json)
   add_test(NAME unit COMMAND gt4r_tests -j auto) # (in a process per processor: tests/test_main.cpp)
 endif()
 

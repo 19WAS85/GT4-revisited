@@ -236,9 +236,9 @@ TEST(settings_video_round_trip) {
     gt3r::IniDocument ini;
     Video v = Video::load(ini);
     CHECK(v == Video{});
-    CHECK_EQ(v.msaa, 4);
-    // The game's own car detail and draw distance unless the player asks for more.
-    CHECK(v.car_detail == CarDetail::Original);
+    CHECK(!v.msaa); // (automatic)
+    CHECK(!v.car_detail);
+    // The game's own draw distance unless the player asks for more.
     CHECK(v.draw_distance == DrawDistance::Original);
     v.save(ini);
     CHECK(ini.serialize().find("video") == std::string::npos);
@@ -265,6 +265,18 @@ TEST(settings_video_round_trip) {
     Video{}.save(ini);
     CHECK(Video::load(ini) == Video{});
     CHECK(!ini.get("video", "gamma"));
+    // Automatic and the same value chosen by hand are told apart, both ways: the performance benchmark's counts for the first alone.
+    {
+        gt3r::IniDocument c;
+        Video d;
+        d.msaa = 4, d.car_detail = CarDetail::Original;
+        d.save(c);
+        CHECK(c.get("video", "msaa").value_or("") == "4" && c.get("video", "car_detail").value_or("") == "original");
+        CHECK(Video::load(c) == d);
+        Video{}.save(c);
+        CHECK(c.get("video", "msaa").value_or("") == "auto" && c.get("video", "car_detail").value_or("") == "auto");
+        CHECK(Video::load(c) == Video{});
+    }
     // A hand-written file: other words, values out of range.
     const Video odd = Video::load(gt3r::IniDocument::parse("[video]\nmsaa = 6\nanisotropy = 100\nvsync = 0\nfullscreen = yes\nrender_scale = wide\naspect = 5:4\ngpu = 0\ngamma = 9\n"));
     CHECK_EQ(odd.msaa, 4);

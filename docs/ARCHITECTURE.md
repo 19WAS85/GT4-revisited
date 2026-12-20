@@ -113,7 +113,7 @@ then Shadows only is tried on top of it, the first that holds kept (`lighting_sh
 them; it takes the settings live (`App::effect_settings` each frame), its models load with the
 triangles to trace (`App::device_test_ray_tracing`), and a trial is sampled from the first frame
 that traced. The result (`device_test.ini` in the data folder, for this GPU and driver) gives what
-Automatic means where the player set nothing in `[video]`: `App::msaa`, `App::car_detail`,
+Automatic means where the player set nothing in `[video]`, or `auto`: `App::msaa`, `App::car_detail`,
 `App::smaller_smoke` and `App::effect_settings` (lighting and ray tracing) read it. The 3D
 resolution stays Automatic; the result only says how low dynamic resolution may go. A hand-set value
 wins until the results page's *Use the benchmark's settings* (shown when there are any) takes out those

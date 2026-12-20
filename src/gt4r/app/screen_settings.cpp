@@ -327,14 +327,24 @@ private:
             r.enabled = app.gpu() != nullptr && app.disc() && !t.running;
         }
         const std::vector<int> levels = app.gpu() ? app.gpu()->msaa_levels() : std::vector<int>{1, 2, 4, 8};
-        const int in_use = app.gpu() ? app.gpu()->msaa() : v.msaa;
-        std::vector<std::string> names;
+        const int in_use = app.gpu() ? app.gpu()->msaa() : app.msaa();
+        const auto level_name = [](int n) { return n > 1 ? std::to_string(n) + "x MSAA" : std::string("None"); };
+        // (Automatic names the level it draws: one the GPU lacks is the next lower, 2x is 4x: GpuContext::set_msaa)
+        int automatic_msaa = std::atoi(app.automatic_value("msaa", std::to_string(gt3r::platform::default_msaa(gt3r::platform::is_mobile()))).c_str());
+        const auto offers = [&levels](int n) { return std::find(levels.begin(), levels.end(), n) != levels.end(); };
+        if (automatic_msaa == 2 && !offers(2) && offers(4)) automatic_msaa = 4;
+        std::vector<std::string> names{""};
         size_t at = 0;
+        int automatic_level = 1;
         for (size_t i = 0; i < levels.size(); ++i) {
-            names.push_back(levels[i] > 1 ? std::to_string(levels[i]) + "x MSAA" : "None");
-            if (in_use >= levels[i]) at = i;
+            names.push_back(level_name(levels[i]));
+            if (in_use >= levels[i]) at = i + 1;
+            if (automatic_msaa >= levels[i]) automatic_level = levels[i];
         }
-        rows_.choice("Anti-aliasing", names, at, [a, levels](size_t i) { a->choose_msaa(levels[i]); }).enabled = app.gpu() != nullptr;
+        names[0] = "Automatic (" + level_name(automatic_level) + ")";
+        rows_.choice("Anti-aliasing", names, v.msaa ? at : 0, [set, levels](size_t i) {
+            set([&](auto& n) { n.msaa = i ? std::optional<int>(levels[i - 1]) : std::nullopt; });
+        }).enabled = app.gpu() != nullptr;
         static constexpr int kAniso[] = {1, 2, 4, 8, 16};
         const int aniso = app.gpu() ? app.gpu()->anisotropy() : v.anisotropy;
         at = 0;
@@ -358,7 +368,8 @@ private:
         rows_.choice("Dynamic resolution", {"Never lowered", lowered}, v.dynamic_resolution, [set](size_t i) { set([&](auto& n) { n.dynamic_resolution = i == 1; }); }).enabled = app.gpu() != nullptr;
         // The tire smoke on the courses whose data divides its picture: at the view's size (Full), or a quarter of its width and
         // height (Reduced).
-        const std::string smoke_auto = settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "Automatic (Reduced)" : "Automatic (Full)";
+        const bool smoke_smaller = app.automatic_value("smoke_picture", settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "smaller" : "full") == "smaller";
+        const std::string smoke_auto = smoke_smaller ? "Automatic (Reduced)" : "Automatic (Full)";
         rows_.choice("Tire smoke quality", {smoke_auto, "Full", "Reduced"}, size_t(v.smoke_picture),
                      [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
             .enabled = app.gpu() != nullptr;
@@ -391,8 +402,10 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
             .enabled = app.gpu() != nullptr;
 
-        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(app.car_detail()),
-                     [a](size_t i) { a->choose_car_detail(settings::CarDetail(i)); });
+        const std::string detail_auto = app.automatic_value("car_detail", "original");
+        rows_.choice("Car detail in races", {detail_auto == "full" ? "Automatic (Full)" : detail_auto == "high" ? "Automatic (High)" : "Automatic (Original)", "Original", "High", "Full"},
+                     v.car_detail ? size_t(*v.car_detail) + 1 : 0,
+                     [set](size_t i) { set([&](auto& n) { n.car_detail = i ? std::optional(settings::CarDetail(i - 1)) : std::nullopt; }); });
         rows_.choice("Generate LODs for mod cars", {"Off", "On"}, v.generate_mod_lods,
                      [set](size_t i) { set([&](auto& n) { n.generate_mod_lods = i == 1; }); });
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),
@@ -405,17 +418,18 @@ private:
             const std::string note = !active_vk ? "needs Vulkan or Metal"
                                    : chosen_non_vk ? "not on OpenGL ES"
                                    : "";
-            // (without the player's own value: the performance benchmark's for this device, else the default)
-            const std::string ls_auto = app.device_value("lighting_shading").value_or("original");
-            const std::string rt_auto = app.device_value("ray_tracing").value_or("off");
+            // (Automatic: the performance benchmark's for this device, else the default)
+            const std::string ls_auto = app.automatic_value("lighting_shading", "original"), rt_auto = app.automatic_value("ray_tracing", "off");
+            const char* ls_name = ls_auto == "full" ? "Automatic (Full)" : ls_auto == "hdr" ? "Automatic (HDR & bloom)" : "Automatic (Original)";
+            const char* rt_name = rt_auto == "full" ? "Automatic (Full)" : rt_auto == "standard" ? "Automatic (Standard)" : rt_auto == "shadows" ? "Automatic (Shadows only)" : "Automatic (Off)";
             config_row(app, "Lighting & shading", "video", "lighting_shading",
-                       {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, ls_auto.c_str());
+                       {{"auto", ls_name}, {"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, "auto");
             PageRow& ls = rows_.rows.back();
             ls.enabled = cinema_ok;
             if (!note.empty()) ls.tag = note;
             const bool full_ls = app.effect_settings().use_full_lighting();
             config_row(app, "Ray tracing", "video", "ray_tracing",
-                       {{"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, rt_auto.c_str());
+                       {{"auto", rt_name}, {"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, "auto");
             PageRow& rt = rows_.rows.back();
             rt.enabled = cinema_ok && full_ls;
             if (!note.empty()) rt.tag = note;
