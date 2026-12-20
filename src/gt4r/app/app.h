@@ -127,10 +127,6 @@ public:
         return video_.stretch_16_9 == settings::Stretch::On || (video_.stretch_16_9 == settings::Stretch::Automatic && mods_squeezed_);
     }
     void set_video(const settings::Video& v);
-    // The settings the performance benchmark also chooses: the player's choice is written even when it is the default, so it wins
-    // over the benchmark's.
-    void choose_msaa(int samples);
-    void choose_car_detail(settings::CarDetail d);
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
@@ -154,6 +150,8 @@ public:
     void use_device_result();
     // The test's value for a setting of [video] the player has not set (none: the setting's own Automatic).
     std::optional<std::string> device_value(const std::string& key) const;
+    // What a setting's Automatic is on this device, chosen or not: the test's value, else `otherwise`.
+    std::string automatic_value(const std::string& key, const std::string& otherwise) const;
     // The settings the test may choose, as the race and the GPU take them.
     int msaa() const;
     settings::CarDetail car_detail() const;

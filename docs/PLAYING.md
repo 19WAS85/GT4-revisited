@@ -219,7 +219,7 @@ limit_60fps = off        ; on: about 60 frames a second on a faster display
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
 gamma = 1.00             ; 0.50 .. 2.00
-msaa = 4                 ; 1 | 2 | 4 | 8
+msaa = auto              ; auto (the benchmark's, else 4; phones and tablets: 2) | 1 | 2 | 4 | 8
 anisotropy = 4           ; 1 | 2 | 4 | 8 | 16
 texture_compression = off ; on: large textures without transparency (mod cars, texture packs) in a quarter of the video memory
                          ;   (tried on the GPU first: one that draws them wrong keeps them uncompressed)
@@ -231,7 +231,7 @@ menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
 menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (Menu car reflections: Enhanced, Original)
 gpu = auto               ; auto | gles | gles_driver | off
 texture_packs = on       ; on | off
-car_detail = original    ; original (the game's own rule) | high (more while the frame rate holds) | full (every car's nearest model)
+car_detail = auto        ; auto (the benchmark's, else original) | original (the game's own rule) | high (more while the frame rate holds) | full (every car's nearest model)
 generate_mod_lods = off  ; on: simpler far models made for detailed .glb mod cars without their own (car_detail original, high)
 draw_distance = original ; original (the game's visibility lists and far plane) | unlimited (full course scenery, proxies filtered)
 showroom_wheels = on     ; on | off (phones and tablets: off)

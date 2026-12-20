@@ -282,7 +282,7 @@ bool App::init(int argc, char** argv) {
     }
     if (!run_.windowless) set_window_icon(window_);
     gt3r::render::GpuOptions gpu;
-    gpu.msaa = video_.msaa, gpu.anisotropy = video_.anisotropy, gpu.texture_compression = video_.texture_compression;
+    gpu.msaa = msaa(), gpu.anisotropy = video_.anisotropy, gpu.texture_compression = video_.texture_compression;
     gpu.scenery_sort = gt3r::render::scenery_sort_on(video_.scenery_sort, gt3r::platform::is_mobile());
     gpu.vsync = video_.vsync && !run_.windowless && !device_test;
     gpu.gles = video_.gpu == settings::Gpu::Gles || video_.gpu == settings::Gpu::GlesDriver;

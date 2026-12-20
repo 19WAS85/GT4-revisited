@@ -438,14 +438,19 @@ platforms=windows` builds the Windows and PC VR packages.
 Launchers that install and update games from their GitHub releases (RecompLauncher) read
 `recomplauncher.json` at the top of each desktop package: job `package` copies
 `packaging/recomplauncher.json` there, beside the program (`gt4r.exe`, `gt4r.app`, `bin/gt4r`). It
-asks for the player's disc image (`.iso` or `.chd`; the serials of the tested discs), starts the game
-with it, and names the save folders and files in the data folder. Such a launcher starts the game
-with `RECOMPLAUNCHER=1`, and the game then offers no update (the launcher installs every release
-itself): its startup check only tells the player when online play needs a newer version
-([specs/net.md](specs/net.md) "Versions and updates"), and with `RECOMPLAUNCHER_DATA`, the folder it keeps for the game, which the
-game uses as its data folder ([PLAYING.md](PLAYING.md)). The file follows the launcher's schema
-(`$schema` in it); check it there after changing it. Its `saves` and the data folder's layout move
-together: a new save folder is added at the end of the list, and a moved one keeps its place in it.
+asks for the player's disc image (`.iso` or `.chd`; the serials of the tested discs), starts the
+game with it, and names the save folders and files in the data folder. Its `config` and `settings`
+put the common display settings on the launcher's page of the game: a choice writes its key in
+`config.ini`'s `[video]`, as the game's own Settings does. The launcher can write a key but not take
+it out, so a setting the performance benchmark chooses has `auto` there as its default and first
+choice. A display setting renamed, or given another default or other values, changes there too (test
+`launcher_settings_page`). Such a launcher starts the game with `RECOMPLAUNCHER=1`, and the game
+then offers no update (the launcher installs every release itself): its startup check only tells the
+player when online play needs a newer version ([specs/net.md](specs/net.md) "Versions and updates"),
+and with `RECOMPLAUNCHER_DATA`, the folder it keeps for the game, which the game uses as its data
+folder ([PLAYING.md](PLAYING.md)). The file follows the launcher's schema (`$schema` in it); check
+it there after changing it. Its `saves` and the data folder's layout move together: a new save
+folder is added at the end of the list, and a moved one keeps its place in it.
 
 ### Nightly builds
 
