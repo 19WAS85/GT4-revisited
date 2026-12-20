@@ -647,8 +647,9 @@ void SpecDb::read_mod_courses(std::string_view list) {
             if (disc_labels->id(c.label)) throw FormatError("the disc has a course " + c.label);
             if (!taken.insert(c.label).second) throw FormatError("a mod of higher priority has a course " + c.label);
             c.weather = gt3r::course::course_weather(*ini);
-            // The row: its base's (a disc course by its label), else the disc's first.
-            ByteSpan row = disc_rows->row_at(0);
+            // The row: its base's (a disc course by its label), else Tsukuba's: a paved circuit with a rolling start, fuel and B-spec.
+            const std::optional<u32> circuit = disc_labels->id("tsukuba");
+            ByteSpan row = circuit ? disc_rows->row(*circuit) : disc_rows->row_at(0);
             bool has_base = false; // a course of the disc
             if (const std::optional<std::string> base = ini->get("course", "base"); base && !gt3r::course::recipe_value_is_file(*base)) {
                 const std::optional<u32> id = disc_labels->id(*base);

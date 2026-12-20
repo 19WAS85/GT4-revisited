@@ -340,6 +340,9 @@ TEST(disc_course_recipe_mod) {
     // The most cars on it: its own, its base's, 6 without a base.
     CHECK(row("duel").size() > 0x11 && row("duel")[0x11] == 2 && row("tsukuba_snow")[0x11] == row("tsukuba")[0x11]);
     CHECK(!listed["crowd"]->id && !listed["crowd"]->error.empty() && row("own_file")[0x11] == 6);
+    // Without a base the rest is Tsukuba's: the start, fuel and B-spec of a paved circuit.
+    const ByteSpan own = row("own_file"), circuit = row("tsukuba");
+    CHECK(own.size() == circuit.size() && std::equal(own.begin(), own.end(), circuit.begin()) && own[0x14] != 0);
     // The rest of the row is the base's.
     const ByteSpan a = row("autumn"), aw = row("autumn_wet");
     for (size_t o = 0; o < a.size(); ++o)
