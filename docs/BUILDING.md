@@ -16,6 +16,38 @@ This page has the platform details.
 | iOS arm64 (iPhone, iPad; and the Simulator) | Apple Clang (Xcode generator) | the app builds unsigned for devices and the Simulator (a signed build ❓ not made here); runs in the Simulator (2D only); see [iOS](#ios) |
 | Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | the APK builds, debug and signed release; not run on a headset; see [docs/VR.md](VR.md) |
 
+## Build information
+
+The log starts with what the app was built from: the source repository, commit,
+branch and tag of this checkout, then the engine's repository and commit (and the commit the submodule records, when
+another one is checked out), the build, the compiler and the time. What each line means:
+[the engine's page](../engine/gt3r/docs/dev/PLATFORMS.md#build-information).
+
+```text
+GT4 Revisited 0.2.2
+Copyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors
+
+Source:          github.com/matt-pulsipher/GT4-revisited
+Revision:        ea223642964ffaf8df40ea18befab9ba37153730
+Branch:          master
+Tag:             v0.2.2
+Engine:          github.com/matt-pulsipher/GT3-revisited
+Engine revision: 8a882f3700000000000000000000000000000000-dirty
+Engine changes:  sha256 9bcbbfb20778b13c
+Build:           Release, Linux x86_64
+Compiler:        Clang 21.1.0
+Built:           2026-12-19 23:42:00 UTC
+Started:         2026-12-20 10:15:02 on Linux
+```
+
+A fork's log also shows its own copyright lines and, as *Upstream*, this repository. The build needs the project's copyright
+line in `LICENSE`, here and in the engine; a change to it, or to `GT4R_UPSTREAM`, means a new `GT4R_NOTICE_SHA256`
+(`CMakeLists.txt`).
+
+Without git (a source archive) the fields are Unknown unless the packager gives them, as CMake variables or in the
+environment: `GT4R_SOURCE_REPOSITORY`, `GT4R_SOURCE_REVISION`, `GT4R_SOURCE_BRANCH` and `GT4R_SOURCE_TAG` for this tree,
+`GT3R_SOURCE_REPOSITORY` and `GT3R_SOURCE_REVISION` for the engine.
+
 ## Tests
 
 `gt4r_tests` runs the unit tests; with `GT4R_DISC` (disc images separated by `;`) also the ones that read a disc:
