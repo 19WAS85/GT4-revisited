@@ -1131,6 +1131,7 @@ void RaceWorld::play_record(const WorldRecord& r) {
     playing_ = true;
     played_log_ = std::make_shared<const Bytes>(r.log);
     played_end_ = r.end, played_steps_ = r.steps, played_ = 0;
+    played_end_match_.reset();
     played_checked_ = checked_, played_check_ = {};
     restart_world();
     player_ = std::make_unique<race::LogReader>(*played_log_);
@@ -1154,15 +1155,25 @@ bool RaceWorld::play_step() {
         }
     } catch (const std::exception& e) {
         LOG_WARN("Drive: the replay's log: %s", e.what());
+        player_.reset();
+        played_end_match_ = false;
+        return false;
     }
     // The log's end: the cars where the record left them, bit for bit.
     player_.reset();
     const std::span<const race::CarState> now = cars();
-    for (size_t i = 0; i < now.size() && i < played_end_.size(); ++i)
+    if (played_ != played_steps_ || played_end_.empty() || now.size() != played_end_.size()) {
+        LOG_WARN("Drive: the replay ran %zu of %u steps with %zu cars (record expects %zu)", played_, played_steps_, now.size(), played_end_.size());
+        played_end_match_ = false;
+        return false;
+    }
+    for (size_t i = 0; i < now.size(); ++i)
         if (std::memcmp(&now[i].position, &played_end_[i], sizeof played_end_[i]) != 0) {
             LOG_WARN("Drive: the replay ran %zu of %u steps and ends with car %zu elsewhere than its race did", played_, played_steps_, i);
+            played_end_match_ = false;
             return false;
         }
+    played_end_match_ = true;
     LOG_INFO("Drive: the replay ran its %zu steps to the race's end", played_);
     return false;
 }

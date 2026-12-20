@@ -191,6 +191,8 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
+    size_t played_expected_steps() const { return played_steps_; }
+    std::optional<bool> played_end_match() const { return played_end_match_; }
     // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
     // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
     // back whole by load_state; the steps from there run as they ran. Null when the race is not a record playing back on the
@@ -793,6 +795,7 @@ private:
     std::vector<race::Vec3> played_end_;
     u32 played_steps_ = 0;
     size_t played_ = 0;
+    std::optional<bool> played_end_match_;
     bool checking_ = false;
     std::vector<race::Vec3> checked_, played_checked_; // every logged step's cars' places, car by car (check_steps)
     StepCheck played_check_;

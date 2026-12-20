@@ -95,6 +95,11 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
                         "  --headless          any run without a window (GT4R_HEADLESS=1)\n"
                         "  --pace <n>          frames a second of a run without a window that goes by\n"
                         "                      the clock (default 60; display: its rate; off: not held)\n"
+                        "  --benchmark <file>  benchmark a host GT4RRPL2 replay deterministically, writing JSON\n"
+                        "                      to --benchmark-out <file> (--benchmark-warmup <n>,\n"
+                        "                      --benchmark-timeout <s>, --benchmark-settings canonical|inherit,\n"
+                        "                      --benchmark-music fixed|off|inherit, --msaa <n>, --render-scale <x>,\n"
+                        "                      --gles, --gles-driver)\n"
                         "  --no-gpu            2D screens only\n"
                         "  GT4R_PROFILE=1      log a hierarchical frame profiler report on exit\n"
                         "  --version           the version and what it was built from, then quit\n");
