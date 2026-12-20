@@ -18,7 +18,7 @@ This page has the platform details.
 
 ## Build information
 
-The log starts with what the app was built from: the source repository, commit,
+The log starts with what the app was built from, and `gt4r --version` prints the same: the source repository, commit,
 branch and tag of this checkout, then the engine's repository and commit (and the commit the submodule records, when
 another one is checked out), the build, the compiler and the time. What each line means:
 [the engine's page](../engine/gt3r/docs/dev/PLATFORMS.md#build-information).
