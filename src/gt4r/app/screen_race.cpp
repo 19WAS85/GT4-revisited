@@ -1610,6 +1610,7 @@ public:
         int ticks = 0, at = 0;
         race::suspend::Checkpoint parsed;
         bool have = false, have_hash = false;
+        bool saved_pit_pending = false;
         u64 expected_hash = 0;
         std::vector<CarSample> samples; // the recorded run's, step by step car by car
         size_t cars = 0;
@@ -1644,6 +1645,7 @@ public:
                 try {
                     c.parsed = race::suspend::parse_checkpoint(*bytes);
                     c.have = true;
+                    c.saved_pit_pending = pit_pending_;
                     c.phase = 1, c.at = 0;
                     c.cars = world_->cars().size();
                     LOG_INFO("Suspend check: captured at the step, %zu bytes", bytes->size());
@@ -1668,7 +1670,10 @@ public:
             if (!c.have || !install_suspension(c.parsed)) {
                 LOG_WARN("Suspend check: the checkpoint does not install");
                 c.failed = c.done = true;
-            } else LOG_INFO("Suspend check: installed; running on");
+            } else {
+                pit_pending_ = c.saved_pit_pending;
+                LOG_INFO("Suspend check: installed; running on");
+            }
             return;
         }
         if (c.phase == 2 && c.at == c.run) {
