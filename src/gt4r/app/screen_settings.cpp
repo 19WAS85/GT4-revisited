@@ -22,6 +22,7 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
 #include "base/log_file.h"
@@ -977,8 +978,21 @@ private:
             if (gt3r::host_path_exists(before)) rows_.action("Log of the session before", "", "open it", [this, a, before] { show(*a, before); });
             rows_.action("Copy both logs", "to the clipboard", "copy", [this, log, before] { copy_logs(log, before); });
         }
-        rows_.info("Version", "GT4 Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
         rows_.info("Settings file", app.config_path());
+        about_rows();
+    }
+
+    // Where the game comes from (the engine's base/build_info.h). A fork's build names its own repository, then the project's.
+    void about_rows() {
+        const gt3r::SourceInfo& src = gt3r::build_info().source;
+        rows_.heading("About");
+        rows_.info("Version", "GT4 Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
+        rows_.info("Made by", src.made_by());
+        auto page = [this](const char* label, const std::string& address) {
+            rows_.action(label, address, "open the page", [url = "https://" + address] { open_web_page(url); });
+        };
+        if (src.fork()) page("This version", src.repository);
+        page(src.fork() ? "Based on" : "Project page", src.upstream);
     }
 
     // The update check (app/updates.h) and the Discord status (app/presence.h).

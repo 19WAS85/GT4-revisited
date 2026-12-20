@@ -7,6 +7,7 @@
 #include "gt4r/net/identity.h"
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/settings/video.h"
+#include "base/build_info.h"
 #include "base/config.h"
 #include "base/file.h"
 #include "formats/json.h"
@@ -14,6 +15,7 @@
 #include "net/session.h"
 #include "render/device_test.h"
 
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <string>
@@ -30,6 +32,23 @@ TEST(app_identity_names_the_engine) {
     CHECK(text.find("Please update GT4 Revisited") != std::string::npos);
     CHECK(text.find("GT3") == std::string::npos);
     CHECK(gt4r::net::refusal_text(text, false) == "The host has a newer version of the game: this copy must be updated.");
+    gt3r::set_app_identity({});
+}
+
+// The log starts with what the app was built from (the engine's base/build_info.h): this tree, then the engine's.
+TEST(app_log_names_both_trees) {
+    gt4r::name_the_engine();
+    const std::string s = gt3r::log_file::session_header();
+    CHECK(s.rfind("GT4 Revisited " GT4R_VERSION "\nCopyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors\n", 0) == 0);
+    const gt3r::BuildInfo& b = gt3r::build_info();
+    CHECK(b.source.upstream == "github.com/matt-pulsipher/GT4-revisited" && b.engine.upstream == "github.com/matt-pulsipher/GT3-revisited");
+    CHECK(b.engine.copyright == "Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors");
+    CHECK(b.has_engine);
+    const size_t revision = s.find("\nRevision:        " + b.source.revision_text() + "\n");
+    const size_t engine = s.find("\nEngine revision: " + b.engine.revision_text() + "\n");
+    CHECK(revision != std::string::npos && engine != std::string::npos && revision < engine);
+    CHECK(b.source.revision.empty() || b.source.revision != b.engine.revision);
+    CHECK(std::count(s.begin(), s.end(), '\n') <= 20);
     gt3r::set_app_identity({});
 }
 

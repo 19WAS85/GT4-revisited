@@ -522,7 +522,7 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then extra="-DGT4R_MAC_BUNDLE=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_OSX_ARCHITECTURES=arm64"; fi
           if [ "$RUNNER_OS" = "Linux" ]; then extra="-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12"; fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGT3R_FETCH_SDL=ON -DGT4R_BUILD_TESTS=OFF \
-            "-DGT4R_VERSION_SUFFIX=${GT4R_VERSION_SUFFIX:-}" $extra ${{ matrix.cmake }}
+            "-DGT4R_VERSION_NUMBER=${GT4R_VERSION_NUMBER:-}" "-DGT4R_VERSION_SUFFIX=${GT4R_VERSION_SUFFIX:-}" $extra ${{ matrix.cmake }}
       - name: Build
         run: cmake --build build --config Release --parallel 4 --target gt4r gt4tool
       - name: Install
