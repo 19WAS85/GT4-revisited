@@ -317,7 +317,7 @@ private:
         // and the 3D resolution, measured in a copy of the game.
         if (gt3r::platform::device_test_available()) {
             const App::DeviceTestStatus t = app.device_test_status();
-            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : t.stopped ? "Stopped" : "Tries its own graphics settings";
+            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : t.stopped ? "Stopped" : "Uses its own settings";
             const bool results = app.device_test_result() != nullptr;
             PageRow& r = rows_.action(kBenchRow, value, results ? "results" : "run", [this, &app, results] {
                 if (results) open_bench_results();
@@ -547,13 +547,11 @@ private:
         page_title_ = kBenchRow;
         if (t.running) rows_.info("Running", "");
         else if (t.failed) rows_.info("The benchmark could not finish.", "");
-        else if (t.stopped) rows_.info("The benchmark was stopped before it finished.", "");
-        rows_.info("The benchmark tries its own settings in a heavy scene: your races can run faster.", "");
+        else if (t.stopped) rows_.info("The benchmark was stopped.", "");
+        rows_.info("Measured with the benchmark's settings, not yours.", "");
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
-            if (const int n = app.device_test_hand_set())
-                rows_.action("Use the benchmark's settings", "Replaces " + std::to_string(n) + " set by you", "use",
-                             [&app] { app.use_device_result(); });
+            if (app.device_test_hand_set()) rows_.action("Use the benchmark's settings", "", "use", [&app] { app.use_device_result(); });
             rows_.info("Graphics", app.device_test_gpu());
             for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
