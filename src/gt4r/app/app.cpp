@@ -1044,6 +1044,11 @@ SDL_AppResult App::event(const SDL_Event& e) {
     // Songs copied in while the game was away (the Files app on phones), music access allowed or taken back meanwhile; no songs
     // measured while a phone's game is in the background.
     if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) follow_music_folder(true);
+    // The device test's copy left for another app: the test is over (Android ends its activity, perhaps without a quit).
+    if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND && device_runner_ && !device_runner_->done()) {
+        device_runner_->stop();
+        return SDL_APP_SUCCESS;
+    }
     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) gt3r::flight_recorder::record("app", "background");
     else if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) gt3r::flight_recorder::record("app", "foreground");
     else if (e.type == SDL_EVENT_TERMINATING) gt3r::flight_recorder::record("app", "terminating");

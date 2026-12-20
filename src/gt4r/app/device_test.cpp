@@ -219,6 +219,7 @@ App::DeviceTestStatus App::device_test_status() const {
         s.running = true;
         break;
     case S::Failed: s.failed = true; break;
+    case S::Stopped: s.stopped = true; break;
     case S::Done:
     case S::Idle:
         if (f.status == dt::FileState::Status::Done && f.result && f.device == device_text_) {

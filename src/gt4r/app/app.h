@@ -138,7 +138,7 @@ public:
     // this device; a hand-set value always wins.
     void start_device_test();
     struct DeviceTestStatus {
-        bool running = false, done = false, failed = false;
+        bool running = false, done = false, failed = false, stopped = false;
         std::string text; // what it chose (beside the row's value)
     };
     DeviceTestStatus device_test_status() const;

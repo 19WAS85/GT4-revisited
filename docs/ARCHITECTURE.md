@@ -121,8 +121,8 @@ resolution, where Automatic starts. The section is then played at the settings c
 runs, dynamic resolution working, until two passes agree (six at most). A device that cannot reach
 60 keeps the settings that measured as saving time, dynamic resolution may go down to 35% on it, and
 the result has the frame rate and the resolution it ran at. The phone's touch controls are not shown
-meanwhile; Android's back button stops the test. When a run ends the row opens a results page (the
-GPU, the target, 60 fps, the frame rate and 3D resolution of the last passes, whether 60 was out of
+meanwhile; Android's back button or switching to another app stops the test (the row then says
+Stopped). When a run ends the row opens a results page (the GPU, the target, 60 fps, the frame rate and 3D resolution of the last passes, whether 60 was out of
 reach, the frame time and what limits it, each ray tracing tier tried and its frame time, each
 Automatic setting it chose with Lighting & shading and Ray tracing, and dynamic resolution's
 lowest), and the game's log has a `Performance benchmark:` line with the same; the copy's own log
