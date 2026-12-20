@@ -398,7 +398,10 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
-3. On the Releases page, open the draft, check its eight files and the notes, then publish.
+3. On the Releases page, open the draft, check its eight files and the notes, then publish. The workflow
+   `.github/workflows/discord.yml` then posts the release on the project's Discord, with the notes' opening
+   paragraphs (secret `DISCORD_WEBHOOK_URL`). **Actions → discord → Run workflow** previews a published release's
+   message without posting it.
 
 The files keep the same names in every release, so
 `https://github.com/<owner>/<repository>/releases/latest/download/gt4r-macos-arm64.zip` (and the
