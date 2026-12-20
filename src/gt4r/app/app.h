@@ -61,6 +61,8 @@ public:
     virtual void update(App& app, double dt) = 0;
     virtual void render(App& app, Ui& ui) = 0;
     virtual void on_event(App&, const SDL_Event&) {} // pointer coordinates in UI units
+    // Desktop window close / SDL_EVENT_QUIT: best-effort quiet save hook before the app exits.
+    virtual void on_quit(App&) {}
     // The game's own pictures (its menus, its races): laid out over the picture of Settings > Display > Aspect ratio (Ui::width() is
     // 640 at 16:9, 480 at 4:3, the window's shape with fill; 360 tall). The app's own pages keep 640 x 360.
     virtual bool follows_aspect() const { return false; }
@@ -577,6 +579,9 @@ struct RaceRequest;
 namespace net {
 struct OnlineRace;
 }
+namespace race::suspend {
+struct Checkpoint;
+}
 
 struct RaceStart {
     std::string course; // a course file's name ("tsukuba")
@@ -600,8 +605,14 @@ struct RaceStart {
     std::shared_ptr<audio::RacePlaylist> playlist;
     // Each entry's start place (0 the front) by the entry's number, 0 the player's (Quick race's custom race); empty: the race's own.
     std::vector<int> grid_slots;
+    // Launched from Quick race: nothing goes into the saved game (GLCH.is_quick_race = 1, never career_linked).
+    bool quick_race = false;
 };
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start);
+// Replacement-shell resume: builds a fresh RaceScreen from a parsed GT4SUSP1 checkpoint, installs state paused at
+// tick T, verifies the snapshot hash, and leaves the normal launch/result pipeline intact.
+std::unique_ptr<Screen> make_suspended_race_screen(App& app, race::suspend::Checkpoint&& cp, menu::Runtime* menus = nullptr,
+                                                   std::unique_ptr<menu::Runtime> owned_menus = nullptr);
 // Settings -> Cameras: the camera editor (engine app/camera_editor.h) over a moment of a race on the course and with the car of
 // the player's last race, through `camera` ([custom_camera<n>]): Save writes it to config.ini (its id's replaced, or added last
 // when `is_new`); either way the screen closes.

@@ -264,4 +264,17 @@ gt3r::race::suspend::CheckpointProbe probe_checkpoint(ByteSpan file) {
     return probe;
 }
 
+std::optional<sim::suspend::LaunchShell> read_launch_shell(ByteSpan file) {
+    try {
+        const std::vector<xs::DirectoryEntry> directory = xs::parse_container_directory(file, sim::suspend::kGt4Container);
+        validate_envelope(directory);
+        for (const xs::DirectoryEntry& entry : directory) {
+            if (entry.type == xs::tag("GLCH"))
+                return sim::suspend::parse_launch_shell(xs::decode_container_chunk(file, entry, sim::suspend::kGt4Container));
+        }
+    } catch (const std::exception&) {
+    }
+    return std::nullopt;
+}
+
 } // namespace gt4r::race::suspend

@@ -67,4 +67,7 @@ Checkpoint parse_checkpoint(ByteSpan file);
 // large chunks — identity, context, resume metadata, the display line and the launch's mode facts from GLCH.
 gt3r::race::suspend::CheckpointProbe probe_checkpoint(ByteSpan file);
 
+// Reads only GLCH from a checkpoint container without inflating GRCP/GSNP/GBRN/GGHO (nullopt on any error).
+std::optional<sim::suspend::LaunchShell> read_launch_shell(ByteSpan file);
+
 } // namespace gt4r::race::suspend

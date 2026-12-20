@@ -237,3 +237,33 @@ TEST(suspend_valid_launch_context_rejects_bad_modes) {
     launch.course = "other_course";
     CHECK(!rs::valid_launch_context(ctx, launch, &err));
 }
+
+TEST(suspend_read_launch_shell_skips_large_chunks) {
+    const ss::RaceSnapshot solo = minimal_snapshot();
+    rs::WriteMetadata meta = minimal_meta("fedcba9876543210");
+    meta.launch.sequence = "championship";
+    meta.launch.career_linked = 1;
+    meta.launch.save_card_id = "card_a";
+    meta.launch.garage_slot = 7;
+    const Bytes rec{0x47, 0x54, 0x34, 0x52};
+    Bytes file = rs::write_checkpoint(solo, 120, rec, meta, 3, xs::Compression::Zstd);
+
+    const std::optional<ss::LaunchShell> fast = rs::read_launch_shell(file);
+    CHECK(fast && fast->sequence == "championship" && fast->career_linked == 1 &&
+          fast->save_card_id == "card_a" && fast->garage_slot == 7);
+
+    // Corrupting the GRCP compressed payload bytes leaves GLCH readable (proves read_launch_shell does not inflate GRCP).
+    const std::vector<xs::DirectoryEntry> dir = xs::parse_container_directory(file, ss::kGt4Container);
+    bool corrupted = false;
+    for (const xs::DirectoryEntry& e : dir) {
+        if (e.type == xs::tag("GRCP") && e.stored_bytes > 2) {
+            file[size_t(e.payload_offset + e.stored_bytes / 2)] ^= 0xFF;
+            corrupted = true;
+            break;
+        }
+    }
+    CHECK(corrupted);
+    CHECK(throws([&] { (void)rs::parse_checkpoint(file); }));
+    const std::optional<ss::LaunchShell> still_ok = rs::read_launch_shell(file);
+    CHECK(still_ok && still_ok->sequence == "championship" && still_ok->garage_slot == 7);
+}
