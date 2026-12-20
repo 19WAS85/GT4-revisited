@@ -565,7 +565,7 @@ Single Race.
 
 ```ini
 [course]
-name = Autumn Ring Wet      ; as the lists show it (else the label)
+name = Autumn Ring Wet      ; as the lists and the menus show it (else the label, also for letters the disc's fonts lack)
 base = autumn               ; the course it starts from: a course of the disc (gt4tool db <disc> courses lists the labels),
                             ;   or a file of the mod (a course file, or a .glb gt4tool course-glb wrote); without a base
                             ;   the mod's own course file, files/crs/<label> (with files/crs/<label>.ad)
@@ -587,8 +587,8 @@ where they were). A course .glb's "scenery" layer replaced by a model made in a 
 see-through; GT3 Revisited's MODDING.md "Textures of your own scenery") and its vertex colors, without lighting (docs/formats/course.md "A scenery
 made in a 3D program"). A part is the group of sections that only work together: the road part is the road with its walls, start grid and
 checkpoints, the drivers' lines (the drivers' file), the map, the replay cameras and the cones. A file part takes only the
-part's sections of the file. The course's row in the database is its base's (a course of the disc), else the disc's first,
-with the surface and the most cars the recipe gives. A recipe that names only its base gives that course's files byte for byte;
+part's sections of the file. The course's row in the database is its base's (a course of the disc), else Tsukuba's
+(a rolling start, fuel and B-spec), with the surface and the most cars the recipe gives. A recipe that names only its base gives that course's files byte for byte;
 `gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
 the log, and its course is left out of the lists.
 

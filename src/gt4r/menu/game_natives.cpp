@@ -8,6 +8,7 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/image_pack.h"
+#include "gt4r/menu/kanji_font.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/menu/earlier_saves.h"
 #include "gt4r/menu/game_network.h"
@@ -162,6 +163,26 @@ float ProgramRandom::next01() {
 // The car database's name tables for a menus' language (db::names_language).
 static std::string database_language(const std::string& code) { return db::names_language(code); }
 
+// Whether the menus' fonts have every letter of a mod's text: the Latin fonts' (to U+00FF), the language's double-byte font's
+// and the full-width forms drawn as Latin letters (text_layout.cpp). `language`: the menus' ("US").
+static bool menus_can_show(std::string_view text, FileReader& read, const std::string& language) try {
+    std::u32string wide;
+    for (const char32_t c : decode_utf8(text))
+        if (c > 0xFF && !(c >= 0xFF01 && c <= 0xFF5E)) wide += c;
+    if (wide.empty()) return true;
+    for (const std::string& path : kanji_font_paths(language)) {
+        const std::optional<Bytes> file = read(path);
+        if (!file) continue;
+        const KanjiFont font = KanjiFont::parse(*file);
+        return !font.faces.empty() && std::all_of(wide.begin(), wide.end(), [&](char32_t c) {
+            return std::all_of(font.faces.begin(), font.faces.end(), [&](const KanjiFace& f) { return f.cell(u32(c)) >= 0; });
+        });
+    }
+    return false;
+} catch (const std::exception&) { // (a font that cannot be read draws nothing: menu_page_drawer.h logs it)
+    return false;
+}
+
 db::SpecDb* Database::get(const RuntimeConfig& config) {
     const std::string want = database_language(rt ? rt->language() : config.language);
     if (tried && (!db || want == language)) return db.get();
@@ -195,9 +216,9 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         cars = db->cars();
         for (size_t i = 0; i < cars.size(); ++i) by_label[cars[i].label] = i;
         courses = db->courses();
-        // The mods' courses, as the menus' own text has the disc's.
+        // The mods' courses, as the menus' own text has the disc's (by the label when the menus' fonts lack a letter of the name).
         for (const db::SpecDb::ModCourse& c : db->mod_courses())
-            if (c.id) rt->add_text("CourseName", c.label, c.name);
+            if (c.id) rt->add_text("CourseName", c.label, menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label);
     } catch (const std::exception& e) {
         rt->note(std::string("no car database: ") + e.what());
         db.reset();
