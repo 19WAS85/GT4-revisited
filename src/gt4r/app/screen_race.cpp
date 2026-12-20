@@ -1591,6 +1591,24 @@ public:
                 }
             }
             run_id_ = cp.run_id;
+            // Snap cameras onto the resumed car instead of leaving begin_run()'s opening camera anchored at grid[0].
+            if (!world_->cars().empty()) {
+                if (flow_.hold_left() == 0) {
+                    start_camera_.begin(nullptr, false, 0, {}, world_->cars()[0]);
+                    start_prev_ = start_camera_;
+                }
+                const size_t f = focus() < world_->cars().size() ? focus() : 0;
+                camera_.reset(world_->cars()[f]);
+                camera_prev_ = camera_;
+            }
+            opening_was_ = opening_tv();
+            tv_valid_ = tv_prev_valid_ = false;
+            replay_camera_.reset();
+            prev_cars_.clear();
+            heard_vel_.reset();
+            dissolve_total_ = dissolve_left_ = 0;
+            snapshot_ = false;
+            view_cut_ = true;
             return true;
         } catch (const std::exception& e) {
             LOG_WARN("Suspend: the checkpoint does not install: %s", e.what());
@@ -5213,6 +5231,7 @@ public:
         setup_.laps = v.laps;
         setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, 16);
         setup_.scripted = true;
+        setup_.start = race::StartType::None;
         setup_.start_given = true;
         setup_.is_quick_race = v.is_quick_race != 0;
         setup_.qualify = v.qualify != 0;
@@ -5287,6 +5306,16 @@ public:
             settings_ = menu::settings_from(setup_.options);
             controllers_ = settings_.controllers;
             setup_.player = player_choice(true);
+            setup_.view = race::DriveCamera::of_option(settings_.view);
+            const auto camera_opt = [&](const char* key) { return gt3r::to_lower(app.config().get("cameras", key).value_or("")); };
+            const std::string last_view = camera_opt("last_view");
+            const int own_view = last_view.empty() ? -1 : std::atoi(last_view.c_str());
+            const bool known_view = own_view == race::DriveCamera::kInCarNoMirror || own_view == race::DriveCamera::kBumper ||
+                                    own_view == race::DriveCamera::kFarChase;
+            if (camera_opt("race_views") == "all" && known_view && settings_.view == race::DriveCamera::option(own_view))
+                setup_.view = own_view;
+            if (race::DriveCamera::custom(own_view) && settings_.view == race::DriveCamera::option(own_view))
+                setup_.view = own_view;
             menu::start_quick_work(*menus_, q);
         }
         if (!setup_.playlist) setup_.playlist = new_game_playlist(app);
