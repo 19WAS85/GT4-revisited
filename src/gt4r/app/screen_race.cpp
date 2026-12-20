@@ -971,7 +971,7 @@ public:
                     const sim::Program program = sim::Program::load(*app.disc());
                     const auto real = [&](u32 at) { return std::bit_cast<float>(program.w(at)); };
                     if (is_license(setup.sequence)) // (the judge's pit zone, 0x42A670)
-                        if (const std::optional<course::AiData> data = sim::ai::Field::read(*app.disc(), setup.course)) {
+                        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app.vfs()](const std::string& p) { return v->read(p); }, setup.course)) {
                             const sim::RoadGround ground(r);
                             pit_zone_ = race::prologue::pit_zone(sim::ai::CourseLines(*data, ground, sim::ai::Tables::load(program)));
                         }
@@ -1852,7 +1852,7 @@ public:
         world_->present(cars, &l, int(heard), live, rerun ? rerun : replaying_ && behind_ ? &behind_->session() : nullptr);
     }
     void pause_sound(bool paused) {
-        if (audio::RaceSound* sound = world_->sound()) sound->pause(paused);
+        world_->pause_sound(paused);
         if (audio::Narration* n = narration(); n && narrating_) paused ? n->pause() : n->resume();
     }
 
@@ -1914,7 +1914,9 @@ public:
         if (!lap.seed || !(r.car = lap.seed->solo(0)) || !lap.given.empty() || !disc_) return r;
         try {
             const std::vector<size_t> one{0};
-            r.planner = sim::ai::Field::open(*disc_, setup_.course, *r.car, one);
+            r.planner = app_ && app_->vfs() // (through the mods: a mod's course has its lines there)
+                            ? sim::ai::Field::open(*disc_, [v = app_->vfs()](const std::string& p) { return v->read(p); }, setup_.course, *r.car, one)
+                            : sim::ai::Field::open(*disc_, setup_.course, *r.car, one);
             r.planner->set_shadow(0);
             r.planner->load_plan(0, lap.record);
         } catch (const std::exception& e) {
@@ -3295,7 +3297,8 @@ public:
     void set_rock(float angle) { rock_ = angle; }
     // Nothing heard (the camera editor's race).
     void silence() {
-        if (audio::RaceSound* sound = world_->sound()) sound->set_music_on(false), sound->pause(true);
+        if (audio::RaceSound* sound = world_->sound()) sound->set_music_on(false);
+        world_->pause_sound(true);
     }
 
     // Where the followed car's driver sits across it: its figure's seat (metres right of the centre line); none without a figure.

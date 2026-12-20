@@ -141,11 +141,18 @@ public:
     struct Animations {
         race::CourseScene::AnimationState course;
         std::vector<gt3r::ClutPlayer> billboards, wet;
+        u32 weather_steps = 0; // a mod course's weather's clock (its lightning): race steps since the run began
     };
     Animations animations() const;
     void set_animations(const Animations& a);
     void animate_on(int steps, std::span<const race::CarState> cars);
     void animate_colors(float seconds);
+    // A mod course's weather (the shared engine's race/weather.h; [weather] of its INI): its clock in seconds since the run
+    // began (Animations::weather_steps: kept by a replay, its keyframes and a photo's moment), the lightning's flash now.
+    double weather_seconds() const;
+    float weather_flash() const;
+    // The race's sound held or going again, and with it a mod course's rain (present() starts it again).
+    void pause_sound(bool paused);
     // The entries' cars as a demonstration's file enters them (each its equipment, grid place, gearbox and
     // aids; sim/ai/demo_driver.h), or back as set up (empty); the world starts again.
     void set_entry_overrides(std::vector<std::optional<WorldEntry>> overrides);

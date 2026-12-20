@@ -6,6 +6,7 @@
 #include "gt4r/app/presence.h"
 #include "gt4r/app/updates.h"
 
+#include "gt4r/formats/course/course_recipe.h"
 #include "gt4r/input/player_controls.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
@@ -494,6 +495,7 @@ std::string App::open_disc(const std::string& path) {
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
     vfs_->set_wheel_dirs({"wheel/lod/", "wheel/menu/"}); // (mod wheels' rims served where the disc keeps its: formats/db/mod_wheels.h)
+    vfs_->set_course_recipes(course::mod_course_recipes(&disc_->volume())); // (the mods' course recipes at crs/<label>: formats/course/course_recipe.h)
     vfs_->scan_mods(mods_dir(), &config_);
     gt3r::ui_font::set_borrowed_font(disc_letters(*vfs_, disc_->info().language));
     use_texture_packs();

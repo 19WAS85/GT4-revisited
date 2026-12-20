@@ -200,6 +200,7 @@ public:
     // coffee break's the kind's goal jingle), the cars and the course faded out over a second (0x391DC8).
     void license_result(int grade);
     void pause(bool paused);
+    bool paused() const { return paused_; }
     // A replay's music switched off and on (Circle: RaceBGM +0x34, 0x33C438): the piece waits.
     void set_music_on(bool on);
     // Ours: the music held whatever the replay's switch says (a video export without music); its piece waits as it does there.

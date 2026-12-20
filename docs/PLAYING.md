@@ -179,7 +179,10 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   by default (grouped on phones and tablets, the game's order on computers), taken at once; the menus' cars and prizes at the 3D resolution or the
   console's 640x448; *Menu car reflections* (the floor's reflection of the car, its shadow on the stage and the Arcade
   backdrop): Enhanced (the page's size, anti-aliased) or Original (at most 640x480, without anti-aliasing, as the console
-  draws them: less work for the GPU), Automatic by default (Original on phones and tablets); the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
+  draws them: less work for the GPU), Automatic by default (Original on phones and tablets); *Weather effects* (the rain,
+  lightning and storm light of mod courses that ask for them, "Mod courses" below): Full (as the course asks), Reduced
+  (fewer raindrops, less work for the GPU) or Off (no rain, no flashes, no thunder, the course's own light), Automatic by
+  default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 - *Audio*: the output device; the music's and the effects' volume, on top of the game's own options (both at 100% to start, so the
@@ -553,6 +556,56 @@ The Car database's *Export wheels to shop* button (Select), beside *Export car*,
 `wheel/lod/<the car's model>`) into this disc's wheel shop, under the car's maker (Acura's button, after the disc's makers),
 named as the car: the mod `mods/wheels_<disc>/`, one file per car, `<rim>_stock`.
 The button then reads *Remove wheels from shop* and takes them out again (a car wearing them keeps them in the save).
+
+**Mod courses** are text files, `mods/<name>/courses/<label>.ini` (GT3 Revisited's keys, its MODDING.md "Course recipes";
+the label: a-z, 0-9 and _, not a course of the disc). Each is a recipe: the course it starts from, parts of other courses
+put in, and the road's conditions; the game makes the course's files (`crs/<label>` and its drivers' file
+`crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
+Single Race.
+
+```ini
+[course]
+name = Autumn Ring Wet      ; as the lists show it (else the label)
+base = autumn               ; the course it starts from: a course of the disc (gt4tool db <disc> courses lists the labels),
+                            ;   or a file of the mod (a course file, or a .glb gt4tool course-glb wrote); without a base
+                            ;   the mod's own course file, files/crs/<label> (with files/crs/<label>.ad)
+surface = tarmac            ; tarmac | dirt | snow: the tires the course asks for (else the base's)
+cars = 6                    ; the most cars in a race on it, yours included, 1 to 6 (else the base's; 6 without a base)
+[parts]                     ; in this order, each from a course of the disc or a file of the mod
+sky = tsukuba_wet           ; scenery, reflection_scenery, road_reflection, after_cars, sky, backdrop, smoke, road,
+                            ;   billboards, environment, ambience, effects (docs/formats/course.md "Course recipes")
+[conditions]
+road = wet                  ; wet | dry: every triangle of the road wet or dry; wet: the course's surface is wet (the
+                            ;   wet tires, the wet surfaces' grip, sound and spray)
+like = tsukuba_wet          ; the wet settings of that course: the road reflection, its lamp streaks, the spray
+```
+
+A course .glb's road layer may be reshaped in a 3D program (vertices moved, triangles added or taken away): the course's
+road is made again around it, and the cars drive on the new shape (the scenery, the walls and the start places stay
+where they were). A course .glb's "scenery" layer replaced by a model made in a 3D program (`[parts] scenery =
+<file>.glb`) becomes the course's scenery: drawn whole, with its own textures (PNG pictures up to 1024 pixels a side, tiled, cut out or
+see-through; GT3 Revisited's MODDING.md "Textures of your own scenery") and its vertex colors, without lighting (docs/formats/course.md "A scenery
+made in a 3D program"). A part is the group of sections that only work together: the road part is the road with its walls, start grid and
+checkpoints, the drivers' lines (the drivers' file), the map, the replay cameras and the cones. A file part takes only the
+part's sections of the file. The course's row in the database is its base's (a course of the disc), else the disc's first,
+with the surface and the most cars the recipe gives. A recipe that names only its base gives that course's files byte for byte;
+`gt4tool course-recipe <disc> <ini> <out>` writes what a recipe makes (and `<out>.ad`). What is wrong with a recipe is in
+the log, and its course is left out of the lists.
+
+Of two mods' courses of the same label the one of the mod with the higher priority is taken. A dirt or snow base keeps its
+surface (it cannot be made wet). A mod's event may be raced on a mod course (`course = <label>`).
+
+A mod course may also have **weather**, drawn and played over the race and not part of the course's files:
+
+```ini
+[weather]
+rain = heavy                ; off | light | heavy | 0..1: rain falling round the camera, and its hiss
+lightning = on              ; on | off: the picture flashing now and then, thunder a few seconds after each flash
+darkness = 0.35             ; 0..1: the share of light taken from the picture (an overcast sky comes from [parts])
+```
+
+The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
+of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
 
 **Your music.** MP3, FLAC, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
 depth; on Android the Files app shows it as *GT4 Revisited > music*) play as race songs. Settings > Audio > *Race songs*:
