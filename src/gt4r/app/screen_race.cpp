@@ -7250,31 +7250,31 @@ private:
         }
         if (exit_dialog_ > 0) {
             update_exit_dialog(app, m);
-            return;
-        }
-        // Ours: R3 (or its hint tapped) the free photo mode over the race held still; it comes back to this pause.
-        if ((m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
-        // Ours: L1 / R1 skip the race song shown under the entries (the paused music stays silent until the race goes on).
-        if (app.show_song()) {
-            const int pressed = m.pressed(PadButton::R1) ? 1 : m.pressed(PadButton::L1) ? -1 : 0;
-            const int held = pressed ? pressed : m.held(PadButton::R1) ? 1 : m.held(PadButton::L1) ? -1 : 0;
-            if (const int dir = pause_song_hold_.update(pressed, held, dt)) skip_song(dir);
-        }
-        if (!pause_) {
-            // No movie: Start goes on, Triangle leaves.
-            if (m.pressed(PadButton::Start)) close_pause("continue");
-            else if (m.pressed(PadButton::Triangle)) close_pause("exit");
         } else {
-            // Cancel goes on at once, whatever page is shown.
-            if (m.pressed(PadButton::Triangle)) pause_result_ = "continue";
-            else {
-                if (m.vertical()) pause_->key(m.vertical() < 0 ? 0x26 : 0x28);
-                if (m.horizontal()) pause_->key(m.horizontal() < 0 ? 0x25 : 0x27);
-                if (m.pressed(PadButton::Cross)) pause_->key(0x20);
-                RaceHud::point_movie(app, *pause_); // (a tap or a click: GT3R's pause takes them too)
-                pause_->advance(float(dt));
+            // Ours: R3 (or its hint tapped) the free photo mode over the race held still; it comes back to this pause.
+            if ((m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
+            // Ours: L1 / R1 skip the race song shown under the entries (the paused music stays silent until the race goes on).
+            if (app.show_song()) {
+                const int pressed = m.pressed(PadButton::R1) ? 1 : m.pressed(PadButton::L1) ? -1 : 0;
+                const int held = pressed ? pressed : m.held(PadButton::R1) ? 1 : m.held(PadButton::L1) ? -1 : 0;
+                if (const int dir = pause_song_hold_.update(pressed, held, dt)) skip_song(dir);
             }
-            if (!pause_result_.empty()) close_pause(pause_result_);
+            if (!pause_) {
+                // No movie: Start goes on, Triangle leaves.
+                if (m.pressed(PadButton::Start)) close_pause("continue");
+                else if (m.pressed(PadButton::Triangle)) close_pause("exit");
+            } else {
+                // Cancel goes on at once, whatever page is shown.
+                if (m.pressed(PadButton::Triangle)) pause_result_ = "continue";
+                else {
+                    if (m.vertical()) pause_->key(m.vertical() < 0 ? 0x26 : 0x28);
+                    if (m.horizontal()) pause_->key(m.horizontal() < 0 ? 0x25 : 0x27);
+                    if (m.pressed(PadButton::Cross)) pause_->key(0x20);
+                    RaceHud::point_movie(app, *pause_); // (a tap or a click: GT3R's pause takes them too)
+                    pause_->advance(float(dt));
+                }
+                if (!pause_result_.empty()) close_pause(pause_result_);
+            }
         }
         if (!paused_ && pause_retry_) {
             // Retry (end code 4): the run again at once, without the menus.
@@ -7323,7 +7323,7 @@ private:
     void update_exit_dialog(App& app, const MenuInput& m) {
         if (m.pressed(PadButton::Triangle)) {
             if (exit_dialog_ == 2) exit_dialog_ = 1, exit_sel_ = 0;
-            else exit_dialog_ = 0, suspend_error_.clear();
+            else exit_dialog_ = 0, suspend_error_.clear(), open_pause(app);
             return;
         }
         const int count = exit_dialog_ == 2 ? 2 : 3;
@@ -7355,6 +7355,7 @@ private:
             close_pause("exit");
         } else {
             exit_dialog_ = 0, suspend_error_.clear();
+            open_pause(app);
         }
     }
 
