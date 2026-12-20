@@ -18,6 +18,7 @@
 #include "base/flight_recorder.h"
 #include "base/log.h"
 #include "base/log_file.h"
+#include "base/profiler.h"
 #include "base/screen_stack.h"
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
@@ -193,6 +194,14 @@ bool App::init(int argc, char** argv) {
         }
     for (std::string& a : arg_list) arg_ptrs.push_back(a.data());
     argc = int(arg_ptrs.size()), argv = arg_ptrs.data();
+    {
+        gt3r::Profiler& prof = gt3r::global_profiler();
+        prof.bind_current_thread();
+        if (const char* e = SDL_getenv("GT4R_PROFILE"); e && *e && std::strcmp(e, "0") != 0) {
+            prof.set_enabled(true);
+            profile_report_on_exit_ = true;
+        }
+    }
     device_test = device_test_args(arg_list); // (app/device_test.cpp: its scene in GT4R_RACE, before the run's mode is read)
 #ifdef SDL_PLATFORM_WINDOWS
     // Xbox pads through SDL's RAWINPUT driver, for their impulse triggers, unless [input] xbox_driver = xinput: SDL takes it
@@ -743,6 +752,7 @@ SDL_AppResult App::iterate() {
         }
     }
     frame_time_ns_ += Uint64(dt * 1e9);
+    gt3r::global_profiler().begin_frame();
     if (sound_) sound_->update();
     // A frame that came long after the last one ended: the time went outside the frame's work.
     if (end_ticks_ && double(now - end_ticks_) / 1e6 > 250) LOG_WARN("Frame %d: %.0f ms between frames", frame_, double(now - end_ticks_) / 1e6);
@@ -845,8 +855,11 @@ SDL_AppResult App::iterate() {
             }
         menu_.update(pad, dt);
     }
-    if (modal) updates().dialog_update(*this);
-    else if (!screens_.empty()) screens_.back()->update(*this, dt);
+    {
+        PROFILE_SCOPE("Update", "Update");
+        if (modal) updates().dialog_update(*this);
+        else if (!screens_.empty()) screens_.back()->update(*this, dt);
+    }
     apply_screen_changes();
     if (screens_.empty()) quit_ = true;
 
@@ -864,6 +877,8 @@ SDL_AppResult App::iterate() {
 #endif
     layout_ui(game, game && screens_.back()->view_fills_narrow());
     Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_)); // "{Cross}" in the hints
+    std::optional<gt3r::ProfileScope> render_scope;
+    render_scope.emplace("Render", "Render");
     begin_gamma_frame();
     ui_->clear();
     back_button_ = {}; // (the page draws it again: page_header)
@@ -910,23 +925,28 @@ SDL_AppResult App::iterate() {
         save_screenshot(path);
     }
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
+    render_scope.reset();
     const Uint64 before_present = SDL_GetTicksNS();
     // (The device test's copy: its frames overlap as the game's, their GPU times from fences (GpuContext::time_frames); without
     // them (OpenGL ES) it reads each frame back before showing it, a phone's too, the wait the GPU's time.)
     const bool read_back = run_.windowless || (device_testing() && !(gpu_ && gpu_->timing_frames()));
-    if (read_back) {
-        // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
-        // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
-        // game's picture whatever its shape; a viewport without it has all of itself read.)
-        int pw = 0, ph = 0;
-        SDL_GetRenderOutputSize(renderer_, &pw, &ph);
-        const SDL_Rect pixel{pw / 2, ph / 2, 1, 1};
-        SDL_Surface* read = SDL_RenderReadPixels(renderer_, &pixel);
-        SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
-        gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
+    {
+        PROFILE_SCOPE("Present", "Present");
+        if (read_back) {
+            // Nothing is presented: the display would hold the frames back (or, asleep, not give a picture to draw into). Reading a
+            // pixel back instead has what the frame drew drawn and waits for it, so frames do not pile up. (The middle's: inside the
+            // game's picture whatever its shape; a viewport without it has all of itself read.)
+            int pw = 0, ph = 0;
+            SDL_GetRenderOutputSize(renderer_, &pw, &ph);
+            const SDL_Rect pixel{pw / 2, ph / 2, 1, 1};
+            SDL_Surface* read = SDL_RenderReadPixels(renderer_, &pixel);
+            SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
+            gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
+        }
+        if (!run_.windowless) SDL_RenderPresent(renderer_);
+        if (gpu_) gpu_->frame_presented();
     }
-    if (!run_.windowless) SDL_RenderPresent(renderer_);
-    if (gpu_) gpu_->frame_presented();
+    gt3r::global_profiler().end_frame();
     if (device_testing()) {
         device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
         device_test_scale(wall_ms, double(SDL_GetTicksNS() - before_present) / 1e6);
@@ -1106,6 +1126,8 @@ void App::write_stats(double frame_ms) {
 
 void App::shutdown() {
     gt3r::flight_recorder::record("app", "shutdown");
+    if (profile_report_on_exit_ && gt3r::global_profiler().frame_count() > 0)
+        LOG_INFO("\n%s", gt3r::global_profiler().format_report().c_str());
     discord_status().shutdown(); // clears the Discord status
     // The device test's copy ended before its result (the player closed it): a stop, not a failure.
     if (device_runner_ && !device_runner_->done()) device_runner_->stop();

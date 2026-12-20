@@ -96,6 +96,7 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
                         "  --pace <n>          frames a second of a run without a window that goes by\n"
                         "                      the clock (default 60; display: its rate; off: not held)\n"
                         "  --no-gpu            2D screens only\n"
+                        "  GT4R_PROFILE=1      log a hierarchical frame profiler report on exit\n"
                         "  --version           the version and what it was built from, then quit\n");
             return SDL_APP_SUCCESS;
         }

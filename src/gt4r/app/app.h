@@ -487,6 +487,7 @@ private:
     std::string stats_path_;            // --stats: frame times and memory, a line a second
     double stats_ms_ = 0, stats_max_ = 0, stats_wait_ms_ = 0;
     double gpu_wait_ms_ = 0;            // a windowless run's last frame: the wait for what it drew
+    bool profile_report_on_exit_ = false; // GT4R_PROFILE=1: log the frame profiler's report on shutdown
     // The device test: the copy's result file and window size, its runner and the values it is trying (the copy); the
     // game's copy launcher and the last result read.
     std::string device_test_file_;
