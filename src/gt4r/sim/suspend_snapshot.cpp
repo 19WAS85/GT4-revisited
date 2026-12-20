@@ -1125,14 +1125,18 @@ struct SessionAccess {
         sized(s.extra_, n, "extra vector mismatch");
         sized(s.equipment_, n, "equipment vector mismatch");
         sized(s.states_, n, "published state vector mismatch");
-        if (!s.mail_.empty()) sized(s.mail_, n, "mail vector mismatch");
-        if (!s.wheel_options_.empty()) sized(s.wheel_options_, n, "wheel options vector mismatch");
-        if (!s.hold_heading_.empty()) sized(s.hold_heading_, n, "hold heading vector mismatch");
-        if (!s.line_heading_.empty()) sized(s.line_heading_, n, "line heading vector mismatch");
-        if (!s.pit_by_caller_.empty()) sized(s.pit_by_caller_, n, "pit-by-caller vector mismatch");
-        if (!s.start_counters_.empty()) sized(s.start_counters_, n, "start counter vector mismatch");
-        if (!s.pace_kmh_.empty()) sized(s.pace_kmh_, n, "pace vector mismatch");
-        if (!s.back_.empty()) sized(s.back_, n, "back-crossings vector mismatch");
+        // The lazy per-car vectors (the mail, the wheel options, the pit headings, the caller, the start counters,
+        // the pace, the back crossings) are dense here whatever the captured race had lazily grown to: the capture
+        // reads beyond a short vector as the empty fill, which is what the sim's own reads default to there (the
+        // wheel force's strength and factor 1, the flags 0), so a dense install is the same race.
+        s.mail_.resize(n);
+        s.wheel_options_.resize(n, {gt3r::s16(1), gt3r::s16(1)});
+        s.hold_heading_.resize(n);
+        s.line_heading_.resize(n);
+        s.pit_by_caller_.resize(n, 0);
+        s.start_counters_.resize(n, 0);
+        s.pace_kmh_.resize(n, 0);
+        s.back_.resize(n, 0);
         for (size_t i = 0; i < n; ++i) {
             const CarSnapshot& c = cars[i];
             s.cars_[i] = c.car;
@@ -1149,14 +1153,14 @@ struct SessionAccess {
             for (int k = 0; k < 4; ++k) x.rest_set[k] = c.rest_set[k] != 0, x.airborne[k] = c.airborne[k] != 0;
             x.contact = c.contact, x.contact_kind = c.contact_kind, x.contact_car = c.contact_car;
             x.wall_hit = c.wall_hit, x.car_hit = c.car_hit;
-            if (!s.mail_.empty()) s.mail_[i] = c.mail;
-            if (!s.wheel_options_.empty()) s.wheel_options_[i] = c.wheel_options;
-            if (!s.hold_heading_.empty()) s.hold_heading_[i] = c.hold_heading_valid ? std::optional<F>(F::raw(c.hold_heading_bits)) : std::nullopt;
-            if (!s.line_heading_.empty()) s.line_heading_[i] = c.line_heading_valid ? std::optional<F>(F::raw(c.line_heading_bits)) : std::nullopt;
-            if (!s.pit_by_caller_.empty()) s.pit_by_caller_[i] = c.pit_by_caller;
-            if (!s.start_counters_.empty()) s.start_counters_[i] = c.start_counter;
-            if (!s.pace_kmh_.empty()) s.pace_kmh_[i] = c.pace_kmh;
-            if (!s.back_.empty()) s.back_[i] = c.back_crossings;
+            s.mail_[i] = c.mail;
+            s.wheel_options_[i] = c.wheel_options;
+            s.hold_heading_[i] = c.hold_heading_valid ? std::optional<F>(F::raw(c.hold_heading_bits)) : std::nullopt;
+            s.line_heading_[i] = c.line_heading_valid ? std::optional<F>(F::raw(c.line_heading_bits)) : std::nullopt;
+            s.pit_by_caller_[i] = c.pit_by_caller;
+            s.start_counters_[i] = c.start_counter;
+            s.pace_kmh_[i] = c.pace_kmh;
+            s.back_[i] = c.back_crossings;
             s.equipment_[i] = c.equipment;
             s.states_[i] = c.published;
         }

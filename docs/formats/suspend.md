@@ -83,6 +83,28 @@ the race it was and settles the launch's choices from this chunk, so the finish 
 prize, mileage, wear, records. The career projection and its hash are the career layer's
 (race/suspend_career.cpp, commit C4).
 
+## The log's continuation
+
+A resume does not start a new log: the race's own goes on. `race::LogWriter::resume_from` takes the canonical prefix's
+bytes and its count of steps over — validated by a sweep of the whole stream that counts its steps and rebuilds the
+inputs its last step left each car with — so the first step after the resume delta-encodes exactly as the writer that
+never stopped would have encoded it, and the record of the resumed race is the uninterrupted one bit for bit. The
+sweep also collects the operations that rewrote the race's setup between steps (SetPlayer, SetEquipment, SetCondition,
+SetBspecBook): their live effects the snapshot restores, but the next restart seeds from what they wrote, so the
+restore applies them over the restart's seeds in their order — after what the race was built from is frozen, never
+into it. At the capture the live log is itself swept and the reconstruction compared against the writer's state: a
+checkpoint is written only of a log that sweeps back to the state its writer is in.
+
+## The wiring's verification (C2)
+
+The capture and the restore are the live game's own (`app/screen_race.cpp`, `app/race_world.cpp`): the world fills and
+reads SWLD, the screen assembles the container (the shell counters into GLCH) and validates the install by capturing
+again and comparing the hash against the checkpoint's pinned one. `GT4R_SUSPEND_CHECK=<capture step>,<run steps>` with
+a scripted race (`GT4R_RACE`) is the self-check: capture at the step, run on recording the cars' places, install the
+checkpoint back, run on again — the places the run's own bit for bit. GBRN/GGHO are not written yet (the visit's best
+run and ghost do not cross a suspend in this commit); the replacement shell's construction from a checkpoint file —
+the resume a player uses — is the store's and the UX's (C3, C5).
+
 ## What a checkpoint never holds
 
 - GT4 Prologue races, online races, two-player races, demos and attract modes, the Replay Theater, finished runs:
