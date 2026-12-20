@@ -178,21 +178,6 @@ void App::log_display() {
     display_logged_ = std::move(line);
 }
 
-void App::choose_msaa(int samples) {
-    config_.set("video", "msaa", std::to_string(samples));
-    video_.msaa = samples;
-    save_config();
-    apply_msaa(msaa());
-    log_display();
-}
-
-void App::choose_car_detail(settings::CarDetail d) {
-    config_.set("video", "car_detail", gt3r::render::car_detail_word(d));
-    video_.car_detail = d;
-    save_config();
-    log_display();
-}
-
 bool App::fullscreen() const { return window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN); }
 
 double App::refresh_rate() const {

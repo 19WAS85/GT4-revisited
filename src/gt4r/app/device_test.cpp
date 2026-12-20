@@ -272,15 +272,19 @@ std::optional<std::string> App::device_value(const std::string& key) const {
     return dt::result_value(device_result_, device_text_, key);
 }
 
+std::string App::automatic_value(const std::string& key, const std::string& otherwise) const {
+    return dt::result_value(device_result_, device_text_, key).value_or(otherwise);
+}
+
 int App::msaa() const {
     if (const auto v = device_value("msaa")) return std::clamp(std::atoi(v->c_str()), 1, 8);
-    return video_.msaa;
+    return video_.msaa.value_or(gt3r::platform::default_msaa(gt3r::platform::is_mobile()));
 }
 
 settings::CarDetail App::car_detail() const {
     if (const auto v = device_value("car_detail"))
         if (const auto d = gt3r::render::parse_car_detail(*v)) return *d;
-    return video_.car_detail;
+    return video_.car_detail.value_or(settings::CarDetail::Original);
 }
 
 race::ReplayEffectSettings App::effect_settings() const {
