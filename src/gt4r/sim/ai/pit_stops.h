@@ -22,6 +22,10 @@
 #include <span>
 #include <vector>
 
+namespace gt4r::sim::suspend {
+struct PitsAccess; // (sim/suspend_snapshot.cpp)
+}
+
 namespace gt4r::sim::ai {
 
 // What a stop needs of the car's owner. Each hook may be left empty: no fuel counted (the fuel never asks for a stop,
@@ -158,6 +162,8 @@ private:
     std::vector<bool> default_choice_; // a choice to take at the step's input (a B-spec car's wait ran out: 0x35BF08)
     std::vector<std::optional<Choice>> pending_;
     std::vector<bool> took_default_, recorded_; // the last step's wait ran out; a car driven by a recording
+
+    friend struct gt4r::sim::suspend::PitsAccess;
 };
 
 } // namespace gt4r::sim::ai

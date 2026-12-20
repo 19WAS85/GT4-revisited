@@ -34,6 +34,10 @@ class Disc;
 
 namespace gt4r::sim {
 
+namespace suspend {
+struct SessionAccess; // (sim/suspend_snapshot.cpp: the suspend checkpoint's capture and install)
+}
+
 // A car of the session.
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)
@@ -497,6 +501,8 @@ private:
     };
     std::vector<Pose> poses_;
     void take_pose(size_t car);
+
+    friend struct suspend::SessionAccess;
 };
 
 struct Session::Memory {
