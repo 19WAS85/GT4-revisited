@@ -24,15 +24,15 @@ The chunks, in written order:
 
 | Tag    | What it is |
 | ------ | ---------- |
-| `GTID` | The execution environment's identity (the engine's Identity codec): versions, platform, data fingerprints. Diagnostic; the restore derives compatibility from the canonical entries and course, not from this. |
-| `GCTX` | The fast context (the engine's Context codec): the checkpoint tick, the step rate (50 or 60 Hz, matching `SGLB`), the race hash pinned, the prefix's frame count, car count, course/event/car labels, creation reason (1 manual, 2 background, 3 diagnostic), the slot generation. Probeable without inflating the large chunks. |
+| `GTID` | The execution environment's identity (the engine's Identity codec): app version, git commit/dirty state, platform, timestamp, step rate, disc key/serial/version/digest/region/video mode/modified flag, program fingerprint, and structural mod manifest (`mod_manifest_kind`, SHA-256, active mods). Checked strictly on player resume (`app/screen_suspended.cpp`). |
+| `GCTX` | The fast context (the engine's Context codec): the checkpoint tick, the step rate (50 or 60 Hz, matching `SGLB`), the race hash pinned, the prefix's frame count, car count, course/event/car labels, creation reason (1 manual, 2 background, 3 diagnostic), the slot generation. Probeable without inflating the large chunks. (`GCTX.feature_flags` stays 0 because the engine bounds it to GT3's 7-bit mask; GT4's feature flags live in `GSNP`.) |
 | `GRCP` | The canonical input record prefix: the race's `WorldRecord` (app/world_record.h) — setup, overrides, choices, commands, the log of every input and race call up to the checkpoint tick. The race. |
-| `GSNP` | The exact snapshot (below). |
-| `GRTX` | Two length-prefixed UTF-8 strings: the display line for the resume menu, and the run's id (a fresh race's non-zero random draw at its first capture; a replacement capture supersedes within the run, never adds). |
-| `GLCH` | The launch and career shell (below), versioned as a whole. |
+| `GSNP` | The exact snapshot (below), carrying GT4's `feature_flags` (`kFeatureFuel` .. `kFeatureTimeTrial`, mask `0x7fff`). |
+| `GRTX` | Two length-prefixed UTF-8 strings: the display line for the resume menu (converted safely via `suspend_display_text()`), and the run's id (a fresh race's non-zero random draw at its first capture; a replacement capture supersedes within the run, never adds). |
+| `GLCH` | The launch and career shell (below), versioned as a whole. Readable standalone without inflating large chunks (`read_launch_shell()`). |
 | `GPNT` | Paint metadata (`PaintMetadata` codec, optional; unused in version 1). |
-| `GBRN` | The visit's best run as it stands (optional). |
-| `GGHO` | The visit's ghost as it stands (optional). |
+| `GBRN` | The visit's `BestRunRecord` (`GT4BRN01` v1: `total_ms`, `sections`, `current_sections`; optional, sets `kFeatureGhost`). |
+| `GGHO` | The visit's best-lap ghost (`GT4GHO01` v1: 1-car solo `Session` `GSNP` seed snapshot, recorded `PadRecord` frames, per-step `Session::Given`, held start inputs, recorder moment, car record, split times, `from_line`, `release_at`; optional, listed in `kGt4LargeChunks`, sets `kFeatureGhost`). |
 
 Consistency rules a strict reader (and `probe_checkpoint` for the directory/small chunks) enforces before any
 reconstruction: all six required chunks appear exactly once, optional known chunks at most once, known chunks are
@@ -78,13 +78,27 @@ order, before compression. Compression-independent, host-independent. It catches
 blocks, pit timers, B-spec experience, the drivers' random draws and the flow's counters alike. Pinned in `GCTX` and
 in the `GSNP` header; verified at write, at parse, and against the reconstructed race at restore.
 
-## The launch shell (GLCH version 1)
+## The launch shell (GLCH version 1) and career contract
 
 How the race was asked for, what the race screen counts beyond the exact state, and the saved game the race belongs
 to (`sim/suspend_chunks.h` `LaunchShell`, versioned as a whole). A resume starts the race through the same launch as
 the race it was and settles the launch's choices from this chunk, so the finish goes the way of any finish: result,
-prize, mileage, wear, records. The career projection and its hash are the career layer's
-(race/suspend_career.cpp, commit C4).
+prize, mileage, wear, records.
+
+For career-linked races (`race/suspend_career.cpp`: any GT Mode sequence, or an arcade race driven in a garage car;
+Quick race is never career-linked):
+
+- `career_sha256()` hashes a layout-normalized canonical `Layout::Us` (`0x3A080`) payload (domain `GT4CAREER1\0`,
+  so US/Europe and Japan saves share the same hash shape) plus garage header `money`, garage slot identities, the
+  suspended race's own `0x4B8` `CarRecord`, `race_units` + matching `mod_race_units` entry, non-zero `course_record`
+  B-spec marks (`+0x228`), `machine_record`, `license_record`, and the championship block.
+- Arcade-only state is excluded (`garage_serial`, available cars/courses, favorites, presents, used-car week/sold,
+  options/controllers/LAN/menu context, other garage cars' records/odometers, and `course_record` arcade rankings),
+  so arcade progress in between neither blocks resuming a GT Mode race nor is undone by it.
+- Unsaved in-memory career changes since the save on disk travel in a strict `GT4CDLT1` v1 delta. Capture proves the
+  delta reproduces `capture_live_career_sha256` from disk (and refuses capture rather than downgrading a career race).
+  Restore verifies disk matches `base_career_sha256`, applies the delta onto a temporary `GameState` retaining current
+  arcade-only progress from disk, proves `capture_live_career_sha256`, and only then commits into `live`.
 
 ## The log's continuation
 
@@ -98,28 +112,59 @@ restore applies them over the restart's seeds in their order — after what the 
 into it. At the capture the live log is itself swept and the reconstruction compared against the writer's state: a
 checkpoint is written only of a log that sweeps back to the state its writer is in.
 
-## The wiring's verification (C2)
+## Live wiring and UX
 
-The capture and the restore are the live game's own (`app/screen_race.cpp`, `app/race_world.cpp`): the world fills and
-reads SWLD, the screen assembles the container (the shell counters into GLCH) and validates the install by capturing
-again and comparing the hash against the checkpoint's pinned one. `GT4R_SUSPEND_CHECK=<capture step>,<run steps>` with
-a scripted race (`GT4R_RACE`) is the self-check: capture at the step, run on recording each car's pose/velocity and final
-completed-tick snapshot hash, install the checkpoint back, run on again — every step and the final hash match the
-uninterrupted run bit for bit. Background captures (`creation_reason == 2`) write `zlib` level 1; manual/diagnostic
-captures write `zstd` level 3. GBRN/GGHO are not written yet (the visit's best
-run and ghost do not cross a suspend in this commit); the replacement shell's construction from a checkpoint file —
-the resume a player uses — is the store's and the UX's (C3, C5).
+- **Capture & restore:** `app/race_world.cpp` fills/reads `SWLD`; `app/screen_race.cpp` assembles `GT4SUSP1`
+  (`GTID`/`GCTX`/`GRCP`/`GSNP`/`GRTX`/`GLCH`, optional `GBRN`/`GGHO`, `build_suspend_identity()`,
+  `suspend_display_text()`, `fill_career_capture()`) and validates every install by re-capturing and checking the
+  pinned `snapshot_hash`. `GT4R_SUSPEND_CHECK=<capture step>,<run steps>` with `GT4R_RACE` compares per-step car
+  pose/velocity and final completed-tick `snapshot_hash` against the uninterrupted run bit for bit.
+- **Replacement-shell resume:** `make_suspended_race_screen()` (and `make_resumed_game_screen()` for career-linked
+  runs) constructs a fresh `RaceScreen` from `GLCH`, installs `GRCP`/`GSNP`/`GBRN`/`GGHO` paused at tick `T`, and
+  finishes through the normal `report_result()` / `enter_quick()` / `leave_to_menus()` pipeline.
+- **Player entry points (`app/screen_suspended.cpp`, `app/screen_hub.cpp`, `app/screen_menu_viewer.cpp`):**
+  - Home **Resume race** page lists valid runs per disc (newest first, manual wins ties), supports **Resume** and
+    two-press **Delete**, and reports failures in non-technical language.
+  - Title screen (`arcade`/`TopRoot`) shows a touch-safe **Resume race** button when a suspended run exists.
+  - Launching a career-advancing race while a resumable suspended race exists opens `SuspendPrompt` (**Resume
+    suspended race** / **Start anyway (deletes suspended race)** / **Cancel**), reading only `GLCH`
+    (`read_launch_shell()`) so checking never inflates large chunks.
+- **Pause & lifecycle:** Pause **Exit** opens **Exit race?** (**SUSPEND & EXIT** / **EXIT** / **CANCEL**), with a
+  **Replace suspended race?** confirmation when `manual_holds_other()` is true. Manual saves write `zstd` level 3 to
+  the manual slot, clear the run's older background save, and exit without posting a result (staying paused on failure
+  without touching any prior save). Backgrounding (`SDL_EVENT_WILL_ENTER_BACKGROUND` /
+  `SDL_EVENT_DID_ENTER_BACKGROUND`) and desktop close (`SDL_EVENT_QUIT`) perform one quiet best-effort `zlib` level 1
+  save per `BackgroundSuspendEpisode` into the separate background slot (reset on `SDL_EVENT_DID_ENTER_FOREGROUND`).
+  Explicit **EXIT**, **RETRY**, and finishing a race clear the run's saves via `end_suspended_run()`.
 
 ## What a checkpoint never holds
 
-- GT4 Prologue races, online races, two-player races, demos and attract modes, the Replay Theater, finished runs:
-  refused at capture.
+- GT4 Prologue races, online races, two-player split-screen races, demos and attract modes, the Replay Theater,
+  Analyzer playback, finished runs: refused at capture.
 - Presentation state outside the canonical race interface: the monitor's speed, the camera mode, the HUD. The snapshot
   is the race, not the showing of it; `race::CarState` is serialized because the race and its drivers consume it.
 - Host pointers, object memory, the course's or program's tables: rederived with the race and verified by the hash.
 
-## Files
+## Files and limits
 
 `<user data>/suspend/[<disc key>/]race.gt4suspend` for the manual slot, `background.gt4suspend` for the background
-capture, per disc key when the disc matters (race/suspend_saves.cpp, commit C3). Writes are atomic (a temporary file
-and a rename), a replaced slot kept as `.bak` until the new one is whole.
+capture, isolated per disc key (path traversal rejected, `race/suspend_saves.cpp`). Writes are atomic (`.tmp` write,
+close, backup `.bak` rotation, rename, read-back verification), with generation flooring and corrupt-file quarantine.
+
+Known limits of this version:
+
+- GT4 Prologue, online races, 2P split-screen, demos/attract playback, Replay Theater, and Analyzer remain excluded.
+- In GT Mode, the game's own Strobe pause exit confirmation runs before our **Exit race?** dialog (**SUSPEND & EXIT** /
+  **EXIT** / **CANCEL**).
+- `GT4R_SUSPEND_CHECK` and full disc-backed menu/race resume verification require a user-supplied `GT4R_DISC`;
+  Android lifecycle backgrounding requires a device pass.
+- Opt-in synthetic endurance benchmark (`GT4R_SUSPEND_BENCH=full ./build/gt4r_tests suspend_endurance_benchmark`,
+  6 cars with continuous player input and varied AI inputs every 6 ticks, measured on a `Debug` build):
+  - `10 min` (`36,000` ticks): raw `3.66 MiB`, `zstd-3` `0.40 MiB` (`175.9 ms` write, `141.2 ms` read), `zlib-1`
+    `0.57 MiB` (`157.3 ms` write, `136.1 ms` read), `sweep 27.6 ms`, `probe 0.10 ms`, `GLCH 0.03 ms`.
+  - `1 h` (`216,000` ticks): raw `21.93 MiB`, `zstd-3` `2.39 MiB` (`362.0 ms` write, `203.1 ms` read), `zlib-1`
+    `3.40 MiB` (`250.7 ms` write, `170.7 ms` read), `sweep 165.8 ms`, `probe 0.08 ms`, `GLCH 0.03 ms`.
+  - `24 h` (`5,184,000` ticks): raw `526.42 MiB` (`sweep 4046.4 ms`) **exceeds the shared engine's
+    `kMaxLargeChunkBytes = 64 MiB` decoded-chunk cap** (reached around ~2.9 h in this synthetic churn model). Supporting
+    full 24-hour endurance checkpoints requires a follow-up (segmented `GRCP` chunks or raising the engine's cap); on-disk
+    compressed size would remain well below `kMaxContainerBytes = 256 MiB` at the ~9.2x `zstd-3` ratio observed at 1 h.
