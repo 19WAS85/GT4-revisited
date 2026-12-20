@@ -317,7 +317,7 @@ private:
         // and the 3D resolution, measured in a copy of the game.
         if (gt3r::platform::device_test_available()) {
             const App::DeviceTestStatus t = app.device_test_status();
-            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : "";
+            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : t.stopped ? "Stopped" : "Uses its own settings";
             const bool results = app.device_test_result() != nullptr;
             PageRow& r = rows_.action(kBenchRow, value, results ? "results" : "run", [this, &app, results] {
                 if (results) open_bench_results();
@@ -333,7 +333,7 @@ private:
             names.push_back(levels[i] > 1 ? std::to_string(levels[i]) + "x MSAA" : "None");
             if (in_use >= levels[i]) at = i;
         }
-        rows_.choice("Anti-aliasing", names, at, [set, levels](size_t i) { set([&](auto& n) { n.msaa = levels[i]; }); }).enabled = app.gpu() != nullptr;
+        rows_.choice("Anti-aliasing", names, at, [a, levels](size_t i) { a->choose_msaa(levels[i]); }).enabled = app.gpu() != nullptr;
         static constexpr int kAniso[] = {1, 2, 4, 8, 16};
         const int aniso = app.gpu() ? app.gpu()->anisotropy() : v.anisotropy;
         at = 0;
@@ -390,8 +390,8 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
             .enabled = app.gpu() != nullptr;
 
-        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
-                     [set](size_t i) { set([&](auto& n) { n.car_detail = settings::CarDetail(i); }); });
+        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(app.car_detail()),
+                     [a](size_t i) { a->choose_car_detail(settings::CarDetail(i)); });
         rows_.choice("Generate LODs for mod cars", {"Off", "On"}, v.generate_mod_lods,
                      [set](size_t i) { set([&](auto& n) { n.generate_mod_lods = i == 1; }); });
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),
@@ -553,8 +553,11 @@ private:
         page_title_ = kBenchRow;
         if (t.running) rows_.info("Running", "");
         else if (t.failed) rows_.info("The benchmark could not finish.", "");
+        else if (t.stopped) rows_.info("The benchmark was stopped.", "");
+        rows_.info("Measured with the benchmark's settings, not yours.", "");
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
+            if (app.device_test_hand_set()) rows_.action("Use the benchmark's settings", "", "use", [&app] { app.use_device_result(); });
             rows_.info("Graphics", app.device_test_gpu());
             for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
@@ -569,7 +572,7 @@ private:
             // (a setting chosen by hand keeps its value: shown beside the benchmark's)
             const auto row = [&](const char* label, const char* key, const std::string& shown) {
                 PageRow& p = rows_.info(label, shown);
-                if (app.config().get("video", key)) p.tag = "set by you";
+                if (gt3r::render::device_test::set_by_hand(app.config(), key)) p.tag = "set by you";
             };
             const std::string msaa = value("msaa");
             row("Anti-aliasing", "msaa", msaa.empty() || msaa == "1" ? "None" : msaa + "x MSAA");
