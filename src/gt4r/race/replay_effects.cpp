@@ -140,7 +140,9 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
     o.cinema.tier3 = s.use_full_lighting();
     o.cinema.tier4 = s.use_volumetric_spray();
     o.cinema.rt_mode = s.rt_mode();
-    o.cinema.motion_blur = s.use_shutter_blur();
+    // The shutter blur in the replays and race cameras alone: in the driver's own views the road ahead moves over 3 pixels a
+    // frame everywhere, and the blur took the place of its whole texture, a smooth patch low in the middle of the screen.
+    o.cinema.motion_blur = s.use_shutter_blur() && view.replay;
     o.cinema.bokeh_dof = false;
     if (view.replay) {
         if (s.depth_of_field != ReplayEffectSettings::DepthOfField::Off && pose.depth_of_field) {
