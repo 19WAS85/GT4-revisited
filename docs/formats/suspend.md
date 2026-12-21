@@ -126,11 +126,12 @@ checkpoint is written only of a log that sweeps back to the state its writer is 
   - Home **Resume race** page lists valid runs per disc (newest first, manual wins ties), supports **Resume** and
     two-press **Delete**, and reports failures in non-technical language.
   - Title screen (`arcade`/`TopRoot`) shows a touch-safe **Resume race** button when a suspended run exists.
-  - Launching a career-advancing race while a resumable suspended race exists opens `SuspendPrompt` (**Resume
-    suspended race** / **Start anyway (deletes suspended race)** / **Cancel**), reading only `GLCH`
+  - Launching a career-advancing race while a resumable suspended race exists opens `SuspendPrompt` (**Resume** /
+    **Start new race** / **Cancel**), reading only `GLCH`
     (`read_launch_shell()`) so checking never inflates large chunks.
-- **Pause & lifecycle:** Pause **Exit** opens **Exit race?** (**SUSPEND & EXIT** / **EXIT** / **CANCEL**), with a
-  **Replace suspended race?** confirmation when `manual_holds_other()` is true. Manual saves write `zstd` level 3 to
+- **Pause & lifecycle:** Pause **Exit** opens **Exit race?** (**SUSPEND & EXIT** / **EXIT** / **CANCEL**) in place of the
+  game's own Exit confirmation (`CONFIRMEXIT` answers 0 for a race that can be suspended), so Exit asks once, with a
+  **Replace your suspended race?** confirmation when `manual_holds_other()` is true. Manual saves write `zstd` level 3 to
   the manual slot, clear the run's older background save, and exit without posting a result (staying paused on failure
   without touching any prior save). Backgrounding (`SDL_EVENT_WILL_ENTER_BACKGROUND` /
   `SDL_EVENT_DID_ENTER_BACKGROUND`) and desktop close (`SDL_EVENT_QUIT`) perform one quiet best-effort `zlib` level 1

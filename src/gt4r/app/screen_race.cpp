@@ -1093,6 +1093,7 @@ public:
         if (!demo) stale_ = false;
         watched_ = watched;
         ran_ = true;
+        if (!demo) run_id_.clear(); // (a new run: its own id at its first capture; a resume sets the saved one after)
         // B-spec: the pace "Steady", the course's cameras (the camera manager's mode 1), the help strip shown.
         bspec_pace_ = 3, overtake_steps_ = 0, bspec_help_ = true, focus_ = 0, name_steps_ = -1;
         mail_ = {}, records_.clear();
@@ -5332,6 +5333,10 @@ public:
         start(app);
         if (!race_ || !race_->install_suspension(cp))
             throw FormatError(error_.empty() ? "Could not restore suspended race state." : error_);
+        // The restored run was built without a start of its own (the snapshot holds where it is): the next run on this screen
+        // builds the race again (rebuild_resumed). The player's settings stay the player's; without the menus, Exit leaves.
+        resumed_ = true;
+        setup_.scripted = menus_ == nullptr;
         career_linked_ = v.career_linked != 0;
         if (menus_) {
             painter_ = make_menu_painter(app);
@@ -5616,6 +5621,7 @@ public:
                 license_retry_ = false;
                 result_.reset(), result_tried_ = false;
                 report_result();
+                if (!rebuild_resumed(app)) return app.pop();
                 race_->set_player(player_choice());
                 race_->begin_run(false);
                 reported_ = false;
@@ -7207,7 +7213,8 @@ private:
             auto text = [&](size_t i) { return i < args.size() ? args[i].to_string() : std::string(); };
             if (n == "RETRYENABLE") return V::number(retry ? 1 : 0);
             if (n == "SCREENSETTINGENABLE") return V::number(1);
-            if (n == "CONFIRMEXIT") return V::number(confirm ? 1 : 0);
+            // (a race that can be suspended: our Exit race? asks instead, once)
+            if (n == "CONFIRMEXIT") return V::number(confirm && !suspend_offered() ? 1 : 0);
             if (n == "EXIT_MENU") pause_result_ = text(0);
             else if (n == "PLAY_SOUND") {
                 if (audio::AppSound* sound = app.sound()) sound->menu().play(text(0));
@@ -7280,6 +7287,7 @@ private:
             // Retry (end code 4): the run again at once, without the menus.
             end_suspended_run(app, race_->run_id_u64());
             pause_retry_ = false;
+            if (!rebuild_resumed(app)) return app.pop();
             if (menus_ && !sequence_.empty()) race_->set_bspec_book(menus_->game().race.bspec_book, menus_->game().race.bspec_course_marks);
             if (menus_ && !sequence_.empty()) race_->set_player_condition(menu::race_condition(menus_->game(), menus_->game().race.garage_slot));
             race_->set_player(player_choice());
@@ -7302,7 +7310,7 @@ private:
         }
     }
     void close_pause(std::string result) { // (by value: the result given is often pause_result_ itself)
-        if (result == "exit" && !online_ && race_ && race_->suspend_capture_eligible() && !exit_confirmed_) {
+        if (result == "exit" && suspend_offered() && !exit_confirmed_) {
             pause_result_.clear();
             exit_dialog_ = 1;
             exit_sel_ = 0;
@@ -7320,6 +7328,24 @@ private:
         pause_retry_ = result == "retry";
     }
 
+    // A resumed race's next run (RETRY, the race's START): the race built again with its start worked out as a launch works
+    // it out (the constructor's course start), as the next race of a sequence is built. False: it did not start.
+    bool rebuild_resumed(App& app) {
+        if (!resumed_) return true;
+        resumed_ = false;
+        setup_.start = Setup{}.start, setup_.start_seconds = 0, setup_.start_speed = 0, setup_.start_given = false;
+        setup_.course_start = !setup_.sequence.empty();
+        apply_course_start(app, setup_, setup_.course_start);
+        if (setup_.course_start && menus_) apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
+        hud_.reset(), race_.reset();
+        start(app);
+        if (!race_) LOG_WARN("Drive: the resumed race did not start again (%s)", error_.c_str());
+        return race_ != nullptr;
+    }
+
+    // Exit offers SUSPEND & EXIT: an offline race the capture can hold.
+    bool suspend_offered() const { return !online_ && race_ && race_->suspend_capture_eligible(); }
+
     void update_exit_dialog(App& app, const MenuInput& m) {
         if (m.pressed(PadButton::Triangle)) {
             if (exit_dialog_ == 2) exit_dialog_ = 1, exit_sel_ = 0;
@@ -7333,7 +7359,7 @@ private:
         for (const gt3r::PointerInput::Action& a : app.pointer()) {
             if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
             for (int i = 0; i < count; ++i) {
-                const gt3r::UiRect r{px + 20.0f, py + 58.0f + float(i) * 26.0f, pw - 40.0f, 22.0f};
+                const gt3r::UiRect r{px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f};
                 if (r.contains(a.x, a.y)) exit_sel_ = i, press = true;
             }
         }
@@ -7361,23 +7387,21 @@ private:
 
     void draw_exit_dialog(Ui& ui) const {
         ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 175});
-        const float pw = 300.0f, ph = exit_dialog_ == 2 ? 132.0f : 162.0f;
+        const float pw = 300.0f, ph = exit_dialog_ == 2 ? 112.0f : 138.0f;
         const float px = (ui.width() - pw) * 0.5f, py = 112.0f;
         ui.fill_round(px, py, pw, ph, 6, colors::kPanel);
         ui.frame_round(px, py, pw, ph, 6, 1, Color{255, 255, 255, 60});
         if (exit_dialog_ == 2) {
-            ui.text_center_in(px, pw, py + 12, "Replace suspended race?", colors::kAccent);
-            ui.text_center_in(px + 10, pw - 20, py + 30, "Another suspended race is in this slot.", colors::kDim);
+            ui.text_center_in(px, pw, py + 12, "Replace your suspended race?", colors::kAccent);
             const char* labels[2] = {"REPLACE", "CANCEL"};
             for (int i = 0; i < 2; ++i)
-                ui.button({px + 20.0f, py + 58.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
+                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
                           exit_sel_ == i);
         } else {
             ui.text_center_in(px, pw, py + 12, "Exit race?", colors::kAccent);
-            ui.text_center_in(px + 10, pw - 20, py + 30, "Exit now and resume later?", colors::kDim);
             const char* labels[3] = {race::suspend::manual_capture_menu_item(), "EXIT", "CANCEL"};
             for (int i = 0; i < 3; ++i)
-                ui.button({px + 20.0f, py + 58.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
+                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
                           exit_sel_ == i);
         }
         if (!suspend_error_.empty()) {
@@ -7613,6 +7637,8 @@ private:
     // `shown`: the time trial's and free run's Demonstration (Race::begin_demonstration).
     void start_run(bool watched, bool demo = false, bool shown = false) {
         quick_ = false;
+        leaving_ = false; // (an Exit of an earlier run on this screen: this run may be suspended again)
+        if (!rebuild_resumed(app_)) return app_.pop();
         spectator_ = watched;
         demo_ = demo;
         reported_ = false;
@@ -9014,8 +9040,9 @@ private:
     std::unique_ptr<race::StrobePlayer> pause_;
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
-    int exit_dialog_ = 0, exit_sel_ = 0; // 0 hidden, 1 "Exit race?", 2 "Replace suspended race?"
+    int exit_dialog_ = 0, exit_sel_ = 0; // 0 hidden, 1 "Exit race?", 2 "Replace your suspended race?"
     bool exit_confirmed_ = false, writing_suspend_ = false, leaving_ = false, career_linked_ = false;
+    bool resumed_ = false; // a resumed race's world, built without a start of its own (rebuild_resumed)
     race::suspend::BackgroundSuspendEpisode bg_episode_;
     std::string suspend_error_;
     bool saved_replay_ = false; // the screen plays a saved replay (then leaves)

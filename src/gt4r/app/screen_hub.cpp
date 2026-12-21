@@ -177,7 +177,7 @@ private:
                 const std::vector<race::suspend::SuspendedRun> runs = suspend_saves_of(app).runs();
                 if (!runs.empty())
                     items_.push_back({"Resume race", race::suspend::run_title(runs.front()),
-                                      "Pick up a suspended race exactly where you left it, or delete it.", 32});
+                                      "Continue a suspended race.", 32});
             }
             if (prologue) items_.push_back({"Quick race", "", "Arcade's single race on any of its courses with any of its cars. Nothing is saved to your game.", 26});
             else items_.push_back({"Quick race", "", "Any event of the game with any car: Gran Turismo mode's races, the license tests, the missions and Arcade's single race. Nothing is unlocked and nothing is saved to your game.", 26});

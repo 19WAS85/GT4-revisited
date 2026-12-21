@@ -93,8 +93,8 @@ public:
         page_header(app, ui, "RESUME RACE", GT4R_VERSION);
         mouse_.begin();
         if (runs_.empty()) {
-            ui.text_center(140, "No suspended races for this disc.", colors::kText);
-            ui.text_center(160, "Pause a race and choose Exit, then Suspend & exit, to save your place.", colors::kDim);
+            ui.text_center(140, "No suspended races.", colors::kText);
+            ui.text_center(160, "Pause a race and choose Exit, then SUSPEND & EXIT.", colors::kDim);
             ui.footer("{Triangle}: back");
             return;
         }
@@ -124,12 +124,6 @@ public:
         ui.button(b_delete, confirm_delete_ ? "Confirm delete" : "Delete", action_ == 1 || confirm_delete_, false,
                   action_ == 1 || confirm_delete_);
         y += 34.0f;
-        if (confirm_delete_) {
-            for (const std::string& line : Ui::wrap("Press {Cross} again to delete this suspended race, or {Triangle} to cancel.", 216)) {
-                ui.text(rx, y, Ui::expand_prompts(line), colors::kAccent);
-                y += 12.0f;
-            }
-        }
         if (!error_.empty()) {
             for (const std::string& line : Ui::wrap(error_, 216)) {
                 ui.text(rx, y, line, colors::kBad);
@@ -301,10 +295,11 @@ void SuspendPrompt::render(App&, Ui& ui) const {
     const float pw = 320, ph = 162, px = (ui.width() - pw) * 0.5f, py = 104;
     ui.fill_round(px, py, pw, ph, 6, colors::kPanel);
     ui.frame_round(px, py, pw, ph, 6, 1, Color{255, 255, 255, 60});
-    ui.text_center_in(px, pw, py + 12, "Suspended race found", colors::kAccent);
+    ui.text_center_in(px, pw, py + 12, "You have a suspended race", colors::kAccent);
     ui.text_center_in(px + 10, pw - 20, py + 30, Ui::elide(title, pw - 20), colors::kText);
     ui.text_center_in(px + 10, pw - 20, py + 44, Ui::elide(detail, pw - 20), colors::kDim);
-    const char* labels[3] = {"Resume suspended race", "Start anyway (deletes suspended race)", "Cancel"};
+    ui.text_center_in(px + 10, pw - 20, py + 58, "Starting a new race deletes it.", colors::kDim);
+    const char* labels[3] = {"Resume", "Start new race", "Cancel"};
     for (int i = 0; i < 3; ++i) {
         const gt3r::UiRect r{px + 20, py + 74 + float(i) * 26, pw - 40, 22};
         ui.button(r, labels[i], selected == i, false, selected == i);

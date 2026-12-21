@@ -141,27 +141,27 @@ std::string run_detail(const SuspendedRun& run) {
 const char* failure_message(FailureKind kind) {
     switch (kind) {
     case FailureKind::SaveWriteFailed:
-        return "Could not save your race. Your previous save was kept, and the race stays paused.";
+        return "The race could not be saved.";
     case FailureKind::SaveDiskFull:
-        return "Not enough storage space to save your race. Your previous save was kept, and the race stays paused.";
+        return "Not enough space to save the race.";
     case FailureKind::UnsupportedMode:
-        return "This race cannot be suspended right now.";
+        return "This race can't be suspended.";
     case FailureKind::CareerMovedOn:
-        return "Your game has moved on since this race was suspended, so it can no longer be resumed. Delete it to start another.";
+        return "Your game has moved on since this race was saved.";
     case FailureKind::SaveMissing:
-        return "The saved game for this suspended race could not be found.";
+        return "Its saved game is missing.";
     case FailureKind::IncompatibleBuild:
-        return "This suspended race was saved by a different version of GT4 Revisited and cannot be resumed.";
+        return "Saved by another version of GT4 Revisited.";
     case FailureKind::IncompatibleDisc:
-        return "This suspended race belongs to a different disc image and cannot be resumed.";
+        return "Saved with a different disc.";
     case FailureKind::IncompatibleMods:
-        return "Your active mods have changed since this race was suspended. Restore the same mods to resume it.";
+        return "Your mods have changed since this race was saved.";
     case FailureKind::CorruptCheckpoint:
-        return "This suspended race file is damaged and cannot be resumed.";
+        return "This save is damaged.";
     case FailureKind::RestoreFailed:
-        return "Could not restore this suspended race. You can try again or delete it.";
+        return "The race could not be resumed.";
     }
-    return "Could not resume this race.";
+    return "The race could not be resumed.";
 }
 
 bool valid_launch_context(const gt3r::sim::exact::suspend::Context& context, const sim::suspend::LaunchShell& launch,

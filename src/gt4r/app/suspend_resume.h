@@ -34,7 +34,7 @@ std::unique_ptr<Screen> make_resumed_game_screen(App& app, race::suspend::Checkp
 struct SuspendPrompt {
     enum class Choice { None, Resume, StartAnyway, Cancel };
     bool active = false;
-    int selected = 0; // 0 Resume, 1 Start anyway (deletes), 2 Cancel
+    int selected = 0; // 0 Resume, 1 Start new race (deletes it), 2 Cancel
     std::string title;
     std::string detail;
     u64 run_id = 0;
