@@ -148,6 +148,9 @@ public:
         bool generate_mod_lods = false;
         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.
         bool hood_profile = false;
+        // A race's light: every rim's highlight layers clamped (car_visual.cpp clamp_rim_highlights), the race's wheels, a
+        // fitted or mod .glb rim and the showroom wheels alike, not the menus' (whose light the layers were made for).
+        bool clamp_rim_highlights = false;
     };
     // `car_file`: car/lod/<model>; `pat`: the paint file next to it when the car file has none
     // inside. Throws FormatError.
