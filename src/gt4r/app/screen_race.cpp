@@ -2824,7 +2824,11 @@ public:
     };
     // Keyframes are kept for a replay run again from its record (not behind a license test's page, nor a saved replay's recording run
     // beside its states).
-    bool keeps_keyframes() const { return replaying_ && rerun_ && !page_replay_ && !behind_; }
+    void set_keyframes_disabled(bool off) {
+        keyframes_disabled_ = off;
+        if (off) forget_keyframes();
+    }
+    bool keeps_keyframes() const { return replaying_ && rerun_ && !page_replay_ && !behind_ && !keyframes_disabled_; }
     void capture_keyframe();
     bool restore_keyframe(const ReplayKeyframe& k);
     void forget_keyframes() { keyframes_.reset(kKeyframeStride, kKeyframeEntries, kKeyframeBytes); }
@@ -4704,6 +4708,7 @@ private:
     std::string notice_;      // a line of the race's text on the event line (the photo pause's refusal)
     double notice_time_ = -1; // seconds it has been up
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
+    bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
     bool page_replay_ = false; // the replay runs behind a license test's page (stand)
     bool page_demo_ = false;   // the test's demonstration runs behind a license test's page (stand)
@@ -4937,7 +4942,12 @@ void Race::back_to_section_start() {
 class RaceScreen : public Screen {
 public:
     // (`env`: a race without the menus takes GT4R_RACE's set-up)
-    explicit RaceScreen(App& app, const RaceStart* chosen = nullptr, bool env = true) : setup_(chosen || !env ? Setup{} : setup_from_env()), app_(app) {
+    explicit RaceScreen(App& app, const RaceStart* chosen = nullptr, bool env = true, BenchmarkSession* benchmark = nullptr)
+        : setup_(chosen || !env || benchmark ? Setup{} : setup_from_env()), app_(app), benchmark_(benchmark) {
+        if (benchmark_) {
+            setup_.replay_file = benchmark_->config().replay_path;
+            setup_.scripted = true;
+        }
         wheel_ = input::WheelSettings::load(app.config());
         if (chosen) {
             setup_.course = chosen->course, setup_.car = chosen->car;
@@ -5119,7 +5129,38 @@ public:
         // A saved replay: its course and cars, then its steps played.
         std::optional<race::ReplayFile> saved;
         if (!setup_.entries_file.empty()) load_entries(app, setup_);
-        if (setup_.replay_file.rfind("replay/", 0) == 0) {
+        if (benchmark_) {
+            if (setup_.replay_file.rfind("replay/", 0) == 0) {
+                benchmark_->fail("benchmark replay must be a host GT4RRPL2 file, not a disc replay path");
+            } else {
+                try {
+                    std::optional<Bytes> read = host::read(setup_.replay_file);
+                    if (!read) throw FormatError("cannot open " + setup_.replay_file);
+                    if (!race::ReplayFile::is_replay(*read)) throw FormatError("benchmark replay must be a GT4RRPL2 file with a WorldRecord");
+                    saved = race::ReplayFile::decode(*read);
+                    const Bytes* record = saved->world_record();
+                    if (!record) throw FormatError("the saved replay has no race record");
+                    setup_.world_record = std::make_shared<const WorldRecord>(WorldRecord::decode(*record));
+                    if (setup_.world_record->steps == 0) throw FormatError("the saved replay has no recorded steps");
+                    if (setup_.world_record->end.empty()) throw FormatError("the saved replay has no final car positions");
+                    setup_.course = saved->course, setup_.laps = std::max(0, saved->laps);
+                    setup_.cars = int(saved->cars.size());
+                    setup_.opponents.clear(), setup_.paints.clear();
+                    for (size_t i = 0; i < saved->cars.size(); ++i) {
+                        if (i == 0) setup_.car = saved->cars[i].label;
+                        else setup_.opponents.push_back(saved->cars[i].label);
+                        setup_.paints.push_back(saved->cars[i].paint);
+                    }
+                    setup_.skip = 0, setup_.replay = 0;
+                    take_saved_race(app, *saved);
+                    saved_replay_ = true;
+                } catch (const std::exception& e) {
+                    saved.reset();
+                    setup_.world_record.reset();
+                    benchmark_->fail(e.what());
+                }
+            }
+        } else if (setup_.replay_file.rfind("replay/", 0) == 0) {
             try {
                 saved_replay_ = load_recorded_race(app, setup_, app.vfs()->read(setup_.replay_file));
             } catch (const std::exception& e) {
@@ -5179,11 +5220,25 @@ public:
         // A race without the menus: the races' music by the play list a new game has (the
         // configuration script's, run by menus booted for it).
         if (!setup_.playlist) setup_.playlist = new_game_playlist(app);
-        if (setup_.scripted) start(app);
+        if (setup_.scripted && (!benchmark_ || (saved && setup_.world_record))) start(app);
         // A new championship's field kept in its series from its start (menu::record_championship_field), so that leaving it
         // before its first race keeps the same opponents.
         if (menus_ && sequence_ == "championship" && race_) menu::record_championship_field(*menus_, race_field());
         if (saved && race_) race_->play_saved(saved_start_);
+        if (benchmark_) {
+            if (!race_ || !race_->replaying() || !race_->world().playing() || !setup_.world_record) {
+                if (!benchmark_->complete()) benchmark_->fail("benchmark replay could not start playback");
+            } else {
+                race_->set_keyframes_disabled(true);
+                gt3r::benchmark::ReplayFacts facts;
+                facts.course = saved ? saved->course : setup_.course;
+                facts.car = saved && !saved->cars.empty() ? saved->cars[0].label : setup_.car;
+                facts.input_frames = setup_.world_record->steps;
+                facts.exact_record_frames = setup_.world_record->steps;
+                facts.tick_hz = race_->steps_a_second();
+                benchmark_->note_playback_start(facts, true);
+            }
+        }
         if (setup_.demo_run && race_) race_->play_demo(*setup_.demo_run, setup_.demo_skip), demo_ = true;
         if (setup_.save_replay && race_ && race_->has_run()) save_replay(app);
         if (menus_ && sequence_ == "photo_develop") {
@@ -5453,6 +5508,8 @@ public:
         return true;
     }
 
+    bool holds_dynamic_resolution() const override { return benchmark_ != nullptr; }
+
     void update(App& app, double dt) override {
         // (The time from the last frame's drawing to this update: its present and the events.)
         if (render_end_ns_) outside_ns_ = SDL_GetTicksNS() - render_end_ns_;
@@ -5475,6 +5532,19 @@ public:
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";
         if (race_) race_->set_effect_settings(app.effect_settings()), race_->set_replay_style(settings_.replay_mode == "DIVE" ? race::ReplayStyle::Dive : settings_.replay_display ? race::ReplayStyle::Display : race::ReplayStyle::Plain), race_->set_replay_display(settings_.replay_display);
+        if (benchmark_) {
+            if (!race_ || !race_->replaying() || benchmark_->complete()) {
+                app.pop();
+                return;
+            }
+            player_input_ = {};
+            run_steps(app, dt);
+            if (race_->replay_done()) {
+                benchmark_->finish(race_->world().played_end_match(), unsigned(race_->world().played_steps()));
+                app.pop();
+            }
+            return;
+        }
         if (!playing()) feedback_.stop(app.input(), 0);
         if (online_) {
             online_->frame(dt);
@@ -5754,18 +5824,19 @@ public:
         // (A video of an online race: one step a frame, the frames held to the clock by the recording; video_recorder.h.)
         // (A replay's video export: a step whenever the last one's renders are drawn, a few a frame at most, as fast as the
         // frames draw; each step's sound captured after it.)
-        const bool filmed = (online_ && app.recording() && online_->phase() == net::NetRace::Phase::Racing) || export_;
-        if (filmed) due = !export_ ? 1 : export_->want_step() ? 1 : 0;
+        const bool filmed = (online_ && app.recording() && online_->phase() == net::NetRace::Phase::Racing) || export_ || benchmark_ != nullptr;
+        if (filmed) due = benchmark_ ? 1 : !export_ ? 1 : export_->want_step() ? 1 : 0;
         for (int n = 0; n < due; ++n) {
             // (the Race Monitor up: its speed's steps a frame, RaceBase::vf74 0x389A48 with vf30's scale from 0x3D8B00)
             int steps = race_->viewing() ? race_->view().speed() : monitor_ && race_->watched() && !race_->replaying() ? monitor_speed_ : 1;
-            if (export_) steps = 1; // (the video's steps one by one, whatever the replay's speed)
-            if (scrub_speed_applies()) { // (ours: the replay at 1/4x .. 4x, the original's x4 set aside meanwhile)
+            if (export_ || benchmark_) steps = 1; // (one step per frame, whatever the replay's speed)
+            if (!benchmark_ && scrub_speed_applies()) { // (ours: the replay at 1/4x .. 4x, the original's x4 set aside meanwhile)
                 scrub_steps_ += scrubber_.transport().speed();
                 steps = int(scrub_steps_);
                 scrub_steps_ -= steps;
             }
             for (int k = steps; k-- > 0;) race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
+            if (benchmark_) benchmark_->note_sim_ticks(steps);
             if (setup_.section) race_->note_section_step();
             if (const sim::Session* session = race_->world().session(); session && playing()) feedback_.step(input::car_feel(*session, 0), length);
             if (export_) {
@@ -9057,6 +9128,7 @@ private:
     std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them
     App& app_;
+    BenchmarkSession* benchmark_ = nullptr;
     // The player's controls and what is sent back to them (src/gt4r/input).
     input::Controllers controllers_;
     input::WheelSettings wheel_;
@@ -9170,6 +9242,9 @@ std::unique_ptr<Screen> make_camera_editor_screen(App& app, gt3r::race::CustomCa
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start) {
     if (start.sequence == "split_battle") return make_split_screen(app, &start);
     return std::make_unique<RaceScreen>(app, &start);
+}
+std::unique_ptr<Screen> make_benchmark_race_screen(App& app, BenchmarkSession* benchmark) {
+    return std::make_unique<RaceScreen>(app, nullptr, false, benchmark);
 }
 std::unique_ptr<Screen> make_suspended_race_screen(App& app, race::suspend::Checkpoint&& cp, menu::Runtime* menus,
                                                    std::unique_ptr<menu::Runtime> owned_menus) {

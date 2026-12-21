@@ -8,6 +8,7 @@
 #include "app/ui.h"
 #include "audio/audio_engine.h"
 #include "base/config.h"
+#include "gt4r/app/benchmark.h"
 #include "gt4r/app/performance_hint.h"
 #include "gt4r/app/pipeline_warm.h"
 #include "gt4r/video/video_recorder.h"
@@ -321,6 +322,7 @@ public:
     SDL_Renderer* renderer() { return renderer_; }
     // The 3D device; null when the system has none (the 2D screens still work).
     gt3r::render::GpuContext* gpu() { return gpu_.get(); }
+    bool windowless() const { return run_.windowless; }
     // The cars are built with their reflections per pixel (CarVisual::Options::frame_alpha): [video] car_reflection_method asks
     // for it and the GPU context has a stencil (render/car_reflections.h). Taken as cars load, a race's and the menus'.
     bool per_pixel_reflections() const {
@@ -489,6 +491,8 @@ private:
     std::string stats_path_;            // --stats: frame times and memory, a line a second
     double stats_ms_ = 0, stats_max_ = 0, stats_wait_ms_ = 0;
     double gpu_wait_ms_ = 0;            // a windowless run's last frame: the wait for what it drew
+    bool profile_report_on_exit_ = false; // GT4R_PROFILE=1: log the frame profiler's report on shutdown
+    std::unique_ptr<BenchmarkSession> benchmark_; // --benchmark: deterministic replay measurement
     // The device test: the copy's result file and window size, its runner and the values it is trying (the copy); the
     // game's copy launcher and the last result read.
     std::string device_test_file_;
@@ -609,6 +613,8 @@ struct RaceStart {
     bool quick_race = false;
 };
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start);
+// Deterministic replay benchmark (--benchmark): plays a host GT4RRPL2 replay forward with locked input.
+std::unique_ptr<Screen> make_benchmark_race_screen(App& app, BenchmarkSession* benchmark);
 // Replacement-shell resume: builds a fresh RaceScreen from a parsed GT4SUSP1 checkpoint, installs state paused at
 // tick T, verifies the snapshot hash, and leaves the normal launch/result pipeline intact.
 std::unique_ptr<Screen> make_suspended_race_screen(App& app, race::suspend::Checkpoint&& cp, menu::Runtime* menus = nullptr,
