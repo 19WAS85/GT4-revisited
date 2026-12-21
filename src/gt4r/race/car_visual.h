@@ -130,7 +130,8 @@ public:
         // (race/rim_texture_transfer.h).
         bool showroom_rim_own_colors = false;
         // A mod wheel's .glb showroom rim takes the race rim's colors too (its .ini's race_texture = yes); else it keeps its own.
-        bool showroom_rim_race_texture = false;        // The driver: a character file's set for a car without its own (driver_figure.h
+        bool showroom_rim_race_texture = false;
+        // The driver: a character file's set for a car without its own (driver_figure.h
         // character_driver_file). Empty: the car's own set alone / no figure.
         ByteSpan driver_set;
         // The reflection passes' weight from the draw's own factors (DrawOptions::reflection_strength and _fresnel: the
