@@ -1086,7 +1086,10 @@ bool App::screen_takes_touch(const SDL_Event& local) const {
 }
 
 SDL_AppResult App::event(const SDL_Event& e) {
-    if (e.type == SDL_EVENT_QUIT) return SDL_APP_SUCCESS;
+    if (e.type == SDL_EVENT_QUIT) {
+        if (!screens_.empty()) screens_.back()->on_quit(*this);
+        return SDL_APP_SUCCESS;
+    }
     // Android's back button: not a key of the controls (where it would be Triangle, a race's reverse too, held as long as the system
     // holds it), but one press of the button the top screen gives it (Screen::back_is_start), taken in iterate().
     if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && e.key.scancode == SDL_SCANCODE_AC_BACK) {
