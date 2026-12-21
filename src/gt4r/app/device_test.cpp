@@ -263,6 +263,8 @@ void App::load_device_result() {
 }
 
 std::optional<std::string> App::device_value(const std::string& key) const {
+    // (a benchmark run with its own settings: none of this device's Automatic choices)
+    if (benchmark_ && benchmark_->config().settings_profile == gt3r::benchmark::SettingsProfile::Canonical) return std::nullopt;
     if (device_testing()) {
         for (const auto& [k, v] : device_trying_)
             if (k == key) return v;

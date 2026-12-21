@@ -286,6 +286,24 @@ bool App::init(int argc, char** argv) {
             config_.set("video", "car_reflection_method", "pixel");
             config_.set("video", "scenery_sort", "off");
             config_.set("video", "draw_distance", "original");
+            // GT4's own keys the engine's profile does not know: the same picture and sound on every machine.
+            config_.set("video", "ray_tracing", "off");
+            config_.set("video", "weather_effects", "full");
+            config_.set("video", "texture_packs", "off");
+            config_.set("video", "fps_resolution", "off");
+            config_.set("video", "menu_models", "screen");
+            config_.set("cameras", "race_views", "all");
+            config_.set("cameras", "in_car_shake", "on");
+            config_.set("audio", "voices", "");
+            config_.set("audio", "interpolation", "");
+            // The music (GT4's [music], not the engine profile's [options]): the game's own pieces from the list's start, or none.
+            if (bc.music_mode != gt3r::benchmark::MusicMode::Inherit) {
+                config_.set("music", "source", "game");
+                config_.set("music", "next_race", "");
+                config_.set("music", "race_song", "");
+                config_.set("music", "list_position", "");
+            }
+            if (bc.music_mode == gt3r::benchmark::MusicMode::Off) config_.set("audio", "music_volume", "0");
         }
         if (bc.msaa_override) config_.set("video", "msaa", bc.msaa);
         if (bc.render_scale_override) config_.set("video", "render_scale", bc.render_scale);

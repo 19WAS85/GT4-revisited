@@ -1,6 +1,6 @@
 #pragma once
 
-// Deterministic replay benchmark (--benchmark), ported from GT3 Revisited #748.
+// Deterministic replay benchmark (--benchmark).
 // Reuses the shared engine's base/benchmark_core.h and base/frame_stats.h.
 // App owns one session; RaceScreen marks playback start/end and simulation ticks,
 // and App::iterate feeds wall-time frame samples.
