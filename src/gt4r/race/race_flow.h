@@ -15,6 +15,10 @@
 #include <string>
 #include <vector>
 
+namespace gt4r::sim::suspend {
+struct FlowAccess; // (sim/suspend_snapshot.cpp)
+}
+
 namespace gt4r::race {
 
 // How a race starts (the race information's start type).
@@ -216,6 +220,8 @@ private:
     int finishers_ = 0;
     sim::StepRate rate_; // (the race's, as it began)
     int player_finish_steps_ = -1, started_steps_ = -1;
+
+    friend struct gt4r::sim::suspend::FlowAccess;
 };
 
 // The race's words the results' rows are written with (the race text's keys).

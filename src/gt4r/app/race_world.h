@@ -26,6 +26,7 @@
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
 #include "gt4r/sim/step_rate.h"
+#include "gt4r/sim/suspend_snapshot.h"
 
 #include <array>
 #include <future>
@@ -183,6 +184,19 @@ public:
     // machines (an online race) is not kept so: false.
     bool recordable() const;
     WorldRecord record() const;
+    // A suspend checkpoint (docs/formats/suspend.md): whether this race can be captured — the game's simulation running
+    // (not the stand-in) on Gran Turismo 4's rules, the computer drivers present, no remote cars, no record playing back.
+    bool suspend_capture_possible() const;
+    // The exact state captured into a checkpoint's snapshot: the session, the drivers and their pit stops and this
+    // world's bookkeeping beside them — all but the flow, which is the screen's. False where suspend_capture_possible()
+    // is, and (when `check_log` is true) where the log's sweep does not land on the writer's own state (a bug: logged).
+    bool fill_suspension(sim::suspend::RaceSnapshot& out, bool check_log = true) const;
+    // A checkpoint's state installed: the world built again from the record's start as restart() builds it, the
+    // operations that rewrote the race's setup since applied over the restart's seeds in their order (unlogged — they
+    // are the log's own), the snapshot installed into the fresh objects, the log taken over so the steps to come encode
+    // as the race's own would. The flow is the screen's (install_flow); the hash validation the capture's caller's.
+    // Throws FormatError where the record and the snapshot disagree or the log is not one.
+    void install_suspension(const WorldRecord& rec, const sim::suspend::RaceSnapshot& state);
     // A record played back: the race built again from it (its play list kept) and from then on stepped by play_step() alone,
     // its log's steps and changes in their order, nothing logged. play_step() is false once the log has run out; the cars'
     // places then are checked against the record's (a log line says where they differ). play_to_end() runs the rest unseen.
@@ -815,6 +829,10 @@ private:
         ~LogScope() { --w.log_depth_; }
     };
     void apply(race::LogOp op, race::ByteReader& p);
+    // A log's setup operation (SetPlayer, SetEquipment, SetCondition, SetBspecBook) written into the setup directly:
+    // install_suspension's pre-validation and post-restart seed update, unlogged and without the live effects — the
+    // snapshot carries those.
+    static void apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice>& choices, race::LogOp op, ByteSpan payload);
     void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
     bool night_ = false, noted_ = false;
