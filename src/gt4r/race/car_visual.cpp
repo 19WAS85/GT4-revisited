@@ -541,6 +541,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         }
     };
     const auto fitted_rim = glb_rim(opt.wheel);
+    const auto fitted_blur = fitted_rim ? glb_rim(opt.wheel_blur) : std::nullopt; // (its turning rim, when it has one)
     const ByteSpan stock_wheel = c.wheel ? file.subspan(c.wheel) : ByteSpan{};
     const ByteSpan wheel_set = mdls::is_mdls(opt.wheel) ? opt.wheel : stock_wheel;
     if (!fitted_rim && !wheel_set.empty()) {
@@ -1021,7 +1022,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
                     o.run.lod = lod;
-                    scene::Model wheel = fitted_rim ? *fitted_rim : converted->build(o, "wheel");
+                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? *fitted_blur : *fitted_rim) : converted->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = lod;
                     if (fitted_rim ? (w & 1) != 0 : is_mirror_model(wheel_set, w)) mirror_z(wheel);
                     if (opt.clamp_rim_highlights) clamp_rim_highlights(wheel);
@@ -1084,17 +1085,26 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                             LOG_INFO("Car %s: the showroom wheels' highlight layers clamped (%d)", name.c_str(), n);
                 }
                 // The race wheel's colors on the showroom rim (race/rim_texture_transfer.h): the same wheel's nearest level,
-                // its still face, built and placed as the race's.
-                if (menu_set && !opt.showroom_rim_own_colors && w < mdls::read_header(wheel_set).models) try {
-                        mdls::Scene rs;
-                        rs.resolve_callbacks = true;
-                        rs.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet;
-                        rs.wheel_face = 0;
-                        gt3r::gtm1::Options o = car_options(opt.frame_alpha);
-                        o.node = int(w);
-                        o.run.lod = 0;
-                        scene::Model race = mdls::build_model(wheel_set, o, rs, "wheel");
-                        if (is_mirror_model(wheel_set, w)) mirror_z(race);
+                // its still face, built and placed as the race's. A showroom rim from the disc, or a mod wheel's GLB showroom
+                // rim when its .ini asks (race_texture = yes); the race wheel a fitted GLB rim (as the race draws it) or the
+                // disc's set.
+                const bool race_rim = fitted_rim ? true : !wheel_set.empty() && w < mdls::read_header(wheel_set).models;
+                if ((menu_set || (menu_rim && opt.showroom_rim_race_texture)) && !opt.showroom_rim_own_colors && race_rim) try {
+                        scene::Model race;
+                        if (fitted_rim) {
+                            race = *fitted_rim;
+                            if (w & 1) mirror_z(race);
+                        } else {
+                            mdls::Scene rs;
+                            rs.resolve_callbacks = true;
+                            rs.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet;
+                            rs.wheel_face = 0;
+                            gt3r::gtm1::Options o = car_options(opt.frame_alpha);
+                            o.node = int(w);
+                            o.run.lod = 0;
+                            race = mdls::build_model(wheel_set, o, rs, "wheel");
+                            if (is_mirror_model(wheel_set, w)) mirror_z(race);
+                        }
                         // (the tire's width in units of the rim's radius)
                         const float width = spec.rim_radius[axle] > 0 ? spec.tire_width[axle] / spec.rim_radius[axle] : 1.0f;
                         const RimTransfer t = take_race_rim_colors(wheel, race, width);
