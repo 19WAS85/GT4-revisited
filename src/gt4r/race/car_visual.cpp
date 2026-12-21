@@ -19,6 +19,7 @@
 #include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -321,6 +322,128 @@ Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3
 
 } // namespace
 
+namespace {
+
+std::vector<std::string> lower_tokens(const std::string& name) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (unsigned char ch : name) {
+        if (std::isalnum(ch)) {
+            cur.push_back(char(std::tolower(ch)));
+        } else if (!cur.empty()) {
+            out.push_back(std::move(cur));
+            cur.clear();
+        }
+    }
+    if (!cur.empty()) out.push_back(std::move(cur));
+    return out;
+}
+
+// Classifies a glTF wheel node name: 0..3 for FL/FR/RL/RR, 4 for front axle, 5 for rear axle, -1 otherwise.
+int glb_wheel_slot(const std::string& name) {
+    const std::vector<std::string> t = lower_tokens(name);
+    auto has = [&](const char* w) { return std::find(t.begin(), t.end(), w) != t.end(); };
+    if (has("fl")) return 0;
+    if (has("fr")) return 1;
+    if (has("rl")) return 2;
+    if (has("rr")) return 3;
+    const bool front = has("front") || has("f");
+    const bool rear = has("rear") || has("r");
+    const bool left = has("left") || has("l");
+    const bool right = has("right") || has("r");
+    // Require explicit "front"/"rear" when combining with single-letter side tokens so "r" does not match itself.
+    if (has("front")) {
+        if (left && !right) return 0;
+        if (right && !left) return 1;
+        return 4;
+    }
+    if (has("rear")) {
+        if (left && !has("right")) return 2;
+        if (has("right") && !left) return 3;
+        return 5;
+    }
+    if (front && !rear && t.size() <= 2) return 4;
+    if (rear && !front && t.size() <= 2) return 5;
+    return -1;
+}
+
+scene::Model pick_meshes(const scene::Model& src, const std::vector<size_t>& indices, const char* mesh_name) {
+    scene::Model out;
+    out.name = mesh_name;
+    out.textures = src.textures;
+    for (size_t i : indices) {
+        out.meshes.push_back(src.meshes[i]);
+        out.meshes.back().name = mesh_name;
+    }
+    share_textures(out);
+    out.compute_bounds();
+    return out;
+}
+
+} // namespace
+
+GlbWheelSet split_glb_wheels(const scene::Model& model) {
+    GlbWheelSet out;
+    std::array<std::vector<size_t>, 6> by_slot; // 0..3 FL/FR/RL/RR, 4 front axle, 5 rear axle
+    std::vector<size_t> unnamed;
+    bool any_named = false;
+    for (size_t i = 0; i < model.meshes.size(); ++i) {
+        const int slot = glb_wheel_slot(model.meshes[i].name);
+        if (slot >= 0) {
+            by_slot[size_t(slot)].push_back(i);
+            any_named = true;
+        } else {
+            unnamed.push_back(i);
+        }
+    }
+    if (!any_named) {
+        for (size_t w = 0; w < 4; ++w) {
+            out.rim[w] = model;
+            out.rim[w].name = "wheel";
+            for (scene::Mesh& mesh : out.rim[w].meshes) mesh.name = "wheel";
+            out.mirror[w] = (w & 1) != 0;
+        }
+        return out;
+    }
+    std::array<bool, 4> filled{};
+    for (size_t w = 0; w < 4; ++w) {
+        if (!by_slot[w].empty()) {
+            out.rim[w] = pick_meshes(model, by_slot[w], "wheel");
+            out.mirror[w] = false;
+            filled[w] = true;
+        }
+    }
+    for (size_t axle = 0; axle < 2; ++axle) {
+        const size_t l = axle * 2, r = axle * 2 + 1;
+        const std::vector<size_t>& pair = by_slot[4 + axle];
+        if (!pair.empty()) {
+            if (!filled[l]) out.rim[l] = pick_meshes(model, pair, "wheel"), out.mirror[l] = false, filled[l] = true;
+            if (!filled[r]) out.rim[r] = pick_meshes(model, pair, "wheel"), out.mirror[r] = true, filled[r] = true;
+        } else if (filled[l] && !filled[r]) {
+            out.rim[r] = out.rim[l];
+            out.mirror[r] = true;
+            filled[r] = true;
+        } else if (filled[r] && !filled[l]) {
+            out.rim[l] = out.rim[r];
+            out.mirror[l] = true;
+            filled[l] = true;
+        }
+    }
+    for (size_t axle = 0; axle < 2; ++axle) {
+        const size_t l = axle * 2, r = axle * 2 + 1;
+        if (filled[l] || filled[r]) continue;
+        if (!unnamed.empty()) {
+            out.rim[l] = pick_meshes(model, unnamed, "wheel"), out.mirror[l] = false, filled[l] = true;
+            out.rim[r] = pick_meshes(model, unnamed, "wheel"), out.mirror[r] = true, filled[r] = true;
+        } else {
+            const size_t other = (1 - axle) * 2;
+            out.rim[l] = out.rim[other], out.mirror[l] = out.mirror[other], filled[l] = true;
+            out.rim[r] = out.rim[other + 1], out.mirror[r] = out.mirror[other + 1], filled[r] = true;
+        }
+    }
+    return out;
+}
+
 gt3r::GlbRoleLooks own_body_looks() {
     gt3r::GlbRoleLooks l;
     // ambient, diffuse, specular, shininess (exponent 8), emission, reflection: Gran Turismo 4's race bodies (car_visual.h)
@@ -528,13 +651,18 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     Bytes far_body;
     int far_set = -1;
     // The wheel set: a fitted wheel's, else the car file's own.
-    const auto glb_rim = [&](ByteSpan bytes) -> std::optional<scene::Model> {
+    const auto glb_rim = [&](ByteSpan bytes) -> std::optional<GlbWheelSet> {
         if (bytes.empty() || mdls::is_mdls(bytes)) return std::nullopt;
         try {
-            if (!gt3r::is_glb_rim(gt3r::unwrap_rim(bytes))) return std::nullopt;
-            auto rim = gt3r::load_wheel_model(bytes, car_options(opt.frame_alpha), "wheel");
+            gt3r::RimShape shape;
+            const ByteSpan data = gt3r::unwrap_rim(bytes, &shape);
+            if (!gt3r::is_glb_rim(data)) return std::nullopt;
+            gt3r::GlbOptions g;
+            g.reflections = car_options(opt.frame_alpha).reflection;
+            auto rim = gt3r::load_glb(data, g, "wheel");
             if (rim.meshes.empty()) throw FormatError("GLB rim has no drawable meshes");
-            return rim;
+            if (shape.any()) gt3r::apply_rim_shape(rim, shape);
+            return split_glb_wheels(rim);
         } catch (const std::exception& error) {
             LOG_WARN("Car %s: fitted GLB wheel: %s", name.c_str(), error.what());
             return std::nullopt;
@@ -1022,9 +1150,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
                     o.run.lod = lod;
-                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? *fitted_blur : *fitted_rim) : converted->build(o, "wheel");
+                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? fitted_blur->rim[w] : fitted_rim->rim[w]) : converted->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = lod;
-                    if (fitted_rim ? (w & 1) != 0 : is_mirror_model(wheel_set, w)) mirror_z(wheel);
+                    if (fitted_rim ? (turning && fitted_blur ? fitted_blur->mirror[w] : fitted_rim->mirror[w]) : is_mirror_model(wheel_set, w)) mirror_z(wheel);
                     if (opt.clamp_rim_highlights) clamp_rim_highlights(wheel);
                     gt3r::course::append_model(both, std::move(wheel));
                 }
@@ -1041,7 +1169,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             const car::CarFile mc = car::CarFile::parse(menu);
             // A fitted wheel: its showroom file, else the race's; the car's own: the showroom model's wheel set.
             const auto menu_rim = glb_rim(opt.showroom_wheel);
-            const scene::Model* near_rim = menu_rim ? &*menu_rim : fitted_rim ? &*fitted_rim : nullptr;
+            const GlbWheelSet* near_rim = menu_rim ? &*menu_rim : fitted_rim ? &*fitted_rim : nullptr;
             const ByteSpan near_set = mdls::is_mdls(opt.showroom_wheel) ? opt.showroom_wheel
                                     : opt.wheel.empty() && mc.wheel ? menu.subspan(mc.wheel) : wheel_set;
             const u32 wheel_models = near_rim ? 4 : near_set.empty() ? 0 : mdls::read_header(near_set).models;
@@ -1073,13 +1201,13 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                 {
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
-                    wheel = near_rim ? *near_rim : wheels->build(o, "wheel");
+                    wheel = near_rim ? near_rim->rim[w] : wheels->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = 0;
                     // A menus' rim whose image is lit from one side (formats/model/rim_light.h: the menus never turn their
                     // rims): that light evened out round the axle (+x), as the rim turns here; an evenly lit one is left.
                     if (menu_set)
                         if (const std::optional<double> lit = gt3r::rim_light_one_sidedness(wheel); lit && *lit > kOneSidedRim) gt3r::even_rim_light(wheel);
-                    if (near_rim ? (w & 1) != 0 : is_mirror_model(near_set, w)) mirror_z(wheel);
+                    if (near_rim ? near_rim->mirror[w] : is_mirror_model(near_set, w)) mirror_z(wheel);
                     if (menu_set || opt.clamp_rim_highlights)
                         if (const int n = clamp_rim_highlights(wheel); n > 0 && w == 0)
                             LOG_INFO("Car %s: the showroom wheels' highlight layers clamped (%d)", name.c_str(), n);
@@ -1092,8 +1220,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                 if ((menu_set || (menu_rim && opt.showroom_rim_race_texture)) && !opt.showroom_rim_own_colors && race_rim) try {
                         scene::Model race;
                         if (fitted_rim) {
-                            race = *fitted_rim;
-                            if (w & 1) mirror_z(race);
+                            race = fitted_rim->rim[w];
+                            if (fitted_rim->mirror[w]) mirror_z(race);
                         } else {
                             mdls::Scene rs;
                             rs.resolve_callbacks = true;

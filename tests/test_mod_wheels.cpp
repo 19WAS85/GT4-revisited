@@ -8,6 +8,7 @@
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_wheels.h"
+#include "gt4r/race/car_visual.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/runtime.h"
 
@@ -163,4 +164,69 @@ TEST(disc_mod_wheels_shop) {
     const s64 fitted = f.rt->game().garage[0].record->wheel(0);
     CHECK(f.rt->game().money == money - 500 && fitted != -1 && d.label(u64(fitted)) == "acra0001_stock");
     CHECK(f.clean());
+}
+
+namespace {
+
+gt3r::scene::Mesh named_mesh(const char* name, float x) {
+    gt3r::scene::Mesh m;
+    m.name = name;
+    gt3r::scene::Vertex v{};
+    v.pos[0] = x;
+    m.vertices.push_back(v);
+    m.indices = {0, 0, 0};
+    return m;
+}
+
+float first_x(const gt3r::scene::Model& m) { return m.meshes.empty() || m.meshes[0].vertices.empty() ? -1.0f : m.meshes[0].vertices[0].pos[0]; }
+
+} // namespace
+
+TEST(glb_wheel_split_modes) {
+    // 1. Unnamed mesh: legacy single rim, mirrored on right side.
+    {
+        gt3r::scene::Model src;
+        src.meshes.push_back(named_mesh("rim_chrome", 1.0f));
+        const race::GlbWheelSet w = race::split_glb_wheels(src);
+        CHECK(first_x(w.rim[0]) == 1.0f && first_x(w.rim[1]) == 1.0f && first_x(w.rim[2]) == 1.0f && first_x(w.rim[3]) == 1.0f);
+        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
+    }
+    // 2. Staggered front/rear pair: front axle uses front, rear axle uses rear, mirrored on right.
+    {
+        gt3r::scene::Model src;
+        src.meshes.push_back(named_mesh("wheel_front", 2.0f));
+        src.meshes.push_back(named_mesh("wheel_rear", 3.0f));
+        const race::GlbWheelSet w = race::split_glb_wheels(src);
+        CHECK(first_x(w.rim[0]) == 2.0f && first_x(w.rim[1]) == 2.0f && first_x(w.rim[2]) == 3.0f && first_x(w.rim[3]) == 3.0f);
+        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
+    }
+    // 3. Four explicit wheels: each slot uses its own mesh without mirroring.
+    {
+        gt3r::scene::Model src;
+        src.meshes.push_back(named_mesh("wheel_fl", 1.0f));
+        src.meshes.push_back(named_mesh("wheel_fr", 2.0f));
+        src.meshes.push_back(named_mesh("wheel_rl", 3.0f));
+        src.meshes.push_back(named_mesh("wheel_rr", 4.0f));
+        const race::GlbWheelSet w = race::split_glb_wheels(src);
+        CHECK(first_x(w.rim[0]) == 1.0f && first_x(w.rim[1]) == 2.0f && first_x(w.rim[2]) == 3.0f && first_x(w.rim[3]) == 4.0f);
+        CHECK(!w.mirror[0] && !w.mirror[1] && !w.mirror[2] && !w.mirror[3]);
+    }
+    // 4. Left-only FL and RL: FR mirrors FL, RR mirrors RL.
+    {
+        gt3r::scene::Model src;
+        src.meshes.push_back(named_mesh("wheel_fl_spokes", 5.0f));
+        src.meshes.push_back(named_mesh("wheel_rl_lip", 6.0f));
+        const race::GlbWheelSet w = race::split_glb_wheels(src);
+        CHECK(first_x(w.rim[0]) == 5.0f && first_x(w.rim[1]) == 5.0f && first_x(w.rim[2]) == 6.0f && first_x(w.rim[3]) == 6.0f);
+        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
+    }
+    // 5. Only unnamed fallback for missing axle (e.g. only rear named).
+    {
+        gt3r::scene::Model src;
+        src.meshes.push_back(named_mesh("default_rim", 7.0f));
+        src.meshes.push_back(named_mesh("wheel_rear", 8.0f));
+        const race::GlbWheelSet w = race::split_glb_wheels(src);
+        CHECK(first_x(w.rim[0]) == 7.0f && first_x(w.rim[1]) == 7.0f && first_x(w.rim[2]) == 8.0f && first_x(w.rim[3]) == 8.0f);
+        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
+    }
 }

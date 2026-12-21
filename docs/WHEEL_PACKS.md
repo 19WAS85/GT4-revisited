@@ -81,6 +81,10 @@ on track; any one of the three is enough. A rim is one of:
   section says: about one unit of radius, the axle along X, the outer face on x = 0 facing +X, textures embedded as
   PNG. The game sizes it to each car and supplies the tire. Only a glTF rim can be reshaped with `[shape]` (depth,
   dish and lip; see [Reshaping a rim](../engine/gt3r/docs/MODDING.md#reshaping-a-rim)).
+  To give a car different rims per axle or per wheel (like GT4's native four-node wheel sets), name the glTF nodes
+  `wheel_fl`, `wheel_fr`, `wheel_rl` and `wheel_rr` (not mirrored when explicitly authored), or `wheel_front` and
+  `wheel_rear` for a staggered pair modelled as left wheels (mirrored automatically on the right side). Files without
+  those node names behave as before: one rim for all four wheels, mirrored on the right side.
 
 A wheel is not loaded when its model is missing or in neither format, its label is one of the disc's, or it has a
 `[shape]` on a disc or MDLS rim.
