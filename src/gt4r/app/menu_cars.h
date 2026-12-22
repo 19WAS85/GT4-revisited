@@ -120,6 +120,8 @@ private:
     // The prize cars' roulette in a car face's place (menu/prize_roulette.h): the cars black on their carousel, a light on the
     // floor under the one it is on.
     void draw_roulette(menu::PrizeRoulette& roulette, const menu::Rect& at, const SDL_FRect& dst, float opacity);
+    // The light on the floor (page_rect: the page on the screen; to_page: the camera), brightest in its middle.
+    void roulette_light(const gt3r::render::Mat4& to_page, const SDL_FRect& page_rect, float x, float z, float half, float alpha);
     std::unique_ptr<gt3r::render::View3D> roulette_views_[2]; // the other cars', the lit car's (kept while one runs)
     u64 roulette_drawn_ = 0; // the shown picture (shown_) one was last drawn in
     // The face's camera and lights by its model stream; false: it has none.

@@ -6,9 +6,11 @@
 // this game's get_car makes before the car comes in, and get_car gives the car drawn.
 
 #include "game/car_get_roulette.h"
+#include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/native.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,16 +38,24 @@ struct PrizeRoulette : Object {
 
     // One picture of the menus.
     void step();
-    // How much of the car won is shown: whole until the others are gone, then faded out for the page's own car to come in.
-    float won_opacity() const;
+    // Once the others are gone the car won is the page's own car (the face's, in its camera and lights), seen at first as the
+    // roulette's camera sees it: that camera's flight to the car goes on into the face's own view while the car lights up,
+    // and the page's script finds it there, turning.
+    bool revealing() const { return revealed_ > 0; }
+    float blend() const; // from the roulette's camera (0) to the face's (1)
+    float shade() const; // the car's light: black (0) to its paint (1)
+    // Where the car then stands, kept over the script's own placing of it (it would bring it in from beside the camera).
+    std::optional<CarMotion> pose;
 
 private:
-    int waited_ = 0; // pictures without its cars
-    int fade_ = 0;   // pictures since the others went
+    int waited_ = 0;   // pictures without its cars
+    int revealed_ = 0; // pictures since the others went
 };
 
 // The roulette a car face shows now; null: none.
 std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face);
+
+void end_prize_roulette(LiveWidget& face);
 
 // The present page's functions for the mods' events with several prize cars (once a load of the script).
 void add_prize_roulette(GameNatives& n, Runtime& rt);

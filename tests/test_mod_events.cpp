@@ -560,7 +560,7 @@ TEST(prize_roulette_stops_on_the_car_won) {
             r.ready = true;
             int pictures = 0;
             while (!r.over && pictures < 2000) r.step(), ++pictures;
-            CHECK(r.over && r.wheel.shown() == won && r.won_opacity() == 0 && pictures > 400 && pictures < 600);
+            CHECK(r.over && r.wheel.shown() == won && r.blend() == 1 && r.shade() == 1 && pictures > 450 && pictures < 700);
         }
 }
 

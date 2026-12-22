@@ -20,7 +20,8 @@ namespace {
 
 constexpr const char* kExtra = "prize_roulette";
 constexpr int kLoadPictures = 20 * 60; // the longest its cars are waited for
-constexpr int kFadePictures = 40;      // the car won's fade out (the others' takes 41)
+constexpr int kRevealPictures = 120;    // the camera's way to the face's own view
+constexpr int kDarkPictures = 30, kLightPictures = 40; // of those: the car still black, then lighting up (Gran Turismo 3's about as long)
 
 const db::ModEventSeries* roulette_series(GameNatives& n, const std::string& item) {
     if (!n.db().db) return nullptr;
@@ -72,11 +73,15 @@ void PrizeRoulette::step() {
         return;
     }
     wheel.step();
-    // Gran Turismo 3's page goes on to light the car up; here the page's own car comes in instead.
-    if (wheel.state >= 5) over = ++fade_ > kFadePictures;
+    if (wheel.state >= 5) over = ++revealed_ >= kRevealPictures;
 }
 
-float PrizeRoulette::won_opacity() const { return std::clamp(1.0f - float(fade_) / kFadePictures, 0.0f, 1.0f); }
+float PrizeRoulette::blend() const {
+    const float t = std::clamp(float(revealed_) / kRevealPictures, 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
+float PrizeRoulette::shade() const { return std::clamp(float(revealed_ - kDarkPictures) / kLightPictures, 0.0f, 1.0f); }
 
 std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face) {
     const auto it = face.extras.find(kExtra);
@@ -84,6 +89,8 @@ std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face) {
     const auto cell = std::dynamic_pointer_cast<script::Variable>(it->second);
     return cell ? cell->value.as<PrizeRoulette>() : nullptr;
 }
+
+void end_prize_roulette(LiveWidget& face) { face.extras.erase(kExtra); }
 
 void add_prize_roulette(GameNatives& n, Runtime& rt) {
     const auto& series = n.db().db->mod_events().series();
@@ -116,7 +123,7 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
     });
 
     // CarPane::get_car(context, kind, event, type, car, paint): its first wait, with the page empty but for its background, lasts
-    // until the roulette is over; the car it then brings in and gives is the one drawn.
+    // until the roulette is over; the car it then shows and gives is the one drawn.
     wrap("GTmodeProject::PresentRoot::CarPane", "get_car", [g, r](const Value& was) {
         return [g, r, was](script::Vm& vm, const Value&, script::Args a) {
             std::vector<Value> args(a.begin(), a.end());
@@ -134,7 +141,8 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
                             if (roulette->drawn) roulette->step();
                         // (No drawer in the first second: nobody sees it.)
                         if (!roulette->over && (roulette->drawn || r->frame() - start < 60)) return false;
-                        if (const auto w = weak.lock()) w->extras.erase(kExtra);
+                        // (Drawn, it stays until the script shows its car: the drawer hands it over then.)
+                        if (const auto w = weak.lock(); w && !roulette->pose) w->extras.erase(kExtra);
                         return true;
                     });
                 }
