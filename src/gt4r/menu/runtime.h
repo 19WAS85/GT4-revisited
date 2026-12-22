@@ -289,6 +289,9 @@ public:
     // The next sync(seconds) a script asks for lasts until `over` gives true too (asked once a picture once its time is up,
     // and before).
     void hold_next_sync(std::function<bool()> over) { sync_hold_ = std::move(over); }
+    // The streams the scripts start wait while `token` lives (the last one asked for is kept); release_stream() starts it.
+    void hold_streams(const std::shared_ptr<void>& token) { stream_hold_ = token, held_stream_.reset(); }
+    void release_stream();
     // then: called once the page's onInitialize has returned (a page opened after it runs its own then).
     void open_page(const std::shared_ptr<LiveWidget>& page, bool replace, std::function<void()> then = {});
     void open_pages(std::vector<std::weak_ptr<LiveWidget>> pages, size_t at, bool replace);
@@ -422,6 +425,8 @@ private:
     std::vector<std::string> page_music_; // the opened pages' music, not asked for yet (step_page_music)
     u64 watchers_turn_ = ~u64(0); // the frame whose loop turn has stepped the watchers
     std::deque<std::string> log_;
+    std::weak_ptr<void> stream_hold_;
+    std::optional<SoundCall> held_stream_;
     std::vector<SoundCall> sounds_;
     u64 frame_ = 0, last_input_frame_ = 0, motion_frame_ = 0;
     bool key_repeated_ = false;

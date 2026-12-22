@@ -20,8 +20,6 @@ namespace {
 
 constexpr const char* kExtra = "prize_roulette";
 constexpr int kLoadPictures = 20 * 60; // the longest its cars are waited for
-constexpr int kRevealPictures = 120;    // the camera's way to the face's own view
-constexpr int kDarkPictures = 30, kLightPictures = 40; // of those: the car still black, then lighting up (Gran Turismo 3's about as long)
 
 const db::ModEventSeries* roulette_series(GameNatives& n, const std::string& item) {
     if (!n.db().db) return nullptr;
@@ -62,6 +60,15 @@ std::shared_ptr<PrizeRoulette> draw(GameNatives& n, Runtime& rt, const db::ModEv
     return r;
 }
 
+// How much of its way the light has gone after a part `t` of its time: at one speed at first, then slowing evenly.
+float turn_part(float t) {
+    constexpr float kEven = 0.3f, kLast = 0.15f; // the part at full speed; the speed it stops from
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float s = std::max(t - kEven, 0.0f);
+    auto way = [](float even, float slow) { return even + slow - slow * slow * (1 - kLast) / (2 * (1 - kEven)); };
+    return way(std::min(t, kEven), s) / way(kEven, 1 - kEven);
+}
+
 } // namespace
 
 PrizeRoulette::PrizeRoulette() : Object("PrizeRoulette") {}
@@ -72,6 +79,17 @@ void PrizeRoulette::step() {
         over = ++waited_ > kLoadPictures;
         return;
     }
+    // The wheel's own steps, with the times and the travel of ours (kRevealAt).
+    if (wheel.state == 2) {
+        ++turned_;
+        const float n = float(wheel.n), travel = float(wheel.target) + 0.5f + n * std::ceil(8 / n);
+        wheel.pos = gt3r::ee::F(std::fmod(travel * turn_part(float(turned_) / kTurnPictures), n));
+        wheel.speed = gt3r::ee::F(0.0f), wheel.timer = 2;
+        if (turned_ >= kTurnPictures) wheel.roll = 0, wheel.state = 3;
+    }
+    // (The camera takes some four seconds to come down over the cars: it has most of them behind it.)
+    if (wheel.state == 0)
+        for (int i = 0; i < kCameraAhead; ++i) wheel.step(), wheel.timer = kHoldPictures + 1;
     wheel.step();
     if (wheel.state >= 5) over = ++revealed_ >= kRevealPictures;
 }
@@ -81,7 +99,7 @@ float PrizeRoulette::blend() const {
     return t * t * (3 - 2 * t);
 }
 
-float PrizeRoulette::shade() const { return std::clamp(float(revealed_ - kDarkPictures) / kLightPictures, 0.0f, 1.0f); }
+float PrizeRoulette::shade() const { return std::clamp(float(revealed_) / kLightPictures, 0.0f, 1.0f); }
 
 std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face) {
     const auto it = face.extras.find(kExtra);
@@ -136,11 +154,16 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
                 if (const auto face = vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace").as<LiveWidget>()) {
                     face->extras[kExtra] = std::make_shared<script::Variable>(object_value(roulette));
                     std::weak_ptr<LiveWidget> weak = face;
-                    r->hold_next_sync([r, roulette, weak, last = r->frame(), start = r->frame()]() mutable {
+                    // Its music waits for its cars.
+                    std::shared_ptr<void> quiet = std::make_shared<int>(0);
+                    r->hold_streams(quiet);
+                    r->hold_next_sync([r, roulette, weak, quiet, last = r->frame(), start = r->frame()]() mutable {
+                        if (quiet && (roulette->ready || roulette->over)) r->release_stream(), quiet.reset();
                         for (; last < r->frame(); ++last)
                             if (roulette->drawn) roulette->step();
                         // (No drawer in the first second: nobody sees it.)
                         if (!roulette->over && (roulette->drawn || r->frame() - start < 60)) return false;
+                        if (quiet) r->release_stream(), quiet.reset();
                         // (Drawn, it stays until the script shows its car: the drawer hands it over then.)
                         if (const auto w = weak.lock(); w && !roulette->pose) w->extras.erase(kExtra);
                         return true;

@@ -47,8 +47,20 @@ struct PrizeRoulette : Object {
     // Where the car then stands, kept over the script's own placing of it (it would bring it in from beside the camera).
     std::optional<CarMotion> pose;
 
+    // The page's music ("getacar", the same recording in both games) sets the pace, from the first picture with the cars: a
+    // drum roll of 3.5 seconds, the brass running up, its chord at 4.75. The light stops within the roll, the car won is
+    // alone and lights up as the roll ends, and the camera is there with the chord. (Gran Turismo 3's own times do so with
+    // one car only; with several its light still goes round over the brass.)
+    static constexpr int kHoldPictures = 20;     // the light rests on the first car
+    static constexpr int kCameraAhead = 210;     // of the camera's opening, the pictures not shown
+    static constexpr int kTurnPictures = 148;    // it goes round, and stops on the car won
+    static constexpr int kRevealAt = 210;        // the end of the drum roll (the others' 41 pictures of fading before it)
+    static constexpr int kRevealPictures = 75;   // the camera's way to the face's own view: to the chord
+    static constexpr int kLightPictures = 36;    // of those, the car lighting up
+
 private:
     int waited_ = 0;   // pictures without its cars
+    int turned_ = 0;   // pictures of the light going round
     int revealed_ = 0; // pictures since the others went
 };
 

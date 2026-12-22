@@ -559,8 +559,16 @@ TEST(prize_roulette_stops_on_the_car_won) {
             CHECK(!r.over && r.wheel.state == 0); // (its cars are still loading)
             r.ready = true;
             int pictures = 0;
-            while (!r.over && pictures < 2000) r.step(), ++pictures;
-            CHECK(r.over && r.wheel.shown() == won && r.blend() == 1 && r.shade() == 1 && pictures > 450 && pictures < 700);
+            int landed = 0, revealed = 0;
+            while (!r.over && pictures < 2000) {
+                r.step(), ++pictures;
+                if (r.wheel.state < 5 && r.wheel.shown() != won) landed = pictures + 1;
+                if (!revealed && r.revealing()) revealed = pictures;
+            }
+            // With its music, whatever the cars and the one won: stopped within the drum roll, revealed as it ends.
+            std::printf("  %d cars, %d won: the light there at %d, alone at %d, over at %d\n", count, won + 1, landed, revealed, pictures);
+            CHECK(landed < 165 && std::abs(revealed - menu::PrizeRoulette::kRevealAt) <= 1);
+            CHECK(r.over && r.wheel.shown() == won && r.blend() == 1 && r.shade() == 1 && pictures < 300);
         }
 }
 
