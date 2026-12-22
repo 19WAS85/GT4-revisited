@@ -5,12 +5,13 @@
 // pad, as GT3 Revisited's own screens do.
 
 #include "app/screen_touch_overlay.h"
+#include "app/shader_wait.h"
 #include "app/ui.h"
 #include "audio/audio_engine.h"
 #include "base/config.h"
 #include "gt4r/app/benchmark.h"
 #include "gt4r/app/performance_hint.h"
-#include "gt4r/app/pipeline_warm.h"
+#include "gt4r/app/touch_top.h"
 #include "gt4r/video/video_recorder.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/audio/your_music.h"
@@ -31,6 +32,7 @@
 #include "render/gamma_pass.h"
 #include "render/gpu_context.h"
 #include "scene/model.h"
+#include "vfs/pcsx2_relister.h"
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL.h>
@@ -71,9 +73,8 @@ public:
     // narrower than 4:3, down to 1:1, the view keeping 4:3's width of the scene and the display's parts at the screen's corners.
     // Else the game's picture is never narrower than 4:3 (the menus' pages: bars above and below).
     virtual bool view_fills_narrow() const { return false; }
-    // A race's display under the menu layout's touch buttons (its pause, its replays): L1, SEL, START and R1 in one row at the top's
-    // middle, clear of the display's place and best lap at the corners (a place the player gave them in [touch] stays theirs).
-    virtual bool touch_top_row() const { return false; }
+    // Position the menu pad's shoulder buttons, Select and Start around this screen's display.
+    virtual TouchTop touch_top(const gt3r::TouchControls&) const { return {}; }
     // Read from every controller and the keyboard, whatever player 1's are: pages that choose the controllers.
     virtual bool menu_input_any_device() const { return false; }
     // A file dropped on the window that this screen takes itself (it gets the event); else a .zip is a mod to install and
@@ -207,6 +208,10 @@ public:
 
     // Where the saved games, the replays and the photos are: [saves] folder, by default the data folder; ends with a separator.
     std::string save_dir() const;
+    // Where the open disc's are: that folder, but for a disc whose games would stand in another's place (Gran Turismo 4 Spec II
+    // has the online public test's product code): a folder of its own in it.
+    std::string games_dir() const;
+    void show_disc_notice();
     bool save_dir_chosen() const;
     // Another folder (empty: the data folder again): what the new one does not have of the saves is copied there first. An error
     // for the player, empty when it is done.
@@ -218,6 +223,8 @@ public:
     // The mods folder read again; a mod switched on or off for this disc.
     void rescan_mods();
     void set_mod_enabled(const std::string& id, bool on);
+    // The active mods' shader passes to the 3D renderer (the engine's render/mod_shaders.h), after the mods change.
+    void apply_mod_shaders();
     // Counts those: the running menus add the mods' cars installed since they last looked (menu::refresh_mod_cars).
     u32 mods_generation() const { return mods_generation_; }
 
@@ -227,10 +234,10 @@ public:
     SDL_Window* window() { return window_; }
     bool touch_ui() const { return touch_ui_; } // phones and tablets: a touch screen, the on-screen controls
     // The on-screen controls' settings ([touch], input/touch_controls.h), applied at once and kept in config.ini.
-    const gt3r::TouchConfig& touch_config() { return touch_.controls().config(); }
+    gt3r::TouchConfig touch_config() const { return gt3r::TouchConfig::load(config_); }
     void set_touch_config(const gt3r::TouchConfig& c) {
-        touch_.controls().configure(c);
-        touch_.save(config_);
+        c.save(config_);
+        touch_.controls().configure(place_touch_top(c, touch_top_));
         save_config();
     }
     // The on-screen controls showing now (UI units of the game's picture, the bars beside it outside 0..width); none when hidden.
@@ -406,6 +413,7 @@ private:
 
     settings::Video video_;
     bool mods_squeezed_ = false; // (use_texture_packs)
+    gt3r::Pcsx2Relister pcsx2_relister_; // (registered PCSX2 packs listed again after a scan of the mods)
     settings::Gpu video_started_ = settings::Gpu::Automatic;
     Sound sound_settings_;
     settings::RunMode run_;
@@ -431,11 +439,10 @@ private:
     // Phones and tablets (and GT4R_TOUCH=1 on a computer, for pictures): the on-screen controls, the display's cutout.
     bool touch_ui_ = false;
     gt3r::TouchOverlay touch_;
-    bool touch_top_row_ = false;
+    TouchTop touch_top_;
     bool touch_camera_ = false; // (touch_camera)
     bool touch_look_back_ = false; // (touch_look_back)
     std::optional<std::array<float, 2>> touch_look_; // (touch_look)
-    void place_touch_top(bool row); // the menu layout's top buttons at the sides (the game's menus) or in a row (races)
     gt3r::UiRect back_button_{};          // the page's "< Back" as last drawn (set_back_button), empty when none
     std::optional<gt3r::platform::DisplayInsets> display_insets_;
     int insets_retry_ = 0;
@@ -444,7 +451,6 @@ private:
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr; // the 3D device's when there is one
     std::unique_ptr<gt3r::render::GpuContext> gpu_;
-    PipelineWarmer gt4_pipelines_; // GT4's pipelines the engine's warm-up leaves out (stopped before gpu_ goes)
     std::unique_ptr<Ui> ui_;
     std::unique_ptr<gt3r::InputManager> input_;
     std::unique_ptr<gt3r::AudioEngine> audio_;
@@ -462,6 +468,8 @@ private:
     gt3r::IniDocument config_;
     std::string data_dir_, config_path_;
     MenuInput menu_;
+    gt3r::ShaderWait shader_wait_;         // holds the game as it opens until its 3D pipelines are built
+    void screen_event(const SDL_Event& e); // to the screen on top, or the page that holds it (UI units)
     std::vector<std::unique_ptr<Screen>> screens_, pending_;
     SDL_Texture* parting_ = nullptr; // fade_out_picture's
     float parting_seconds_ = 0, parting_left_ = 0;

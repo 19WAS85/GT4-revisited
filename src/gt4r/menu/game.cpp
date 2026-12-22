@@ -141,7 +141,7 @@ std::string GameState::option_text(const std::string& name) const {
     return b;
 }
 
-GameState::Unit velocity_unit_of(const std::string& u) { return u == "MPH" ? GameState::Unit{0.621371f, "mph"} : GameState::Unit{1.0f, "km/h"}; }
+GameState::Unit velocity_unit_of(const std::string& u) { return u == "MPH" ? GameState::Unit{std::bit_cast<float>(u32(0x3F1F136A)), "mph"} : GameState::Unit{1.0f, "km/h"}; }
 
 GameState::Unit power_unit_of(const std::string& u) {
     // The factors as the program's conversions load them (0x4729A0's table at 0x6AD460: 0x4729D0 for HP and BHP, 0x4729E8
@@ -325,6 +325,7 @@ void GameState::new_game() {
     money = 0, username.clear(), password.clear(), last_entry_name.clear();
     score = 0, total_prize_money = 0, total_prize_cars = 0, rank_counts = {}, aspec_distance = 0, bspec_distance = 0, bspec_book = {};
     withdrawn = 0, withdrawn_gt4p = 0, met_type = 0;
+    withdrawn_gt4 = 0, account.clear();
     today = kFirstDay, diary.clear();
     garage.clear(), riding_car = -1, garage_key = 0, garage_serial = 0, garage_kept = {};
     race_units.fill(0x0000FFF0u); // type none, the three results none, score 0
@@ -341,7 +342,7 @@ void GameState::new_game() {
     suspended_racecode.clear(), suspended = 0, suspended_session = 0;
     championship_rest.assign(0x88 - 0x22, 0);
     saved_menu_depth = -1, saved_menu_stack.assign(0x100, 0);
-    saved_image.clear();
+    saved_image.clear(), release_image.clear();
 }
 
 void GameState::put_day(const DayEvent& e) {

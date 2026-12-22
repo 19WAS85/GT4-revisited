@@ -89,6 +89,10 @@ void DriveCamera::step(const CarState& car, float h) {
     const float ep = wrap(car_pitch(car) - pitch_);
     pitch_rate_ += (20.0f * ep - 10.0f * pitch_rate_) * h;
     pitch_ = wrap(pitch_ + pitch_rate_ * h);
+    if (car.follow_given) { // (the simulation's own follower: the online public test's program, Spec II's)
+        heading_ = wrap(car_heading(car) - car.follow_heading), pitch_ = wrap(car_pitch(car) - car.follow_pitch);
+        heading_rate_ = heading_accel_ = pitch_rate_ = 0;
+    }
 
     // The in-car view's nod: three times the body's pitch against the road under it (the line
     // from the rear wheels' contacts to the front ones'), at most 3.5 degrees of it, on a spring
@@ -263,7 +267,7 @@ ViewPose DriveCamera::pose(const CarState& car, const Mat4& body, std::span<cons
         p.fov = m.zoom > 0.1f && std::isfinite(m.zoom) ? 2 * std::atan(1.0f / m.zoom) : kOnBoardAngle;
     }
     p.view = view_of(p.eye, right, up, ahead);
-    p.body_hidden = (m.flags & 2) == 0;
+    p.body_hidden = (m.flags & 2) == 0 || (spec_ii_ && look_back && mount >= kSpecBonnet);
     return p;
 }
 

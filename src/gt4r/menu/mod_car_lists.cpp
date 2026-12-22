@@ -147,8 +147,12 @@ void add_mod_makers_to_nations(GameNatives& n) {
             }
     const std::shared_ptr<Module> nations = vm.lookup("GTmodeProject::NationData").as<Module>();
     const std::shared_ptr<Module> dealers = vm.lookup("GTmodeProject::DealerData").as<Module>();
+    const std::shared_ptr<Module> extra = vm.lookup("GTmodeProject::DealerRoot::ExtraDealerInfo").as<Module>();
     if (!nations) return;
     for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
+        // (Spec II's dealer page draws one of the maker's brochure pictures by their number: a mod maker has none. Its module
+        // can load after the countries'.)
+        if (extra && !extra->find(m.key + "_bgnum")) extra->define(m.key + "_bgnum", Value::integer(0));
         if (nations->find(m.key)) continue;
         std::string nation;
         for (const auto& [name, v] : nations->members)

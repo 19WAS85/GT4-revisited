@@ -5,6 +5,7 @@
 // is nearest the player's car's, shifted by the opponents' level. Its steps are here one by one so that
 // tools/gt4diff can run each beside the program's.
 
+#include "gt4r/base/program_random.h"
 #include "gt4r/base/types.h"
 #include "sim/exact/car_record.h"
 
@@ -13,8 +14,6 @@
 #include <vector>
 
 namespace gt4r::menu {
-
-struct ProgramRandom;
 
 namespace opponents {
 
@@ -66,6 +65,7 @@ struct PickInput {
     F player_score;
     std::vector<std::string> list;
     F offset, range;
+    bool any_category = false; // every car counts as category 0 (Spec II's toggleMultiCategoryAI: 0x308578 answers 0)
     int count = 5;
     bool dirt = false;
     std::function<bool(const std::string&, int& category)> category;  // false: no such car

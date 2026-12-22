@@ -105,11 +105,13 @@ bool DiveDirector::load(ByteSpan program, u32 load_address) {
     // Japan's program (SCPS-17001) has these tables 0x8AA0 (the shares) and 0x8AA8 (the tints and hues) bytes earlier
     // (0x618608, 0x619C58, 0x619E50, where its routines address them), the Simplified Chinese release's (SCCS-60002) 0x2D40 and 0x2C58 bytes later
     // (0x623DE8, 0x625358, 0x625550), the Traditional Chinese release's (SCAJ-30007) 0x80 bytes before Japan's; Europe's are at v1.01's places.
+    // The online public test's (SCUS-97436) are 0x41948 (the shares) and 0x41480 (the tints and hues) bytes later (0x6629F0, 0x663B80, 0x663D78).
     const std::optional<sim::Release> release = sim::release_of(program, load_address);
     const u32 before_japan = sim::traditional_chinese_build(program, load_address) ? 0x80 : 0;
     auto f = [&](u32 at) {
         if (release == sim::Release::Japan) at -= (at >= 0x622700 ? 0x8AA8 : 0x8AA0) + before_japan;
         else if (release == sim::Release::SimplifiedChinese) at += at >= 0x622700 ? 0x2C58 : 0x2D40;
+        else if (release == sim::Release::OnlineTest) at += at >= 0x622700 ? 0x41480 : 0x41948;
         float v = 0;
         if (at >= load_address && at - load_address + 4 <= program.size()) std::memcpy(&v, program.data() + (at - load_address), 4);
         else v = NAN;

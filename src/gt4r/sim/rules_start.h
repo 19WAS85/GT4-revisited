@@ -56,6 +56,7 @@ struct StartTables {
     u8 fuel_less = 0;  // 0x620E24: liters a race's fuel starts below the tank
     F motor_scale;     // 0x8438DC: layout 7's motors' store's capacity (MotorTables::capacity, which 0x355978 makes at the car's conversion)
     u32 steer_mode = 0; // 0x845BF0 (0x3F7C80): 2 puts the steer angle in the wheel's offset (wheel + 0x1C)
+    bool online_test = false; // SCUS-97436's pose (0x2269F0): the center of gravity's height over the ground along the world's up
 };
 StartTables start_tables(const Program& program);
 
@@ -63,6 +64,7 @@ StartTables start_tables(const Program& program);
 // place or speed of its own, the rule block's +0x6C (s16, metres from the start line, negative before it)
 // is the last place's distance, +0x6F (metres) the gap between places and +0x6E the speed (km/h). The
 // car at grid place `place` of `count` starts at offset + (count - place - 1) x spacing.
+// The online public test's (0x208680) puts the player's car at the offset whatever its place: `count` its place + 1.
 int rolling_start_distance(int offset, int spacing, int count, int place);
 
 // 0x36BF68: the gear for a start at v (m/s): reverse for v < 0; first for a one-speed gearbox (kind 3)

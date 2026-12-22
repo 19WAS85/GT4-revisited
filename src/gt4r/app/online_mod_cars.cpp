@@ -11,8 +11,21 @@
 #include "base/sha256.h"
 
 #include <map>
+#include <memory>
 
 namespace gt4r {
+
+namespace {
+std::map<std::string, std::string>& unshared() {
+    static std::map<std::string, std::string> m; // by label: why
+    return m;
+}
+} // namespace
+
+std::string online_unshared(const std::string& label) {
+    const auto it = unshared().find(label);
+    return it == unshared().end() ? std::string() : it->second;
+}
 
 void online_mod_cars(App& app, net::Lobby& l) {
     App* a = &app;
@@ -25,20 +38,25 @@ void online_mod_cars(App& app, net::Lobby& l) {
                 c.package.clear(), c.package_size = 0, c.donor.clear();
                 return;
             }
-            static std::map<std::string, std::pair<std::string, u32>> made; // a car's file -> its package's hash and size
+            struct Made {
+                std::string hash;
+                std::shared_ptr<const Bytes> blob;
+                u32 offered = 0; // the lobby's session it was offered to (Lobby::sessions)
+            };
+            static std::map<std::string, Made> made; // a car's file -> its package
             auto it = made.find(def->file);
             if (it == made.end()) {
                 std::string why;
-                const std::optional<Bytes> blob = net::build_package(*sdb, c.label, &why);
-                if (!blob) {
-                    LOG_WARN("Online: mod car %s: no package: %s", c.label.c_str(), why.c_str());
-                    return;
-                }
-                const std::string hash = gt3r::sha256_hex(*blob);
-                l.session().offer_package(hash, *blob);
-                it = made.emplace(def->file, std::pair{hash, u32(blob->size())}).first;
+                std::optional<Bytes> blob = net::build_package(*sdb, c.label, &why);
+                if (!blob) LOG_WARN("Online: mod car %s: no package: %s", c.label.c_str(), why.c_str());
+                unshared()[c.label] = blob ? std::string() : why.empty() ? std::string("no package") : why;
+                Made m;
+                if (blob) m.hash = gt3r::sha256_hex(*blob), m.blob = std::make_shared<const Bytes>(std::move(*blob));
+                it = made.emplace(def->file, std::move(m)).first;
             }
-            c.package = it->second.first, c.package_size = it->second.second, c.donor = def->donor;
+            if (Made& m = it->second; m.blob && m.offered != l.sessions()) // (each session: one closed forgets its offers)
+                l.session().offer_package(m.hash, *m.blob), m.offered = l.sessions();
+            c.package = it->second.hash, c.package_size = it->second.blob ? u32(it->second.blob->size()) : 0, c.donor = def->donor; // (no package: its donor alone)
         };
     if (!l.wants_package)
         l.wants_package = [a](const net::CarChoice& c) {
@@ -54,7 +72,7 @@ void online_mod_cars(App& app, net::Lobby& l) {
             const std::optional<gt3r::game::ModPackage> p = gt3r::game::parse_mod_package(blob, &why);
             if (!p || !net::validate_package(*p, *sdb, c.label, &why)) {
                 LOG_WARN("Online: %s's package for %s refused: %s", from.c_str(), c.label.c_str(), why.c_str());
-                return "its files were refused: " + why;
+                return "car mod rejected (" + why + ")";
             }
             std::string name = c.label;
             if (const std::optional<db::ModCarDef> d = [&]() -> std::optional<db::ModCarDef> {
@@ -65,7 +83,7 @@ void online_mod_cars(App& app, net::Lobby& l) {
                 }())
                 name = d->name;
             const std::optional<std::string> dir = gt3r::game::install_mod_package(*p, hash, a->mods_dir(), name, from, &why);
-            if (!dir) return "its files were not written: " + why;
+            if (!dir) return "could not save the car mod (" + why + ")";
             LOG_INFO("Online: %s's car %s installed in %s", from.c_str(), c.label.c_str(), dir->c_str());
             a->rescan_mods();
             online_setup(*a); // (the builder of the database read again)

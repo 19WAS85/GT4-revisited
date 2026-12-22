@@ -2,6 +2,7 @@
 // replaces, with the disc's own files.
 
 #include "test_framework.h"
+#include "vfs/vfs.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -155,6 +156,18 @@ TEST(settings_mod_squeezed_for_16_9) {
     for (int k = 0; k < 40; ++k) big_mixed.insert(big_mixed.end(), larger.begin(), larger.end());
     big_mixed.insert(big_mixed.end(), squeezed.begin(), squeezed.end());
     CHECK(!settings::squeezed_for_16_9(big_mixed)); // (20 of 1220)
+    // A registered pack's answer is kept in its mod's folder with its list: the pictures are read again only for another list.
+    gt3r::ModInfo mod;
+    mod.root = (dir / "mod").string();
+    std::filesystem::create_directories(dir / "mod");
+    mod.pcsx2_folder = (dir / "pack").string();
+    mod.pcsx2_pictures = squeezed;
+    CHECK(settings::mod_squeezed_for_16_9(mod));
+    CHECK(gt3r::host_path_exists(mod.root + "/" + settings::kSqueezedFile));
+    for (const auto& [name, path] : squeezed) std::filesystem::remove(path);
+    CHECK(settings::mod_squeezed_for_16_9(mod)); // (kept)
+    mod.pcsx2_pictures = larger;
+    CHECK(!settings::mod_squeezed_for_16_9(mod));
     std::filesystem::remove_all(dir);
 
     // Widening, a squeezed picture is drawn 4/3 wider about its middle (a text line's glyphs about the line's anchor); one a

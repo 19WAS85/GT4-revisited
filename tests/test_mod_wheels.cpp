@@ -4,11 +4,13 @@
 // cannot draw, or with a disc wheel's label, does not load.
 
 #include "test_framework.h"
+#include "title_page.h"
 #include "menu_run_flow.h"
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_wheels.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/game_network.h"
 #include "gt4r/menu/runtime.h"
 
 #include "base/file.h"
@@ -95,7 +97,8 @@ TEST(disc_mod_wheels_stock) {
     if (rt.current_page() && rt.current_page()->name == "MovieRoot") rt.key(menu::Key::Start), rt.settle();
     CHECK(rt.finished() && rt.advance());
     rt.settle();
-    rt.key(menu::Key::Down), rt.settle(), rt.key(menu::Key::Accept), rt.settle();
+    CHECK(test::title_item(rt, "GTmode"));
+    rt.key(menu::Key::Accept), rt.settle();
     CHECK(rt.finished() && rt.wanted_project() == "gtmode" && rt.advance());
     rt.settle();
     menu::Database& d = menu::natives_of(rt)->db();
@@ -117,14 +120,19 @@ TEST(disc_mod_wheels_stock) {
     const script::Value used = rt.vm().lookup("GTmodeProject::WheelData::used00_carlist");
     CHECK(used.items() && std::none_of(used.items()->begin(), used.items()->end(), [](const script::Value& v) { return v.as_string() == "acra0001_stock"; }));
     const std::string named = rt.translate(rt.vm().lookup("GTmodeProject::WheelShopRoot"), "WheelName", "acra0001_stock");
-    CHECK(named == "Acura CL 3.2 Type-S `01");
+    CHECK(named == (test::spec_ii(*disc) ? "Acura CL 3.2 Type-S '01" : "Acura CL 3.2 Type-S `01"));
     const std::shared_ptr<menu::LiveWidget> page = rt.vm().lookup("GTmodeProject::WheelMakerRoot").as<menu::LiveWidget>();
     const std::shared_ptr<menu::LiveWidget> pane = page ? page->child("Pane") : nullptr;
     const std::shared_ptr<menu::LiveWidget> space = pane && pane->child("clip") ? pane->child("clip")->child("space") : nullptr;
     CHECK(pane && pane->is("ScrollWindow") && space && space->child("acura") && space->child("yokohama") && space->child("used"));
     if (space && space->child("acura") && space->child("used")) {
         const std::optional<menu::Rect> a = space->child("acura")->data.rect("geometry"), u = space->child("used")->data.rect("geometry");
-        CHECK(a && a->x == 0 && a->y == 198 && u && u->y == 264); // (the fourth row; the bar under it)
+        // (the fourth row; the bar under it, in Spec II the second of two, 33 below the driven car's maker's)
+        CHECK(a && a->x == 0 && a->y == 198 && u && u->y == (test::spec_ii(*disc) ? 297 : 264));
+        if (const std::shared_ptr<menu::LiveWidget> maker = space->child("maker")) {
+            const std::optional<menu::Rect> m = maker->data.rect("geometry");
+            CHECK(test::spec_ii(*disc) && m && m->y == 264);
+        } else CHECK(!test::spec_ii(*disc));
     }
 
     // Taken out again: the definition and the mod folder go.
@@ -148,19 +156,42 @@ TEST(disc_mod_wheels_shop) {
     CHECK(f.page() == "GTAutoRoot" && f.focus_on("Wheel"));
     f.press({menu::Key::Accept, menu::Key::Accept});
     CHECK(f.page() == "WheelMakerRoot");
+    // A scroll window puts the makers below clip/space. The page still addresses its buttons directly through Pane.
+    const auto pane_button = [&](const std::string& key) {
+        return f.rt->vm().lookup("GTmodeProject::WheelMakerRoot::Pane::" + key).as<menu::LiveWidget>();
+    };
+    CHECK(pane_button("bridgestone") != nullptr);
+    if (test::spec_ii(*disc)) {
+        const auto maker = pane_button("maker");
+        const auto label = maker ? maker->child("label") : nullptr;
+        const std::string text = label ? label->data.text("text") : std::string();
+        CHECK(!text.empty() && text.find("%s") == std::string::npos);
+    }
     // Down from the disc's last row of makers (its left button): Acura's button (the page scrolls to it).
     CHECK(f.focus_on("rays"));
     f.press({menu::Key::Down});
     std::printf("  below rays: %s\n", f.focus().c_str());
     CHECK(f.focus() == "acura");
+    // The new maker's name stays on its button after layout. Its hint belongs to the new maker too.
+    const auto button = f.rt->focused();
+    if (button) {
+        const auto label = button->child("label");
+        const auto rect = label ? label->data.rect("geometry") : std::nullopt;
+        CHECK(rect && rect->x == 12 && rect->y == 17 && rect->w == 154 && rect->h == 24);
+        CHECK(label && label->data.text("text") == "Acura");
+        CHECK(button->data.text("tooltip_text") == "Acura" && button->data.text("tooltip_key").empty());
+    }
     f.press({menu::Key::Accept});
     CHECK(f.page() == "WheelShopRoot");
     std::printf("  acura's first wheel: %s %s\n", f.focus().c_str(), f.text_of("Name").c_str());
-    CHECK(f.text_of("Name") == "Acura CL 3.2 Type-S `01");
+    CHECK(f.text_of("Name") == (test::spec_ii(*disc) ? "Acura CL 3.2 Type-S '01" : "Acura CL 3.2 Type-S `01"));
     const s64 money = f.rt->game().money;
     f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept});
     menu::Database& d = menu::natives_of(*f.rt)->db();
     const s64 fitted = f.rt->game().garage[0].record->wheel(0);
     CHECK(f.rt->game().money == money - 500 && fitted != -1 && d.label(u64(fitted)) == "acra0001_stock");
+    // The lobby's picker and card must preview the same rim as the shop.
+    const auto garage = menu::garage_choices(*f.rt);
+    CHECK(!garage.empty() && garage[0].slot == 0 && garage[0].wheel == "acra0001_stock");
     CHECK(f.clean());
 }

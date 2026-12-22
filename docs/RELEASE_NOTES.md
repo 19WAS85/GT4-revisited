@@ -1,3 +1,48 @@
+# GT4 Revisited 0.3.0
+
+GT4 Revisited now supports the US Online Public Test and **Gran Turismo 4 Spec II 1.10**, created by TheAdmiester and the Spec II Mod contributors. You can also suspend a race, try custom shaders and fill an online grid with CPU drivers.
+
+**Playing online?** Everyone in the lobby needs to update. Version 0.3 can’t race with 0.2 clients.
+
+## Playing Spec II
+
+Apply the [Spec II 1.10 patch to your own Online Public Test image](PLAYING.md#gran-turismo-4-spec-ii). Neither the patch nor the disc image is included. The two games share a disc ID, so GT4 Revisited keeps Spec II saves, options, replays and photos in a separate `spec-ii/` folder.
+
+On the GT Mode map, Select opens the Spec II Quick Menu. Use the **GT4R menu** button to return to the Revisited home screen.
+
+Please report issues with this adaptation to [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited/issues). We maintain the adaptation independently of the original Spec II team.
+
+## Racing and saves
+
+- Suspend a single-player GT4 race and resume it later in the same build. Your career save carries over separately. Thanks to @aozerbe (#739).
+- On a touchscreen, tap **Resume** or **Delete** on the suspended race screen (#749).
+- Quick races and custom events can run without opponents (#729).
+- The disc screen identifies more regional releases and flags untested images. See the [tested discs](https://github.com/matt-pulsipher/GT4-revisited#discs) and [player guide](PLAYING.md).
+- The game can read more original replays and best laps from PS2 saves.
+
+## Custom shaders and mods
+
+- Use shader mods to adjust colors, sharpen the picture or add glow. Effects appear in races, mirrors, replays, 3D menus, photos and exported videos. The HUD and 2D menus stay unchanged.
+- The same GLSL files work on every platform. If a shader fails to compile, the mod’s page explains why. See the [shader guide and examples](https://github.com/matt-pulsipher/GT3-revisited/blob/v0.10.0/docs/MODDING.md#shader-mods).
+- Registered PCSX2 texture packs refresh in the background after the first scan (#737, #379).
+- Mod courses can use custom AI lines. Thanks to @MrGarapablo (#687).
+
+## Online battle
+
+- Join local lobbies from the connection screen. Hosts can use **Manage CPU cars** to fill the grid with up to six cars total, depending on the course. Pick each CPU driver’s car, color and skill level.
+- Hosts can restrict tires, tuning and eligible cars. Players can see why a car is ineligible before they ready up.
+- Choose liveries on the Arcade color page and share them in a lobby. If you decline a livery download, you’ll see the base paint. The mod download prompt also names the mod and explains what happens if you skip it.
+- Online races send more precise car motion data. Use the same game version on every device, including for direct connections.
+
+## Graphics and diagnostics
+
+- The **Building shaders** screen shows when the game prepares graphics pipelines for menus and races.
+- Song titles can use system fonts for missing characters (#738).
+- Replay benchmarking and the profiler help track down slow frames. Thanks to @aozerbe (#740), who also added the roof mount for custom cameras (#741).
+- Rim highlights stay within range in races, and mod wheels can supply race and blur textures. Thanks to @gtpdz (#731, #732).
+- Full lighting limits motion blur to race and replay cameras. Thanks to @Alexun78 (#707).
+- The log and `--version` identify the game and engine builds. Include the log when reporting a problem.
+
 # GT4 Revisited 0.2.2
 
 Replay scrubbing and video export, a clutch pedal and H-pattern shifter, optional modern lighting with ray tracing, a benchmark that picks the graphics settings for your device, events in every hall, a package for the Steam Frame, faster races and menus, and many fixes, on GT3 Revisited 0.9.7's engine. How to start: [PLAYING.md](PLAYING.md).

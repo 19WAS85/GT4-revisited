@@ -29,6 +29,7 @@ net::RaceRules rules_from_options(const GameState& g);
 struct GarageChoice {
     int slot = -1;
     net::CarChoice choice;
+    std::string wheel; // the fitted rim for local previews, resolved from the active sheet already in choice
 };
 std::vector<GarageChoice> garage_choices(Runtime& rt);
 // The player's steering aids from the game's options (the aid's kind, active steering) on `c`.

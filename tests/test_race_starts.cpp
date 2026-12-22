@@ -243,6 +243,23 @@ TEST(race_photo_drive_start) {
     CHECK(flow.lap_ms(0) == race::clock_ms(flow.clock())); // (the first lap from the clock's start)
 }
 
+// The online public test's free practice on a course without pits: everybody rolls in, the player where the free run's run-up starts.
+TEST(race_free_practice_without_pits) {
+    race::CourseStart s;
+    const auto at = [&](size_t cars) {
+        std::vector<int> d;
+        for (const race::PracticeStart& p : race::practice_starts(s, cars)) d.push_back(int(p.distance_m));
+        return d;
+    };
+    CHECK((at(6) == std::vector<int>{-700, -200, -300, -400, -500, -600})); // no run-up: the player last, at 120 km/h
+    CHECK(race::practice_starts(s, 2)[0].kind == 3 && race::practice_starts(s, 2)[1].kind == 5 && race::practice_starts(s, 2)[1].speed_kmh == 120);
+    s.free_distance_m = 400, s.free_speed_kmh = 80;
+    CHECK((at(6) == std::vector<int>{-400, -300, -200, -100, 0, -500})); // ahead of the player but the last
+    CHECK((at(2) == std::vector<int>{-400, -300}) && race::practice_starts(s, 2)[1].speed_kmh == 80);
+    s.practice_distance_m = 600;
+    CHECK((at(1) == std::vector<int>{-600}));
+}
+
 // A free practice (a championship's Free Qualify): the player's car a pit start (kind 6, vf30 0x3F4F10) stands in its box, the
 // stop line's point 8 less its index (0x46BEC0), facing the box; the others roll from (300 + 200 x their number) m behind the line.
 TEST(race_free_practice_pit_start) {

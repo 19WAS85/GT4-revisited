@@ -43,10 +43,10 @@ matrix, and scale factors for the near and far planes.
 and, for cameras that ask for it, the screen's scale (1 unless set). No call that sets the
 screen's matrix or scale during a race was found, only photo mode's (aspect by its "photo
 aspect" option: the matrix's x is 1 / aspect for aspect >= 1, else its y is the aspect).
-🔎 So how the square frustum of angle A meets the 4:3 or 16:9 picture (which side spans A) is
+🔎 How the square frustum of angle A meets the picture (which side spans A) is
 decided below the camera system and has not been read. The shared engine's convention (the
-angle spans the 4:3 picture's width; a 16:9 picture shows more at the sides) is the working
-assumption for every angle in this file. A picture narrower than 4:3 (ours: fill on a squarer screen) keeps the angle across
+angle spans the 4:3 picture's width; a 16:9 picture shows more at the sides: ✔ below) is used
+for every angle in this file. A picture narrower than 4:3 (ours: fill on a squarer screen) keeps the angle across
 4:3's width and shows more above and below (`ViewPose::fovy(aspect)`).
 GT4's own 16:9 mode (the wide flag 0x6184F0, +0x20 of the display's state at 0x6184D0) is set when the monitor figures'
 width / height (Option +0x30 / +0x34, 425 / 240 for 16:9, 275 / 205 for 4:3) is at least 1.5 (0x4390D0, applied by
@@ -60,9 +60,11 @@ camera (DynamicEnvmapCamera, 0x1D5C00) apply it. So in 16:9 every menu 3D view (
 the garage and the showroom, Gran Turismo mode's map's places) is drawn 3/4 as wide, which a 16:9 TV stretching the
 picture 4/3 across brings back to its shape: the menus show the same view in either mode. Here the menu pages are drawn
 at 4:3 whatever the display, so their 3D is drawn unsqueezed in either mode.
-🔎 No race routine was seen to call the scale (the race's readers of the display's state, RacePS2Base vf109 and
-0x33E520 among them, are not read), so whether the original race's 16:9 shows more at the sides or less above and
-below is not known; ours shows more at the sides.
+✔ The race's own picture in 16:9 (the online public test, a race loaded with the flag set beside the same one without it, the
+in-car view at the same place): what stands in it keeps its height and is drawn about 3/4 as wide, so the race shows more at the sides and
+loses nothing above or below; ours does the same. The lens is set as the race loads: the flag changed during a race moves
+only the race display. 🔎 The routine that sets it was not read; the race's readers of the flag are the same ones on the
+online public test and the US disc.
 
 **Near and far** ✔: the screen (camera manager +0x9C0) starts with near 0.1 m (+0x44) and far 750 m (+0x48) (0x3FB430). A camera
 keeps three factors, +0x1C on the near plane, +0x20 on the far and +0x24 its zoom (0x378F18), set when its angle is set (vf12):
@@ -200,6 +202,10 @@ engine's 30 / 10; the pitch spring is the same 20 / 10.
 
 Looking back: heading + pi and the pitch negated, so the eye goes 6 m ahead of the car and
 looks back at it.
+
+The online public test's follower (0x2063D8) is another: it takes no mean of two accelerations and eases the pitch. On that
+program the view takes the simulation's followed heading and pitch; its gains, and Spec II's: [spec_ii.md](spec_ii.md) "The
+chase view".
 
 ### In-car view (view 0)
 

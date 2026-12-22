@@ -29,10 +29,14 @@ SlotPaths suspend_slot_paths(const std::string& user_data_dir, const std::string
 // Formats a run id as GRTX's 16 lowercase hex characters (zero yields "0000000000000000").
 std::string format_run_id(u64 run_id);
 
+// Older formats can be identified and explicitly deleted from the home screen. Never offer them to a race.
+enum class RunList { Current, IncludeOlder };
+
 struct SuspendedRun {
     SaveKind kind = SaveKind::Manual;
     SlotSource source = SlotSource::Main;
-    CheckpointProbe probe; // structurally valid: identity, context, and resume (with run_id)
+    CheckpointProbe probe; // identity, context, and resume (with run_id)
+    bool older_format() const { return probe.state == gt3r::race::suspend::CheckpointFileState::Invalid; }
 };
 
 class SuspendSaves {
@@ -41,12 +45,12 @@ public:
                  FileOps ops = gt3r::race::suspend::host_file_ops());
 
     const CheckpointStore& store(SaveKind kind) const { return kind == SaveKind::Manual ? manual_ : background_; }
-    // The races that can be offered, newest first: one per non-zero run id (its newest save; manual wins on a tie).
-    std::vector<SuspendedRun> runs() const;
+    // Newest first, manual wins ties. If requested, list older formats last and only in slots with no usable file.
+    std::vector<SuspendedRun> runs(RunList list = RunList::Current) const;
     // Whether the manual slot holds another race than `run_id` (0: any race), which a new manual save would replace.
     bool manual_holds_other(u64 run_id) const;
     // Removes a run's saves (and each slot's backup/temp files). Saves of other runs stay. True when none stayed.
-    bool remove_run(u64 run_id) const;
+    bool remove_run(u64 run_id, RunList list = RunList::Current) const;
     // After a manual save of the run: its older background save goes.
     void remove_background_of(u64 run_id) const;
     // Changes whenever a file of either save does (presence and mtime), without reading checkpoint bytes.

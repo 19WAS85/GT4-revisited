@@ -12,6 +12,7 @@
 #include "gt4r/menu/stage_motion.h"
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/race/car_liveries.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/light_model.h"
 #include "gt4r/sim/equipment.h"
@@ -228,14 +229,15 @@ void MenuCars::start(Car& c) {
         if (model == models_.end()) throw FormatError("no such car in the database");
         const std::string path = "car/menu/" + model->second;
         c.spec = race::read_car_spec(*db, code);
-        const std::vector<u32> paints = race::car_paints(*db, code);
         race::CarVisual::Options o;
         o.reflection_by_draw = true;
         o.frame_alpha = c.per_pixel;
-        const u32 pick = u32(std::max(c.color, 0));
-        o.paint = paints.empty() ? pick : paints[pick % paints.size()];
+        const race::CarPaint cp = race::car_paint(*db, code, u32(std::max(c.color, 0)));
+        o.paint = cp.paint, o.livery = cp.livery, o.computed = cp.computed;
         // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
-        if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
+        std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, cp.index);
+        race::colour_mod_body(b, cp);
+        if (b) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
         render::GpuContext* gpu = app_.gpu();
         c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel]() mutable {
             std::optional<Bytes> file = vfs->read(path);
@@ -483,6 +485,7 @@ const MenuCars::ModelSet* MenuCars::model_set(menu::Project* project, const std:
                         mo.static_env_maps = !set.bones.empty(); // (the mechanic's own reflection picture)
                         gt3r::scene::Model m = mdls::build_model(*f, mo, mdls::Scene{}, path + "#" + std::to_string(i));
                         if (!set.bones.empty()) weigh_reflections(m);
+                        else mdls::soft_draws_write_no_depth(m);
                         // The page sees the face's picture through its alpha: an opaque
                         // primitive's texels are opaque there (the clothes' texture alpha weighs
                         // the reflection passes in the frame, not what shows).
@@ -756,6 +759,8 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     if (!view_) return;
     menu::CarFaceSettings s = menu::car_face_settings(face.data);
     if (s.car_code.empty()) return;
+    // Arcade's color page lists a car's liveries after the paints it shows: its faces are given the page's place.
+    if (project && project->name() == "arcade" && app_.db()) s.car_color = race::pick_of_place(*app_.db(), s.car_code, s.car_color);
     const bool streamed = stream_view(face, s);
     if (s.advanced) {
         load_stage(), step_stage();
@@ -837,9 +842,9 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     // it): its eye, the point looked at, its up and field of view; and its named values: `fade`
     // the opacity of the model sets (not drawn under 0.02), `lift` the car raised on a jack,
     // `shadowOpacity` the car's shadow (0x156F18).
-    float fade = 1, lift = 0, shadow_opacity = -1;
+    float fade = 1, lift = 0, shadow_opacity = -1, motion_time = 0;
     if (om) {
-        const float t = m.clock.time(motion_frame_, om->length(), m.option_loop_start);
+        const float t = motion_time = m.clock.time(motion_frame_, om->length(), m.option_loop_start);
         fade = std::clamp(om->named_at("fade", t, 1.0f), 0.0f, 1.0f);
         lift = std::max(om->named_at("lift", t, 0.0f), 0.0f);
         if (om->named.count("shadowOpacity")) shadow_opacity = std::clamp(om->named_at("shadowOpacity", t, 1.0f), 0.0f, 1.0f);
@@ -890,26 +895,15 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     // ambient 0. (Light 3, all zero, lights nothing. The file's ColorScale is not read by the
     // program.) Light 0 throws the car's shadow: shadowDarkness0 its strength, shadowBlur0 how far
     // its layers spread; bottomShadow is the shadow under the car.
+    // A page's camera motion lights its car too: GT Auto's have a key light to the car's side and a fill from the camera's.
     menu::FaceView lit = v;
+    if (om && !om->lights.empty()) menu::light_by_motion(lit, *om, motion_time);
     float stage_dark = 0, stage_blur = 0;
     race::CarVisual::Shadow stage_shadow;
     render::Vec3 shear{0, 0, 0};
     const bool stage_lights = s.advanced && light_motion_ && !light_motion_->lights.empty();
     if (stage_lights) {
-        for (int i = 0; i < 3; ++i) {
-            const auto it = light_motion_->lights.find(i);
-            menu::FaceLight& L = lit.lights[i];
-            L.on = it != light_motion_->lights.end();
-            if (!L.on) continue;
-            const menu::StageMotion::Light& ml = it->second;
-            for (int k = 0; k < 3; ++k) {
-                L.pos[k] = light_motion_->at(ml.position[size_t(k)], stage_time_);
-                L.amb[k] = light_motion_->at(ml.ambient[size_t(k)], stage_time_);
-                L.dif[k] = light_motion_->at(ml.diffuse[size_t(k)], stage_time_);
-                L.spe[k] = light_motion_->at(ml.specular[size_t(k)], stage_time_);
-            }
-            L.pos[3] = 0;
-        }
+        menu::light_by_motion(lit, *light_motion_, stage_time_);
         for (float& a : lit.world_ambient) a = 0;
         const render::Vec3 l0 = render::normalize({lit.lights[0].pos[0], lit.lights[0].pos[1], lit.lights[0].pos[2]});
         if (l0.y > 0.2f) shear = {-l0.x / l0.y, 0, -l0.z / l0.y};

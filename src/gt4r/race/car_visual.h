@@ -24,6 +24,7 @@
 #include "gt4r/formats/model/model_script.h"
 #include "render/gpu_model.h"
 #include "render/view3d.h"
+#include "formats/texture_pack.h"
 
 #include <array>
 #include <memory>
@@ -31,6 +32,8 @@
 #include <vector>
 
 namespace gt4r::race {
+
+struct ComputedColour; // car_liveries.h
 
 namespace render = gt3r::render;
 
@@ -153,6 +156,11 @@ public:
         bool generate_mod_lods = false;
         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.
         bool hood_profile = false;
+        // A livery's pictures over `paint` (car_liveries.h): on the body, its far level (carried from the nearest,
+        // gt3r::livery_transfer), the wheels and the wing. Null: none.
+        std::shared_ptr<const gt3r::texture_pack::Pack> livery;
+        // A colour of a mod's (car_liveries.h): `paint` with its majority colour made this one (computed_pat). Null: none.
+        std::shared_ptr<const ComputedColour> computed;
         // A race's light: every rim's highlight layers clamped (car_visual.cpp clamp_rim_highlights), the race's wheels, a
         // fitted or mod .glb rim and the showroom wheels alike, not the menus' (whose light the layers were made for).
         bool clamp_rim_highlights = false;

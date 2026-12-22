@@ -276,10 +276,11 @@ TEST(pit_scene_sounds_disc) {
 
 TEST(pit_car_files_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
-    size_t ran = 0, cars = 0;
+    size_t ran = 0;
     for (const auto& disc : test::discs()) {
         if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
         ++ran;
+        size_t cars = 0;
         gt3r::Volume& vol = disc->volume();
         for (const std::string& name : vol.list_dir("car/lod")) {
             const gt3r::Volume::Entry* e = vol.find("car/lod/" + name);
@@ -300,10 +301,11 @@ TEST(pit_car_files_disc) {
 // The light on the roads: in the open everywhere but for some; the night's courses' lamps and their lists.
 TEST(road_light_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
-    size_t ran = 0, lamps = 0, dark = 0, lit = 0;
+    size_t ran = 0;
     for (const auto& disc : test::discs()) {
         if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
         ++ran;
+        size_t lamps = 0, dark = 0, lit = 0;
         for (const std::string name : {"tsukuba", "trialmt", "route5", "lasvegas", "paris_rally"}) {
             const gt3r::Volume::Entry* e = disc->volume().find("crs/" + name);
             CHECK(e != nullptr);

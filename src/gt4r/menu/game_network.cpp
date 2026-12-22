@@ -3,6 +3,7 @@
 
 #include "gt4r/menu/game_network.h"
 
+#include "gt4r/formats/db/car_parts.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/menu/no_card.h"
@@ -52,6 +53,8 @@ std::vector<GarageChoice> garage_choices(Runtime& rt) {
         std::copy_n(rec.active(), c.choice.equipment.bytes.size(), c.choice.equipment.bytes.begin());
         std::copy_n(rec.bytes.begin() + 0x498, c.choice.condition.size(), c.choice.condition.begin());
         c.choice.paint = u8(std::max<int>(0, gt3r::s8(rec.active()[0x18])));
+        const db::PartId wheel = c.choice.equipment.part(sim::Equipment::Wheel);
+        if (db::part_table(wheel) == u32(db::PartTable::Wheel)) c.wheel = n->db().label(u64(wheel));
         driving_aids(g, c.choice);
         out.push_back(std::move(c));
     }
