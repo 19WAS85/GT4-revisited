@@ -1,0 +1,53 @@
+#pragma once
+
+// The roulette of an event's prize cars, as Gran Turismo 3 gives them (ours: this game's own events have one prize car
+// each). A mod's event may name two to four; one is drawn as the present page gives it, a car named twice coming up twice as
+// often. The page then shows Gran Turismo 3's roulette over them (game/car_get_roulette.h of the shared engine) in the wait
+// this game's get_car makes before the car comes in, and get_car gives the car drawn.
+
+#include "game/car_get_roulette.h"
+#include "gt4r/menu/native.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace gt4r::menu {
+
+struct LiveWidget;
+class Runtime;
+struct GameNatives;
+
+// Kept on the present page's car face while it runs (LiveWidget::extras): the scripts' side steps it a picture at a time, the
+// drawing (app/menu_cars.*) draws it and says when its cars are there.
+struct PrizeRoulette : Object {
+    PrizeRoulette();
+    struct Car {
+        std::string car;
+        int paint = 0;
+    };
+    std::vector<Car> cars;
+    int won = 0;
+    gt3r::game::CarGetRoulette wheel;
+
+    bool drawn = false; // a drawer shows it (none in a run without a screen: nothing is waited for)
+    bool ready = false; // its cars are built, or can't be
+    bool over = false;
+
+    // One picture of the menus.
+    void step();
+    // How much of the car won is shown: whole until the others are gone, then faded out for the page's own car to come in.
+    float won_opacity() const;
+
+private:
+    int waited_ = 0; // pictures without its cars
+    int fade_ = 0;   // pictures since the others went
+};
+
+// The roulette a car face shows now; null: none.
+std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face);
+
+// The present page's functions for the mods' events with several prize cars (once a load of the script).
+void add_prize_roulette(GameNatives& n, Runtime& rt);
+
+} // namespace gt4r::menu

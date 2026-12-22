@@ -9,6 +9,7 @@
 
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime_internal.h"
 
 #include <algorithm>
@@ -89,7 +90,8 @@ void keep_out_of_progress(Runtime& rt, std::shared_ptr<const std::set<std::strin
 }
 
 // The events' prize cars: entries of PresentData's lists as the disc's own events' (condition "win", the event's code, "car",
-// the car's label, its paint + 1 or "-"), which the map's present page gives once the event is won.
+// the car's label, its paint + 1 or "-"), which the map's present page gives once the event is won. Of several cars the first
+// stands on the list; the page draws one of them as it gives it (prize_roulette.h).
 void add_prize_cars(GameNatives& n, Runtime& rt) {
     const std::shared_ptr<Module> data = rt.vm().lookup("GTmodeProject::PresentData").as<Module>();
     if (!data) return;
@@ -125,6 +127,7 @@ void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
         if (!s.description.empty()) rt.add_text("EventInfo", s.series, s.description);
     }
     add_prize_cars(n, rt);
+    add_prize_roulette(n, rt);
     const Value info = rt.vm().lookup("GTmodeProject::EventInfo");
     const Value all = rt.vm().lookup("GTmodeProject::EventData::AllEvents");
     if (info.is_nil() || all.is_nil()) return; // (Gran Turismo mode's script has not made its events yet)

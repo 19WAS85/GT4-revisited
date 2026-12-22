@@ -338,6 +338,13 @@ void Runtime::install_natives() {
     render->method("sync", [this](Vm& v, const Value&, Args a) {
         const int frames = a.empty() ? 1 : std::max(int(arg_number(a, 0) * 60.0f), 1);
         const u64 until = frame_ + u64(frames);
+        if (sync_hold_) {
+            v.wait([this, until, over = std::exchange(sync_hold_, {})] {
+                const bool held = !over(); // (asked every picture: what is waited for goes on from the start)
+                return frame_ >= until && !held;
+            });
+            return Value{};
+        }
         v.wait([this, until] { return frame_ >= until; });
         return Value{};
     });

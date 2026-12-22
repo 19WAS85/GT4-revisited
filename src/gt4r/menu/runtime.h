@@ -286,6 +286,9 @@ public:
     // For the program's functions the scripts call (the natives):
     void sound(const std::string& object, const std::string& method, script::Args args);
     void note(std::string line);
+    // The next sync(seconds) a script asks for lasts until `over` gives true too (asked once a picture once its time is up,
+    // and before).
+    void hold_next_sync(std::function<bool()> over) { sync_hold_ = std::move(over); }
     // then: called once the page's onInitialize has returned (a page opened after it runs its own then).
     void open_page(const std::shared_ptr<LiveWidget>& page, bool replace, std::function<void()> then = {});
     void open_pages(std::vector<std::weak_ptr<LiveWidget>> pages, size_t at, bool replace);
@@ -391,6 +394,7 @@ private:
 
     FileReader read_;
     Config config_;
+    std::function<bool()> sync_hold_; // hold_next_sync
     bool saves_asked_ = false, autosave_due_ = false, suspend_exit_ = false;
     bool warmed_ = false; // warm_while_idle has nothing more to do
     std::unique_ptr<GameState> game_;

@@ -62,7 +62,7 @@ struct ModEventSeries {
     std::vector<std::string> races;  // the race codes, in order
     bool championship = false;
     std::vector<int> points;         // a championship's points by place (1st first); empty: the program's
-    std::vector<std::pair<std::string, int>> prize_cars; // GENERIC_CAR label, paint (-1: any): the first given for a win
+    std::vector<std::pair<std::string, int>> prize_cars; // GENERIC_CAR label, paint (-1: any); of two to four, one drawn at each win
 };
 
 // What a race of a mod event asks of the race itself beyond its RACE row.

@@ -133,6 +133,7 @@ void MenuCars::release_target(Target& t) {
 void MenuCars::release_pictures() {
     faces_.clear();
     spare_views_.clear();
+    for (auto& v : roulette_views_) v.reset();
     ++shown_, keep_cars(); // (no face drawn now: only the last few cars stay while another screen is up)
     for (render::View3D* v : {view_.get(), mirror_view_.get(), stage_view_.get(), shadow_view_.get()})
         if (v) v->release_picture_targets();
@@ -163,6 +164,8 @@ void MenuCars::end_frame() {
     any_face_ = waiting_ || loading_now_ || !faces_.empty();
     loading_now_ = false;
     if (!any_face_) spare_views_.clear();
+    if (roulette_drawn_ != shown_)
+        for (auto& v : roulette_views_) v.reset();
     if (!fading_ && !any_face_ && behind_) SDL_DestroyTexture(behind_), behind_ = nullptr;
     keep_cars();
 }
@@ -752,8 +755,108 @@ void MenuCars::composite_backdrops(const SDL_FRect& page_rect, float opacity) {
     }
 }
 
+void MenuCars::draw_roulette(menu::PrizeRoulette& roulette, const menu::Rect& at, const SDL_FRect& dst, float opacity) {
+    roulette.drawn = true;
+    std::vector<Car*> built(roulette.cars.size(), nullptr);
+    bool all = true;
+    for (size_t i = 0; i < built.size(); ++i) {
+        const menu::PrizeRoulette::Car& c = roulette.cars[i];
+        built[i] = car(c.car, c.paint, {}, {});
+        if (built[i]) continue;
+        // (A car that can't be shown leaves its place empty.)
+        const auto held = std::find_if(cars_.begin(), cars_.end(), [&](const auto& k) { return k.first.rfind(c.car + "#" + std::to_string(c.paint) + "#", 0) == 0; });
+        if (held == cars_.end() || !held->second || !held->second->failed) all = false;
+    }
+    loading_now_ = true; // (a face of this picture: what it draws with is kept)
+    if (!all && !roulette.ready) return;
+    roulette.ready = true;
+    const gt3r::game::CarGetRoulette& w = roulette.wheel;
+    if (w.n <= 0 || w.cam_state == 0) return; // (its first step places the camera)
+    if (roulette_drawn_ == shown_) return;    // (one picture of each view a frame)
+    roulette_drawn_ = shown_;
+
+    // Gran Turismo 3's camera for it: the eye and look-at springs, 40 degrees across the page. From further back and lower on
+    // the page than there: this page has its "Congratulations" over the cars, and the whole carousel stands clear of it.
+    constexpr float kBack = 1.4f, kLower = 60;
+    // The light left under the other cars: black on this page's dark side they would not be seen at all.
+    constexpr float kResting = 0.25f;
+    const menu::Rect page_part{0, 0, 640, 480};
+    const SDL_FRect page_rect = menu_face3d::on_screen(page_part, at, dst);
+    menu::FaceView v;
+    v.view_angle = 2 * std::atan(std::tan(20 * kDeg) * 3 / 4) / kDeg;
+    v.far = 1000, v.perfect_dark = true;
+    const Mat4 proj = menu_face3d::projection_of(v, {0, kLower, 640, 480}, page_part);
+    const Vec3 look{w.look[0].x.host(), w.look[1].x.host(), w.look[2].x.host()};
+    const Vec3 eye{look.x + (w.eye[0].x.host() - look.x) * kBack, look.y + (w.eye[1].x.host() - look.y) * kBack, look.z + (w.eye[2].x.host() - look.z) * kBack};
+    const Mat4 view = render::look_at(eye, look, {0, 1, 0});
+    const Mat4 to_page = proj * view;
+
+    const float won = roulette.won_opacity() * opacity, others = w.others_opacity() * opacity;
+    SDL_Renderer* r = app_.renderer();
+    // The light on the floor: brightest under the car, gone at half the cars' spacing.
+    auto light = [&](size_t i, float alpha) {
+        constexpr int kAround = 48;
+        static constexpr float kRing[3] = {0, 0.55f, 1}, kBright[3] = {0.95f, 0.6f, 0};
+        if (alpha <= 0) return;
+        float x = 0, z = 0;
+        w.place(int(i), x, z);
+        const float half = w.side.host() * 0.5f;
+        std::vector<SDL_Vertex> points;
+        std::vector<int> index;
+        for (int ring = 0; ring < 3; ++ring)
+            for (int k = 0; k <= kAround; ++k) {
+                const float a = 2 * 3.14159265f * float(k) / kAround;
+                const Vec3 p{x + half * kRing[ring] * std::cos(a), gt3r::game::CarGetRoulette::kSpotDrop, z + half * kRing[ring] * std::sin(a)};
+                const float pw = to_page.at(3, 0) * p.x + to_page.at(3, 1) * p.y + to_page.at(3, 2) * p.z + to_page.at(3, 3);
+                if (pw < 0.05f) return; // (behind the eye)
+                const Vec3 q = apply(to_page, p, 1);
+                SDL_Vertex o{};
+                o.position = {page_rect.x + (q.x / pw + 1) * 0.5f * page_rect.w, page_rect.y + (1 - q.y / pw) * 0.5f * page_rect.h};
+                o.color = {1, 1, 1, kBright[ring] * alpha};
+                points.push_back(o);
+                if (ring > 0 && k > 0) {
+                    const int b = int(points.size()) - 1, up = b - (kAround + 1);
+                    index.insert(index.end(), {up - 1, up, b, up - 1, b, b - 1});
+                }
+            }
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_RenderGeometry(r, nullptr, points.data(), int(points.size()), index.data(), int(index.size()));
+    };
+    auto cars = [&](bool lit, float alpha) {
+        if (alpha <= 0) return;
+        items_.clear();
+        for (size_t i = 0; i < built.size(); ++i) {
+            if (!built[i] || w.current[i] != lit) continue;
+            float x = 0, z = 0;
+            w.place(int(i), x, z);
+            const race::CarSpec& spec = built[i]->spec;
+            const Mat4 placed = render::translate({x, lit ? 0.0f : w.sink.host(), z}) * render::rotate_y(w.heading[i].host() * kDeg) *
+                                render::translate({0, (spec.ride_height[0] + spec.ride_height[1]) / 2, 0});
+            built[i]->visual->add_items(items_, rest_state(placed, spec), eye);
+        }
+        if (items_.empty()) return;
+        for (render::DrawItem& it : items_) it.tint = 0, it.reflection_scale = 0; // (black, as Gran Turismo 3 shows them)
+        render::DrawOptions o;
+        for (float& k : o.clear) k = 0;
+        o.composite_alpha = std::clamp(alpha, 0.0f, 1.0f);
+        o.sort_blended = true;
+        menu_face3d::light(v, o);
+        if (const SDL_Point px = app_.menu_model_size(page_rect); px.x > 0) o.fixed_width = px.x, o.fixed_height = px.y;
+        std::unique_ptr<render::View3D>& own = roulette_views_[lit];
+        if (!own) own = std::make_unique<render::View3D>(*app_.gpu());
+        own->draw(r, page_rect, view, proj, eye, items_, o);
+    };
+    for (size_t i = 0; i < built.size(); ++i)
+        if (!w.current[i]) light(i, std::max(w.spot[i].host(), kResting) * others);
+    cars(false, others);
+    for (size_t i = 0; i < built.size(); ++i)
+        if (w.current[i]) light(i, w.spot[i].host() * won);
+    cars(true, won);
+}
+
 void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const std::string& page, const menu::Rect& at, const SDL_FRect& dst, float opacity) {
     if (!view_) return;
+    if (const std::shared_ptr<menu::PrizeRoulette> roulette = menu::prize_roulette_of(face)) return draw_roulette(*roulette, at, dst, opacity);
     menu::CarFaceSettings s = menu::car_face_settings(face.data);
     if (s.car_code.empty()) return;
     const bool streamed = stream_view(face, s);
