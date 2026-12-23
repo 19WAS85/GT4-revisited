@@ -46,7 +46,7 @@ struct PitHooks {
     std::function<void(size_t car, int wheel)> new_tire;
     // The car's tires as the race keeps them (cond + 0xFB20 + 2 i: front, rear kind), for the stops' record.
     std::function<std::pair<int, int>(size_t car)> tires;
-    // The race display's events (0x35E000): 1 the car into the pits, 6 out of them.
+    // The race display's events (0x35E000): 1 for every car's stop, 6 for START on the way out in A-spec.
     std::function<void(size_t car, int event)> display_event;
     // The car stopped in its box (0x363560: the standing state where it is), `heading` the box's (radians); and turned to it at the
     // stop's next step (F +0x570).

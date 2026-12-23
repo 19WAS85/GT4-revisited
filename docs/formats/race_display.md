@@ -889,9 +889,10 @@ A picture "in its tint" below: the pack's picture is white where drawn and the o
   frame after the line the notice still up with the lap's time ("0'59.268", posted at the line) waiting behind it in the event
   queue: the notice was posted first. `RaceWorld::pitted`. Here the lap's and the sections' lines and the notices share that
   queue (`step_event_line`): the lap's time posted at the line under the pit notice shows when the notice ends, for its 3 s.
-- **START out of the pits** (0x3A06B0, the display's information events): event 6, sent as a car comes off the pit lane back onto the
-  course (0x35ADF0), shows START (vf40: the start's middle message, 1.0 s including its 0.15 s fade) and plays the start's sound, for the
-  display's car alone, driven by the pad or by the B-spec driver. `RaceWorld::left_pits`.
+- **START out of the pits** (0x3A06B0, information event 6) shows START for the displayed car (vf40, 1.0 s including its
+  0.15 s fade) and plays the start sound when the player takes control in A-spec. At the pit exit, 0x35ADF0 checks the
+  current driver (F +0x466), including a change made in the pit menu. It skips event 6 for B-spec and computer opponents.
+  `RaceWorld::left_pits`.
 
 ## B-spec
 

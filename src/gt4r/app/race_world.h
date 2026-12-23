@@ -395,7 +395,7 @@ public:
     // Where the car is in a pit visit (0x35BBD8): 0 none, 1 down the lane or waiting for the choice, 2 the stop's start, 3 its work,
     // 4 its end, 5 out of the box to the lane's end.
     int pit_stage(size_t car) const;
-    // The car came out of the pit lane onto the course in the last step (the race display's event 6, 0x35ADF0).
+    // The car triggered START at the pit exit in the last step (A-spec, race display event 6, 0x35ADF0).
     bool left_pits(size_t car) const { return car < left_pits_.size() && left_pits_[car] != 0; }
     // The race counted the car's stop in the last step (the race display's event 1, 0x35AD10).
     bool pitted(size_t car) const { return car < pitted_.size() && pitted_[car] != 0; }
@@ -778,7 +778,7 @@ private:
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops
     bool counts_fuel_ = false;
     mutable std::optional<float> oil_from_;   // the oil's distance its sign lights from
-    std::vector<u8> left_pits_;               // each car came out of the pit lane in the last step (left_pits)
+    std::vector<u8> left_pits_;               // each car's pit-exit START event in the last step (left_pits)
     std::vector<u8> pitted_;                  // each car's stop was counted in the last step (pitted)
     std::vector<u8> pit_asked_;               // each car's choice was already asked at the last look (pit_offer)
     std::function<std::pair<int, int>(size_t)> tires_fitted_; // (their hook: the kinds on the car)
