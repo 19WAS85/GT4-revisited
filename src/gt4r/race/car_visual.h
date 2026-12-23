@@ -214,9 +214,6 @@ public:
     void set_shadow_shear(const render::Vec3& shear) { shadow_look_.shear = shear; }
     // The thrown shape writing depth only (Shadow::depth_pass; null without it): drawn with the cast shadow's transform.
     const render::GpuModel* shadow_depth_model() const { return shadow_depth_.get(); }
-    // The car's caster in the optional lighting's shadow maps (null: none): the most detailed level's body, windows and
-    // wing in one mesh, without antennas, wires and mirrors.
-    const render::GpuModel* csm_body_model() const { return csm_body_.get(); }
     // The road the car drives on (null: none, as on the menus' stage). With it the shadows, the exhaust flames' glow and a
     // wet road's reflection lie on the road under the wheels, a car in the air too; without it on the plane through the
     // tires' lowest points. It must outlive the drawing.
@@ -239,9 +236,6 @@ public:
     float screen_size(const CarState& s, const render::Vec3& eye, const LodView& view) const;
     // The triangles add_items draws at a level, the driver's left out; a turning showroom wheel `copies` times.
     size_t triangles(const CarState& s, int lod, int copies, float step = 1.0f / 60) const;
-    // Appends the car's items for a state as seen from `eye`. `step`: the simulation's step in
-    // seconds (the wheels show their turning picture by how far they turn in one).
-    // `wheels` false: its wheels are off (the pit crew has them).
     // The moving parts of one car's body as its script sets them (a few cars': docs/formats/model.md "What a car's script
     // reads"): the script's state, run on with that car's values; the parts it turns (0x48 by a register) and the shapes
     // it blends (0x4C), as that car shows them.
@@ -273,9 +267,22 @@ public:
     // `seconds` on: the model's time (+0x34 in milliseconds, trunc(1000 x the step), 0x451110), the script's per-step and
     // draw entries with the values, the parts' matrices and the blended shapes from its registers.
     void step_motion(Motion& m, float seconds, const MotionInput& in) const;
-    // `motion`: this car's moving parts (null: at rest, as a still draw).
-    void add_items(std::vector<render::DrawItem>& items, const CarState& s, const render::Vec3& eye, float step = 1.0f / 60,
-                   const LodView* view = nullptr, bool wheels = true, const Motion* motion = nullptr) const;
+
+    // The body's items [first, end), including its moving parts, within the car's draw list.
+    struct BodyItems {
+        size_t first = 0, end = 0;
+        bool glb = false;
+        const render::GpuModel* caster = nullptr; // the body in the shadow maps, when available
+
+        // The optional passes take the whole car from car_first, including its driver, wheels and exhaust flames.
+        void mark_for_lighting(std::vector<render::DrawItem>& items, size_t car_first, const render::Mat4& body,
+                               const render::Mat4* prev_body, bool shadow_maps) const;
+    };
+    // Appends the car as seen from `eye` and returns the range of body items. The wheels show their turning
+    // picture by how far they turn in `step` seconds. Pass false for `wheels` while the pit crew has them.
+    // With no `motion`, the moving parts stay at rest.
+    BodyItems add_items(std::vector<render::DrawItem>& items, const CarState& s, const render::Vec3& eye, float step = 1.0f / 60,
+                        const LodView* view = nullptr, bool wheels = true, const Motion* motion = nullptr) const;
     // A wheel away from the car (the pit crew's): in a hub's frame, made as a left one (its outer face at -x); the showroom
     // wheel where the car has one (Options::showroom_car), else the race wheel's nearest level.
     void add_loose_wheel(std::vector<render::DrawItem>& items, int wheel, const render::Mat4& hub) const;

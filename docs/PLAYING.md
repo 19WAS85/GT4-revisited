@@ -564,6 +564,10 @@ reflection of 0.3; lamps with emission 1 (a brake lamp's while braking); everyth
 reflection. These differ from GT3 Revisited's defaults, which are Gran Turismo 3's cars' (no highlight, a full
 reflection). glTF colors are linear, as a 3D program exports them: they show as the program shows them.
 
+For a `.glb` body with `extras.gt3r.lighting` on a material, `emission` sets its steady light and
+`lampEmission` adds light as the brake comes on. This also works on additive materials and moving
+body parts with both Original and Full lighting.
+
 `[lamps]` is the same section as GT3 Revisited's (its MODDING.md "Lamps"): `head =` (every lamp lit with the lights on,
 markers and a racing car's rear light too), `tail =` (the rear lamps lit with the lights on) and `brake =` (lit while
 braking) list the glows' points, x y z in the body's glTF frame with a comma between them, each list in place of the body
