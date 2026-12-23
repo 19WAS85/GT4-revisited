@@ -342,9 +342,10 @@ is there, or with *Off*, they see the livery's paint); a color needs no download
 **Shader mods** draw their own passes over the 3D picture (a color grade, a sharpen, a glow): `shaders/*.glsl` in a
 mod's folder, GLSL fragment shaders compiled when the game opens them, on every platform. `[shader] passes` in `mod.ini`
 lists them in the order drawn (without it, every `shaders/*.glsl` by name) and `[shader.parameters]` gives them named
-numbers. The passes go over the races, their mirrors, the replays and the 3D menus, and show in photos and exported videos;
-the race display and the menus' pages are not touched. A pass that does not compile is left out, and the mod's page says
-why. GT3 Revisited's MODDING.md, "Shader mods", has what a pass reads and writes, and examples.
+numbers. You can preview the passes on cars in the garage and showrooms without starting a race. They also appear in
+races, mirrors, replays, other 3D menus, photos and exported videos. The race display and 2D menu pages keep their original
+colors. A pass that does not compile is left out, and the mod's page says why. GT3 Revisited's MODDING.md, "Shader mods",
+has what a pass reads and writes, and examples.
 
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
 series joins the end of the Gran Turismo mode list selected by `[event] league`: `beginner` (default), `professional`
