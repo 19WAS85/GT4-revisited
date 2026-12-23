@@ -28,9 +28,11 @@
 #include "platform/file_window.h"
 #include "platform/display_insets.h"
 #include "platform/recent_discs.h"
+#include "platform/thermal.h"
 #include "render/dynamic_scale.h"
 #include "render/gamma_pass.h"
 #include "render/gpu_context.h"
+#include "render/thermal_governor.h"
 #include "scene/model.h"
 #include "vfs/pcsx2_relister.h"
 #include "vfs/vfs.h"
@@ -372,6 +374,12 @@ private:
     void layout_ui(bool game, bool view = false);
     void load_settings();
     void apply_frame_limit();
+    // (app_thermal.cpp) The thermal governor ([video] thermal; the engine's render/thermal_governor.h), Android only: started
+    // again when Limit to 60 fps or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
+    void thermal_start();
+    void thermal_frame(double wall_ms, bool judged);
+    void thermal_apply();
+    double frame_rate_limit() const; // the frame limit (0: every refresh): Limit to 60 fps's, or the thermal governor's step
     // A finger going down (SDL's own event or the mouse it makes of it) that the top screen takes over the on-screen controls
     // (Screen::takes_touch).
     bool screen_takes_touch(const SDL_Event& local) const;
@@ -425,6 +433,13 @@ private:
     PerformanceHint performance_hint_;
     gt3r::render::DynamicScale dynamic_;
     bool dynamic_on_ = false;
+    gt3r::platform::ThermalMonitor thermal_monitor_;
+    gt3r::render::ThermalGovernor thermal_;
+    bool thermal_on_ = false;
+    float thermal_top_hz_ = 0;    // the display's refresh when the governor first started: no mode over it is asked for
+    float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
+    void* thermal_surface_ = nullptr; // the window surface it was asked for on
+    double thermal_poll_s_ = 0, thermal_trace_s_ = 0;
     gt3r::render::DetailBudget detail_;
     std::unique_ptr<gt3r::render::GammaPass> gamma_pass_;
     bool gamma_frame_ = false;

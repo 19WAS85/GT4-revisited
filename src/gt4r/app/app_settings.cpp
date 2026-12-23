@@ -154,7 +154,7 @@ void App::set_video(const settings::Video& v) {
     save_config();
     if (v.fullscreen != was.fullscreen && !scripted_ && !gt3r::platform::is_mobile() && fullscreen() != v.fullscreen) SDL_SetWindowFullscreen(window_, v.fullscreen);
     if (v.vsync != was.vsync && !run_.windowless) SDL_SetRenderVSync(renderer_, v.vsync ? 1 : 0);
-    if (v.limit_60fps != was.limit_60fps) apply_frame_limit();
+    if (v.limit_60fps != was.limit_60fps || v.thermal != was.thermal) thermal_start(), apply_frame_limit();
     if (v.msaa != was.msaa) apply_msaa(msaa());
     if (gpu_ && v.anisotropy != was.anisotropy) gpu_->set_anisotropy(v.anisotropy);
     if (gpu_ && v.texture_compression != was.texture_compression) gpu_->set_texture_compression(v.texture_compression);
@@ -193,7 +193,7 @@ void App::apply_frame_limit() {
 #endif
     if (unpaced_) return; // (a video export's frames: set_unpaced puts the limit back after)
     detail_.reset(float(refresh_rate()));
-    const double rate = settings::limited_rate(refresh_rate(), video_.limit_60fps);
+    const double rate = frame_rate_limit();
     if (rate == frame_limit_) return;
     frame_limit_ = rate;
     if (rate > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rate).c_str());

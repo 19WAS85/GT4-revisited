@@ -263,6 +263,7 @@ TEST(settings_video_round_trip) {
     v.draw_distance = DrawDistance::Unlimited;
     v.msaa = 8, v.anisotropy = 16, v.render_scale = 1.25f, v.gamma = 1.15f, v.aspect = gt3r::platform::Aspect::Classic, v.gpu = Gpu::Gles;
     v.split_side_by_side = true;
+    v.thermal = false;
     v.smoke_picture = SmokePicture::Smaller;
     v.car_reflections = CarReflections::PerTriangle;
     v.scenery_sort = ScenerySort::Off;
@@ -271,7 +272,7 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, weather_effects auto, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, thermal off, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, weather_effects auto, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
@@ -319,6 +320,10 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(gt3r::IniDocument::parse("[video]\nsplit_screen = side_by_side\n")).split_side_by_side);
     CHECK(!Video::load(gt3r::IniDocument::parse("[video]\nsplit_screen = wide\n")).split_side_by_side);
     CHECK(odd.gpu == Gpu::Off);
+    // The thermal governor: on (auto) unless off is written.
+    CHECK(Video{}.thermal && odd.thermal);
+    CHECK(!Video::load(gt3r::IniDocument::parse("[video]\nthermal = off\n")).thermal);
+    CHECK(Video::load(gt3r::IniDocument::parse("[video]\nthermal = auto\n")).thermal);
     CHECK(std::fabs(odd.gamma - 2.0f) < 1e-6f);
 }
 
