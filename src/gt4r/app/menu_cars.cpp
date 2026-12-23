@@ -1184,6 +1184,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         o.fixed_width = std::max(1, int(std::lround(page_rect.w / page_scale_ * sx * alloc)));
         o.fixed_height = std::max(1, int(std::lround(page_rect.h / page_scale_ * sy * alloc)));
     }
+    o.mod_shaders = render::DrawOptions::ShaderMods::MenuCar;
     v3->draw(app_.renderer(), page_rect, view, proj, eye, items_, o);
     if (lay_behind) {
         constexpr float kBehindX = 2.5f, kBehindY = 5.0f * 480 / 448; // (page units)
