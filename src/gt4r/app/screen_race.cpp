@@ -169,9 +169,6 @@ struct Setup {
     int view = race::DriveCamera::kChase;
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches as its scripts left them (none on another disc)
     bool look_back = false;
-    // The player's own cameras that are enabled ([custom_camera<n>], engine race/custom_cameras.h), in the change-view
-    // button's order after the built-in views; a view of race::DriveCamera::kCustom + id shows one.
-    std::vector<gt3r::race::CustomCamera> custom_cameras;
     // `eye=x:y:z:tx:ty:tz[:ux:uy:uz]`: the view's eye, the point it looks at and its up (level when left out), the view's own lens
     // kept: for pictures matched against the original's saved states.
     std::optional<std::array<float, 9>> eye;
@@ -1081,9 +1078,8 @@ public:
         if (setup.rules.section >= 0)
             LOG_INFO("Drive: the test's section %d: from %.1f m to the goal at %.1f m", setup.rules.section, double(world_->start_race().section_start),
                      double(world_->start_race().goal));
-        customs_ = setup.custom_cameras;
         mount_ = gt3_road_ ? race::DriveCamera::prologue_view(setup.view) : setup.view;
-        if (race::DriveCamera::custom(mount_) && !custom()) mount_ = race::DriveCamera::kInCar; // (a camera since deleted or disabled)
+        load_custom_cameras(app.config());
         load_driving_line(app);
         begin_run(setup.bspec);
         begin_driving_line(false);
@@ -1110,13 +1106,18 @@ public:
     }
     const WorldSetup& world_setup() const { return world_->setup(); }
     int laps() const { return setup_.laps; }
-    // The race's laps from the next run on.
-    void set_laps(int laps) {
-        if (laps == setup_.laps) return;
-        setup_.laps = laps, world_->set_laps(laps), stale_ = true;
+    // Keep the previous run's rules for its replay until the player starts another run.
+    void set_run_options(int laps, const Setup& next) {
+        setup_.laps = laps;
+        setup_.penalty_option = next.penalty_option, setup_.tire_damage = next.tire_damage;
+        setup_.event_row = next.event_row;
+        stale_ = world_->set_run_options(laps, next.event_row, next.options) || stale_;
     }
     // What the player chose for his car (the next run's).
-    void set_player(const RaceWorld::PlayerChoice& c) { stale_ = world_->set_player(c) || stale_; }
+    void set_player(const RaceWorld::PlayerChoice& c) {
+        setup_.player = c;
+        stale_ = world_->set_player(c) || stale_;
+    }
     // The gearbox while he drives (an online race's menu).
     bool automatic() const { return setup_.player.automatic; }
     void set_automatic(bool on) { setup_.player.automatic = on, world_->set_gearbox(on); }
@@ -3127,13 +3128,27 @@ public:
         if (const gt3r::race::CustomCamera* c = custom(); c && !viewing()) return c->incar_hud; // (the camera's own HUD layout)
         return !viewing() && !race::DriveCamera::chase(mount_) && mount_ != kTvView && !race::DriveCamera::custom(mount_);
     }
-    // The player's own camera in view (engine race/custom_cameras.h), or null.
-    const gt3r::race::CustomCamera* custom() const {
-        return race::DriveCamera::custom(mount_) ? gt3r::race::find_custom_camera(customs_, mount_ - race::DriveCamera::kCustom) : nullptr;
+    // The player's own cameras follow the built-in views in the order saved in Settings. Keep the selected ID across
+    // edits and moves. A deleted or disabled camera also has to come out of the views saved for after B-spec and results.
+    void load_custom_cameras(const gt3r::IniDocument& config) {
+        customs_ = gt3r::race::load_custom_cameras(config);
+        std::erase_if(customs_, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
+        const auto keep_enabled = [this](int& view) {
+            if (race::DriveCamera::custom(view) && !custom(view)) view = race::DriveCamera::kInCar;
+        };
+        keep_enabled(mount_);
+        if (own_view_) keep_enabled(*own_view_);
+        if (before_tv_) keep_enabled(*before_tv_);
     }
-    // The player's cameras that are enabled, in the change-view button's order (the camera editor: the one it edits).
-    void set_custom_cameras(std::vector<gt3r::race::CustomCamera> cams) { customs_ = std::move(cams); }
-    void set_mount(int view) { mount_ = view; }
+    // The editor previews just the camera being edited, even when it is disabled.
+    void set_editor_camera(const gt3r::race::CustomCamera& c) {
+        customs_ = {c};
+        mount_ = race::DriveCamera::kCustom + c.id;
+    }
+    const gt3r::race::CustomCamera* custom(int view) const {
+        return race::DriveCamera::custom(view) ? gt3r::race::find_custom_camera(customs_, view - race::DriveCamera::kCustom) : nullptr;
+    }
+    const gt3r::race::CustomCamera* custom() const { return custom(mount_); }
     // The view's name as a menu shows it.
     std::string view_name() const {
         using race::DriveCamera;
@@ -5121,7 +5136,7 @@ private:
     bool event_to_best_ = false; // the lap line's gap is to the best lap's time
     int split_gap_car_ = -1; // the car the gap is to (its picture beside it)
     int mount_ = race::DriveCamera::kChase;
-    std::vector<gt3r::race::CustomCamera> customs_; // the player's own cameras that are enabled (Setup::custom_cameras)
+    std::vector<gt3r::race::CustomCamera> customs_;
     bool editing_ = false; // the camera editor's race (set_editing)
     float rock_ = 0;       // set_rock
     std::vector<race::CarState> rocked_;
@@ -5763,14 +5778,13 @@ public:
         setup_.cars = 1, setup_.laps = 1, setup_.hud = true, setup_.auto_drive = true;
         setup_.skip = kEditorSteps; // (from a standing start, unseen)
         setup_.scripted = true;
-        setup_.custom_cameras = {editor_->camera()};
         start(app);
         if (!race_) return;
         race_->silence();
         race_->set_editing(true);
         race_->set_blend(1);
         editor_->begin();
-        apply_editor_camera();
+        race_->set_editor_camera(editor_->camera());
         LOG_INFO("Camera editor: %s, %s with %s", editor_->camera().name.c_str(), setup_.course.c_str(), setup_.car.c_str());
     }
     ~RaceScreen() override {
@@ -6478,11 +6492,6 @@ public:
     }
 
     // ---- The camera editor's race (the constructor above).
-    void apply_editor_camera() {
-        const gt3r::race::CustomCamera& c = editor_->camera();
-        race_->set_custom_cameras({c});
-        race_->set_mount(race::DriveCamera::kCustom + c.id);
-    }
     void update_camera_editor(App& app, double dt) {
         if (!race_) { // (the race could not be made: its error on the lists' page)
             if (app.menu().pressed(PadButton::Triangle) || app.menu().pressed(PadButton::Cross)) app.pop();
@@ -6510,7 +6519,7 @@ public:
         constexpr double kRockPeriod = 2.0;
         rock_time_ = editor_->rocking() ? rock_time_ + dt : 0.0;
         race_->set_rock(rock_time_ > 0 ? kRockAngle * float(std::sin(rock_time_ * 2 * 3.14159265 / kRockPeriod)) : 0.0f);
-        apply_editor_camera();
+        race_->set_editor_camera(editor_->camera());
         race_->set_look(false, false, 0, 0);
         look_back_ = false;
     }
@@ -8013,20 +8022,38 @@ private:
         }
     }
 
-    // Back from the car's settings on the race's menus: the garage car's sheet in use, as the settings left it, is the
-    // player's car from the next run on (its gears, parts and settings). Only here: the runs' own changes to the car
-    // (Arcade's Quick Tune, Prologue's grip tires) stay for the sequence's next runs.
-    // Back on the pre-race page from a project of the menus (the options among them): the race takes the game's options as they
-    // are now: the Race pane's display parts, the Replay pane's display and cameras, the picture quality's screen settings, the
-    // Sound pane's volumes and output. (The race was built behind the page, with the options it found then.)
+    // The race stays loaded behind the pre-race page. Options can change both the game's settings and the app's
+    // custom cameras and steering wheel settings before the next run.
     void options_back() {
         setup_.options = menus_->game().options;
-        settings_ = menu::settings_from(setup_.options);
+        menu::GameSettings next = menu::settings_from(setup_.options);
+        // Only changed options replace choices already made for this race, including Quick Tune and a custom lap count.
+        if ((sequence_ == "single_race" || sequence_ == "time_trial") && !menus_->is_prologue()) {
+            menu::QuickWork& w = menu::quick_work(menus_->game());
+            if (next.automatic != settings_.automatic) w.set("QuickTuneTransmission", next.automatic ? 0 : 1);
+            if (next.asm_on != settings_.asm_on || next.tcs_on != settings_.tcs_on)
+                w.set("QuickTuneDrivingAssist", next.asm_on ? 2 : next.tcs_on ? 1 : 0);
+            if (sequence_ == "single_race") {
+                if (next.laps != settings_.laps && setup_.laps > 0) {
+                    setup_.laps = menu::laps_without_request(menus_->game(), sequence_, false, 0);
+                    w.set("Laps", setup_.laps);
+                }
+                if (next.penalty != settings_.penalty || next.tire_damage != settings_.tire_damage) apply_arcade_options(setup_);
+            }
+        }
+        settings_ = std::move(next);
         pictures_from_options(setup_.options);
-        if (race_) race_->set_sound_options(setup_.options);
+        wheel_ = input::WheelSettings::load(app_.config());
+        if (race_) {
+            race_->load_custom_cameras(app_.config());
+            race_->set_sound_options(setup_.options);
+        }
         if (hud_ && !setup_.options.empty()) hud_->set_mph(std::string(settings_.velocity.name).find("mph") != std::string::npos);
     }
 
+    // Back from the car's settings on the race's menus: the garage car's sheet in use, as the settings left it, is the
+    // player's car from the next run on (its gears, parts and settings). Only here: the runs' own changes to the car
+    // (Arcade's Quick Tune, Prologue's grip tires) stay for the sequence's next runs.
     void settings_back() {
         car_settings_ = false;
         const int slot = menus_->game().race.garage_slot;
@@ -8053,14 +8080,14 @@ private:
             const auto& series = menus_->game().series;
             race_->set_last_race(series.race_count > 0 && series.races_run + 1 >= series.race_count);
         }
-        if (setup_.spec_ii && menus_) {
-            setup_.spec_ii->laps = menus_->game().spec_ii.laps;
-            race_->set_laps(run_laps());
-        }
+        if (setup_.spec_ii && menus_) setup_.spec_ii->laps = menus_->game().spec_ii.laps;
+        race_->set_run_options(run_laps(), setup_);
         race_->set_player(player_choice());
-        if (menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
-        if (menus_) race_->set_narration_option(menu::settings_of(menus_->game()).narration);
-        if (menus_) race_->set_sound_options(menus_->game().options);
+        if (menus_) {
+            race_->set_ghost_option(settings_.ghost);
+            race_->set_narration_option(settings_.narration);
+            race_->set_sound_options(setup_.options);
+        }
         if (shown) race_->begin_demonstration();
         else race_->begin_run(watched);
         clock_ = 0;
@@ -8091,7 +8118,13 @@ private:
         } else {
             c.automatic = app_.db() && app_.db()->prologue() && is_license(sequence_) ? !s.license_manual : s.automatic;
         }
-        if (setup_.scripted) c.automatic = c.automatic && setup_.player.automatic, c.asm_on = c.asm_on && setup_.player.asm_on, c.tcs_on = c.tcs_on && setup_.player.tcs_on;
+        // Honor the launch's choices when restoring a run. After that, only GT4R_RACE can force mt=1, asm=0
+        // or tcs=0 over the menus' current choices.
+        if (setup_.scripted && (asked || !from_menus_)) {
+            c.automatic = c.automatic && setup_.player.automatic;
+            c.asm_on = c.asm_on && setup_.player.asm_on;
+            c.tcs_on = c.tcs_on && setup_.player.tcs_on;
+        }
         c.wheel_lock = s.steering_assist_kind(), c.wheel_aid = s.active_steering;
         const input::DeviceConfig& wheel = s.controllers.port[0].of(input::Device::Cheetah);
         c.wheel_strength = gt3r::s16(std::clamp(input::get_feedback(wheel, input::Device::Cheetah, "POWER"), 0, 2));
@@ -8333,6 +8366,10 @@ private:
         // The pause's picture changes into the options before a project of the menus opens (its Options page shows them, and
         // options_back reads them again on the way back).
         pictures_to_options(menus_->game().options);
+        // Quick Tune also writes the transmission and aids to the game's options. These are the values to record
+        // if we start now, and the ones to compare with on the way back from Options.
+        setup_.options = menus_->game().options;
+        settings_ = menu::settings_from(setup_.options);
         const bool session_over = session_kind() && w.get("IsSessionFinished") == 1;
         if ((command == "COMMAND_START" || command == "COMMAND_SPECTATOR") && session_over) {
             // A Gran Turismo mode race already run: the page as before a race, no run.
@@ -9239,10 +9276,6 @@ private:
             const int preset_machine_test = setup_.start_given ? setup_.machine_test : 0;
             setup_.machine_test = preset_machine_test;
             if (preset_machine_test == 0 && setup_.sequence == "machinetest" && setup_.event_row.size() > 0x43) setup_.machine_test = std::max(1, int(setup_.event_row[0x43]) < 4 ? int(setup_.event_row[0x43]) : 1), setup_.laps = 0;
-            if (!editor_) { // (the camera editor's race: the camera it edits)
-                setup_.custom_cameras = gt3r::race::load_custom_cameras(app.config());
-                std::erase_if(setup_.custom_cameras, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
-            }
             {
                 Setup run = setup_;
                 run.laps = run_laps();

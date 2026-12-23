@@ -113,7 +113,8 @@ struct WorldSetup {
     bool bspec_course_known = false;
     // The game's options (menu::GameState::options: the sound's volumes and output) and the race
     // play list; none: a new game's.
-    std::map<std::string, std::variant<s32, float, std::string>> options;
+    using Options = std::map<std::string, std::variant<s32, float, std::string>>;
+    Options options;
     std::shared_ptr<audio::RacePlaylist> playlist;
     // Ours: the player's own songs play beside the play list's (audio/your_music.h); the songs heard are remembered for the
     // next race's [music] next_race = same (a demonstration's are not).
@@ -715,8 +716,14 @@ public:
     bool set_player(const PlayerChoice& c, size_t player = 0);
     // The player's gearbox changed while the race runs (an online race's menu).
     void set_gearbox(bool automatic, size_t player = 0);
-    // The race's laps from the next restart on (its pit stops count them).
-    void set_laps(int laps) { setup_.laps = laps; }
+    // Keep the options with the next run's recording. Only a change of rules needs a new simulation.
+    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options) {
+        setup_.options = options;
+        if (setup_.laps == laps && setup_.event_row == event_row) return false;
+        setup_.laps = laps;
+        setup_.event_row = event_row;
+        return true;
+    }
     // A car's parts and settings from the next restart on (Arcade's Quick Tune on the player's car: sim/quick_tune.h).
     void set_equipment(size_t car, const sim::Equipment& eq);
     // The player's car's power as built, PS (0: not known).
