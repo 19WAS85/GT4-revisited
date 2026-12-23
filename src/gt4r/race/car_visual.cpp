@@ -1531,6 +1531,34 @@ void CarVisual::flush_upload() {
     if (uploading_) uploading_->flush();
 }
 
+namespace {
+
+// The shape's vertex alpha gives the shadow its soft edge.
+scene::Model shadow_model(scene::Model m, u32 rgb, float factor) {
+    for (scene::Mesh& mesh : m.meshes) {
+        for (scene::Vertex& v : mesh.vertices) {
+            const u32 a = u32(std::clamp(float(v.color >> 24) * factor, 0.0f, 255.0f));
+            v.color = rgb | a << 24;
+        }
+        for (scene::Primitive& p : mesh.primitives) {
+            p.flags |= scene::kAlphaBlend | scene::kNoDepthWrite | scene::kUnlit | scene::kDoubleSided;
+            p.flags &= ~u32(scene::kAdditive | scene::kEnvironmentMap | scene::kAlphaTest);
+        }
+    }
+    return m;
+}
+
+} // namespace
+
+void CarVisual::add_icon_shadow(std::vector<render::DrawItem>& items, const Mat4& ground) {
+    // CarIconMaker (0x394394) draws body model 2 alone, in black at full strength, before the car.
+    if (shadow_src_[1].meshes.empty()) return;
+    if (!icon_shadow_) icon_shadow_ = std::make_unique<render::GpuModel>(*ctx_, shadow_model(shadow_src_[1], 0, 1));
+    render::DrawItem shadow{icon_shadow_.get(), ground, 0};
+    shadow.in_order = true;
+    items.push_back(shadow);
+}
+
 void CarVisual::set_shadow(const Shadow& s) {
     shadow_look_ = s;
     shadow_depth_.reset();
@@ -1571,18 +1599,8 @@ void CarVisual::set_shadow(const Shadow& s) {
             continue;
         }
         // The shape's own alpha is the shadow's strength; its color is the course's.
-        scene::Model m = shadow_src_[k];
         const float factor = s.alpha * (k == 0 ? s.light_factor : 1.0f);
-        for (scene::Mesh& mesh : m.meshes) {
-            for (scene::Vertex& v : mesh.vertices) {
-                const u32 a = u32(std::clamp(float(v.color >> 24) * factor, 0.0f, 255.0f));
-                v.color = rgb | a << 24;
-            }
-            for (scene::Primitive& p : mesh.primitives) {
-                p.flags |= scene::kAlphaBlend | scene::kNoDepthWrite | scene::kUnlit | scene::kDoubleSided;
-                p.flags &= ~u32(scene::kAdditive | scene::kEnvironmentMap | scene::kAlphaTest);
-            }
-        }
+        const scene::Model m = shadow_model(shadow_src_[k], rgb, factor);
         shadow_[k] = std::make_unique<render::GpuModel>(*ctx_, m);
         // The lamps' thrown shapes in their records' colors: the same alphas, one model a color other than the course's.
         if (k != 0 || !s.lamps) continue;

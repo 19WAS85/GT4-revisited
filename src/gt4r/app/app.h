@@ -28,15 +28,18 @@
 #include "platform/file_window.h"
 #include "platform/display_insets.h"
 #include "platform/recent_discs.h"
+#include "platform/thermal.h"
 #include "render/dynamic_scale.h"
 #include "render/gamma_pass.h"
 #include "render/gpu_context.h"
+#include "render/thermal_governor.h"
 #include "scene/model.h"
 #include "vfs/pcsx2_relister.h"
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -134,6 +137,8 @@ public:
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
+    // Keep Frame rate selectable while thermal control temporarily lowers the display's refresh.
+    double frame_rate_setting_hz() const { return thermal_on_ && thermal_top_hz_ > 1 ? thermal_top_hz_ : refresh_rate(); }
     // "Display: ..." in the log (the window, the display's rate and the [video] settings) when it differs from the last one written:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
@@ -174,9 +179,6 @@ public:
     const gt3r::render::DynamicScale* dynamic_scale() const { return dynamic_on_ ? &dynamic_ : nullptr; }
     // Automatic car detail: how much the race view's picture may have.
     gt3r::render::DetailBudget& detail_budget() { return detail_; }
-    // The menus' cars and prizes as the console draws them (640 x 448) while Settings says so: the fixed size of a 3D view over
-    // `dst` (UI units), 0 x 0 for the screen's own.
-    SDL_Point menu_model_size(const SDL_FRect& dst) const;
 
     // The sound's settings ([audio]): the output device, the music's and the effects' level (on top of the game's own options), the
     // rear cue. Both levels start at 1: what plays is the game's options alone (a new game's 115 / 128, docs/formats/sound.md).
@@ -372,6 +374,11 @@ private:
     void layout_ui(bool game, bool view = false);
     void load_settings();
     void apply_frame_limit();
+    // (app_thermal.cpp) The thermal governor ([video] thermal; the engine's render/thermal_governor.h), Android only: started
+    // again when Limit to 60 fps or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
+    void thermal_start();
+    void thermal_frame(double wall_ms, bool judged);
+    double thermal_apply(float hz); // request a refresh if needed and return SDL's limit for the current mode
     // A finger going down (SDL's own event or the mouse it makes of it) that the top screen takes over the on-screen controls
     // (Screen::takes_touch).
     bool screen_takes_touch(const SDL_Event& local) const;
@@ -425,6 +432,14 @@ private:
     PerformanceHint performance_hint_;
     gt3r::render::DynamicScale dynamic_;
     bool dynamic_on_ = false;
+    gt3r::platform::ThermalMonitor thermal_monitor_;
+    gt3r::render::ThermalGovernor thermal_;
+    bool thermal_on_ = false;
+    float thermal_top_hz_ = 0;    // the fastest refresh Android has chosen for this display without a request
+    float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
+    void* thermal_surface_ = nullptr; // the window surface it was asked for on
+    std::atomic<bool> thermal_resumed_{false}; // reapply the preference on the game thread, even if the surface address was reused
+    double thermal_poll_s_ = 0, thermal_trace_s_ = 0;
     gt3r::render::DetailBudget detail_;
     std::unique_ptr<gt3r::render::GammaPass> gamma_pass_;
     bool gamma_frame_ = false;

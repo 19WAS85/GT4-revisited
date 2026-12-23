@@ -205,8 +205,8 @@ void PitStops::after(const Session& session, Field& field) {
                 rec[0] = {lap, -1, -1};
                 break;
             }
-            case PitAction::Recount:
-                if (hooks_.display_event) hooks_.display_event(i, 6);
+            case PitAction::Recount: // 0x35ADF0 checks the control source at the exit, after any driver change in the pits.
+                if (control != 1 && control != 2 && hooks_.display_event) hooks_.display_event(i, 6);
                 break;
             case PitAction::Refuel:
                 if (hooks_.fuel && hooks_.set_fuel && hooks_.tank) {

@@ -279,7 +279,8 @@ public:
     // A wheel away from the car (the pit crew's): in a hub's frame, made as a left one (its outer face at -x); the showroom
     // wheel where the car has one (Options::showroom_car), else the race wheel's nearest level.
     void add_loose_wheel(std::vector<render::DrawItem>& items, int wheel, const render::Mat4& hub) const;
-    // The shadow under the car: after the course, before any car.
+    // The front-view icon's black shadow on the ground under the tires, independent of the course.
+    void add_icon_shadow(std::vector<render::DrawItem>& items, const render::Mat4& ground);
     // The car mirrored in the road under it (a wet road's reflection, the course's flag): the plane
     // through the ground under the four wheels, at level 2 as the program draws it, or with `nearest` at the nearest level.
     // False when the car is not over a road it can mirror in.
@@ -393,6 +394,7 @@ private:
     // ... and the headlamps' light on the road (model 3), drawn when the course asks for it.
     std::array<gt3r::scene::Model, 3> shadow_src_;
     std::array<std::unique_ptr<render::GpuModel>, 3> shadow_;
+    std::unique_ptr<render::GpuModel> icon_shadow_;
     std::unique_ptr<render::GpuModel> shadow_depth_;
     std::unique_ptr<render::GpuModel> csm_body_;
     // The thrown shape in each lamp record's shadow color (Shadow::lamps): `lamp_shadow_of_[type]` indexes `lamp_shadows_`

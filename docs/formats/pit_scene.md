@@ -107,11 +107,31 @@ turn is x 0.7 x lens / 80, only while the camera itself moves faster than 0.5 m/
 
 **Taking over and letting go**: the pit's camera comes on with a dissolve of 0.5 s (0x377898); its own cuts have none. It lets go to
 the player's view with the race's own dissolve. Under the course's cameras (B-spec) the rest of the lane, stage 5, is seen from a place
-on the car (mode 3: vf137, `fn_003D28A0`, 0x377A60): one of five at random (0x6211A0: 21, 22, 23, 24, 0), in the car where the car has
+on the car (mode 3: vf137, `fn_003D28A0`, 0x377A60): one of five at random (0x6211A0: 0, 21, 22, 23, 24), in the car where the car has
 no such place, dissolved to over 0.5 s; the course's cameras come back at the lane's end. Only for a car that came in along the lane
 (+0x9290), not one that starts in its box. ✔ `26-endurance/family_cup_bspec_pit_stop_whole_race.mp4`: the look down from 1'05.5, the
 crew from the box, the car driving away from the camera, the in-car view from 1'43 to the lane's end. SCPS-17001 v1.05's cameras are
 the same code and values.
+
+**Replays.** The [Fuji Speedway reference clip in #718](https://github.com/matt-pulsipher/GT4-revisited/issues/718) shows the GT-ONE from
+above on the lane at 15 s, the crew working at 20 to 30 s and a view from the car at 35 to 45 s. The trackside cameras return by
+50 s. The replay follows the car being watched. Its pit stop runs again from the race log, including the choices made at the
+pit menu. A seek restores the crew's motions, wheels, hoses, camera and random sequence along with the stop. Sounds from the
+steps passed over are skipped. The jack drops once when the tires-on bit is set, even if it stays set through the stop.
+
+[Dive Replay](camera.md#dive) cuts straight to the same pit shots for the car it follows. On leaving the box it cuts to
+place 0 looking ahead and keeps that view until a cut after the lane ends. A cut to another car follows its own stop, if any.
+
+For a check with `$disc` set to SCUS-97328 v1.01 and `$tmp` to a scratch folder, play the GT-ONE's stop at Fuji from
+2'00. The picture shows the crew changing tires without the pit menu.
+
+```sh
+GT4R_DATA_DIR="$tmp" SDL_AUDIODRIVER=dummy \
+GT4R_RACE="course=new_fisco,car=gt_one_race_exxon_99,cars=2,start=none,pit=1,replay=9100,check=1,scrub_check=1,scrub=1:seek7200" \
+  build/gt4r "$disc" --screen race --fast --shot-frame 122 --shot "$tmp/pit-stop.png"
+```
+
+Add `--keys "wait34,square,wait120"` to switch to Dive during the work. The crew stays in view.
 
 ## The sounds
 
@@ -180,7 +200,7 @@ shadow.
 |---|---|
 | the men, places, motions, idle men, wheels, hoses, shadows, sounds, cameras | GT4 |
 | the waits' random steps, the cameras' picks | GT4's rules, our random numbers |
-| a replay's pit stops | not shown: a replay's states carry no pit stage ❓ |
+| a replay's pit stops | GT4 for a race run again from its log. Replays of car states alone have no crew or pit cameras |
 | the license test's staff: places, motions, cameras, fade, the car put in the box | GT4 |
 | the levels of the men (`BAKE_*`), the spare tires' shadows on the floor (0x3D5528, 0x3D3E80), `pit_002` | not built |
 | the license staff's shadows on the road's plane under each man (0x407EF0 keeps the road triangle's normal, 0x407FA0 the rise along the shadow: -(n.x sx + n.z sz) / n.y) | GT4 (the pit crew's lie flat at the man's height, as the program draws them: 0x3D1BE0's shadow matrix has no rise, 0x407FA0 is the license staff's alone) |

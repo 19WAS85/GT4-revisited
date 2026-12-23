@@ -125,17 +125,50 @@ TEST(pit_scene_stop_disc) {
         c.stage = 3, c.refuelling = true;
         run(400);
         CHECK(scene.wheels_off(0) && scene.hose());
-        c.refuelling = false;
-        run(700);
+        // A replay seeks back into the work. The wheels, both camera poses and the next sounds must match
+        // the first pass, even after the crew has packed up.
+        const auto wheels = [&] {
+            std::vector<gt3r::render::DrawItem> items;
+            std::vector<PitScene::Wheel> carried;
+            scene.add_items(items, carried, 0);
+            std::vector<std::array<float, 16>> frames;
+            for (const auto& w : carried) frames.push_back(w.frame.m);
+            return frames;
+        };
+        const auto keyframe = scene.running();
+        const auto working = wheels();
+        CHECK(working.size() == 8);
+        PitScene::CameraShot now, before;
+        CHECK(scene.camera(0, now) && scene.camera(0, before, true));
+        const size_t heard = sounds.size();
+        const auto finish_stop = [&, box = c] {
+            c = box;
+            c.refuelling = false;
+            run(700);
+            PitScene::CameraShot end;
+            CHECK(scene.camera(0, end));
+            for (int k = 0; k < 4; ++k) CHECK(scene.man(0, k).done);
+            c.stage = 5, c.kind = 4;
+            run(60);
+            c.stage = 0, c.kind = 5;
+            run(2);
+            CHECK(!scene.active(0));
+            return end;
+        };
+        const auto end = finish_stop();
         bool gun = false, nut = false, tank = false;
         for (const std::string& n : sounds) gun |= n == "wheelgun", nut |= n == "dropnut", tank |= n == "oiltank";
         CHECK(gun && nut && tank);
-        for (int k = 0; k < 4; ++k) CHECK(scene.man(0, k).done);
-        c.stage = 5, c.kind = 4;
-        run(60);
-        c.stage = 0, c.kind = 5;
-        run(2);
-        CHECK(!scene.active(0));
+        scene.set_running(keyframe);
+        CHECK(scene.wheels_off(0) && scene.hose() && wheels() == working);
+        PitScene::CameraShot shot;
+        CHECK(scene.camera(0, shot) && shot.view.m == now.view.m);
+        CHECK(scene.camera(0, shot, true) && shot.view.m == before.view.m);
+        const auto first = sounds;
+        sounds.resize(heard);
+        shot = finish_stop();
+        CHECK(shot.view.m == end.view.m && shot.shot == end.shot);
+        CHECK(sounds == first);
         // No tires wanted: nobody at the wheels.
         c.stage = 1, c.kind = 2, c.service = 0x18;
         run(10);
@@ -250,6 +283,7 @@ TEST(pit_scene_sounds_disc) {
         for (int hold = 0x2D0; hold > 0; --hold) {
             now = float(0x2D0 - hold) / 60;
             c.stage = hold >= 0x285 ? 2 : hold >= 0x3C ? 3 : 4;
+            if (hold == 59) c.service = 0x200; // replay leaves the tires-on bit set
             // (the fuel went in for 1.7 s there)
             c.refuelling = c.stage == 3 && refuel++ < 102;
             scene.step({&c, 1}, 0, 1 / 60.0f, sound);
@@ -265,6 +299,7 @@ TEST(pit_scene_sounds_disc) {
             }
         };
         is("jackup", {0});
+        CHECK(at["jackdown"].size() == 1);
         is("oiltank", {1.25f, 2.95f});
         is("wheelgun", {1.50f, 1.85f, 1.89f, 1.97f, 8.38f, 8.69f, 8.81f});
         is("dropnut", {2.69f, 2.77f});

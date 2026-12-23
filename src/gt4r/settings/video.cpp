@@ -63,6 +63,7 @@ Video Video::load(const gt3r::IniDocument& c) {
     v.fullscreen = flag(c, "fullscreen", v.fullscreen);
     v.vsync = flag(c, "vsync", v.vsync);
     v.limit_60fps = flag(c, "limit_60fps", v.limit_60fps);
+    v.thermal = gt3r::to_lower(gt3r::trim(c.get(kSection, "thermal").value_or("auto"))) != "off";
     v.show_fps = flag(c, "show_fps", v.show_fps);
     v.fps_resolution = flag(c, "fps_resolution", v.fps_resolution);
     v.dynamic_resolution = flag(c, "dynamic_resolution", v.dynamic_resolution);
@@ -117,6 +118,7 @@ void Video::save(gt3r::IniDocument& c) const {
     on_off("fullscreen", fullscreen, was.fullscreen);
     on_off("vsync", vsync, was.vsync);
     on_off("limit_60fps", limit_60fps, was.limit_60fps);
+    if (thermal != was.thermal) c.set(kSection, "thermal", thermal ? "auto" : "off");
     on_off("show_fps", show_fps, was.show_fps);
     on_off("fps_resolution", fps_resolution, was.fps_resolution);
     on_off("dynamic_resolution", dynamic_resolution, was.dynamic_resolution);
@@ -152,9 +154,9 @@ std::string describe(const Video& v) {
     const char* stretch = v.stretch_16_9 == Stretch::On ? "on" : v.stretch_16_9 == Stretch::Off ? "off" : "auto";
     char b[896];
     std::snprintf(b, sizeof b,
-                  "fullscreen %s, vsync %s, limit_60fps %s, msaa %d, anisotropy %d, texture_compression %s, render_scale %s, smoke_picture %s, car_reflection_method %s, scenery_sort %s, menu_car_stage %s, weather_effects %s, dynamic_resolution %s, menu_models %s, "
+                  "fullscreen %s, vsync %s, limit_60fps %s, thermal %s, msaa %d, anisotropy %d, texture_compression %s, render_scale %s, smoke_picture %s, car_reflection_method %s, scenery_sort %s, menu_car_stage %s, weather_effects %s, dynamic_resolution %s, menu_models %s, "
                   "texture_packs %s, car_detail %s, generate_mod_lods %s, draw_distance %s, showroom_wheels %s, aspect %s, stretch_images_to_16_9 %s, split_screen %s, gamma %s, gpu %s",
-                  on(v.fullscreen), on(v.vsync), on(v.limit_60fps), v.msaa.value_or(gt3r::platform::default_msaa(gt3r::platform::is_mobile())), v.anisotropy, on(v.texture_compression), v.render_scale ? two_digits(*v.render_scale).c_str() : "auto", word(v.smoke_picture), word(v.car_reflections), gt3r::render::scenery_sort_word(v.scenery_sort), word(v.menu_car_stage),
+                  on(v.fullscreen), on(v.vsync), on(v.limit_60fps), v.thermal ? "auto" : "off", v.msaa.value_or(gt3r::platform::default_msaa(gt3r::platform::is_mobile())), v.anisotropy, on(v.texture_compression), v.render_scale ? two_digits(*v.render_scale).c_str() : "auto", word(v.smoke_picture), word(v.car_reflections), gt3r::render::scenery_sort_word(v.scenery_sort), word(v.menu_car_stage),
                   gt3r::render::weather_effects_word(v.weather_effects),
                   on(v.dynamic_resolution), v.sharp_menu_models ? "screen" : "console", on(v.texture_packs), word(v.car_detail.value_or(CarDetail::Original)), on(v.generate_mod_lods), word(v.draw_distance), on(v.showroom_wheels),
                   gt3r::platform::aspect_value(v.aspect), stretch, v.split_side_by_side ? "side_by_side" : "stacked", two_digits(v.gamma).c_str(), gpu_value(v.gpu));

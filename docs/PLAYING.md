@@ -217,6 +217,12 @@ shows which renderer the app chose.
   default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
+
+  On Android phones and tablets, *Thermal control* defaults to *Automatic*. The game leaves the starting refresh
+  rate to Android. If the device warms up or a race or replay consistently misses frames, the game can lower its
+  frame rate in steps. It tries a faster rate again once the device cools and has had time to recover. Your
+  *Frame rate* setting stays the same. Choose *Off* to leave temperature management entirely to Android.
+
 - *Audio* lets you select an output device, adjust music and effects separately, and choose how the app
   sends rear channels to a surround decoder. Both volume sliders default to 100%, which preserves the
   levels in the game options. See *Your music* below to add songs.
@@ -257,6 +263,7 @@ aspect = fill            ; fill | 16:9 | 4:3
 stretch_images_to_16_9 = auto ; auto (on with a mod drawn for a 16:9 TV) | on | off
 vsync = on               ; on | off
 limit_60fps = off        ; on: about 60 frames a second on a faster display
+thermal = auto           ; auto | off (Android phones and tablets)
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
 gamma = 1.00             ; 0.50 .. 2.00
@@ -342,9 +349,10 @@ is there, or with *Off*, they see the livery's paint); a color needs no download
 **Shader mods** draw their own passes over the 3D picture (a color grade, a sharpen, a glow): `shaders/*.glsl` in a
 mod's folder, GLSL fragment shaders compiled when the game opens them, on every platform. `[shader] passes` in `mod.ini`
 lists them in the order drawn (without it, every `shaders/*.glsl` by name) and `[shader.parameters]` gives them named
-numbers. The passes go over the races, their mirrors, the replays and the 3D menus, and show in photos and exported videos;
-the race display and the menus' pages are not touched. A pass that does not compile is left out, and the mod's page says
-why. GT3 Revisited's MODDING.md, "Shader mods", has what a pass reads and writes, and examples.
+numbers. You can preview the passes on cars in the garage and showrooms without starting a race. They also appear in
+races, mirrors, replays, other 3D menus, photos and exported videos. The race display and 2D menu pages keep their original
+colors. A pass that does not compile is left out, and the mod's page says why. GT3 Revisited's MODDING.md, "Shader mods",
+has what a pass reads and writes, and examples.
 
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
 series joins the end of the Gran Turismo mode list selected by `[event] league`: `beginner` (default), `professional`
@@ -804,7 +812,9 @@ opponent1 = <car>:<paint>:<skill> ; skill 0 Beginner, 1 Professional, 2 Extreme;
   keyboard. The first player's Start pauses.
 - **Options**: every page opens and keeps its values in the data folder; the laps, the units and
   the race settings (the gearbox among them), the button configurations, the vibration and the wheel's
-  settings take effect in the races.
+  settings take effect in the races. From the Arcade grid you can change the lap count, tire wear
+  and penalties for the next single race. Changing the transmission or driving assists here updates
+  Quick Tune. Editing other options keeps your Quick Tune choices.
 - **Gran Turismo mode**: a new game (name, introduction), the map, the used car and new car
   showrooms (buying a car, getting in it), the events (the Sunday Cup and the others: the event
   page, the regulations, the pre-race page with the drawn field), racing them for real (A-spec or
@@ -863,6 +873,10 @@ in the order shown. Choose *New camera* to open the editor or select a camera to
 *Status*, *Edit the view*, *Move earlier*, *Move later*, *Duplicate*, *Export this camera* or *Delete*.
 *Import cameras* appends cameras exported by GT4 Revisited or GT3 Revisited. *Export all cameras*
 saves the whole list to one file. A race that ends in one of your cameras starts the next race in it.
+
+From the pre-race screen, open *Options > Screen* and go to *Views & replays*. When you return to
+the grid, you can use the updated cameras in the next run. If you disable or delete the camera you
+were using, you start in the in-car view.
 
 The camera editor holds a moment of a race still: the course and car of your last race (Tsukuba and the disc's first car
 before any), driven by the computer for three seconds from a standing start. The picture is drawn through the camera being

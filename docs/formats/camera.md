@@ -547,17 +547,28 @@ race over changes of camera and car. The plate (`RaceReplayModeDisplay`, 0x39F01
 ✔ the original's replays: black under the card until about 2.1 s, the picture there at 2.9 (❓ its fader); the music's caption from
 7.2 to 17.6 s, the small logo after it (❓ the program's own times).
 
-A **B-spec race** (play mode 1) is shown by the same modes: the course's cameras first, Cross the car's nose and back.
+On a standing grid, **B-spec** (play mode 1) opens on the player's car as in a replay. The course's cameras
+take over one second after the start signal. A rolling start uses them immediately. Cross switches to the
+car's nose and back. ✔ In the original's Tuning Car Grand Prix at Fuji Speedway '90s the Skyline is seen
+from the front at 2 and 1, from behind at START and 0.933 s, then from trackside at 1.066 s.
+`python3 tests/bspec_start.py "$US"` checks the opening camera at Fuji Speedway 2005 GT and Tsukuba.
 
 ## Dive
 
 Code: `src/gt4r/race/dive_camera.*`; the tables are read from the program. The playback mode 2 (the manager's mode 8, 0x376AF0):
 
 - **When it cuts** (`DiveController` 0x400A18 at manager +0xB80, from the race's music, `RaceBGMPS2::vf3` / `vf4`): at the markers of
-  track 0 of the playing piece (`.adm`, [sound.md](sound.md); read 1/30 s ahead, 0x33D170) while the next is within 8 s, else every
-  8 s; and on Cross. The seconds to the next marker are the new shot's length T.
-- **The car**: from 240 pictures after the mode's start each cut takes a car at random (0x376B84).
-- **The camera** (0x376638) by nine shares: T over 7.8 s 0x621108, under 2 s 0x6210B8, else 0x6210E0 (a car in the pits 0x621130):
+  track 0 of the playing piece (`.adm`, [sound.md](sound.md)) while the next is within 8 s, otherwise every 8 s, and on Cross.
+  The director reads two steps ahead, 1/30 s at 60 Hz (0x33D170), 1/25 s in a 50 Hz recording (Europe, 0x33D2C8).
+  The seconds to the next marker are the new shot's length T.
+- **The car**: after four seconds a cut can choose another car (240 steps at 0x400BA8, 200 in Europe at 0x400F28).
+- **A pit stop** takes priority over the music's choice of camera. After choosing the car, Dive checks that car's view each
+  step (SCUS-97328 v1.01, 0x376C40, 0x3FD620). Mode 1 cuts to the [pit camera](pit_scene.md)
+  and mode 3 to the forward view from place 0 on the car (0x376778, 0x3767E8). Neither waits for a marker or changes the car.
+  Dive cuts directly between them. A marker that leaves the same car and view in place keeps the shot, with the colors still
+  following the music. The exit shot continues past the lane's end to the next cut (0x376C50 to 0x376C80).
+- **The camera** (0x376638) by nine shares: T over 7.8 s 0x621108, under 2 s 0x6210B8, else 0x6210E0. The test for a fourth
+  table at 0x621130 always returns zero on SCUS-97328 v1.01 (0x35C7C0). The choices are
   on board; round the car in three ways; a fixed camera beside the road in three (`CameraAutoFix`); from above; the rest a roadside
   point of the script.
 - **Roadside point** (0x375F58): the points whose stretch the car is in or within 500 m of, scored (0x3FF1B0) by how the shot's
@@ -590,8 +601,8 @@ the sound (four steps a picture here).
 ## Camera motions: `Mot1` (course slots 52, 53)
 
 Code: `src/gt4r/race/start_camera.*`. A set of named clips keyed with cubic curves. The
-path-animation camera (kind 3) plays slot 52's `start_camera1` for a race's start (camera mode 3,
-0x3756D8) and slot 53's `replay_start_camera1` for a replay's (mode 4, 0x375860; names at
+path-animation camera (kind 3) plays slot 52's `start_camera1` for an A-spec start (camera mode 3,
+0x3756D8) and slot 53's `replay_start_camera1` for B-spec and replay (mode 4, 0x374720, 0x375860; names at
 0x69FB60 / 0x69FB48). All 110 courses have both: slot 52 holds one of `start_jingle3` ..
 `start_jingle9` (7 s) with `start_countdown_B1` (1.0167 s) and `_A1` (1 s); slot 53 holds
 `start_jingle2` (7 s) and `start_countdown_A2`, `_B2`, `_C1`, `_D1` (1 s each).
@@ -618,7 +629,7 @@ up vector (unit length); the field of view in radians (Tsukuba 0.722 = 41 degree
 ### The start's shots
 
 - **How long** (`CameraPathanim` vf39 0x37D338, vf10 0x37D620): entered while the start's hold
-  runs; it runs for the hold less 60 frames (race) or the hold plus 60 (replay), counting its
+  runs. It runs for the hold less 60 frames (A-spec) or the hold plus 60 (B-spec and replay), counting its
   remaining seconds r down. The clip is chosen by r, not by the time played (0x37D5B0; table
   0x621270 race, 0x621290 replay); the motion advances 1/60 s a frame and restarts at each
   change of clip. Race: the long clip while r >= 2, the second for 1 <= r < 2, the third for the

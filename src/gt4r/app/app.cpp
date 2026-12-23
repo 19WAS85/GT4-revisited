@@ -386,6 +386,7 @@ bool App::init(int argc, char** argv) {
     ui_ = std::make_unique<Ui>(renderer_);
     layout_ui(false);
     reset_dynamic_scale();
+    thermal_start();
     apply_frame_limit();
     log_display();
 
@@ -1055,6 +1056,7 @@ SDL_AppResult App::iterate() {
             if (s > gpu_->render_scale()) detail_.resolution_went_up();
             gpu_->set_render_scale(s);
         }
+    thermal_frame(wall_ms, judged);
     end_ticks_ = SDL_GetTicksNS();
     if (benchmark_) {
         benchmark_->note_frame(now, end_ticks_, double(end_ticks_ - now) / 1e6, double(update_end - update_start) / 1e6,
@@ -1118,7 +1120,13 @@ SDL_AppResult App::event(const SDL_Event& e) {
             set_video(v);
         }
     }
-    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) apply_frame_limit(); // (another display's rate)
+    // GT3Activity reports changes of refresh even when the surface stays the same. A resumed surface needs its own vote.
+    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) thermal_resumed_ = true;
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
+        thermal_top_hz_ = 0;
+        if (thermal_on_) thermal_start();
+    }
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)
         display_insets_.reset(), insets_retry_ = 0; // (asked again: a turn, a folding phone)
     // Songs copied in while the game was away (the Files app on phones), music access allowed or taken back meanwhile; no songs
