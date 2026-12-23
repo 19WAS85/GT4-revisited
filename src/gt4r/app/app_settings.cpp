@@ -251,12 +251,6 @@ void App::reset_dynamic_scale() {
     gpu_->set_render_ceiling(top); // (the targets sized once)
 }
 
-SDL_Point App::menu_model_size(const SDL_FRect& dst) const {
-    if (video_.sharp_menu_models || dst.w <= 0 || dst.h <= 0) return {0, 0};
-    // (the page is 480 x 360 UI units, the console's picture of it 640 x 448)
-    return {std::max(1, int(std::lround(dst.w * 640.0f / 480.0f))), std::max(1, int(std::lround(dst.h * 448.0f / 360.0f)))};
-}
-
 // The picture of the frame being drawn: the game's (Screen::follows_aspect) as wide as the aspect ratio makes it (a race's picture,
 // Screen::view_fills_narrow, with fill down to 1:1), the app's pages 640 x 360, both as large as the window holds.
 void App::layout_ui(bool game, bool view) {

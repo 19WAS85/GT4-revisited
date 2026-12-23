@@ -852,7 +852,7 @@ private:
             const bool hold = loading_ && !loading_->active() && runtime_->game().loading_mode == "capture" && !runtime_->finished();
             SDL_Renderer* r = app_->renderer();
             SDL_FRect shown{};
-            const float pixels = SDL_GetRenderLogicalPresentationRect(r, &shown) && shown.w > 0 ? shown.w / float(Ui::kWidth) : 1.0f;
+            const float pixels = SDL_GetRenderLogicalPresentationRect(r, &shown) && shown.w > 0 ? shown.w / ui.width() : 1.0f;
             const int tw = std::max(1, int(640 * scale * pixels + 0.5f)), th = std::max(1, int(480 * scale * pixels + 0.5f));
             const bool own = (hold || tp.trail || tp.blocks || (cars_ && cars_->fading())) && page_target(page_picture_, tw, th);
             SDL_Texture* before = SDL_GetRenderTarget(r);
@@ -1490,6 +1490,7 @@ public:
         drawer_.tip_hold = (rt.pad().buttons & menu::Runtime::Pad::kL3) != 0;
         drawer_.beside = scale > 0 ? x / scale : 0;
         cars_.begin_frame(rt.frame(), rt.motion_frame()), models_.begin_frame();
+        cars_.set_page_scale(tp.page_scale), models_.set_page_scale(tp.page_scale);
         boxes_.clear(), drawer_.boxes = &boxes_, x_ = x, scale_ = scale; // (what the pointer is over)
         for (const auto& page : rt.open_pages())
             if (menu::Project* project = rt.project_of(*page)) drawer_.draw(*project, *page, x, 0, scale, 0, grown, tp.page_opacity);
