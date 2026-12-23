@@ -39,6 +39,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -136,6 +137,8 @@ public:
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
+    // Keep Frame rate selectable while thermal control temporarily lowers the display's refresh.
+    double frame_rate_setting_hz() const { return thermal_on_ && thermal_top_hz_ > 1 ? thermal_top_hz_ : refresh_rate(); }
     // "Display: ..." in the log (the window, the display's rate and the [video] settings) when it differs from the last one written:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
@@ -378,8 +381,7 @@ private:
     // again when Limit to 60 fps or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
     void thermal_start();
     void thermal_frame(double wall_ms, bool judged);
-    void thermal_apply();
-    double frame_rate_limit() const; // the frame limit (0: every refresh): Limit to 60 fps's, or the thermal governor's step
+    double thermal_apply(float hz); // request a refresh if needed and return SDL's limit for the current mode
     // A finger going down (SDL's own event or the mouse it makes of it) that the top screen takes over the on-screen controls
     // (Screen::takes_touch).
     bool screen_takes_touch(const SDL_Event& local) const;
@@ -436,9 +438,10 @@ private:
     gt3r::platform::ThermalMonitor thermal_monitor_;
     gt3r::render::ThermalGovernor thermal_;
     bool thermal_on_ = false;
-    float thermal_top_hz_ = 0;    // the display's refresh when the governor first started: no mode over it is asked for
+    float thermal_top_hz_ = 0;    // the fastest refresh Android has chosen for this display without a request
     float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
     void* thermal_surface_ = nullptr; // the window surface it was asked for on
+    std::atomic<bool> thermal_resumed_{false}; // reapply the preference on the game thread, even if the surface address was reused
     double thermal_poll_s_ = 0, thermal_trace_s_ = 0;
     gt3r::render::DetailBudget detail_;
     std::unique_ptr<gt3r::render::GammaPass> gamma_pass_;

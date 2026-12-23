@@ -1120,12 +1120,13 @@ SDL_AppResult App::event(const SDL_Event& e) {
             set_video(v);
         }
     }
-    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) apply_frame_limit(); // (another display's rate)
-    // (the display's mode switched: the thermal governor's asked for, Android's GT3Activity tells SDL)
-    if (e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) {
-        apply_frame_limit();
-        if (dynamic_on_) dynamic_.set_refresh(float(refresh_rate()));
+    // GT3Activity reports changes of refresh even when the surface stays the same. A resumed surface needs its own vote.
+    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) thermal_resumed_ = true;
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
+        thermal_top_hz_ = 0;
+        if (thermal_on_) thermal_start();
     }
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)
         display_insets_.reset(), insets_retry_ = 0; // (asked again: a turn, a folding phone)
     // Songs copied in while the game was away (the Files app on phones), music access allowed or taken back meanwhile; no songs

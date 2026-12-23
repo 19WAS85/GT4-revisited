@@ -324,6 +324,19 @@ TEST(settings_video_round_trip) {
     CHECK(Video{}.thermal && odd.thermal);
     CHECK(!Video::load(gt3r::IniDocument::parse("[video]\nthermal = off\n")).thermal);
     CHECK(Video::load(gt3r::IniDocument::parse("[video]\nthermal = auto\n")).thermal);
+    {
+        gt3r::IniDocument c;
+        Video v;
+        v.limit_60fps = true;
+        v.save(c);
+        CHECK(!c.get("video", "thermal"));
+        v.thermal = false;
+        v.save(c);
+        CHECK(!Video::load(c).thermal && Video::load(c).limit_60fps);
+        v.thermal = true;
+        v.save(c);
+        CHECK(Video::load(c).thermal && Video::load(c).limit_60fps);
+    }
     CHECK(std::fabs(odd.gamma - 2.0f) < 1e-6f);
 }
 
