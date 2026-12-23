@@ -17,6 +17,7 @@
 #include "platform/document_tree.h"
 #include "platform/music_folder.h"
 #include "platform/render_scale.h"
+#include "render/mod_shader_source.h"
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL_error.h>
@@ -212,9 +213,7 @@ void App::set_unpaced(bool on) {
         // No multisampling: the export's own jittered renders smooth every edge, and each render's targets are a quarter
         // the size (the sample count is part of every pipeline: they are built again, as the setting's change does).
         if (gpu_ && gpu_->msaa() > 1) {
-            gt4_pipelines_.stop();
             gpu_->set_msaa(1);
-            gt4_pipelines_.start(*gpu_);
         }
         LOG_INFO("Video export: vsync, the frame limit and multisampling off");
     } else {
@@ -250,12 +249,6 @@ void App::reset_dynamic_scale() {
     dynamic_.reset(top, float(refresh_rate()), scale, lowest);
     gpu_->set_render_scale(dynamic_.scale());
     gpu_->set_render_ceiling(top); // (the targets sized once)
-}
-
-SDL_Point App::menu_model_size(const SDL_FRect& dst) const {
-    if (video_.sharp_menu_models || dst.w <= 0 || dst.h <= 0) return {0, 0};
-    // (the page is 480 x 360 UI units, the console's picture of it 640 x 448)
-    return {std::max(1, int(std::lround(dst.w * 640.0f / 480.0f))), std::max(1, int(std::lround(dst.h * 448.0f / 360.0f)))};
 }
 
 // The picture of the frame being drawn: the game's (Screen::follows_aspect) as wide as the aspect ratio makes it (a race's picture,
@@ -452,6 +445,8 @@ std::string App::save_dir() const {
     return dir;
 }
 
+std::string App::games_dir() const { return save_dir() + (disc_ ? own_games_folder(disc_->info()) : std::string()); }
+
 std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
     std::string to = path;
     if (!to.empty() && to.back() != '/' && to.back() != '\\') to += '/';
@@ -460,28 +455,33 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
     const std::string from = save_dir(), target = to.empty() ? data_dir_ : to;
     if (from == target || gt3r::game::same_save_folder(from, target)) return {};
     // (Android: a folder picked in the system's picker, its tree URI: read and written through its provider, save/host_files.h.)
-    const std::string shown = gt3r::platform::is_document_tree_path(target) ? std::string("the folder chosen") : target;
+    const std::string shown = gt3r::platform::is_document_tree_path(target) ? std::string("the selected folder") : target;
     host::make_dirs(target);
     // It can be written in: a file made and taken away again.
     {
         const std::string probe = target + ".gt4r-folder-check";
         const u8 byte = 0;
-        if (!host::write(probe, gt3r::ByteSpan(&byte, 1))) return "The folder cannot be written in: " + shown;
+        if (!host::write(probe, gt3r::ByteSpan(&byte, 1))) return "Cannot save files in " + shown;
         host::remove(probe);
     }
-    if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games");
+    if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games") || host::exists(target + "spec-ii/memorycard") ||
+                                     host::exists(target + "spec-ii/games");
     // What the new folder does not have is copied there; nothing of either is written over or taken away (a copy that fails is
     // taken away again).
     std::vector<std::string> copied;
-    for (const char* part : {"memorycard", "memorycard2", "games", "replays", "photos"}) {
+    std::vector<std::string> parts;
+    for (const char* games : {"", "spec-ii/"}) // (own_games_folder: the other Gran Turismo 4 discs', and Spec II's)
+        for (const char* part : {"memorycard", "memorycard2", "games", "replays", "photos", "usb"}) parts.push_back(std::string(games) + part);
+    for (const std::string& part : parts) {
         const std::string a = from + part, b = target + part;
         if (!host::exists(a) || host::exists(b)) continue;
+        if (part.rfind("spec-ii/", 0) == 0) host::make_dirs(target + "spec-ii");
         if (!host::copy_all(a, b)) {
             const std::string why = SDL_GetError();
             LOG_WARN("Save folder: %s: %s", a.c_str(), why.c_str());
             host::remove_all(b);
             for (const std::string& done : copied) host::remove_all(done);
-            return "The saves could not be copied to " + shown + (why.empty() ? std::string() : " (" + why + ")");
+            return "Could not copy saves to " + shown + (why.empty() ? std::string() : " (" + why + ")");
         }
         copied.push_back(b);
     }
@@ -493,6 +493,7 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
     if (to.empty()) config_.remove("saves", "folder");
     else config_.set("saves", "folder", to);
     save_config();
+    if (disc_ && !own_games_folder(disc_->info()).empty()) host::make_dirs(games_dir());
     LOG_INFO("Save folder: %s", target.c_str());
     return {};
 }
@@ -517,11 +518,15 @@ void App::use_texture_packs() {
     mods_squeezed_ = false;
     if (vfs_ && video_.texture_packs)
         for (const auto& m : vfs_->mods())
-            if (m.active() && settings::squeezed_for_16_9(m.pcsx2_pictures)) {
+            if (m.active() && settings::mod_squeezed_for_16_9(m)) {
                 mods_squeezed_ = true;
                 LOG_INFO("Mod %s: pictures drawn for a 16:9 TV (Stretch images to 16:9, automatic: on)", m.id.c_str());
                 break;
             }
+}
+
+void App::apply_mod_shaders() {
+    if (gpu_) gpu_->set_mod_shaders(vfs_ ? vfs_->shader_passes() : std::vector<gt3r::render::ModShaderPass>{});
 }
 
 void App::rescan_mods() {
@@ -529,6 +534,8 @@ void App::rescan_mods() {
     forget_disc_music(); // (mods may replace the pieces)
     course_ahead_.forget();
     vfs_->scan_mods(mods_dir(), &config_);
+    apply_mod_shaders();
+    pcsx2_relister_.start(*vfs_);
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
     db_.reset(), db_tried_ = false;
@@ -542,6 +549,7 @@ void App::set_mod_enabled(const std::string& id, bool on) {
     config_.set(vfs_->mods_section(), id, on ? "on" : "off");
     save_config();
     vfs_->set_mod_enabled(id, on);
+    apply_mod_shaders();
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
     db_.reset(), db_tried_ = false;

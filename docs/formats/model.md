@@ -194,6 +194,13 @@ race's driver sets.
   weight[4] / 127 (summing to 127): 13 bytes, 10 without normals.
 - **The float block**: u16 vertices, u16 the normals' place; groups: u16 count (| 0x8000), u16 4,
   u8 bone[4]; per vertex f32 position[3], normal[3], weight[4].
+- **The unpacks' block** (the online public test's, SCUS-97436, in every figure under `character/`, GT Auto's mechanic, the car
+  wash and the pits; the flags and the header's place as the packed block's): f32 position scale, u8 vertices, u8 the normals'
+  place, u8 vertices again, u8 0xFD (a packed block has the first group's 4 there, which tells them apart); +0x10 a DMA tag whose
+  low 16 bits are the quadwords after +0x20; +0x14 u32 0x002000nn; from +0x18 VIF codes. They are STCYCL 4, 1 and, for each batch
+  of up to 32 vertices, four unpacks, each taking every fourth quadword: V3-16 the positions (from 0x80) x scale, V3-8 signed the normals (0x81), V4-5 the
+  weights (0x82: 5 bits each, 16 a whole weight), V3-8 unsigned the bones (0x83: the palette's rows, four a bone, 0xFF none). The
+  weights stand for themselves (1/16 a step), not 1/127.
 - The program blends a group's vertices in VU0 (micro-routine 0x2E8, 0x460 without normals; the micro
   program, 0xA80 bytes at 0x6D3280, is loaded once at 0x4A03C0) with the four bones' palette matrices
   P_k (row vectors): w = int x 1/127 (a multiply by 0x3C010204; the weights are never made to sum to
@@ -253,6 +260,11 @@ to two cars when the open top is chosen. Offsets from the file's start:
   x patches]`, each to `u32 target (from the body set's start), u32 bytes`, the bytes. A paint is
   put on by copying its patches over the set before it is read: they rewrite material colours
   and texture palettes.
+  The wheel set has a table of its own (+0x24; 592 of the online public test's 806 race cars): the same paint's patches
+  go on the wheels, so a paint can have rims of its own (the last of `acra0004`'s six). The program (0x2F9978 in SCUS-97436, called for the body, then the wheels, 0x2F35B0)
+  copies every patch into the file it loaded: an entry of 0 is skipped, a paint the table does not have changes nothing (Spec II's
+  added colors are in the body's table alone on 13 models: their wheels stay as stored), and a target is not held to its set, so one past the body's end
+  lands in the wheel set behind it (Spec II's `chry0001`, whose body is another than its table was made for). `car::painted_file`.
 - **Wheels and tires** are in units of the **rim's radius** (the game draws both scaled by it,
   below). The tire sets hold one tire shape for every car (1,515 of the 1,614 sets measure the
   same: one unit wide from the outer face at x = 0, radius 0.86 to 1.32), which the game
@@ -1004,7 +1016,7 @@ A `VARIATION<language>` row (52 bytes; a car's rows share the id that its
 `CAR_VARIATION_<language>` row holds):
 
 ```
-+0x00 u32 string number   (the same on all of a car's rows; +0x08 repeats it) ❓
++0x00 u32 string number   the name of the car's files ("niss0021"), the same on all of a car's rows; +0x08 repeats it
 +0x04 u32 paint number, from 1: Pat0's paint (number - 1). The rows are not in order
 +0x0C u32 string number: the colour's name
 +0x10 f32 x4  the body's box in mm: height above y = 0, width, length ahead of and behind

@@ -102,6 +102,19 @@ void Updates::set_answer(App& app, const net::VersionAnswer& a) {
     update_due();
 }
 
+void Updates::note_required(App& app, const rv::UpdateRequired& u) {
+    if (u.latest.known()) latest_ = u.latest, latest_.suffix.clear();
+    if (web_url(u.url)) url_ = u.url;
+    if (rv::meets_minimum(ours(), min_online_)) { // (it does not say which version it needs: at least the next patch)
+        net::GameVersion next = ours();
+        next.suffix.clear();
+        ++next.patch;
+        min_online_ = u.latest.known() && rv::compare_core(u.latest, next) > 0 ? latest_ : next;
+    }
+    checked_ = utc_now();
+    store(app);
+}
+
 // The startup prompt: once per release (not after Later for it, not twice in one run).
 void Updates::update_due() {
     const net::GameVersion v = rv::prompt_version(latest_, min_online_);
@@ -129,15 +142,15 @@ gt3r::net::UpdateLinks Updates::links() const { return rv::update_links(url_, ne
 
 std::string Updates::status_text() const {
     switch (state_) {
-    case State::Checking: return "checking...";
-    case State::Failed: return "could not check (" + error_ + ")";
+    case State::Checking: return "Checking...";
+    case State::Failed: return "Check failed (" + error_ + ")";
     default: break;
     }
-    if (!known()) return checked_.empty() ? "not checked yet" : "no release announced";
-    if (required()) return "update required to play online: version " + latest_.number();
-    if (started_by_launcher()) return "up to date for online play";
-    if (available()) return "version " + latest_.number() + " is available";
-    return "up to date";
+    if (!known()) return checked_.empty() ? "Not checked yet" : "No release information available";
+    if (required()) return "Update required for online play";
+    if (started_by_launcher()) return "Up to date for online play";
+    if (available()) return "Version " + latest_.number() + " is available";
+    return "Up to date";
 }
 
 namespace {

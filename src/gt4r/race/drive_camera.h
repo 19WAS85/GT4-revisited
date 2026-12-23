@@ -87,6 +87,9 @@ public:
     static constexpr int kInCarNoMirror = 100, kFarChase = 101;
     // The front bumper's place.
     static constexpr int kBumper = 5;
+    // Spec II's views of the car's own places (docs/formats/spec_ii.md): its bonnet view is at place 6, its roof view at 7, its
+    // interior view at 18; its raised chase view is the high one.
+    static constexpr int kSpecBonnet = 6, kSpecRoof = 7, kSpecInterior = 18;
     // Ours: the player's own cameras (engine race/custom_cameras.h) as views: kCustom + the camera's id.
     static constexpr int kCustom = 1000;
     static bool custom(int view) { return view >= kCustom; }
@@ -102,6 +105,8 @@ public:
     // Prologue's cameras: its high chase view's place, the chase view's heading on a softer spring, the in-car view without the
     // nod and the hits' jolt.
     void set_prologue(bool on) { prologue_ = on; }
+    // Spec II: the car is left out while looking back from its places 6 and up (0x68AC50).
+    void set_spec_ii(bool on) { spec_ii_ = on; }
 
     // The start of a race, or a car placed anew.
     void reset(const CarState& car);
@@ -139,7 +144,7 @@ public:
 
 private:
     // The chase view's frame: the car's heading and pitch, each following through a spring.
-    bool prologue_ = false;
+    bool prologue_ = false, spec_ii_ = false;
     float heading_ = 0, heading_rate_ = 0, heading_accel_ = 0;
     float pitch_ = 0, pitch_rate_ = 0;
     // The in-car view's nod: the body's pitch against the road's, on a spring.

@@ -95,11 +95,14 @@ public:
     void step(PitCar& c, const PitInputs& in, const PitLine& line, std::vector<PitAction>& out, const std::function<u16()>& service) const;
     // 0x35ACD8: the pit message `code` (held for its time when the table gives one; else only once the last has run out).
     void message(PitCar& c, int code) const;
+    // A car's message as v1.01 numbers it (the online public test's from 1 on are one more), for the race display.
+    int shown(const PitCar& c) const { return online_test_ && c.status ? c.status - 1 : c.status; }
     // 0x35ACB0 (phase 4, every step before the pass): the message's time down by one, unless 0 or 0xFF (held). Run out,
     // the pass's next message without a time (0: none) replaces it.
     static void count_down(PitCar& c);
 
-    std::array<u8, 16> message_time{}; // 0x6207E4 + 8 k
+    std::array<u8, 16> message_time{}; // 0x6207E4 + 8 k (the online public test's 0x662184)
+    bool online_test_ = false;         // SCUS-97436 v1.00: its message codes and the leave on the speed message
 
     // 0x35B060 alone.
     void pass(PitCar& c, const PitInputs& in, const PitLine& line, std::vector<PitAction>& out, const std::function<u16()>& service) const;

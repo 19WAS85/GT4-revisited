@@ -3,7 +3,6 @@ name: build
 on:
   # Branches build once, through their pull request; a push runs only for master and tags (a tag's run builds the
   # packages and reads the checks from its commit's push run: job `checked`).
-  # While the repository is private (no Actions minutes), pushes to master build nothing; tags and manual runs still do.
   push:
     branches: [master]
     tags: ['v*']
@@ -54,7 +53,11 @@ concurrency:
 # master. A version tag's run doesn't run them again; its job `checked` waits for the commit's run
 # that passed them (tools/release/checks-passed.sh), and job `release` needs it.
 #
-# Needs: GitHub's hosted runners only. Secrets: only the release APKs' signing key (jobs
+# Runners: in a public repository every job runs on GitHub's runners. In a private repository the
+# checks (changes, desktop, android, ios) run on the project's own runners, a fresh VM or container
+# per job: gt3r-linux and gt3r-android (x86_64 Linux), gt3r-macos (macOS and iOS) and gt3r-windows.
+# The nightly runs only in public repositories.
+# Secrets: only the release APKs' signing key (jobs
 # package-android and package-quest: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD; docs/BUILDING.md "Making a
 # release"). The engine is the engine/gt3r submodule, fetched from its public repository, so the
 # submodule commit must be pushed there. SDL 3.4.12, zlib and libchdr are fetched by CMake
@@ -92,8 +95,8 @@ jobs:
   # Whether the checks (desktop, android, ios) have anything to build: a pull request that changes only documentation
   # (Markdown files anywhere, anything under docs/) doesn't; every other run does.
   changes:
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private)
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-linux"]') || 'ubuntu-24.04' }}
     permissions:
       contents: read
       pull-requests: read # the pull request's files
@@ -121,12 +124,12 @@ jobs:
 
   desktop:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ github.event.repository.private && fromJSON(format('["self-hosted", "{0}"]', matrix.os == 'macos-15' && 'gt3r-macos' || matrix.os == 'windows-2022' && 'gt3r-windows' || 'gt3r-linux')) || matrix.os }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -147,7 +150,7 @@ jobs:
             libudev-dev libdbus-1-dev zlib1g-dev
       - name: Ninja and ccache (macOS)
         if: runner.os == 'macOS'
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache zstd
       - name: ccache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -175,6 +178,9 @@ jobs:
       # master's out of the repository's 10 GB).
       - name: Compiler cache (save)
         if: github.ref == 'refs/heads/master'
+        # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).
+        timeout-minutes: 10
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .ccache
@@ -187,8 +193,8 @@ jobs:
   # with HTTP 429).
   android:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-android"]') || 'ubuntu-24.04' }}
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -213,8 +219,13 @@ jobs:
             .gradle-home/wrapper/dists
           key: gradle-${{ hashFiles('android/build.gradle', 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
-      - name: ccache
+      - name: ccache (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ccache
+      # (zstd: the cache's archive format must match across runners; GitHub's have it, the VMs may not)
+      - name: zstd and ccache (macOS)
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install zstd ccache
       - name: Compiler cache (restore)
         id: ccache
         uses: actions/cache/restore@v4
@@ -239,6 +250,9 @@ jobs:
           ccache -s
       - name: Compiler cache (save)
         if: github.ref == 'refs/heads/master'
+        # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).
+        timeout-minutes: 10
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .ccache
@@ -246,6 +260,9 @@ jobs:
       # Saved from master only: a pull request's cache would be visible to that pull request alone.
       - name: Gradle cache (save)
         if: github.ref == 'refs/heads/master' && steps.gradle-cache.outputs.cache-hit != 'true'
+        # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).
+        timeout-minutes: 10
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: |
@@ -264,8 +281,8 @@ jobs:
   # generator, as the players do.
   ios:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
-    runs-on: macos-15
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-macos"]') || 'macos-15' }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -277,7 +294,7 @@ jobs:
         with:
           submodules: recursive
       - name: Ninja and ccache
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache zstd
       - name: Compiler cache (restore)
         id: ccache
         uses: actions/cache/restore@v4
@@ -297,6 +314,9 @@ jobs:
           ccache -s
       - name: Compiler cache (save)
         if: github.ref == 'refs/heads/master'
+        # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).
+        timeout-minutes: 10
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .ccache
@@ -339,7 +359,7 @@ jobs:
   # nightly's players, and the nightly plays online with its x.y's releases (docs/specs/net.md
   # "Versions and updates").
   nightly:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)
+    if: ${{ !github.event.repository.private && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -2,6 +2,7 @@
 // replaces, with the disc's own files.
 
 #include "test_framework.h"
+#include "vfs/vfs.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -9,6 +10,7 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "gt4r/app/game_area.h"
+#include "gt4r/app/menu_face3d.h"
 #include "gt4r/app/menu_image_key.h"
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/menu/picture_place.h"
@@ -75,6 +77,20 @@ TEST(settings_car_reflections) {
     CHECK(Video::load(ini).car_reflections == CarReflections::PerPixel);
     Video{}.save(ini);
     CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("auto"));
+}
+
+// At the console resolution a car covers the whole page. A smaller model and its cached
+// picture use the same pixels per page unit, even when the page is drawn into a fade texture.
+TEST(settings_menu_models_console_resolution) {
+    gt3r::render::DrawOptions o;
+    menu_face3d::set_console_size(o, {0, 0, 640, 480});
+    CHECK(o.fixed_width == 640 && o.fixed_height == 448);
+    menu_face3d::set_console_size(o, {80, 100, 320, 120});
+    CHECK(o.fixed_width == 320 && o.fixed_height == 112);
+    menu_face3d::set_console_size(o, {0, 0, 37.6f, 20});
+    CHECK(o.fixed_width == 38 && o.fixed_height == 19);
+    menu_face3d::set_console_size(o, {0, 0, 0.2f, 0.2f});
+    CHECK(o.fixed_width == 1 && o.fixed_height == 1);
 }
 
 // The car pages' stage pictures: Automatic unless the config says full or smaller; Automatic takes the smaller pictures (at most
@@ -155,6 +171,18 @@ TEST(settings_mod_squeezed_for_16_9) {
     for (int k = 0; k < 40; ++k) big_mixed.insert(big_mixed.end(), larger.begin(), larger.end());
     big_mixed.insert(big_mixed.end(), squeezed.begin(), squeezed.end());
     CHECK(!settings::squeezed_for_16_9(big_mixed)); // (20 of 1220)
+    // A registered pack's answer is kept in its mod's folder with its list: the pictures are read again only for another list.
+    gt3r::ModInfo mod;
+    mod.root = (dir / "mod").string();
+    std::filesystem::create_directories(dir / "mod");
+    mod.pcsx2_folder = (dir / "pack").string();
+    mod.pcsx2_pictures = squeezed;
+    CHECK(settings::mod_squeezed_for_16_9(mod));
+    CHECK(gt3r::host_path_exists(mod.root + "/" + settings::kSqueezedFile));
+    for (const auto& [name, path] : squeezed) std::filesystem::remove(path);
+    CHECK(settings::mod_squeezed_for_16_9(mod)); // (kept)
+    mod.pcsx2_pictures = larger;
+    CHECK(!settings::mod_squeezed_for_16_9(mod));
     std::filesystem::remove_all(dir);
 
     // Widening, a squeezed picture is drawn 4/3 wider about its middle (a text line's glyphs about the line's anchor); one a

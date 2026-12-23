@@ -10,32 +10,6 @@
 
 #include <cstdio>
 
-namespace {
-
-menu::RuntimeConfig editor_config(Disc& d) {
-    menu::RuntimeConfig c;
-    c.list = [&d](const std::string& folder) {
-        std::vector<std::string> out;
-        const std::string f = !folder.empty() && folder.back() == '/' ? folder : folder + "/";
-        for (const gt3r::Volume::Entry& e : d.volume().entries()) {
-            if (e.path.compare(0, f.size(), f) != 0) continue;
-            const size_t slash = e.path.find('/', f.size());
-            std::string name = e.path.substr(f.size(), slash == std::string::npos ? slash : slash + 1 - f.size());
-            if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
-        }
-        return out;
-    };
-    c.program = [&d] { return d.read_program(); };
-    c.region = d.info().region, c.product = d.info().product; // (as the app's menus: the program's region names the tests)
-    if (const std::vector<std::string> languages = menu::project_languages(c.list, "boot"); !languages.empty()) {
-        c.language = languages[0];
-        if (std::find(languages.begin(), languages.end(), d.info().language) != languages.end()) c.language = d.info().language;
-    }
-    return c;
-}
-
-} // namespace
-
 TEST(disc_quick_race_every_event_offers_aspec) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
@@ -84,7 +58,7 @@ TEST(disc_quick_race_every_event_offers_aspec) {
     }
     std::printf("  %d event races (%d ask for a license on a new game), %d refused with every license held (%s); %d license tests, %d missions, %d without a course\n",
                 races, asking, refused, first.c_str(), tests, missions, incomplete);
-    CHECK(races > 500 && asking > 50);
+    CHECK(races > (test::spec_ii(*disc) ? 450 : 500) && asking > 50);
     CHECK(refused == 0);
     CHECK(tests >= 80 && missions > 30 && incomplete == 0);
 }
@@ -123,7 +97,7 @@ TEST(disc_free_run_page_of_a_car_without_catalog_drivetrain) {
     for (const std::string& l : unlisted) std::printf(" %s", l.c_str());
     std::printf("\n");
     CHECK(count > 600 && wrong == 0);
-    CHECK(!unlisted.empty());
+    CHECK(unlisted.empty() == test::spec_ii(*disc)); // (Spec II's catalog lists every car's)
     if (unlisted.empty()) return;
     for (const char* sequence : {"freerun", "time_trial"}) {
         Flow page(*disc);

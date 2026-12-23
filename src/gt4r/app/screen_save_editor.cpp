@@ -99,7 +99,7 @@ class SaveEditorScreen : public Screen {
 public:
     SaveEditorScreen(App& app, std::string card) : app_(app), prologue_(app.disc() && app.disc()->info().game == Game::Prologue) {
         product_ = app.disc() ? app.disc()->info().product : "BASCUS-97328";
-        std::string data = app.save_dir();
+        std::string data = app.games_dir();
         while (data.size() > 1 && (data.back() == '/' || data.back() == '\\')) data.pop_back();
         data_dir_ = data;
         if (db::SpecDb* sdb = app.db()) codes_ = save::database_codes(*sdb);

@@ -16,6 +16,17 @@ This page has the platform details.
 | iOS arm64 (iPhone, iPad; and the Simulator) | Apple Clang (Xcode generator) | the app builds unsigned for devices and the Simulator (a signed build ❓ not made here); runs in the Simulator (2D only); see [iOS](#ios) |
 | Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | the APK builds, debug and signed release; not run on a headset; see [docs/VR.md](VR.md) |
 
+## Engine checkout
+
+Clone the project with its engine. The submodule points to the GT3 Revisited commit this build uses.
+
+```sh
+git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.git
+```
+
+In an existing checkout, run `git submodule sync --recursive` followed by
+`git submodule update --init --recursive` after switching branches.
+
 ## Build information
 
 The log starts with what the app was built from, and `gt4r --version` prints the same: the source repository, commit,
@@ -48,6 +59,23 @@ Without git (a source archive) the fields are Unknown unless the packager gives 
 environment: `GT4R_SOURCE_REPOSITORY`, `GT4R_SOURCE_REVISION`, `GT4R_SOURCE_BRANCH` and `GT4R_SOURCE_TAG` for this tree,
 `GT3R_SOURCE_REPOSITORY` and `GT3R_SOURCE_REVISION` for the engine.
 
+### Verifying attribution
+
+The build preserves original authorship when a distribution changes its name or repository. It regenerates missing
+build metadata from each project's copyright notice and upstream address. If a notice fails verification, restore the
+original line in that project's `LICENSE` and keep additional credits on separate lines. Rebuild to refresh the record.
+
+Include `base/build_info.h` to verify the application and engine independently.
+
+```cpp
+const auto& b = gt3r::build_info();
+bool app_ok = b.attribution.project == "GT4R" && b.attribution.verifies(b.source);
+bool engine_ok = b.has_engine && b.engine_attribution.project == "GT3R"
+                 && b.engine_attribution.verifies(b.engine);
+```
+
+The [engine API](../engine/gt3r/docs/dev/PLATFORMS.md#verifying-attribution) describes the fields and checks.
+
 ## Tests
 
 `gt4r_tests` runs the unit tests; with `GT4R_DISC` (disc images separated by `;`) also the ones that read a disc:
@@ -73,7 +101,7 @@ own under the system's temporary folder, so runs can go at once. `ctest --test-d
 The window, input, sound, file dialog and the GPU device are SDL 3's (through the shared engine's
 platform layer: Vulkan, else OpenGL ES 3.0, else the 2D screens alone); the data folder is SDL's
 preference folder. Ours on Linux: the process's resident memory for the app's statistics
-(`/proc/self/statm`, `app.cpp`); the LAN discovery uses the same POSIX sockets as on macOS (`net/discovery.cpp`). The game's code is
+(`/proc/self/statm`, `app.cpp`); the LAN discovery uses the same POSIX sockets as on macOS (the engine's `net/discovery.cpp`). The game's code is
 the same on every one.
 
 ### On a Linux machine
@@ -519,8 +547,3 @@ Nothing to do by hand; `gh workflow run build.yml -f nightly=true` makes one at 
   nightlies alike, and the oldest version for online play applies to it as to a release. A change
   that breaks online play between versions is the next x.y: bump the minor version in
   `CMakeLists.txt` when it is merged, so nightlies carrying it race only one another.
-
-❓ The private repository has no Actions minutes: jobs `package-android` and `package-quest` and the
-PC VR package have not run on GitHub yet. They run first on the release tag after the repository is made public. The
-APK jobs' steps were checked on a Mac: `assembleRelease` (and `assembleRelease -Pquest`) with a throwaway key,
-`apksigner verify` and the APKs' checks.

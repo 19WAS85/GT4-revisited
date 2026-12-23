@@ -1,12 +1,27 @@
 #pragma once
 
-// Touch screens: how far a part of the race display moves sideways to keep clear of the on-screen controls.
+// How the race display and Race Monitor keep clear of the on-screen controls.
 
 #include <SDL3/SDL_rect.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace gt4r {
+
+// The Race Monitor's outer 1/24 at the top is blank. If an upper control reaches
+// into the picture, fit the monitor below it, keeping the bottom edge fixed.
+// The thumb controls in the lower corners should not shrink the whole table.
+inline float monitor_scale(const SDL_FRect& picture, const std::vector<SDL_FRect>& controls) {
+    if (picture.h <= 0) return 1;
+    const float header = picture.y + picture.h / 4;
+    float bottom = picture.y;
+    for (const SDL_FRect& c : controls) {
+        if (c.y + c.h > header || c.x + c.w <= picture.x || c.x >= picture.x + picture.w) continue;
+        bottom = std::max(bottom, c.y + c.h + 4);
+    }
+    return std::min(1.0f, (picture.y + picture.h - bottom) / (picture.h * (23.0f / 24)));
+}
 
 // How far (UI units) the box `m` moves sideways (`dir` -1 left, 1 right) to keep 4 units from every control that covers it, as
 // the shared engine's race display moves its blocks; a control that only comes up under the box's bottom (its top within 24

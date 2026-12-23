@@ -5,6 +5,8 @@
 #include "formats/course/course_model.h"
 #include "formats/model/brake_model.h"
 #include "formats/model/gltf.h"
+#include "formats/model/livery_transfer.h"
+#include "gt4r/race/car_liveries.h"
 #include "formats/model/rim_light.h"
 #include "formats/model/wheel_model.h"
 #include "race/wheel_fx.h"
@@ -33,6 +35,24 @@ namespace scene = gt3r::scene;
 using render::Mat4;
 
 thread_local bool t_unuploaded = false; // make_unuploaded is building
+thread_local const gt3r::texture_pack::Pack* t_livery = nullptr; // the livery of the car being built (car_options)
+
+// Gives every set a car's constructor decodes its livery (Options::livery).
+struct LiveryScope {
+    explicit LiveryScope(const gt3r::texture_pack::Pack* p) : was(t_livery) { t_livery = p; }
+    ~LiveryScope() { t_livery = was; }
+    const gt3r::texture_pack::Pack* was;
+};
+
+// The livery from a model's nearest level on its farther ones where they have textures of their own.
+void carry_livery(scene::Model& m) {
+    if (!t_livery || std::none_of(m.meshes.begin(), m.meshes.end(), [](const scene::Mesh& x) { return x.lod >= 1; })) return;
+    scene::Model nearest;
+    nearest.textures = m.textures;
+    for (const scene::Mesh& mesh : m.meshes)
+        if (mesh.lod == 0) nearest.meshes.push_back(mesh);
+    gt3r::livery_transfer::apply(m, nearest);
+}
 
 constexpr int kSkip = 99;       // a callback value no switch has a case for: the construct is left out
 constexpr int kWheelLevels = 2; // the body's levels whose wheels are items of their own (the far level draws its own)
@@ -163,6 +183,7 @@ gt3r::gtm1::Options car_options(bool frame_alpha = false) {
     // Parts the program draws with culling off are seen from both sides (a fitted wing's stays,
     // callback 47's case 1: each a flat shape, the far one seen from its inner face).
     o.program_cull = true;
+    o.livery = t_livery;
     use_node_fog(o);
     return o;
 }
@@ -371,16 +392,11 @@ std::vector<SpeedPose> speed_poses(ByteSpan glb, const gt3r::GlbOptions& options
     return poses;
 }
 
-scene::Model race_body_and_rim(ByteSpan file, u32 paint, int lod) {
-    if (!car::CarFile::is_car(file)) throw FormatError("not a Gran Turismo 4 car file");
-    const car::CarFile c = car::CarFile::parse(file);
-    ByteSpan pat = c.body_paint && c.body_paint < file.size() ? file.subspan(c.body_paint) : ByteSpan{};
-    Bytes painted;
-    ByteSpan body = file.subspan(c.body);
-    if (car::paint_count(pat)) {
-        painted = car::apply_paint(body, pat, std::min(paint, car::paint_count(pat) - 1));
-        body = painted;
-    }
+scene::Model race_body_and_rim(ByteSpan stored, u32 paint, int lod) {
+    if (!car::CarFile::is_car(stored)) throw FormatError("not a Gran Turismo 4 car file");
+    const car::CarFile c = car::CarFile::parse(stored);
+    const Bytes painted = car::painted_file(stored, {}, paint);
+    const ByteSpan file = painted, body = file.subspan(c.body);
     scene::Model out;
     gt3r::gtm1::Options o = car_options();
     o.node = 0;
@@ -426,6 +442,8 @@ scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::strin
     go.car_body = true; // (an exported car's wheel nodes are left out: the car draws its own)
     go.looks = own_body_looks(); // (Gran Turismo 4's own surfaces, for materials without settings of their own)
     go.reflection_rows = std::array<float, 2>{1, 0}; // (the rows the course's factors take the place of)
+    go.livery = t_livery; // (keyed by the body's embedded images: every level draws the same ones)
+    if (t_livery) go.livery_paint = b.paint; // (the livery's paint, what its pictures were painted over)
     if (spoiler != 0) go.layer = wing_body_layer(*b.glb);
     scene::Model m = gt3r::load_glb(*b.glb, go, name + "/own");
     try {
@@ -462,22 +480,21 @@ gt3r::race::HoodCameraProfile hood_camera_profile(const scene::Model& body, floa
     return gt3r::race::make_hood_camera_profile(nearest, wheelbase);
 }
 
-CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const CarSpec& spec, const Options& opt, const std::string& name)
+CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, const CarSpec& spec, const Options& opt, const std::string& name)
     : spec_(spec), ctx_(&ctx) {
-    if (!car::CarFile::is_car(file) && is_gt3_car(file)) {
-        build_gt3(file, opt, name); // (Prologue's cars)
+    const LiveryScope livery(opt.livery.get());
+    if (!car::CarFile::is_car(stored) && is_gt3_car(stored)) {
+        build_gt3(stored, opt, name); // (Prologue's cars)
         return;
     }
     reflection_by_draw_ = opt.reflection_by_draw, reflection_c0_ = opt.reflection_c0, reflection_c1_ = opt.reflection_c1;
     lamp_level_ = opt.lamp_level;
-    const car::CarFile c = car::CarFile::parse(file);
-    if (c.body_paint && c.body_paint < file.size()) pat = file.subspan(c.body_paint);
-    Bytes painted;
-    ByteSpan body = file.subspan(c.body);
-    if (car::paint_count(pat)) {
-        painted = car::apply_paint(body, pat, std::min(opt.paint, car::paint_count(pat) - 1));
-        body = painted;
-    }
+    const car::CarFile c = car::CarFile::parse(stored);
+    pat = c.body_table(stored, pat);
+    Bytes recoloured;
+    if (opt.computed) recoloured = computed_pat(pat, *opt.computed), pat = recoloured;
+    const Bytes painted = c.painted(stored, pat, opt.paint);
+    const ByteSpan file = painted, body = file.subspan(c.body);
     const u32 body_models = mdls::read_header(body).models;
     gt3r::gtm1::SharedBuilds shared; // the small texture sets and cut-outs the car's sets have in common
 
@@ -619,6 +636,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             for (scene::Mesh& mesh : far.meshes) mesh.lod = 2;
             gt3r::course::append_model(m, std::move(far));
         }
+        carry_livery(m);
         return m;
     };
     const ModCarBody* mod = opt.mod_body.get();
@@ -805,7 +823,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
                     };
                     struct KeyHash {
                         size_t operator()(const Key& k) const noexcept {
-                            return size_t(k.x * 73856093) ^ size_t(k.y * 19349663) ^ size_t(k.z * 83492791);
+                            return size_t(k.x) * 73856093u ^ size_t(k.y) * 19349663u ^ size_t(k.z) * 83492791u;
                         }
                     };
                     std::unordered_map<Key, uint32_t, KeyHash> vmap;
@@ -1037,7 +1055,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     }
     // Showroom wheels (ours): the nearest level's tire and wheel from the showroom model, in the same units and place.
     if ((fitted_rim || !wheel_set.empty()) && car::CarFile::is_car(opt.showroom_car)) try {
-            const ByteSpan menu = opt.showroom_car;
+            const Bytes menu_painted = car::painted_file(opt.showroom_car, {}, opt.paint);
+            const ByteSpan menu = menu_painted;
             const car::CarFile mc = car::CarFile::parse(menu);
             // A fitted wheel: its showroom file, else the race's; the car's own: the showroom model's wheel set.
             const auto menu_rim = glb_rim(opt.showroom_wheel);

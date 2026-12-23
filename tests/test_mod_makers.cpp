@@ -2,6 +2,7 @@
 // country's page of Gran Turismo mode with its pictures and name.
 
 #include "test_framework.h"
+#include "title_page.h"
 #include "menu_run_flow.h"
 
 #include "gt4r/formats/db/mod_cars.h"
@@ -137,7 +138,8 @@ TEST(disc_mod_maker_dealer) {
     if (page() == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     // The car's row: the maker's numbers and country.
@@ -214,6 +216,7 @@ TEST(disc_mod_maker_arcade) {
     if (page() == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
+    CHECK(test::title_item(*rt, "Arcade"));
     press({menu::Key::Accept}); // Arcade: single race
     press({menu::Key::Accept}); // a category
     press({menu::Key::Accept}); // its first course

@@ -82,6 +82,20 @@ TEST(ai_pits_pure) {
     CHECK(m.status == 13 && m.status_time == 0xFF);
 }
 
+// The race display gets v1.01's message codes on every disc, whatever the disc's program stores.
+TEST(ai_disc_pit_messages_for_the_display) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const sim::ai::PitFlow flow(sim::Program::load(*disc));
+    for (int code = 0; code <= 12; ++code) {
+        sim::ai::PitCar car;
+        flow.message(car, code);
+        CHECK(flow.shown(car) == code);
+        CHECK(int(car.status) == code + (test::online_test(*disc) && code ? 1 : 0));
+        CHECK((car.status_time == 120) == ((code >= 6 && code <= 9) || code == 12));
+    }
+}
+
 TEST(ai_pits_equal_to_the_program) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");

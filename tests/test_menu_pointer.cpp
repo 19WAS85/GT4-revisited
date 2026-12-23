@@ -89,11 +89,23 @@ TEST(menu_pointer_tap_focuses_then_chooses) {
     b->set_state(menu::kInsensitive, true);
     CHECK(menu::pointer_hit(rt, boxes, 150, 215).kind == menu::PointerHit::Kind::None);
     b->set_state(menu::kInsensitive, false);
-    // The scripts take no keys (the context's event mask 0): nothing.
-    if (auto o = rt.context().as<menu::Object>()) o->set("event_mask", Value::integer(0));
-    CHECK(!menu::pointer_tap(rt, boxes, 150, 215));
+    // The context's default mask is 0x7fffffff. Keys and taps agree on every nonzero mask.
+    const auto context = rt.context().as<menu::Object>();
+    CHECK(context != nullptr);
+    if (!context) return;
+    for (const Value& mask : {Value::integer(0), Value::number(0.0f)}) {
+        context->set("event_mask", mask);
+        CHECK(!rt.key(menu::Key::Down));
+        CHECK(!menu::pointer_tap(rt, boxes, 150, 215));
+    }
     rt.settle();
     CHECK(rt.focused() == a.get());
+    for (const Value& mask : {Value::integer(0x7fffffff), Value::number(0.5f)}) {
+        context->set("event_mask", mask);
+        CHECK(rt.key(menu::Key::Down));
+        CHECK(rt.take_key(menu::Key::Down));
+        CHECK(menu::pointer_hit(rt, boxes, 150, 215).widget == b);
+    }
 }
 
 namespace {
