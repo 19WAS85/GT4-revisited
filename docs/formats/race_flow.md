@@ -46,9 +46,10 @@ speed (K +0xF884 distance < 0 and K +0xF886 km/h != 0; `DynamicsConductorSingleP
 - **The count**: a beep (sound effect 0x27) when the player's hold is 180, 120 and 60 frames
   (`fn_0039E9B0`, 0x39DA80), the start's sound (0x28) at the signal; and the digits
   (`fn_0039D390`, display kinds 0 and 1): when the hold h has h % 60 == 1, the whole seconds
-  n = h / 60 (n > 0) are written `"%d"` as the middle message (color 0x80C8C8C8), shown 0.8 s
-  with a 0.15 s fade for n < 4; n of 4 and more only while the display's own opacity (D +0xBC)
-  is 1, with no fade (in a standing start it comes in from 4.5 s before the signal: race_display.md "The race's opening"). So
+  n = h / 60 (n > 0) are written `"%d"` as the middle message (color 0x80C8C8C8). The last
+  three digits each last 0.8 s including the 0.15 s fade. Higher digits last a full second without
+  fading and appear only when the display's own opacity (D +0xBC) is 1. On a standing start
+  it comes in 4.5 s before the signal (race_display.md "The race's opening"). So
   under the opening shots only 3, 2, 1 show (the original's Grand Canyon
   start: the camera swinging round the player's car while 3, 2, 1 appear).
 - At the signal the middle message `RaceStart` (the race text table's word +0x12C) in font
@@ -73,6 +74,8 @@ km/h, 20 m** (vf28 0x34D490); the event's own per-car start values (CFG) or vf6 
 the disc (`gt4tool race <disc> starts all`): most courses the defaults; Autumn Ring Mini (r_mini) 50
 km/h with 15 m (the original's Sunday Cup field at 31 mph), Laguna Seca, Hong Kong, Monte Carlo, the
 Nürburgring 60 km/h, Motegi 70, Le Mans 750 m, Route 5 500 m, Capri 180 m, Kashiwa and 20R60R 10 m. ❓ The other digits are not read here; ❓ who reads the course object's block.
+The online public test (0x208680) counts the spacing from the player's place: he starts the course's distance back whatever his place,
+and the others ahead of him or behind (v1.01: the last place does).
 
 The race's menus here take the course's start: rolling (every car at the course's speed in single
 file, the last place its distance before the line and its spacing between places:
@@ -115,6 +118,9 @@ of its number (`DynamicsConductor::vf28` 0x34D490: position and heading from the
 
 ## Laps, times, order, the finish
 
+- A distance exactly equal to the lap length is still on the old lap. The Online beta's IB-15
+  pace car with the Korean input reaches that distance on step 583 (zero-based), then crosses
+  on step 584. Counting it early halves the pace car's time scale on that step.
 - Per car and tick (`fn_00358608`): a forward wrap past the line adds a crossing (car +0x5B0, +1 a
   lap). **Where it starts** (the set-up 0x363B10, 0x364300 .. 0x36444C): the car's sector (F +0x4AE) is the
   first of the road's split points past its distance (the conductor's virtual +0x150 the sectors, one more
@@ -144,6 +150,12 @@ of its number (`DynamicsConductor::vf28` 0x34D490: position and heading from the
   finish, two running ones by their distance; of one finished and one running on equal crossings the running one, but the
   finished one in a test that ends at its goal and on a course without a lap.
 - The cars race on after the player's finish; each finishes at its next crossing.
+- **The goal on a course without a lap** (COURSE +0x12 = 1, K +0xCBDE; Las Vegas's drag strip): the base conductor's
+  virtual 23 (0x357D00, called as a car passes the goal, 0x34C470) finishes the car there whatever the race's laps (also
+  when K +0xF81A is 2, ❓ what sets it): its time posted (0x35E550), event 5, its driver taking over (0x343D78, 3), its
+  moment in F +0x614. ✔ Spec II's Event Synthesizer at Las Vegas (its row eventgen_0000 has 0 laps, the scripts give no
+  laps there): the original's race ends as the cars pass the goal (the Ford GT '05 in B-spec 0'16.948, ours 0'16.960), and
+  its diary keeps that time. Here `RaceFlow::cross` (`FlowSetup::no_lap`).
 
 ## The results
 
@@ -288,9 +300,11 @@ recording's records drive it from there (✔ ours: B-8 at Motegi, 80 km/h at 303
 15.163 s on the Japanese disc). A recording names each car's parts by the database's row numbers (the entry's equipment,
 formats/replay.md). B-8's file is the same on every region's disc and names the Japanese database's rows of its Roadster (car
 498, chassis 1858, engine 1828); the US database keeps that car as `miata_j_lim_91` under other rows (631, 1991, 1961) and has
-no rows of those numbers, so no car is built from them. Ours then runs the test's own car (the event's, the first of its pool)
-with the recording's place, gearbox and aids (`sim::ai::builds_on`): ✔ the app's US B-8 demonstration timed 15.253 s; the headless
-run (`gt4tool race <disc> demos us`) fails it on four wheels off at step 635. ❓ The original's US B-8 demonstration is not seen.
+no rows of those numbers. The demonstration uses the first car in the event's pool, with its parts and settings, and keeps
+the recording's place, gearbox and aids (`sim::ai::builds_on`). The player can still choose a different car in Quick race.
+✔ The app and the headless run both time US B-8 at 15.253 s. Given the same event entry, the US program builds the Miata
+(0x444690) and matches the run through step 1164 (`license_demo_event_car`). The file itself has no target time.
+❓ Which entry the original US menu selects for this recording is unconfirmed.
 
 **The photo drive's start** (RaceGTmode, 0x11ABE0, on the single player's conductor; its race label `photo_drive` names its
 `RACE` row): the row gives car 0 a distance of -30 m (+0x14) and a speed of 30 km/h (+0x42), the only row not a test's or a
@@ -326,7 +340,8 @@ has not ended, F +0x4B2 clear) reads the rule bits F +0x4B3 and fails the test w
 bit 4, 4 for bit 1 (0x3F8980: event 10, the run's time none). Then by the test's kind: 1, the stop in the
 box (0x3F91F0: all four wheels on triangles flagged bit 2 and the speed at most 0.2778 m/s, 1 km/h, timed the
 speed's share of that of a step into it, → 0x3F8AB0); 6, the car's place byte (car +0x5B3, 1 the leader) at 1 fails with
-kind 6 ❓ (read, not seen: a lap behind the pace car that may not be passed); when the test counts cones
+kind 6 (the judge reads the preceding step's place before the new order is sorted, verified with A-5);
+when the test counts cones
 (CFG +0x46 > 0) and the count K +0x1003C reaches it, the run ends timed (0x3F8AB0); with a time limit the
 count K +0x1003E runs a frame a step while the car's byte F +0x4AF is 1 and starts again otherwise
 (0x3FA248 / 0x3FA238), the seconds left (0x3FA2B0, -1 without a count; the license display shows them)
@@ -335,18 +350,30 @@ reaching 0 end the run timed. Kinds 3 and 6 end at the lap's line when the laps 
 
 **The rule bits**:
 - **The wheels** (0x369888 each step → `vf49` 0x35FA98, while F +0x4B3 is clear): it counts the wheels on
-  the ground (wheel record +0x30 clear) whose road flags bit 0 is set (the pit lane), and those on a
+  a road triangle (ground record +0x30 clear) whose road flags bit 0 is set (the pit lane), and those on a
   material the program's table 0x622430 marks (0x3F4EA0, the material +0x31). When every wheel of the
   layout (0x359538 +0x01) is on the pit lane, the step's value is vf46 (the license's: 1); when every wheel
   is off the course, vf47 (the license's: 1 unless the course's kind, COURSE +0x10 → K +0xCBDD via 0x34C968,
   is 2 or 3: 0x34C998). A value of 1 counts F +0x4B6 up, 2 sets it to -1, 0 clears it; any count sets
-  F +0x4B3 to 4 (the pit lane) or 2 (off the course).
+  F +0x4B3 to 4 (the pit lane) or 2 (off the course). The ground counts at F +0x62C and +0x62D include
+  wheels whose suspension is unloaded. A-1 on Spec II with the Korean input reaches four off-course
+  wheels on step 1606 (zero-based) and fails that step.
 - **Hits** (0x350530(car, kind, other, value) → the conductor's virtual +0x190 → the license's vf50 →
   0x35FE80, while the car is not finished, rolling or out): kind 0 (the walls, 0x45E288 / 0x45E768: the
   contact's impulse |j|) as |j| over the car's mass P +0x48 against CFG +0x49; kind 1 (a car, 0x45F340:
   |j| / 15000) x 100 against CFG +0x48 when 0x35FBC8(other) is under 3; kind 2 (a cone or board, 0x3E3C48)
   fails when the test counts no cones, else counts one (0x35DF28, up to the count). A limit (0x35FC10):
   0 any hit, 255 none, else the truncated value at or over it. A hit sets F +0x4B3 bit 1.
+- **The online public test's** (`LicenseRules::from_row`, `LicenseJudge::step`):
+  - 300 steps the wrong way in all fail the test with kind 2, judged before the other bits (0x21C048, 0x2B72CC).
+    An open test area (COURSE +0x12 = 2) skips the lap pass that counts those steps.
+  - All wheels on pit markings (0x222FE0) count as off-course on an open test area or a course without pits
+    (COURSE +0x14 = 0). Elsewhere the pit rule applies only inside the stop line's zone (0x2DF3E0).
+    As in Prologue, it takes line 4 with at least six points, strictly after the second and before the
+    third last, adding a lap to distances in the first half of the course.
+  - a wall contact under the limit that lasts is a hit: each contact sets a timer of 12 steps and a count runs up while it does; a
+    contact with the count past 18 fails (0x222E00, 0x222E40, 0x223530);
+  - a limit of 0 is none (0x222448). On its disc that frees the first touch of the wall in the tests B-1, B-2, B-6 and B-7.
 - **A mission** (DynamicsConductorMission over the training's conductor): its virtuals 46 and 47 answer 0 (wheels off the
   course and on the pit lane count nothing) and its 50 is a race's (0x35FCC8: a hit past the row's limits gives the penalty's
   seconds, CFG +0x4A), so nothing but its end stops it; the judge's other ends are the test's. ✔ Mission 1's wall hit goes on
@@ -410,13 +437,15 @@ The conductor's set-up (virtual 26, 0x34CA20, for a RaceArcadeSingle: 0x3BFD00) 
   (F +0x5FA, e.g. `PitSpeedLimit`) show as for any car there.
 - `tire_damage` (+0x08; virtual 11, 0x354F30): 0 no wear; 1 and 2 the wear's curve (+0x2C .. +0x34): 8, 40, 12, 1, 5, 4, 0, 5, 5 and 6, 40, 12,
   1, 5, 3, 0, 4, 5.
-Any race's wear runs only on a course that counts fuel (COURSE +0x14, not loose: 0x34CCD4).
+Any race's wear runs only on a course that counts fuel (COURSE +0x14, not loose: 0x34CCD4), a battle between machines' too. The online
+public test's online battle (0x208420) has no cold tires: the curve's fourth and fifth bytes (1, 5) are 0.
 
 ## A car's finish
 
 At its finish (virtual 21, 0x357B98, the license's 0x3F8AB0) a car is marked (F +0x4B2) and its driver takes over (0x343D78, mode 3: kind 5):
 it cruises on at the race's limit or 80 km/h, the player's car too (`Field::finish_run`, `RaceWorld::finish_car`). A test ended by the player
-sends the computer's cars off the same way (0x3F88E8). A car on the pit lane (kinds 2 .. 4) keeps its driver.
+sends the computer's cars off the same way (0x3F88E8). A car on the pit lane (kinds 2 .. 4) keeps its driver. On a course without a lap (COURSE +0x12 = 1) the online public test's cars coast
+down and stop instead (specs/ai.md §9.1).
 
 **A license test's end** (0x3F8AB0 for a test timed or ended at its goal, 0x3F8980 for one failed; `race::license_end_mode`,
 `license_fail_mode`, `screen_race.cpp` `end_test`): the player's car is given to its driver in the mode 0x3F8818 picks (1 it coasts down
@@ -533,6 +562,39 @@ replay's pause holds the clip too; the race's sound is at 0.2 while it plays. Th
 the names table of the database's language, else in `CAR_NAME_japanese` (Japan's disc's `CAR_NAME_american` has 0 there).
 ❓ Not done: the help line `ReplayHelpNarration` (line 0x291C; our display has no such line).
 
+## An event's Preview
+
+An event's race step offers Entry and Preview; Preview starts the sequence `race_view` (the online public test's 0x107148, the US
+disc's 0x10BB80), which runs 0x106FE8 (US 0x10BA28) with no demonstration's arguments:
+
+- **The race.** A RaceArcadeDemoInformation is made from the RACE row named by `MGame.race_code` (0x3078A8: the label looked up
+  in table 35; the information's 64-bit code at +0x110, the row read by 0x306AC0). Nothing else of the scripts' set-up is read:
+  the course is the row's, never `course_code` (so Spec II's track randomizer, which changes `course_code` for Entry, leaves the
+  Preview on the event's own course), and the laps are the row's.
+- **The field.** The information has no player's car (its +0x2C8 is 0), so its vf14 (0x26A788) has vf16 fill the places from 0,
+  where a race with the player's car fills them from 1: every place of the row's grid (+0x3E) is drawn from the event's pool
+  (RaceInformation::vf15, the draw of "The grid"), none of them the player's car. 0x2869B0 then puts place 0 last on the grid as it
+  puts the player's car, so the second car drawn is on pole. Each car gets its pool's parts and settings and the paint the race
+  chooses (0x10D988 for every entry). The draw comes from the race's one generator: each Preview has another field (✔ the
+  original's Sunday Cup at Autumn Ring Mini: a Peugeot 106 S16 '03 on pole in one, a Volkswagen Polo GTI in another, with a Honda
+  Fit, an MG F and a Toyota Vitz among the others, none of them the race page's grid).
+- **The run.** The race (RaceArcadeDemo: RaceArcade with vf95 answering 0) is set to mode 4 (its vf at +0x348, as the time
+  trial's Demonstration), with the game's options kept and put back around it (+0xE30 = 1: RacePS2Base vf107 / vf108 copy the
+  0x800 bytes of options at the status's +0x710). Mode 4 is a replay's kind: the replay's cameras, opening card (the car's name,
+  power, drivetrain and the race's name, with the course's logo), the car's name, the music's caption and the replay's watermark,
+  no race display. As in a replay, the card and the cameras are car 0's, here the car in the player's place (✔ the original's
+  card names the car its cameras follow; ❓ that car's place on the grid was not seen).
+- **The buttons.** The replay's: Cross and Triangle the cameras, Circle the music (its plate), Square Dive, Up and Down another
+  car, Select the replay's pause. Start ends it (code 1). ✔ The original's.
+- **Its end.** The race's end ends it. ✔ The original's Sunday Cup Preview ended as its field crossed the line together at the
+  end of the second lap; ❓ whose finish the program waits for is not read (ours: the car in the player's place, last on the grid).
+- **After it.** The race page again, its race list (the scripts'), and one day more on the calendar, ended by Start or not
+  (✔ the original's: 15 OCT before, 16 OCT after).
+
+Ours (`screen_race.cpp`): `preview_field` (the row's course and grid, `sim::ai::preview_grid`, the first drawn in the player's place
+and driven by the computer), the Demonstration's mode 4 (`Race::begin_demonstration`), the replay's buttons, Start or the player's
+place's finish back to the menus.
+
 ## Saved replays
 
 The program's Save Replay runs the project `labomode` with `next_menu_arg` =
@@ -637,8 +699,9 @@ player's gearbox, TCS and ASM and the tire (0x3D6350; request +0x60, chosen when
 
 - **Handicap** (virtual 30, 0x347108): 0 both on the grid. Above 0 both stand on the driving line (start kind 1): car 0 10 m
   before the line and car 1 the handicap, at least 20 m, before it. Below 0 the other way round.
-- **Boost** (virtual 12, 0x354EB8): the car behind is hurried (the rubber band, [ai.md](../specs/ai.md)): mild up to 7 % from 20 m
-  back, strong up to 20 % from 10 m back, in full at 200 m; 0 no band (CFG +0x22 0xFF). The leader is not slowed. The band's
+- **Boost** (virtual 12, 0x354EB8; `put_boost`): the car behind is hurried (the rubber band, [ai.md](../specs/ai.md)): mild up to 7 % from 20 m
+  back, strong up to 20 % from 10 m back, in full at 200 m (the online public test, 0x217A38: mild 5 % from 100 m, in full at 300 m;
+  strong 10 % from 30 m, in full at 200 m); 0 no band (CFG +0x22 0xFF). The leader is not slowed. The band's
   reference is the first car of the order whose control source is not the computer's (0x34E418), so the leader of the two; a
   finished car's factor is the chain's (0x365790).
 - **Tires** (0x330650): 11 on a course of kind 2, 12 on kind 3, else the chosen ones.
@@ -710,6 +773,13 @@ Gran Turismo mode's practice (0x1181C8, also a `RaceFreePractice`).
 - **The display's words**: the word table's `PolePosition` (10), `StartQualify` (11), `ReadyQualify` (12) and `QualifyMode` (19)
   are never read by the US program (no load of the table's +0x28, +0x2C, +0x30 or +0x4C, and no reckoned index reaches them, as
   with the endurance words): the practice shows the practice's own display.
+- **On a course without pits** (COURSE +0x14 = 0: capri, suzuka_west, the dirt and snow courses) the online public test (0x2B3FC0,
+  0x2B3FF8, 0x2B4410) has everybody roll in (v1.01: the pit start in every case; ours there puts the car on the grid). With the free
+  run's distance and speed in the drivers' file, the player's car is kind 3 that far behind the line (the file's +0x1F x 10 m when
+  it is not 0, else +0x19's) and car i kind 5 at 100 x i m ahead of it, the last of three or more 100 m x the cars further back;
+  without them everybody at 120 km/h, (200 + 100 x ((i + cars - 1) mod cars)) m behind. The car is handed over 3 s from the set-up,
+  as a free run's, or at the line if that comes first. The clock runs from the first step and the lap counts from the line.
+  `race::practice_starts`. ❓ A car's place that passes the lap's length (a lap under about 500 m) is not taken back by a lap here.
 Here (`screen_race.cpp` `free_qualify`, `end_qualify`, `free_practice`; `race::RaceFlow` `practice_grid`, `back`;
 `race::plan_start` with `sim::ai::CourseLines::box_place`, `RaceWorld::first_lines` (the stop line), `race::planned_back`; the hold in
 `sim::ai::PitStops` from the set-up's): all of the above; a Free Qualify shows no A-spec points (RaceDisplay::vf42 0x39C4C8: the
@@ -809,9 +879,9 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | Sun, glare, lamp glows, billboards, smoke, wet road, the scenery's fade | `race_world.cpp`, `course_scene.cpp` | **engine** routines on GT4's layouts (`gt3r::race::SunGlare`, `SunDisc`, `LampGlows`, `Billboards`, `CarLampGlows`, `TyreSmoke`, `WetRoad`, `SceneryFade`). GT4's read: the sun disc's routine is the engine's, drawn at the picture's scale (course.md); the cars' lamps' colors, powers and strengths (model.md "Lamp"; Env0 +0x1794, +0x17A0); the heat haze's set-up, generator (seed 0x7F7F7F7F, x 0x5D588B65 + 1), drift and lens hexagon (0x4961B8: the same strip, clamps and 0.58 / 0.5 / 0.45 / 1.6 factors) and the vignette's ring (0x3BBBC0: 32 steps of 2 pi / 31, colors by 0x4AA0D0) are the engine's. **Ours, no counterpart in GT4**: the scenery's 0.6 s fade in and out (`SceneryFade`; the program draws slot 1's models straight from the place's `Vls0` list each picture, course.md "Visibility lists"; kept on purpose: our wider pictures show more than GT4's 4:3 view, so an instant switch pops in far more visibly) and the frame pacing (`FramePacer`; the original draws one picture each 60 Hz field) | the glare's own routine (not read; the lamp glows and halos are the engine's rule, course.md "Lamp glows"); the backdrop's depth x 100 needs an engine item depth scale apart from its 0.01 modelview scale (fog and viewer at the true distance) |
 | The picture's correction: the screen settings (brightness +3 a new game's), a course's grade, the Dive camera's colors | `race/picture_settings.*`, `screen_race.cpp` `render`, `dive_camera.cpp` | GT4 (strobe.md "The pass": 0x3EFDF0, 0x3EFC10, 0x4A8CB8 with the program's log, exp and pow in the EE's arithmetic, ✔ every number and level against the program in the interpreter, `gt4r_diff grade`); the tables applied by the shared engine's grade pass (`PostGrade::own_table`) and its saturation mix | the frame through the tables as the GS does it (the engine's pass at the GPU's precision) |
 | The picture's scale: the 3D picture drawn at half strength and multiplied by Env0 +0x38, what is drawn before the cars once more by +0x3C (FIX 127); the models' own fog colors (command 0x21) | `race/picture_scale.h`, `race_world.cpp`, `course_scene.cpp`, `car_visual.cpp` | GT4 (course.md "The picture's scale": the colors as the program hands them to the GS, the GS's multiply (Cd x 255) >> 7); the multiplies and the per-pass fog color are the shared engine's (`DrawOptions::picture_scale`, `DrawItem::pre_fix`, `gtm1::Options::node_fog`) where the engine has them, else the stored colors scaled at load | a blend's own GS arithmetic (the GPU rounds blends at full strength) |
-| The car icons (results rows, Race Monitor, map) | `race_world.cpp` `draw_icons` | angles and size judged (CarIconMaker 0x393B70); the light the program's (0x394A10: one light, ambient 0.8, diffuse 1.5, specular 1.0, no course fog, car lights or reflection), the same at every course (✔ Fuji '90s against the reference's TCGP race 2, Tsukuba against 29-bspec-record, Clubman Route 5 at night the same as Tsukuba); drawn each frame where the program makes the pictures once at set-up through a ShowRoomCar (0x393D20, 0x364760; 128 x 64 and 64 x 32) | the light's direction in our view, the maker's reflection and darkened edge |
+| The car icons (results rows, Race Monitor, map) | `race_world.cpp` `draw_icons` | angles and size judged (CarIconMaker 0x393B70); the light the program's (0x394A10: one light from (1, 0.5, -10.5) in the car's own frame, so it comes from the car's front however the icon is turned, ambient 0.8, diffuse 1.5, specular 1.0, no course fog or car lights) and the maker's own reflection picture (128 x 128: eight strips of 8 lines, white at the top down to black, the rest black), the same at every course (✔ Fuji '90s against the reference's TCGP race 2, Tsukuba against 29-bspec-record, Clubman Route 5 at night the same as Tsukuba, the online public test's Sunday Cup results page); drawn each frame where the program makes the pictures once at set-up through a ShowRoomCar (0x393D20, 0x364760; 128 x 64 and 64 x 32) | the maker's darkened edge (eight faint copies) |
 | The section times | `race/sections.*`, `screen_race.cpp` `step_splits` | the points GT4 (the road's list); the gap's partner: GT4's rule under "2 Player Battle", the split screen's; judged in the single race | event 15 (0x359C10) and its display |
-| B-spec's Race Monitor | `screen_race.cpp` `fill_monitor`, `fill_gap_strip` | the movie GT4; the pit panel's tire diagram and fuel gauge on the movie's `TIRE_PANEL` GT4 (0x3D7EAC); the view's speed GT4 (L1 held with Left / Right, x1 .. x3, x1 at each opening; the race's steps a frame times it while the monitor is up: strobe.md "The race monitor"); the rows (names fitted with "..." 0x3DA668, the followed car lit 0x3DAF60), the gap strip GT4 (0x3DBF90: places 0x3DBE98, gaps 0x3DBDF0, their text 0x3DBEE8, the unit), its cars' pictures at the movie's `CARPOS_` externals, the rows' paint chips at `chip` (the paint's words; the place judged by 1 unit), the followed car's picture (CarIconMaker's kind 0: 30 units a metre, turned by the car's size, at most 158 degrees) without the lens's 18 degrees; the help line `RaceMonitorToolTip1`; the gap column judged; the map's letters drawn by us ; the pace-up marks GT4 (`race::SplitLists`: vf18 0x3578B0's lists of the cars through each section's end by round, 0x3FA508; the mark's gradient drawn as a ramp along the fill matrix's u, red to yellow and back as the original's `21-gtmode-deep/bspec_race_monitor_show_map.png` (❓ the program's ramp not read: judged)); Show Map GT4 (Cross turns the monitor's +0x70 over, 0x3D95F0; each opening with the map, 0x3D8614; MAP_PANEL's visibility, the panel covering the rows' L, P and Best, which 0x3DA7C8 always shows; the rows' L the crossings (0x343B50), P the stops (0x3FA498), Best, the new-best mark taken when the lap changes, 0x3DA7C8); the sector bars GT4 (0x3D7930, colours 0x3DC7B0 from vf18's best section times: strobe.md "The race monitor") | |
+| B-spec's Race Monitor | `screen_race.cpp` `fill_monitor`, `fill_gap_strip` | the movie GT4; the pit panel's tire diagram and fuel gauge on the movie's `TIRE_PANEL` GT4 (0x3D7EAC); the view's speed GT4 (L1 held with Left / Right, x1 .. x3, x1 at each opening; the race's steps a frame times it while the monitor is up: strobe.md "The race monitor"); the rows (names fitted with "..." 0x3DA668, the followed car lit 0x3DAF60), the gap strip GT4 (0x3DBF90: places 0x3DBE98, gaps 0x3DBDF0, their text 0x3DBEE8, the unit), its cars' pictures at the movie's `CARPOS_` externals, the rows' paint chips at `chip` (the paint's words; the place judged by 1 unit), the followed car's picture (CarIconMaker's kind 0: 128 x 64 units, 30 units a meter on the plane of a lens whose distance is the picture's height over tan 0.157, so nearer parts are larger; turned by the car's length and width, at least 158 degrees, and 2 degrees down); every icon in its external's box (0x393790: the box's height over the picture's, 70 / 64 for the followed car, 35 / 32 for the strip); the help line `RaceMonitorToolTip1`; the gap column judged; the map and its letters GT4 (0x3BF268); the pace-up marks GT4 (`race::SplitLists`: vf18 0x3578B0's lists of the cars through each section's end by round, 0x3FA508; the mark's gradient drawn as a ramp along the fill matrix's u, red to yellow and back as the original's `21-gtmode-deep/bspec_race_monitor_show_map.png` (❓ the program's ramp not read: judged)); Show Map GT4 (Cross turns the monitor's +0x70 over, 0x3D95F0; each opening with the map, 0x3D8614; MAP_PANEL's visibility, the panel covering the rows' L, P and Best, which 0x3DA7C8 always shows; the rows' L the crossings (0x343B50), P the stops (0x3FA498), Best, the new-best mark taken when the lap changes, 0x3DA7C8); the sector bars GT4 (0x3D7930, colours 0x3DC7B0 from vf18's best section times: strobe.md "The race monitor") | |
 | The pit stops | `RaceWorld::pit_command` / `pit_offer` / `pit_stage`, `sim/ai/pit_stops.*`; `screen_race.cpp` `update_pit_menu`, `race_hud.cpp` (the messages, the refuel bar) | GT4: the pass (0x35B060), the command (0x3F19E0: not before the first crossing nor on the last lap, taken back by a second press), the PIT STOP menu (0x3DCC50, 0x3DCFB0, 0x3DD540, 0x3DD5D8; strobe.md), the messages (RaceDisplay::vf28), the refuel bar (0x3A59D8) and its stop (0x35BFC0), the driving mode's choice (0x3F19E0 command 10). ✔ The stages, messages, panel and menu beside the original's stop (`26-endurance/fc_pitwindow_*`) | |
 | The cars' levels of detail | `car_visual.cpp` `CarVisual::level` | GT4 (the first 0x07 at the body program's top level: its size and centre, the car's rule 0x4539A8, T the course's, half for the followed car, level 2 in the mirror and a wet road: model.md; Prologue's the same with its own K: prologue.md); K, the view's factor (0x456918), from the chase view's measured 721.2 by the lens's angle (judged: the lens); a level that draws no body (the 1886 Benz's 1 and 2) shown as level 0 (a choice: model.md); the wheels of the 22 bodies without callback 46 at level 2 drawn at the wheel set's level 1 (judged) | the race's lens (camera.md) |
 | The far level's wheels | `car_visual.cpp` | GT4 (the body's own shapes with the wheel set's last texture set, callback 46) | |

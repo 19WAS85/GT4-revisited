@@ -238,6 +238,9 @@ TEST(race_display_blinkers) {
 TEST(race_display_numbers) {
     CHECK(race::format_lap_time(83456) == "1'23.456");
     CHECK(race::format_lap_time(0) == "0'00.000");
+    CHECK(race::format_gap(25374) == "+ 0'25.374");
+    CHECK(race::format_gap(0) == "+ 0'00.000");
+    CHECK(race::format_gap(-7112) == "\x7F 0'07.112");
     CHECK(race::format_lap_time(10 * 60000 + 5) == "10'00.005");
     CHECK(race::format_lap_time(-1) == "\x7F'\x7F\x7F.\x7F\x7F\x7F"); // the font's dash
     // The bar's 40 segments: full at the red line / 0.7.
@@ -336,6 +339,11 @@ TEST(race_display_disc) {
             float px, py;
             m.map(road.grid[0].pos.x, road.grid[0].pos.z, px, py);
             CHECK(px >= 0 && py >= 0 && px < float(m.image.width) && py < float(m.image.height));
+            // In the Race Monitor's panel the same place is inside the box, the map no larger than its picture.
+            const race::CourseMap::Fit fit = m.fit(178.85f, 178.85f);
+            const float bx = fit.x + (px - float(m.image.width) / 2) * fit.scale, by = fit.y + (py - float(m.image.height) / 2) * fit.scale;
+            CHECK(fit.scale > 0.5f && fit.scale <= 1);
+            CHECK(bx >= -1 && by >= -1 && bx <= 179 && by <= 179);
             ++maps;
         }
         CHECK(maps >= 80);
@@ -1166,4 +1174,18 @@ TEST(course_backdrop_positions_disc) {
         }
     }
     if (!sets) SKIP("no Gran Turismo 4 disc");
+}
+
+// The Race Monitor's map (0x3BF268): the picture's middle at (W - cx, H - cy), scaled so that 2cx x 2cy fits, never enlarged;
+// a file without the two numbers has half its picture's size.
+TEST(course_map_fit) {
+    race::CourseMap m;
+    m.image.width = m.image.height = 180;
+    const race::CourseMap::Fit plain = m.fit(178.85f, 178.85f);
+    CHECK(plain.x == 88 && plain.y == 88 && std::abs(plain.scale - 178.0f / 180) < 1e-6f);
+    m.middle_x = 83, m.middle_y = 54;
+    const race::CourseMap::Fit own = m.fit(178.85f, 178.85f);
+    CHECK(own.x == 95 && own.y == 124 && own.scale == 1);
+    m.middle_x = 0; // (either 0: the picture's)
+    CHECK(m.fit(178, 178).y == 88);
 }

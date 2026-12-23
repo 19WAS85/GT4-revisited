@@ -115,6 +115,7 @@ private:
     static std::string country_name(const std::string& code); // "JP" -> "Japan"
     std::map<std::string, std::string> names_; // car label -> its name to show
     void read_cars();
+    std::optional<Row> custom_rule(SaveEditor& ed, const script::Value& car, const std::string& label, std::string_view rule) const;
 };
 
 } // namespace gt4r::menu

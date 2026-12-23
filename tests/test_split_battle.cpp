@@ -140,6 +140,13 @@ TEST(disc_split_rules_bytes) {
         return std::array<int, 4>{e.bytes[0x64], e.bytes[0x68], e.bytes[0x69], e.bytes[0x6A]};
     };
     CHECK((pace(0) == std::array<int, 4>{0xFF, 0, 0, 0}) && (pace(1) == std::array<int, 4>{0, 7, 20, 20}) && (pace(2) == std::array<int, 4>{0, 20, 10, 20}));
+    std::vector<u8> own = sample->bytes; // the online public test's
+    race::put_boost(own, 1, true);
+    CHECK(own[0x64] == 0 && own[0x68] == 5 && own[0x69] == 100 && own[0x6A] == 30);
+    race::put_boost(own, 2, true);
+    CHECK(own[0x64] == 0 && own[0x68] == 10 && own[0x69] == 30 && own[0x6A] == 20);
+    race::put_boost(own, 0, true);
+    CHECK(own[0x64] == 0xFF && own[0x68] == 0);
     std::vector<u8> short_row(8);
     race::put_boost(short_row, 1), race::put_tire_damage(short_row, 1);
     CHECK(short_row == std::vector<u8>(8));

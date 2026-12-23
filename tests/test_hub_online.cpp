@@ -42,7 +42,9 @@ TEST(disc_hub_online_battle) {
         CHECK(icon.rt->finished() && icon.rt->wanted_project() == "network");
         CHECK(ask(shortcut));
         const menu::GameState &a = icon.rt->game(), &b = shortcut.rt->game();
-        CHECK(a.next_menu_arg == b.next_menu_arg && a.available_cars == b.available_cars && a.favorite_cars == b.favorite_cars);
+        CHECK(a.next_menu_arg == b.next_menu_arg && a.favorite_cars == b.favorite_cars);
+        // (the online public test made its game on the way to the title, which opens every car it gives)
+        CHECK(a.available_cars == b.available_cars || (test::online_test(*disc) && a.available_cars.size() > b.available_cars.size()));
         // Back from the lobby: Arcade's pages, not the LAN Battle's matching page.
         CHECK(back_from_lobby(icon));
         for (int i = 0; i < 600 && icon.page() != "GameRoot" && icon.page() != "TopRoot"; ++i) icon.rt->update();

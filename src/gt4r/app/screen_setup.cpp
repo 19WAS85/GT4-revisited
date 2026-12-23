@@ -20,9 +20,9 @@ constexpr bool kCanQuit = true;
 
 // Where the image may be, under the page's first line (phones and tablets).
 #if defined(SDL_PLATFORM_IOS)
-constexpr const char* kMobileWhere = "It can be anywhere the Files app reaches: this device, iCloud Drive or a USB drive.";
+constexpr const char* kMobileWhere = "Use Files to choose an image on this device, iCloud Drive or a USB drive.";
 #else
-constexpr const char* kMobileWhere = "It can be on this device, a memory card or a USB drive.";
+constexpr const char* kMobileWhere = "Choose a file on this device, a memory card or a USB drive.";
 #endif
 
 class SetupScreen : public Screen {
@@ -45,8 +45,8 @@ public:
         ui.header("GT4 REVISITED", GT4R_VERSION);
         float y = 62;
         ui.text_center(y, "Choose your Gran Turismo 4 disc image (.iso or .chd).", colors::kText);
-        ui.text_center(y + 14, gt3r::platform::is_mobile() ? kMobileWhere : "You can also drop the file on this window.", colors::kDim);
-        ui.text_center(y + 34, "Nothing is copied from the disc: the game's files are read from the image as they are needed.", colors::kDim);
+        ui.text_center(y + 14, gt3r::platform::is_mobile() ? kMobileWhere : "You can also drag an ISO or CHD file here.", colors::kDim);
+        ui.text_center(y + 34, "Keep the image file available. The game reads it directly.", colors::kDim);
         y += 60;
         for (const std::string& line : Ui::wrap(app.last_error(), 400)) ui.text_center(y, line, colors::kBad), y += 12; // (as wide as the rows)
         rows_.render(ui, {120, y + 10, 400, 17 * 10});
@@ -57,7 +57,7 @@ private:
     void build(App& app) {
         App* a = &app;
         rows_.rows.clear();
-        rows_.action("Choose a disc image", "", "", [a] { a->show_open_dialog(); });
+        rows_.action("Open disc image", "", "", [a] { a->show_open_dialog(); });
         for (const std::string& p : discs_) {
             const auto record = app.disc_record(p);
             rows_.action(gt3r::platform::disc_file_name(p), record ? record->description : std::string(), "", [a, p] { a->request_disc(p); });

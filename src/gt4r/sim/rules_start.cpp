@@ -58,6 +58,7 @@ void wheel_effects(ex::Car& c, Extra& x, const WheelLayout& l) {
 StartTables start_tables(const Program& program) {
     StartTables t;
     if (!program.known()) return t;
+    t.online_test = program.release() == Release::OnlineTest;
     t.fuel_less = program.b(0x620E24);
     t.steer_mode = program.w(kSteerMode);
     // (0x8438DC is the motors' table's capacity, which 0x355978 makes at a layout-7 car's conversion: the only car that reads it)
@@ -154,7 +155,7 @@ void pose(ex::Car& c, Extra& x, const WheelLayout& l, const StartTables& t, cons
     c.pitch = c.ground_pitch, c.roll = c.ground_roll;
     c.pitch = c.pitch + ex::atan2(c.behaviour, c.p.ride_height[0] - c.p.ride_height[1], c.p.wheelbase);
     rules::body_axes(c);
-    c.pos.z = c.ground_pos.z + c.up.z * c.p.cog_height;
+    c.pos.z = c.ground_pos.z + (t.online_test ? c.p.cog_height / c.up.z : c.up.z * c.p.cog_height);
     rules::hub_offsets(c, l); // (0x345A20: by the wheel layout)
     c.f3e4 = h.distance ? h.distance(c) : k0;
     x.input.line_triangle = u32(c.road_seg);
@@ -200,7 +201,7 @@ void standing_start(ex::Car& c, Extra& x, const WheelLayout& l) {
     c.steer_cmd = k0;
     c.lock_lo = -c.p.max_lock, c.lock_hi = c.p.max_lock;
     c.yaw_rate = k0;
-    x.input.steer_rate = k0, x.input.active_last = k0;
+    x.input.steer_rate = k0, x.input.active_last = k0, x.input.follow_value = k0;
     x.tires.mean_slip = k0;
     c.slip_target = k0, c.slip_filter = k0;
     c.vel = {};

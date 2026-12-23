@@ -1,5 +1,6 @@
 #include "gt4r/net/car_choice.h"
 
+#include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/convert.h"
 #include "gt4r/sim/race_tires.h"
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace gt4r::net {
 
@@ -55,18 +57,38 @@ constexpr SlotTable kSlots[] = {
     {sim::Equipment::Supercharger, db::PartTable::Supercharger},
 };
 
+// The equipment of the fitted parts' own settings: those of `eq`.
+bool default_settings(db::SpecDb& db, const sim::Program& program, const sim::Equipment& eq, sim::Equipment& def) {
+    db::CarParts parts;
+    parts.car_id = db::part_row_id(eq.part(sim::Equipment::Car));
+    for (const SlotTable& s : kSlots)
+        if (u32(s.table) >= 1 && u32(s.table) <= 26) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
+    if (!sim::parts_equipment(db, parts, def)) return false;
+    sim::computed_gears(db, program, def);
+    return true;
+}
+
+// The settings the pages give, by their places in the equipment.
+constexpr std::pair<u32, u32> kSettings[] = {
+    {sim::Equipment::GearRatios, sim::Equipment::Turbo},                    // the gears, torque split, brakes and downforce
+    {sim::Equipment::CamberFront, sim::Equipment::CamberRear + 1},
+    {sim::Equipment::RideFront, sim::Equipment::MotionFront},               // ride height, toe, springs
+    {sim::Equipment::Dampers, sim::Equipment::BallastPlace + 1},            // dampers, bars, differential, aids, ballast
+};
+
 } // namespace
+
+std::array<u8, 0x20> new_condition() {
+    std::array<u8, 0x20> c{};
+    c[0x14] = 1; // (its "no wear at all")
+    return c;
+}
 
 std::string settings_problem(db::SpecDb& db, const sim::Program& program, const sim::Equipment& eq) {
     using E = sim::Equipment;
     // The fitted parts' defaults.
-    db::CarParts parts;
-    parts.car_id = db::part_row_id(eq.part(E::Car));
-    for (const SlotTable& s : kSlots)
-        if (u32(s.table) >= 1 && u32(s.table) <= 26) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
     E def;
-    if (!sim::parts_equipment(db, parts, def)) return "no such car";
-    sim::computed_gears(db, program, def);
+    if (!default_settings(db, program, eq, def)) return "no such car";
     auto row = [&](u32 slot) { return db::part_row(db, eq.part(slot)); };
     auto at = [](ByteSpan r, size_t o) { return o < r.size() ? int(r[o]) : 0; };
     auto word = [&](ByteSpan r, size_t o) { return at(r, o) | at(r, o + 1) << 8; };
@@ -132,17 +154,25 @@ std::string settings_problem(db::SpecDb& db, const sim::Program& program, const 
     return why;
 }
 
+std::string settings_text(const sim::Equipment& eq) {
+    static const char* const kHex = "0123456789abcdef";
+    std::string out;
+    for (const auto& [from, to] : kSettings)
+        for (u32 o = from; o < to; ++o) out += kHex[eq.bytes[o] >> 4], out += kHex[eq.bytes[o] & 15];
+    return out;
+}
+
 bool CarChoice::operator==(const CarChoice& o) const {
-    return label == o.label && paint == o.paint && tire == o.tire && garage == o.garage && equipment.bytes == o.equipment.bytes && condition == o.condition &&
+    return label == o.label && paint == o.paint && tire == o.tire && garage == o.garage && lobby_setup == o.lobby_setup && equipment.bytes == o.equipment.bytes && condition == o.condition &&
            automatic == o.automatic && asm_on == o.asm_on && tcs_on == o.tcs_on && wheel_aid == o.wheel_aid && driver == o.driver && digest == o.digest &&
-           package == o.package && package_size == o.package_size && donor == o.donor;
+           package == o.package && package_size == o.package_size && donor == o.donor && livery == o.livery && livery_size == o.livery_size && colour == o.colour;
 }
 
 void write_choice(gt3r::net::Writer& w, const CarChoice& c) {
     w.str(c.label);
     w.u8_(c.paint);
     w.u8_(u8(c.tire + 1));
-    w.u8_(u8((c.automatic ? 1 : 0) | (c.asm_on ? 2 : 0) | (c.tcs_on ? 4 : 0) | (c.wheel_aid ? 8 : 0) | (c.garage ? 16 : 0)));
+    w.u8_(u8((c.automatic ? 1 : 0) | (c.asm_on ? 2 : 0) | (c.tcs_on ? 4 : 0) | (c.wheel_aid ? 8 : 0) | (c.garage ? 16 : 0) | (c.garage && c.lobby_setup ? 32 : 0)));
     w.u8_(c.driver);
     w.u32_(u32(c.digest)), w.u32_(u32(c.digest >> 32));
     if (c.garage) {
@@ -151,6 +181,7 @@ void write_choice(gt3r::net::Writer& w, const CarChoice& c) {
     }
     // A mod car's package after the rest (a reader that knows none stops before it).
     if (!c.package.empty()) w.u8_('P'), w.str(c.package), w.u32_(c.package_size), w.str(c.donor);
+    else if (!c.donor.empty()) w.u8_('D'), w.str(c.donor); // (a mod car that cannot be shared: what stands in for it)
 }
 
 bool read_choice(gt3r::net::Reader& r, CarChoice& c, u8* next) {
@@ -160,6 +191,7 @@ bool read_choice(gt3r::net::Reader& r, CarChoice& c, u8* next) {
     c.tire = int(r.u8_()) - 1;
     const u8 flags = r.u8_();
     c.automatic = flags & 1, c.asm_on = flags & 2, c.tcs_on = flags & 4, c.wheel_aid = flags & 8, c.garage = flags & 16;
+    c.lobby_setup = c.garage && (flags & 32);
     c.driver = r.u8_();
     const u32 lo = r.u32_(), hi = r.u32_();
     c.digest = u64(lo) | u64(hi) << 32;
@@ -174,6 +206,10 @@ bool read_choice(gt3r::net::Reader& r, CarChoice& c, u8* next) {
         if (const u8 tag = r.u8_(); tag == 'P') {
             c.package = r.str(), c.package_size = r.u32_(), c.donor = r.str();
             if (c.package.size() != 64 || c.donor.size() >= 0x40) return false;
+            if (next && r.ok() && r.remaining() > 0) *next = r.u8_();
+        } else if (tag == 'D') {
+            c.donor = r.str();
+            if (c.donor.size() >= 0x40) return false;
             if (next && r.ok() && r.remaining() > 0) *next = r.u8_();
         } else if (next) {
             *next = tag;
@@ -222,7 +258,7 @@ std::string CarBuilder::problem(const CarChoice& c) const {
     if (!sim::stock_car(db_, program_, c.label, stock)) return "this disc has no car " + c.label;
     if (c.garage) {
         if (c.equipment.part(sim::Equipment::Car) != stock.part(sim::Equipment::Car)) return "the car's parts are another car's";
-        const std::vector<sim::FittingPart> fit = sim::fitting_parts(read_, db_, stock.part(sim::Equipment::Car));
+        const std::vector<sim::FittingPart>& fit = fitting(stock.part(sim::Equipment::Car));
         for (const SlotTable& s : kSlots) {
             const db::PartId id = c.equipment.part(s.slot);
             if (id == db::kNoPart || id == stock.part(s.slot)) continue;
@@ -260,20 +296,83 @@ std::array<int, 2> CarBuilder::tires(const CarChoice& c) const {
 
 std::vector<int> CarBuilder::tire_choices(const CarChoice& c) const {
     std::vector<int> out;
-    if (c.garage) {
-        for (int k : tires(c))
-            if (k >= 0 && std::find(out.begin(), out.end(), k) == out.end()) out.push_back(k);
-        std::sort(out.begin(), out.end());
-        return out;
-    }
     sim::Equipment stock;
     if (!sim::stock_car(db_, program_, c.label, stock)) return out;
-    const std::vector<sim::FittingPart> fit = sim::fitting_parts(read_, db_, stock.part(sim::Equipment::Car));
+    const std::vector<sim::FittingPart>& fit = fitting(stock.part(sim::Equipment::Car));
     for (int k = 0; k <= 12; ++k)
         if (sim::fitting_part(fit, u32(db::PartTable::FrontTire), u8(k)) != db::kNoPart ||
             sim::fitting_part(fit, u32(db::PartTable::RearTire), u8(k)) != db::kNoPart)
             out.push_back(k);
     return out;
+}
+
+const std::vector<sim::FittingPart>& CarBuilder::fitting(db::PartId car) const {
+    const auto it = fitting_.find(car);
+    return it != fitting_.end() ? it->second : fitting_[car] = sim::fitting_parts(read_, db_, car);
+}
+
+bool CarBuilder::put_on_tires(CarChoice& c, int kind) const {
+    const std::vector<int> has = tire_choices(c);
+    if (std::find(has.begin(), has.end(), kind) == has.end()) return false;
+    if (c.garage) sim::fit_race_tires(db_, read_, c.equipment, 0, kind);
+    else c.tire = kind;
+    return true;
+}
+
+bool CarBuilder::put_on_settings(CarChoice& c, const std::string& text) const {
+    std::optional<sim::Equipment> eq = c.garage ? std::optional(c.equipment) : raced(c, 0);
+    if (!eq) return false;
+    auto digit = [](char h) { return h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : -1; };
+    size_t at = 0;
+    for (const auto& [from, to] : kSettings)
+        for (u32 o = from; o < to; ++o, at += 2) {
+            if (at + 2 > text.size()) return false;
+            const int hi = digit(text[at]), lo = digit(text[at + 1]);
+            if (hi < 0 || lo < 0) return false;
+            eq->bytes[o] = u8(hi << 4 | lo);
+        }
+    if (at != text.size() || !settings_problem(db_, program_, *eq).empty()) return false;
+    if (!c.garage) c.garage = c.lobby_setup = true, c.condition = new_condition(), c.tire = -1;
+    c.equipment = *eq;
+    return true;
+}
+
+std::optional<sim::Equipment> CarBuilder::own_settings(const CarChoice& c) const {
+    const std::optional<sim::Equipment> eq = raced(c, 0);
+    sim::Equipment def;
+    if (!eq || !default_settings(db_, program_, *eq, def)) return std::nullopt;
+    sim::Equipment out = *eq;
+    for (const auto& [from, to] : kSettings) std::copy(def.bytes.begin() + from, def.bytes.begin() + to, out.bytes.begin() + from);
+    return out;
+}
+
+CarFacts CarBuilder::facts(const CarChoice& c) const {
+    using E = sim::Equipment;
+    CarFacts f;
+    f.mod = !c.package.empty() || !c.donor.empty() || db_.mod_cars().def(c.label);
+    sim::Equipment stock;
+    const std::optional<sim::Equipment> eq = raced(c, 0);
+    if (!eq || !sim::stock_car(db_, program_, c.label, stock)) return f;
+    f.known = true;
+    const ByteSpan car = db::part_row(db_, stock.part(E::Car)), train = db::part_row(db_, stock.part(E::Drivetrain));
+    if (car.size() > 0x11) f.category = car[0x11] % 100;
+    // (a car's drivetrain is its own whatever is fitted, as the menus' catalog line has it)
+    static constexpr u8 kDrive[5] = {2, 1, 3, 4, 5}; // FR, FF, 4WD, MR, RR
+    if (train.size() > 0x10 && train[0x10] < 5) f.drive = kDrive[train[0x10]];
+    // (the menus' isTurbo and isSuperCharger: the turbine fitted, the car's own charger or the kit)
+    const ByteSpan turbine = db::part_row(db_, eq->part(E::TurbineKit)), kit = db::part_row(db_, eq->part(E::Supercharger));
+    const bool turbo = turbine.size() > 9 && turbine[9], charger = (car.size() > 0x17 && car[0x17]) || (kit.size() > 6 && kit[6] == 1);
+    f.aspiration = turbo ? 2 : charger ? 3 : 1;
+    for (const SlotTable& s : kSlots) {
+        if (s.slot == E::FrontTire || s.slot == E::RearTire || s.slot == E::Wheel) continue;
+        f.tuned = f.tuned || (c.garage && eq->part(s.slot) != stock.part(s.slot));
+    }
+    sim::Equipment def;
+    if (c.garage && default_settings(db_, program_, *eq, def))
+        for (const auto& [from, to] : kSettings)
+            f.settings_changed = f.settings_changed || !std::equal(eq->bytes.begin() + from, eq->bytes.begin() + to, def.bytes.begin() + from);
+    f.tires = tires(c);
+    return f;
 }
 
 int CarBuilder::weight(const CarChoice& c) const {

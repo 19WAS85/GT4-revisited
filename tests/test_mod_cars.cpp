@@ -1,6 +1,7 @@
 // Mod cars (formats/db/mod_cars.*): the car file, then a car made of a disc car's rows on the discs of GT4R_DISC.
 
 #include "test_framework.h"
+#include "title_page.h"
 #include "menu_run_flow.h"
 
 #include "game/data/mod_car_dealer.h"
@@ -313,7 +314,8 @@ TEST(mod_car_at_its_dealer) {
     if (page() == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));
@@ -393,7 +395,8 @@ TEST(mod_car_added_later) {
     if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));
@@ -426,7 +429,8 @@ TEST(mod_car_dealer_pages) {
     if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     const auto items = [&](const char* module, const char* maker) {
@@ -477,7 +481,8 @@ TEST(mod_car_tuner_dealer) {
     if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     menu::Database& d = menu::natives_of(*rt)->db();
@@ -662,7 +667,10 @@ TEST(mod_car_dealer_warning_at_load) {
 TEST(mod_car_save_without_its_mod) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("no Gran Turismo 4 disc");
-    Flow h(*disc);
+    // (A folder for the game: Spec II's garage page reads the saved one.)
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-test-mod-car-menus";
+    std::filesystem::remove_all(dir);
+    Flow h(*disc, "US", test::spec_ii(*disc) ? dir.string() : std::string());
     CHECK(h.gt_mode_with_a_car());
     const std::string list = write_car("gt4r_test_alfa_26.ini", "[car]\nlabel = gt4r_test_alfa_26\nname = Alfa Test `26\nprice = 23456\ndonor = _147_20_twinspark_02\n");
     db::SpecDb with = open_db(*disc, list), without = open_db(*disc, "");
@@ -705,11 +713,13 @@ TEST(mod_car_save_without_its_mod) {
     CHECK(h.page() == "HomeRoot");
     h.focus_on("Garage");
     h.press({menu::Key::Accept});
+    if (test::spec_ii(*disc) && h.page() == "ConfirmDialog") h.press({menu::Key::Right, menu::Key::Accept}); // (its garage reads the card, which has no game here: no retry)
     CHECK(h.page() == "GarageRoot");
-    std::printf("  garage: %s\n", h.text_of("cars").c_str());
+    std::printf("  garage: %s (page %s)\n", h.text_of("cars").c_str(), h.page().c_str());
     const std::string count = h.text_of("cars"); // (the US disc's "1/1 cars", Europe's "1 of 1 cars")
     CHECK(count.size() > 2 && count[0] == '1' && count.find('1', 1) != std::string::npos);
     CHECK(h.clean());
+    std::filesystem::remove_all(dir);
 }
 
 #include "gt4r/formats/db/race_events.h"
@@ -887,7 +897,8 @@ TEST(mod_car_removed_later) {
     if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
     CHECK(rt->finished() && rt->advance());
     rt->settle();
-    press({menu::Key::Down, menu::Key::Accept});
+    CHECK(test::title_item(*rt, "GTmode"));
+    press({menu::Key::Accept});
     CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
     rt->settle();
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));

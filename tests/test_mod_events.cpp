@@ -12,6 +12,7 @@
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
+#include "gt4r/sim/ai/grid.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -343,7 +344,8 @@ TEST(disc_mod_event_outside_completion) {
     const int not_won = menu::completion_permille(*m.f->rt);
     std::printf("  completion %d per mille without the event, %d with it won, %d with it not\n", plain, won, not_won);
     CHECK(plain >= 250 && won == plain && not_won == plain);
-    CHECK(can("canEntryEndurance") && can("canEntryGTWorldChamp") && !can("canEntryExtreme"));
+    // (Spec II's Extreme Hall asks for the International B license alone, and the game played forward has it.)
+    CHECK(can("canEntryEndurance") && can("canEntryGTWorldChamp") && can("canEntryExtreme") == test::spec_ii(*disc));
     // The lists have the event again after the script's judging.
     bool listed = false;
     if (const std::vector<Value>* items = vm.lookup("GTmodeProject::EventData::BeginnerHallEvents").items())
@@ -402,7 +404,8 @@ TEST(disc_mod_event_opponents_and_race_rules) {
                    "[tune:hot]\ncar = lancer_ex_1800gsr_ic_turbo_83\nparts = sus_semi_racing, tbk_2, tir_r3, ayc_on\n"
                    "[race1]\ncourse = tsukuba\nlaps = 1\nskill = hard\nstart = rolling\ntire_wear = off\ncatch_up = off\ngrid = listed\nplace = 1\n"
                    "[race2]\ncourse = tsukuba\nlaps = 1\nskill = easy\nopponents = civic_sir2_92\n"
-                   "[race3]\ncourse = tsukuba\nlaps = 1\n");
+                   "[race3]\ncourse = tsukuba\nlaps = 1\n"
+                   "[race4]\ncourse = tsukuba\nlaps = 1\ncars = 0\n");
     CHECK(m.f->gt_mode_with_a_car());
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
     db::SpecDb& sdb = *n->db().db;
@@ -449,12 +452,26 @@ TEST(disc_mod_event_opponents_and_race_rules) {
     const ByteSpan r1 = m.row("pr_x_m_opp_0001"), r2 = m.row("pr_x_m_opp_0002"), r3 = m.row("pr_x_m_opp_0003");
     const ByteSpan hard = m.row("formula_h"), easy = m.row("formula"), clubman = m.row("pr_clubman_0001");
     auto pace = [](ByteSpan a, ByteSpan b) { return a.size() > 0x6A && b.size() > 0x6A && std::equal(a.begin() + 0x57, a.begin() + 0x63, b.begin() + 0x57); };
+    for (const ByteSpan row : {r1, hard, r2, easy, r3, clubman, m.row("am_sunday_0001")}) {
+        std::printf("  pace:");
+        for (size_t i = 0x57; i < 0x63 && i < row.size(); ++i) std::printf(" %d", row[i]);
+        std::printf("\n");
+    }
     CHECK(pace(r1, hard) && pace(r2, easy) && pace(r3, clubman) && !pace(r3, m.row("am_sunday_0001")));
     CHECK(r1.size() > 0x6A && r1[0x4F] == 0 && std::all_of(r1.begin() + 0x65, r1.begin() + 0x6B, [](u8 b) { return b == 0; }));
     const db::ModRaceRules* rules = sdb.mod_events().rules("pr_x_m_opp_0001");
     CHECK(rules && rules->start == 1 && rules->grid == 1 && rules->place == 1);
     const db::ModRaceRules* plain = sdb.mod_events().rules("pr_x_m_opp_0003");
     CHECK(plain && plain->start == -1 && plain->grid == 0 && plain->place == 0);
+    // `cars = 0`: a grid of the player alone; without `cars`, the game's six.
+    const std::optional<db::RaceEvent> alone = events.event("pr_x_m_opp_0004"), six = events.event("pr_x_m_opp_0003");
+    CHECK(alone && alone->grid == 1 && six && six->grid == 6);
+    if (alone) {
+        menu::RaceRequest q;
+        q.race = alone->label, q.car = "civic_sir2_92";
+        const std::vector<sim::ai::GridEntry> grid = sim::ai::grid_for(events, q, 1u);
+        CHECK(grid.size() == 1 && grid[0].player);
+    }
     CHECK(m.f->clean());
 }
 

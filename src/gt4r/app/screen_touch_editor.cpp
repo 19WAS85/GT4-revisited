@@ -134,7 +134,7 @@ private:
 
     // The controls as edited, always shown and solid enough to see.
     void rebuild() {
-        TouchConfig shown = cfg_;
+        TouchConfig shown = place_touch_top(cfg_, TouchTop{});
         shown.mode = TouchConfig::Mode::On;
         shown.opacity = std::max(shown.opacity, 0.6f);
         ctl_.configure(shown);

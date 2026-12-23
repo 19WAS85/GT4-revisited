@@ -176,8 +176,26 @@ TEST(mod_car_package) {
     choice.label = "gt4r_net_coupe_26", choice.paint = 0;
     choice.digest = owner_cars.digest(choice);
     CHECK(choice.digest != 0);
+    b.lobby.ask_downloads = true; // (as the app's lobby: nothing comes before the player says so)
     a.lobby.change([&](net::Member& m) { m.choice = choice, m.car = choice.label; });
+    std::vector<net::Lobby::Offer> offers;
+    CHECK(pump({&a, &b}, [&] {
+        for (net::Lobby::Offer& o : b.lobby.offers()) offers.push_back(std::move(o));
+        return !offers.empty();
+    }));
+    CHECK(offers.size() == 1 && offers[0].from == "One" && offers[0].car.label == choice.label && offers[0].car.package_size == blob->size());
+    if (offers.empty()) return;
+    pump({&a, &b}, [] { return false; }, 100);
+    CHECK(installed.empty() && b.lobby.fetching().empty() && b.lobby.offers().empty()); // (asked once)
+    // Declined, its donor stands in for it; then taken after all.
+    b.lobby.decline(offers[0].hash);
+    CHECK(b.lobby.member(0).choice && b.lobby.stand_in(*b.lobby.member(0).choice));
+    pump({&a, &b}, [] { return false; }, 100);
+    CHECK(installed.empty());
+    b.lobby.accept(offers[0].hash);
     CHECK(pump({&a, &b}, [&] { return !installed.empty(); }, 15000));
+    std::vector<net::Lobby::Fetched> done = b.lobby.take_fetched();
+    CHECK(done.size() == 1 && done[0].why.empty() && done[0].from == "One" && done[0].label == choice.label);
     CHECK(!installed.empty() && fs::exists(fs::path(installed) / "cars" / "gt4r_net_coupe_26.ini") && fs::exists(fs::path(installed) / "images" / "thumb.png"));
     const net::Member& seen = b.lobby.member(0);
     CHECK(seen.choice && seen.choice->package == gt3r::sha256_hex(*blob) && seen.choice->donor == "nsx_r_02");

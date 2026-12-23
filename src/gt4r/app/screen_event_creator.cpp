@@ -206,7 +206,7 @@ private:
         const std::string region = app.disc() ? app.disc()->info().region : std::string("us");
         std::set<std::string> seen;
         for (const menu::SaveEditor::Course& c : editor.courses()) {
-            if (!seen.insert(c.label).second || !vfs->exists("crs/" + c.label)) continue;
+            if (!seen.insert(c.label).second || c.photo || !vfs->exists("crs/" + c.label)) continue;
             courses_.push_back({c.label, can_show(c.name) ? c.name : c.label});
         }
         for (const db::CourseEntry& c : app.db()->courses())
@@ -325,8 +325,12 @@ private:
     const std::vector<ModEventCar>& race_pool(const ModEventRace& r) const { return !ed_.championship && !r.opponents.empty() ? r.opponents : ed_.field; }
     int racing_you(const ModEventRace& r) {
         const int most = course_room(r.course);
-        const int n = r.cars > 0 ? r.cars : std::min(int(race_pool(r).size()), kMaxOpponents);
-        return std::clamp(n, 1, most);
+        const int n = r.cars >= 0 ? r.cars : std::min(int(race_pool(r).size()), kMaxOpponents);
+        return std::clamp(n, 0, most);
+    }
+    // Whether a race draws opponents from an empty lineup (a race with none needs no cars).
+    bool lacks_opponents() const {
+        return std::any_of(ed_.races.begin(), ed_.races.end(), [this](const ModEventRace& r) { return r.cars != 0 && race_pool(r).empty(); });
     }
 
     // ---- Pages ---------------------------------------------------------------------------------------------------------
@@ -431,7 +435,7 @@ private:
             });
         r.heading("");
         r.action("Export .zip", "", "save it as a mod others install from the Mods page", [this] {
-            if (ed_.field.empty()) return void(note_ = "Choose its opponents first.");
+            if (lacks_opponents()) return void(note_ = "Choose its opponents first.");
             export_window_.save_file(app_, kZipFilters, 1, (id_.empty() ? db::mod_event_id(ed_.title) : id_) + ".zip");
         });
         if (!id_.empty())
@@ -483,17 +487,19 @@ private:
         }
         {
             const int most = course_room(race.course), now = racing_you(race);
-            std::vector<std::string> counts;
+            std::vector<std::string> counts{"None"};
             for (int n = 1; n <= most; ++n) counts.push_back(count_of(size_t(n), "car", "cars"));
-            r.choice("Racing you", counts, size_t(now - 1), [&race, this](size_t i) { race.cars = int(i) + 1, dirty_ = true; });
+            r.choice("Racing you", counts, size_t(now), [&race, this](size_t i) { race.cars = int(i), dirty_ = true; });
         }
         r.choice("Start", {"The course's", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
         if (wear_)
             r.choice("Tire wear", {"The hall's", "Off", "On"}, size_t(std::clamp(race.wear, -1, 1) + 1),
                      [&race, this](size_t i) { race.wear = int(i) - 1, dirty_ = true; });
-        r.choice("Grid", {"The game's", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
-        r.choice("Your place", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
+        if (race.cars != 0) {
+            r.choice("Grid", {"The game's", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
+            r.choice("Your place", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
+        }
         r.heading("");
         put_back_row(r);
         r.action(armed_ ? "Remove: press again" : "Remove race", "", "take the race out of the event (press twice)", [this, k] {
@@ -822,7 +828,7 @@ private:
             if (!ticket_.tex) ui.text_center_in(ticket.x, ticket.w, ticket.y + ticket.h / 2 - 5, "No ticket", colors::kDim);
             y += ticket.h + 8;
             line("In Gran Turismo mode: " + destination(ed_.league), colors::kDim);
-            if (ed_.field.empty()) line("No opponents yet.", colors::kBad);
+            if (lacks_opponents()) line("No opponents yet.", colors::kBad);
         } else if (p.kind == Page::Race && p.race >= 0 && p.race < int(ed_.races.size())) {
             const ModEventRace& r = ed_.races[size_t(p.race)];
             line(course_name(r.course), colors::kAccent);
@@ -925,7 +931,7 @@ private:
         ed_.id = id_;
         // A race draws no more cars than its course holds.
         for (ModEventRace& r : ed_.races)
-            if (r.cars > course_room(r.course) || (r.cars == 0 && course_room(r.course) < kMaxOpponents)) r.cars = course_room(r.course);
+            if (r.cars > course_room(r.course) || (r.cars < 0 && course_room(r.course) < kMaxOpponents)) r.cars = course_room(r.course);
         // The tunes a lineup still names (a car switched back leaves its tune behind).
         std::erase_if(ed_.tunes, [this](const ModEventTune& t) {
             const auto named = [&](const std::vector<ModEventCar>& v) {

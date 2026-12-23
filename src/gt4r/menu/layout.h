@@ -43,6 +43,9 @@ struct Property {
 
 struct Widget {
     std::string type; // "RootWindow", "TextFace"
+    // A copy of a part of the project's shared panels (written 'SetupPanel::Slider' in the type's place): the part's path. The
+    // type and the properties it does not give itself are the part's.
+    std::string prototype;
     std::vector<Property> properties;
 
     const Property* find(std::string_view name) const;

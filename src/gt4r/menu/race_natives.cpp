@@ -202,7 +202,7 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 continue;
             }
             o->property(n, [work, n] { return number(work().get(n)); }, [work, n](const Value& v) {
-                work().set(n, v.kind == Kind::Int ? v.i : v.kind == Kind::Float ? s32(v.f) : s32(v.truthy()));
+                work().set(n, script::value_int(v));
             });
         }
         // selectedCommand: a command's name (an unknown one is COMMAND_NOTHING).
@@ -220,6 +220,7 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         };
         o->method("getGridCarName", [r, row](Vm& vm, const Value&, Args a) {
             const QuickRow* q = row(a);
+            if (q && q->unfinished) return text("-");
             if (!q || q->car.empty()) return text("");
             return text(vm.attribute(make_car_object(*r, q->car, q->paint), "short_name").to_string()); // (0x120238 -> 0x445450: CAR_NAME +0x08)
         });
