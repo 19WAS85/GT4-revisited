@@ -42,6 +42,7 @@ constexpr float kPi = 3.14159265f;
 float scale() { return game_area::scale(); }
 
 constexpr u32 kTextGray = 0x80C8C8C8u, kMeterBlue = 0x80E3B896u, kNeutral = 0x80808080u, kRefuelTint = 0x805EA8F2u;
+constexpr float kMessageShadow = 1.2f; // RaceMessageDisplay (0x3A4C20), in frame pixels
 
 // Where the canvas' own (0, 0) lies on it: moved while a two-player half's display is drawn.
 SDL_FPoint origin{0, 0};
@@ -959,7 +960,7 @@ void RaceHud::Impl::draw_top(const HudState& s) {
     wb.step(dt);
     if (!s.status.empty() && s.status_opacity > 0)
         draw_text(font("hn_20R"), sx, sy, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status, 1,
-                  s.status_shadow ? 1.2f : 0.0f);
+                  s.status_shadow ? kMessageShadow : 0.0f);
     else if (wb.level > 0) {
         // Wrong-way no-entry sign (RaceDisplay::vf28 0x39D868, status message 0x228C): centered on (sx, sy).
         const Picture& pic = picture("GT4_meter_texture_wrongway");
@@ -986,8 +987,10 @@ void RaceHud::Impl::draw_words(const HudState& s) {
     if (s.points_opacity > 0) {
         const DisplayPlace* title = cur->find(element::kPointsTitle);
         const DisplayPlace* line = cur->find(element::kPointsLine);
-        draw_text(font("hb_24", 100, 1), title ? race::place_x(*title, true) : 320, title ? float(title->y) : 264, kCentered, kTextGray, o * s.points_opacity, s.points_title);
-        draw_text(font("hb_24", 130, 1), line ? race::place_x(*line, true) : 320, line ? float(line->y) : 304, kCentered, 0x800086E6u, o * s.points_opacity, s.points_line);
+        draw_text(font("hb_24", 100, 1), title ? race::place_x(*title, true) : 320, title ? float(title->y) : 264,
+                  kCentered, kTextGray, o * s.points_opacity, s.points_title, 1, kMessageShadow);
+        draw_text(font("hb_24", 130, 1), line ? race::place_x(*line, true) : 320, line ? float(line->y) : 304,
+                  kCentered, 0x800086E6u, o * s.points_opacity, s.points_line, 1, kMessageShadow);
     }
 }
 
@@ -1506,7 +1509,9 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
         // replay's opening card, and in a standing start's opening on its own fader, not the display's (❓ its size: the
         // picture's own, judged from the original's replay).
         const Impl::Picture& logo = impl_->course_logo;
-        impl_->draw_picture(logo, race::place_rect({0, 604, 441, 0, 0, 1, 1}, logo.w, logo.h, true), kNeutral, (s.replay ? s.opacity : 1.0f) * std::clamp(s.logo_opacity, 0.0f, 1.0f));
+        DisplayRect at = race::place_rect(race::kCourseLogo, logo.w, logo.h, true);
+        if (touch && !s.replay) at.y -= clear_pedal_labels(to_ui(at), s.touch_controls) / scale();
+        impl_->draw_picture(logo, at, kNeutral, (s.replay ? s.opacity : 1.0f) * std::clamp(s.logo_opacity, 0.0f, 1.0f));
     };
     if (faded) {
         draw_logo();
@@ -1518,8 +1523,8 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
         // A replay's opening card (RaceDisplay::vf45, 0x39C838): the car's name in hb_24 at (320, 220),
         // the line "power  tires  race" in hm_16 at (320, 260), color 0x80C8C8C8.
         const float a = std::clamp(s.card_opacity, 0.0f, 1.0f);
-        impl_->draw_text(impl_->font("hb_24", 100, 1), 320, 220, kCentered, kTextGray, s.opacity * a, s.card_title);
-        impl_->draw_text(impl_->font("hm_16", 100, 1), 320, 260, kCentered, kTextGray, s.opacity * a, s.card_line);
+        impl_->draw_text(impl_->font("hb_24", 100, 1), 320, 220, kCentered, kTextGray, s.opacity * a, s.card_title, 1, kMessageShadow);
+        impl_->draw_text(impl_->font("hm_16", 100, 1), 320, 260, kCentered, kTextGray, s.opacity * a, s.card_line, 1, kMessageShadow);
     }
     std::optional<EdgeScope> edge; // (the parts below at the top or the bottom of the picture)
     edge.emplace(1);
@@ -1555,7 +1560,8 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     const auto draw_car_name = [&](bool panel) {
         if (!s.replay || !s.show_car_name || s.car_name_opacity <= 0 || s.car_name.empty()) return;
         const DisplayPlace at = panel ? DisplayPlace{0, 320, 430, 240, 21, 2, 1} : DisplayPlace{0, 40, 441, 350, 21, 4, 1};
-        impl_->draw_text(impl_->font("hn_20R", 90, 1), race::place_x(at, true), float(at.y), panel ? kCentered : 0, kTextGray, s.opacity * std::min(s.car_name_opacity, 1.0f), s.car_name);
+        impl_->draw_text(impl_->font("hn_20R", 90, 1), race::place_x(at, true), float(at.y), panel ? kCentered : 0,
+                         kTextGray, s.opacity * std::min(s.car_name_opacity, 1.0f), s.car_name, 1, kMessageShadow);
     };
     if (s.replay_paused) {
         // SimplePause 0x3C3B08: a black strip to the bottom from 438 of 480 down, its line in the middle of 408 .. 448 of 448.

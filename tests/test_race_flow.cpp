@@ -6,6 +6,7 @@
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/race/aspec_points.h"
+#include "gt4r/race/race_fade.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/race/car_pose.h"
@@ -1245,6 +1246,36 @@ TEST(race_session_best_lap_splits) {
     CHECK(best.section_gap(0, 20500) == 0 && best.section_gap(1, 41200) == 0 && best.lap_gap(64000) == 0);
     best.reset();
     CHECK(!best.section_gap(0, 20500) && !best.lap_gap(64000));
+}
+
+TEST(race_picture_fades) {
+    for (int hz : {50, 60}) {
+        CHECK(race::start_cover(0) == 1);
+        CHECK(race::start_cover(float(hz / 2 - 1) / float(hz)) > 0);
+        CHECK(race::start_cover(0.25f) == 0.25f);
+        CHECK(race::start_cover(0.5f) == 0 && race::start_cover(10) == 0);
+        CHECK(race::start_cover(0.5f, 1) == 0.25f); // 2 Player Battle
+
+        // The last second plays out. A seek back from the end restores the picture.
+        const auto cover = [hz](int step) { return race::replay_end_cover(float(10 * hz - step) / float(hz)); };
+        CHECK(cover(9 * hz) == 0 && cover(9 * hz + 1) > 0);
+        CHECK(cover(10 * hz - hz / 2) == 0.875f);
+        CHECK(cover(10 * hz) == 1 && cover(10 * hz + 1) == 1);
+        CHECK(cover(2 * hz) == 0);
+
+        // Start exits in half a second. Show the fully black picture once before handing back to the menus.
+        race::ReplayExit exit;
+        CHECK(!exit.active() && !exit.advance(1) && exit.cover() == 0);
+        exit.begin();
+        CHECK(exit.active() && exit.cover() == 0);
+        for (int i = 0; i < hz / 2; ++i) CHECK(!exit.advance(1.0 / hz));
+        CHECK(exit.cover() == 1 && exit.advance(1.0 / hz));
+        CHECK(!exit.active() && exit.cover() == 0);
+        exit.begin();
+        CHECK(!exit.advance(0.25) && exit.cover() == 0.875f);
+        CHECK(!exit.advance(0.6) && exit.cover() == 1);
+        CHECK(exit.advance(0.01));
+    }
 }
 
 TEST(race_middle_message_fades) {

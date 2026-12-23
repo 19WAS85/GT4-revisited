@@ -10,6 +10,15 @@
 using gt4r::clear_sideways;
 using gt4r::TouchTop;
 
+TEST(touch_course_logo_clears_pedal_labels) {
+    const SDL_FRect logo{635, 300, 130, 31};
+    const SDL_FRect gas{724, 214, 62, 132}, brake{650, 209, 62, 132};
+    CHECK(gt4r::clear_pedal_labels(logo, {gas}) == 5);
+    CHECK(gt4r::clear_pedal_labels(logo, {gas, brake}) == 10);
+    // Pedals elsewhere on the screen and a round button under the logo leave it where it is.
+    CHECK(gt4r::clear_pedal_labels(logo, {{22, 214, 62, 132}, {724, 168, 62, 132}, {667, 299, 36, 36}}) == 0);
+}
+
 // A box moved left to a control's edge can still touch it by a rounding hair (1744.00598 + 300 - 293.999878 + 4 comes to a hair
 // past 1754.00598): the move is the same again, and the passes end there.
 TEST(touch_clear_ends_at_a_rounding_hair) {

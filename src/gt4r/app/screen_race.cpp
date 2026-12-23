@@ -58,6 +58,7 @@
 #include "gt4r/race/display_mode_prologue.h"
 #include "gt4r/race/drive_camera.h"
 #include "app/camera_editor.h"
+#include "gt4r/race/race_fade.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/split_lists.h"
 #include "gt4r/race/rail_simulation.h"
@@ -2238,7 +2239,7 @@ public:
         if (opening_was_ && !opening_tv()) {
             LOG_INFO("Drive: the opening shots end %.1f m from the line, %.2f s on the clock", double(to_line_raw()), double(flow_.time_ms()) / 1000);
             // The player's view takes over from the opening shots with the race's own dissolve (✔ the original's rolling starts).
-            if (!replaying_ && !menu_scene_ && !demonstrating() && mount_ != kTvView) begin_dissolve(int(std::lround(kRaceDissolveSeconds * float(steps_a_second()))));
+            if (!replaying_ && !menu_scene_ && !demonstrating() && mount_ != kTvView) begin_dissolve(int(std::lround(race::kRaceDissolveSeconds * float(steps_a_second()))));
         }
         opening_was_ = opening_tv();
         if (ev.start && flow_.setup().start == race::StartType::Rolling)
@@ -4294,9 +4295,6 @@ public:
                      double(tv_pose_.eye.y), double(tv_pose_.eye.z), double(car.position.x), double(car.position.z), double(tv_pose_.focus), double(tv_pose_.f_number),
                      tv_pose_.depth_of_field ? " dof" : "", tv_pose_.haze ? " haze" : "", replay_camera_.record() ? double(replay_camera_.record()->start) : -1.0);
     }
-    // The race's own dissolve, when a change of view brings no length of its own (+0xCF44, set by the race's constructors: 0.5 s;
-    // 1 s in the two players' race).
-    static constexpr float kRaceDissolveSeconds = 0.5f;
     // The pit's camera and the view down the rest of the lane after it take over from the race's view and give way to it with
     // a dissolve (0x377898, 0x377A60; back, the race's own); the pit camera's cuts are cuts.
     bool pit_views() const { return !replaying_ && !menu_scene_ && !diving(); }
@@ -4307,7 +4305,7 @@ public:
         race::ViewPose pose;
         int cut = 0;
         const int shows = pit_views() && world_->pit_camera(f, pose, false, &cut) ? 1 : pit_leaving() >= 0 ? 2 : 0;
-        if (shows != pit_shows_) view_cut_ = true, begin_dissolve(int(std::lround(kRaceDissolveSeconds * float(steps_a_second()))));
+        if (shows != pit_shows_) view_cut_ = true, begin_dissolve(int(std::lround(race::kRaceDissolveSeconds * float(steps_a_second()))));
         else if (shows == 1 && cut != pit_cut_) view_cut_ = true;
         pit_shows_ = shows, pit_cut_ = cut;
     }
@@ -4834,6 +4832,16 @@ public:
     // display goes out at the test's end (vf36 0x3BD330 fades only +0xBC).
     float license_targets() const {
         return !standing_opening() ? 1 : display_window(float(shown_steps_) / float(steps_a_second()), 0.5f, -1, 0.5f, 0);
+    }
+    // The race opens from black. A replay already has its opening card and ends under the recording's last second.
+    float picture_cover() const {
+        if (replaying()) {
+            if (rerun_ && world_->license_state() >= 1) return 0; // the test's own fade as the staff come out
+            return race::replay_end_cover(float(s64(replay_last_step()) - s64(replay_step())) / float(steps_a_second()));
+        }
+        if (demo_run_) return race::replay_end_cover(float(s64(demo_run_->steps()) - s64(demo_step_)) / float(steps_a_second()));
+        if (viewing() || menu_scene_ || setup_.section || setup_.skip > 0) return 0;
+        return race::start_cover(float(shown_steps_) / float(steps_a_second()));
     }
     float opening_display() const {
         if (!standing_opening()) return 1;
@@ -5872,11 +5880,19 @@ public:
             if (online_->over()) return app.pop(); // (the host is back in its lobby)
         }
         if (quick_ && race_) return update_quick(app, m, dt);
+        // Keep playing through a requested exit. No new camera, seek or photo commands during the fade.
+        if (replay_exit_.active()) {
+            if (!replay_exit_.advance(dt) && !race_->demo_over() && !(race_->replaying() && race_->replay_done()))
+                return run_steps(app, dt);
+            replay_exit_ = {};
+            return finish_view(app);
+        }
         // An event's Preview: the replay's buttons; Start ends it (code 1, as the Demonstration's), and so does the race's end, the
         // car in the player's place finished (❓ judged: the original's ended as its field crossed the line together).
-        if (menus_ && sequence_ == "race_view" && race_ && !paused_ && !replay_paused_ &&
-            (m.pressed(PadButton::Start) || race_->flow().player_finished() || !race_->demonstrating()))
-            return leave_to_menus(app);
+        if (menus_ && sequence_ == "race_view" && race_ && !paused_ && !replay_paused_) {
+            if (!race_->demonstrating()) return leave_to_menus(app);
+            if (m.pressed(PadButton::Start) || race_->flow().player_finished()) return replay_exit_.begin();
+        }
         if (!race_) {
             if (m.pressed(PadButton::Triangle)) {
                 app.pop();
@@ -5962,10 +5978,9 @@ public:
         // it (0x10BBB0's end code 2).
         const bool attract_left = attract_ && menus_ && race_->demonstrating() && any_button_pressed(m);
         if (attract_left) menus_->game().menu_result = "terminate";
-        if (race_->demonstrating() && (race_->demo_over() || m.pressed(PadButton::Start) || attract_left)) {
-            race_->end_demo();
-            race_->end_run(false);
-            return finish_run(app);
+        if (race_->demonstrating()) {
+            if (race_->demo_over()) return finish_view(app);
+            if (m.pressed(PadButton::Start) || attract_left) return replay_exit_.begin();
         }
         // A license test's run ended with a time: its staff come out, passed or not (0x3BC6E0 → 0x409138; a run failed by the rules
         // has no result and brings no one out; nor does a demonstration, which has no result either).
@@ -5975,9 +5990,11 @@ public:
         if (race_->replaying()) {
             if (is_license(sequence_) && !prologue_hud_ && menus_) race_->license_replay_sound(prize_level());
             else if (saved_replay_ && is_license(setup_.sequence) && !prologue_hud_) race_->license_replay_sound(saved_prize_level());
-            if (attract_ && menus_ && any_button_pressed(m)) menus_->game().menu_result = "terminate", race_->stop_replay();
-            if (m.pressed(PadButton::Start)) race_->stop_replay(), replay_quit_ = true;
-            if (race_->replay_done()) return finish_run(app);
+            const bool terminate = attract_ && menus_ && any_button_pressed(m);
+            if (terminate) menus_->game().menu_result = "terminate";
+            if (m.pressed(PadButton::Start)) replay_quit_ = true;
+            if (race_->replay_done()) return finish_view(app);
+            if (terminate || m.pressed(PadButton::Start)) return replay_exit_.begin();
         } else if (results_shown()) {
             if (is_license(sequence_)) race_->license_sound(prize_level());
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
@@ -6424,6 +6441,13 @@ public:
             RaceHud::fit_monitor(app.touch_control_bounds(), [&] { draw_monitor(ui); });
         }
         if (pit_open_ && pit_ && hud_ && !results_shown() && !race_->replaying()) hud_->draw_movie(*pit_movie_, *pit_);
+        if (!paused_ && song_shown_ > 0) draw_song(app, ui, false);
+        if (!paused_ && !export_setup_) draw_scrub(ui);
+        if (!editor_ && !benchmark_ && !replay_paused_ && !scrubber_.picture_held()) {
+            // Online the simulation waits for the other players. The frame clock runs from entry even while waiting.
+            const float cover = online_ ? race::start_cover(float(clock_)) : std::max(race_->picture_cover(), replay_exit_.cover());
+            if (cover > 0) ui.fill(0, 0, ui.width(), ui.height(), Color{0, 0, 0, u8(std::lround(255 * cover))});
+        }
         if (online_) {
             if (!results_shown()) {
                 if (setup_.hud) {
@@ -6449,12 +6473,9 @@ public:
             if (online_ && !online_ui_.list_open()) online_ui_.draw_pause_note(ui);
             if (exit_dialog_ == 0) draw_song(app, ui, true);
             if (exit_dialog_ == 0 && free_photo_allowed()) draw_free_photo_hint(app, ui);
-        } else if (song_shown_ > 0) {
-            draw_song(app, ui, false);
         }
         if (export_setup_) render_export_setup(app, ui); // (over the held replay)
         else if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
-        if (!paused_ && !export_setup_) draw_scrub(ui);
         // Frame times: the work of this frame, and the time from the last frame to this one.
         const Uint64 now = SDL_GetTicksNS();
         const double work = double(now - t0 + step_ns_) / 1e6;
@@ -9143,6 +9164,15 @@ private:
         result_->smooth(true); // (its 12 frames a second drawn between)
     }
 
+    void finish_view(App& app) {
+        if (menus_ && sequence_ == "race_view") return leave_to_menus(app);
+        if (race_->demonstrating()) {
+            race_->end_demo();
+            race_->end_run(false);
+        } else if (!race_->replay_done()) race_->stop_replay();
+        finish_run(app);
+    }
+
     // After the run and its replay: the race's menus, back to the menus that asked for the race, or the
     // same race again.
     void finish_run(App& app) {
@@ -9493,6 +9523,7 @@ private:
     // from its recording as a demonstration is: our photo mode and the video export as a replay's (not a disc's
     // demonstrations).
     bool card_replay_ = false;
+    race::ReplayExit replay_exit_;
     bool replay_quit_ = false;  // the player ended it (Start)
     std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them
