@@ -113,7 +113,8 @@ struct WorldSetup {
     bool bspec_course_known = false;
     // The game's options (menu::GameState::options: the sound's volumes and output) and the race
     // play list; none: a new game's.
-    std::map<std::string, std::variant<s32, float, std::string>> options;
+    using Options = std::map<std::string, std::variant<s32, float, std::string>>;
+    Options options;
     std::shared_ptr<audio::RacePlaylist> playlist;
     // Ours: the player's own songs play beside the play list's (audio/your_music.h); the songs heard are remembered for the
     // next race's [music] next_race = same (a demonstration's are not).
@@ -395,7 +396,7 @@ public:
     // Where the car is in a pit visit (0x35BBD8): 0 none, 1 down the lane or waiting for the choice, 2 the stop's start, 3 its work,
     // 4 its end, 5 out of the box to the lane's end.
     int pit_stage(size_t car) const;
-    // The car came out of the pit lane onto the course in the last step (the race display's event 6, 0x35ADF0).
+    // The car triggered START at the pit exit in the last step (A-spec, race display event 6, 0x35ADF0).
     bool left_pits(size_t car) const { return car < left_pits_.size() && left_pits_[car] != 0; }
     // The race counted the car's stop in the last step (the race display's event 1, 0x35AD10).
     bool pitted(size_t car) const { return car < pitted_.size() && pitted_[car] != 0; }
@@ -582,8 +583,7 @@ public:
         float x = 0, y = 0;
         float opacity = 1;
         bool large = false; // the maker's other picture (kind 0: 128 x 64, from the front at an angle)
-        // Kind 0's picture as the gap's display shows it (RaceCarIconDisplay::vf5 0x3A6678): its left 96 x 64 texels in a
-        // box of 64 x 32 units whose middle is (x, y).
+        // Kind 0's picture in the gap's 64 x 32 box centered at (x, y) (RaceCarIconDisplay::vf5 0x3A6678).
         bool gap = false;
         // The height of the box it is drawn in (0x393790: the picture fills it top to bottom, its width by its own shape);
         // 0: the picture's own size (64 x 32, `large` 128 x 64).
@@ -591,7 +591,6 @@ public:
     };
     // A car's paint chip's words (race::paint_chip).
     std::array<u32, 4> paint_chip(size_t car) const;
-    std::array<float, 3> car_size(size_t i) const;
     void draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons);
     // The gap's car pictures (Icon::gap), every car's made once into a texture of the box's size on `canvas`, as the original
     // makes its pictures before the race: none is made in the race (a size change makes them again at their next drawing).
@@ -715,8 +714,14 @@ public:
     bool set_player(const PlayerChoice& c, size_t player = 0);
     // The player's gearbox changed while the race runs (an online race's menu).
     void set_gearbox(bool automatic, size_t player = 0);
-    // The race's laps from the next restart on (its pit stops count them).
-    void set_laps(int laps) { setup_.laps = laps; }
+    // Keep the options with the next run's recording. Only a change of rules needs a new simulation.
+    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options) {
+        setup_.options = options;
+        if (setup_.laps == laps && setup_.event_row == event_row) return false;
+        setup_.laps = laps;
+        setup_.event_row = event_row;
+        return true;
+    }
     // A car's parts and settings from the next restart on (Arcade's Quick Tune on the player's car: sim/quick_tune.h).
     void set_equipment(size_t car, const sim::Equipment& eq);
     // The player's car's power as built, PS (0: not known).
@@ -729,7 +734,7 @@ private:
     void step_pit_scene();
     // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light) const;
+    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
@@ -778,7 +783,7 @@ private:
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops
     bool counts_fuel_ = false;
     mutable std::optional<float> oil_from_;   // the oil's distance its sign lights from
-    std::vector<u8> left_pits_;               // each car came out of the pit lane in the last step (left_pits)
+    std::vector<u8> left_pits_;               // each car's pit-exit START event in the last step (left_pits)
     std::vector<u8> pitted_;                  // each car's stop was counted in the last step (pitted)
     std::vector<u8> pit_asked_;               // each car's choice was already asked at the last look (pit_offer)
     std::function<std::pair<int, int>(size_t)> tires_fitted_; // (their hook: the kinds on the car)

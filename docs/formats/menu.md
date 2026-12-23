@@ -1082,11 +1082,16 @@ asked for until then (here the running one when none was asked) becomes the last
 | `wide_mode`, `monitor_size`, `screen_adjust_h/v`, `sharpness_mode`, `race_display_mode` | `wide`, `screen_adjust_*`, `sharpness` | the console's picture: its shape, place and video mode (Options > Screen, `ScreenRoot`: Wide 4:3 / 16:9, Vertical, Horizontal, HiVision normal / 480p / 1080i); on the console `wide_mode` also puts a two-player race's halves side by side | the app makes the picture, so Settings > Display decides its shape and size: the Screen page's table is hidden and a Display Settings button opens Settings > Display (`menu/app_button.h`, screen_menu_viewer.cpp); while the game runs, `wide_mode` is 0 (4:3): the pages are drawn 4:3 at every shape, never stretched (*16:9* under *Models* below: the title's logos); the screen's figures are saved (save.md) |
 | `vibration_*`, `steering_forcefeedback_*`, the Key Configuration, the wheel's POWER and POWER_ASSIST | `controllers` | the player's controls and what is sent back (`src/gt4r/input`) | the controller block ([input.md](../specs/input.md)); screen_race.cpp `player_choice` |
 
-The race is built behind the pre-race page with the options it finds then. Coming back to the page from a project of the
-menus (the Options among them), it takes the game's options as they are now (screen_race.cpp `options_back`): the Race
-pane's display parts, the Replay pane's display and cameras, the picture quality's screen settings and the Sound pane's
-volumes and output. Arcade's race and time trial take the gearbox from their Quick Tune, which their script fills from
-`automatic_gear`; the other sequences read `automatic_gear` at each run's start.
+The race stays loaded behind the pre-race page. On returning from Options, `options_back` in screen_race.cpp reads
+the Race and Replay displays, replay cameras, picture settings, sound volumes and output again. It also reads the
+enabled custom cameras in their saved order and the wheel type and rotation from the app's settings.
+
+Arcade's single race and time trial take the gearbox and driving assists from Quick Tune. Changing either in Options
+updates that choice in Quick Tune. The other sequences read `automatic_gear` at each run's start. A change of Arcade's
+lap count, tire wear or penalties applies to the next single race. The last run keeps its rules for its replay.
+Opening Options to change something else preserves the race's chosen lap count and Quick Tune settings.
+`python3 tests/pre_race_options.py "<disc>"` checks the camera cycle and the recorded lap count, gearbox and
+assists after changes from the grid on a PAL, US, Japanese or Korean retail disc.
 
 **The Replay Theater** (Prologue's is another page: prologue.md; the title's third item; the program's sequence `load_replay`,
 0x10CA50): the runtime turns the sequence into the project `labomode` with the menu argument
@@ -1349,6 +1354,11 @@ options' units are (`MUnit::GetUnitOfMass`): the programs have no other name for
 The menus step at the program's 60 pictures a second whatever the display's rate. The faces
 with content of their own are drawn in their place in the page's order (`draw_live` of
 `app/menu_page_drawer.h`): movies, cars and models below.
+
+With **Cars and prizes in menus** set to **640x448 (PS2)**, a car's view spans the 640 x 480 page
+at 640 x 448 pixels. A model drawn over part of the page uses the same number of pixels per page
+unit. During car fades and cross transitions the page is drawn into a texture at its displayed
+size. The page can zoom while the car and model views keep their resolution.
 
 Here: every model face keeps a picture of its own, drawn again only when what it shows changes
 (the model, its turn, the camera, the lights, the reflection, the picture's size), and laid in its

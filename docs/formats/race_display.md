@@ -745,7 +745,7 @@ name).
 | Start | same | Key `RaceStart` ("START"), 1 s including a 0.15 s fade |
 | Finish | same | Key `RaceFinish` ("FINISH"), 3.7 s including a 0.3 s fade (`RaceDisplay::vf41` 0x3A1568); with it the display's fader (+0xBC) keeps the rest full 1 s and takes it out over 0.25 s; FINISH, the lap's line and the A-spec points stay on their own times (✔ the original's chase race), under the results page A license test's display (RaceLicenseDisplay) has no FINISH (its virtual 41 does nothing) and goes out over 0.25 s from the test's end (0x3BCFF0, as the result word is set, and its virtual 36: the fader +0xBC), under the page's title (✔ the original's B-1 pass in 0.1 s frames: the display gone 0.3 s after the stop; ours by picture). A run that ends with a time posts it to the lap line (0x3F8AB0 → RaceDisplayGeneralTimeEvent 0x35E550, not after a rule failure): the time alone for 3 s, under the page's title (✔ the original's "0'11.166"; ours by picture) |
 | Lap time at the line | Event line: 320, 139, w 580 | `RaceDisplay::vf47` (0x3A0A78), told by the lap's events (0x39F200: a `RaceDisplayLapTimeEvent` and a `RaceDisplayDiffEvent`, posted at each lap's line and at the finish by 0x35E550 from `DynamicsConductor::vf21`) for the display's car: the time alone, `"%s%d/%d   %s"` (key `WordOfLapTime` "L", the lap, the laps, the time; `"%s%d   %s"` without a lap count) only with the display's flags +0x58 bit 10 (the option `race_display_config`, off in a new game) or on a two-player half. Font `hn_20R`, color 0x80C8C8C8, 3 s, fades 0.15 s. ✔ the original's chase race: "1'47.118" with "+ 0'14.284" at lap 1, "1'42.771" with "+ 0'25.374" (the winner's gap) at the finish; in B-spec the finish shows none (03-race B-spec, 30-championship; ❓ why), the other laps do |
-| Section time | Event line | `"%s%d   %s"` with key `WordOfSectionTime` ("T"): "T1   0'35.123", as above. The split points are the road's (RNW4) first checkpoint list (`race/sections.*`; ✔ Tsukuba 505.9 and 1072.2 m, where the original's chase race shows T1 and T2; ✔ Las Vegas's drag strip 100.7 and 200.7 m: the original's Event Synthesizer race with the Ford GT '05 in B-spec T1 0'05.420, T2 0'09.306, ours 0'05.433, 0'09.316). A race on a road section (a license test or mission with a section, race_flow.md) takes the section's own split point lists instead (`RoadSection::splits`), which no section on the discs has: no section times there (✔ the original's IA-9 at Opera Paris shows none where the road's point lies 2.8 m into its section); the lap step 0x358608 compares each car's distance with its next point (F +0x4B4) and pushes event 15 with the time (0x359C10). Here the gap under it is to the first car through that split on that lap, in red, and the leader's lead, blue ("Gap to another car") (the single race's; who is told which gap: race_flow.md "2 Player Battle"; the original's: "T1 0'27.247 / + 0'05.800" with a car's picture); the car's picture is not drawn |
+| Section time | Event line | `"%s%d   %s"` with key `WordOfSectionTime` ("T"): "T1   0'35.123", as above. The split points are the road's (RNW4) first checkpoint list (`race/sections.*`; ✔ Tsukuba 505.9 and 1072.2 m, where the original's chase race shows T1 and T2; ✔ Las Vegas's drag strip 100.7 and 200.7 m: the original's Event Synthesizer race with the Ford GT '05 in B-spec T1 0'05.420, T2 0'09.306, ours 0'05.433, 0'09.316). A race on a road section (a license test or mission with a section, race_flow.md) takes the section's own split point lists instead (`RoadSection::splits`), which no section on the discs has: no section times there (✔ the original's IA-9 at Opera Paris shows none where the road's point lies 2.8 m into its section); the lap step 0x358608 compares each car's distance with its next point (F +0x4B4) and pushes event 15 with the time (0x359C10). Here the gap under it is to the first car through that split on that lap, in red, and the leader's lead, blue ("Gap to another car") (the single race's; who is told which gap: race_flow.md "2 Player Battle"; the original's: "T1 0'27.247 / + 0'05.800" with a car's picture). See "The gap's car picture" below |
 | Gap to another car | Event line, offset (32, 25) with car picture, (0, 25) without | A `RaceDisplayTimeDiffEvent` (0x35E078) for a car, with a time: shown when that car is the display's (0x3A04B0), the sign (+, or the font's dash 0x7F for a lead), a space and the time, red (0x800000C8) over 0, blue (0x80E3B896) at 0 or under; `hn_20R`, 3 s, with the other car's picture beside it (`RaceCarIconDisplay`, member 0x2D14, placed 82 or 89 left of and 22 below the line, 2.85 s). In `0x3A0E40` and `0x3A1098`, the horizontal offset is `32` only when a car picture is drawn (valid car index and car-icon bank present); otherwise (negative car index in license tests, time trials, and free runs, or split screen without car icons) it is `0`, centering the gap under the event line. Posted by 0x359238 (the race's conductors' vf1: the single player's, the battles', the mission's) over each line's crossings in their order (the split points and the lap line, kept by vf18 0x3578B0): the second car through a line on, when its place (car +0x5B3, 1 the leader) is at most its count through, is given its time less the first car's through; when the second car through is in second place, the first car through is given its own time less that car's (under 0: its lead, blue), as that car crosses. Not tied to the line's 3 s: a leader sees its lead whenever the car behind crosses. Free practice (`DynamicsConductorFreePractice`, championship Free Qualify and course Practice: vf19 0x3F5028, vf21 0x3F5150) does not post car-to-car crossing gaps; instead it diffs section and lap times against the session's overall best lap (`race +0x928..+0x968`, updated by 0x3C0C60 / 0x3C0CC8 -> 0x3BB8C8 whenever any car completes a faster lap), with no car picture and nothing shown until a lap is completed. Here (`screen_race.cpp` `step_lap_gaps`, `step_splits`, `lead_gap`, `race::SessionBestLap`): both race gaps, every car after the first given its gap whatever its place, and free-practice session-best gaps |
 | Information | Event line | `hn_20R#1`, color 0x80C8C8C8, 3 s: "Final Lap" (key `EnduranceFinal`), "%d laps left", "%s is making a pit stop", ... |
 | Wrong way | Status message 0x228C (320, 430 in the chase views; 320, 348 in the driver's) | The picture `GT4_meter_texture_wrongway` (32 x 32, a no-entry sign), color 0x80FFFFFF, blinking: period 0.2 s, on for 0.3 of it, rise 0.05 s, fall 0.1 s; kept up while the car goes the wrong way |
@@ -889,9 +889,10 @@ A picture "in its tint" below: the pack's picture is white where drawn and the o
   frame after the line the notice still up with the lap's time ("0'59.268", posted at the line) waiting behind it in the event
   queue: the notice was posted first. `RaceWorld::pitted`. Here the lap's and the sections' lines and the notices share that
   queue (`step_event_line`): the lap's time posted at the line under the pit notice shows when the notice ends, for its 3 s.
-- **START out of the pits** (0x3A06B0, the display's information events): event 6, sent as a car comes off the pit lane back onto the
-  course (0x35ADF0), shows START (vf40: the start's middle message, 1.0 s including its 0.15 s fade) and plays the start's sound, for the
-  display's car alone, driven by the pad or by the B-spec driver. `RaceWorld::left_pits`.
+- **START out of the pits** (0x3A06B0, information event 6) shows START for the displayed car (vf40, 1.0 s including its
+  0.15 s fade) and plays the start sound when the player takes control in A-spec. At the pit exit, 0x35ADF0 checks the
+  current driver (F +0x466), including a change made in the pit menu. It skips event 6 for B-spec and computer opponents.
+  `RaceWorld::left_pits`.
 
 ## B-spec
 
@@ -935,15 +936,27 @@ the followed car, no pace panel, no tire diagram, the name on the strip for abou
 `display_car()` (B-spec live: the followed car; else the player's, a replay keeping its own), `fill`, `update_panel`;
 the name over the help line, the help line faded under it (❓ the two lines' blend judged).
 
-**The gap's car picture** (RaceCarIconDisplay 0x2D14, set by 0x3A1098 for a time gap, 0x3A0E40 for a lap gap): the other car's
-picture from the front at an angle (RaceDisplay +0x8 + 8 x the car, from RaceDisplay::vf51 0x3A1030: in the race kinds 1, 2, 17,
-18 the car in place 1 when the gap is behind, in place 2 when it is a lead; shown when that car's state is 3; RaceCarIconDisplay::vf5
-0x3A6678 draws the picture's texels 0 .. 96 x 0 .. 64 into a box of 64 x 32 units: the maker's kind 0, 128 x 64; ours draws kind
-0's car at half its scale, ❓ judged against the original's picture, the car whole and clear of the gap's words), the box's left 89 units (a lap gap 82) left of the event line and its
-middle 22 below it, 2.85 s with fades of 0.15 s. ✔ The original's section time following the Peugeot (the same reference). Here
-(`screen_race.cpp`, after the display): beside a section time's or a lap line's gap, the car first through that split or line
-on that lap, every car's picture made once into a texture of the box's size on the screen as the race loads (`RaceWorld::prepare_gap_pictures`), with the gap's own fades and, like the line's words, not under the display's fade at the finish (✔ the original's
-chase race: the Beetle's picture by "+ 0'14.384" at lap 1 and by "+ 0'25.374" over FINISH); ❓ the car's state test is not made.
+**The gap's car picture** (RaceCarIconDisplay 0x2D14, set by 0x3A1098 for a time gap, 0x3A0E40 for a lap gap).
+RaceDisplay::vf51 (0x3A1030) picks the other car's front view (RaceDisplay +0x8 + 8 × the car). In race kinds 1, 2, 17
+and 18 it picks first place for a deficit and second place for a lead, shown when that car's state is 3.
+
+- CarIconMaker (0x393D20, PAL 0x394018) reads the entry's fitted parts. Length and height are the physical millimeters
+  in `CHASSIS` +0x00 and +0x02 (0x445D90, 0x445DC0), width in `RACINGMODIFY` +0x06 (0x445DF0). The catalog dimensions
+  can be blank, including the height of the Impreza Rally Car Prototype '01 on the PAL disc.
+- The gap and the Race Monitor's followed car use the same front view (kind 0, 0x394100). At 30 units per meter on
+  the 128 × 64 picture plane, the maker fits the car's length and width across the picture. It multiplies the fitting
+  yaw by 1.05 and keeps at least 158° (22° from head-on). It looks down 2°. The small results icons use a side view.
+- The maker draws the car's own shadow under the tires in black at full strength (0x394394, RaceCarModel::vf25 →
+  0x451D18 → 0x452660, body model 2). The course's light, thrown shadow and headlamp pools play no part.
+- RaceCarIconDisplay::vf5 (0x3A6678) maps the 96 × 64 picture to a 64 × 32 box. Its left edge is 89 units left of
+  the event line (82 for a lap gap) and its middle 22 below it. It lasts 2.85 s with fades of 0.15 s.
+
+Here the front view keeps the original scale unless the bottom corner nearest the camera would fall outside
+the picture. On tall cars such as the Ram, we fit that corner to the bottom edge so the tires and shadow show.
+`RaceWorld::prepare_gap_pictures` renders each car at the box's screen resolution as the race loads.
+After a resize, the next use of each picture renders it at the new size. The picture fades with the gap and stays
+visible with the time over FINISH (✔ the original's chase race, the Beetle by "+ 0'14.384" at lap 1 and
+"+ 0'25.374" over FINISH). The car comes from the crossing order at that split or line. ❓ The state test is not made.
 
 ## The two-player halves
 

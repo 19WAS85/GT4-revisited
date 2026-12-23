@@ -126,6 +126,7 @@ void PitScene::reset() {
         c = {};
         c.sizes = s;
     }
+    seed_ = 1;
     hose_ = false;
 }
 
@@ -274,6 +275,8 @@ void PitScene::step(std::span<const Car> cars, int shown, float dt, const std::f
     hose_ = false;
     for (size_t i = 0; i < cars.size() && i < cars_.size(); ++i) {
         Stop& c = cars_[i];
+        // The tires-on bit can stay set across unheard steps of a replay. The jack drops only on its leading edge.
+        if (int(i) == shown && sound && (cars[i].service & 0x200) && !(c.now.service & 0x200)) sound("jackdown");
         c.now = cars[i];
         // (The box's place and heading are read once, a car on the lane needs no more.)
         c.was = c.stage;
@@ -542,7 +545,7 @@ void PitScene::step_leaving(Stop& c) {
         c.leaving_view = -1;
         return;
     }
-    static constexpr int kPlaces[5] = {21, 22, 23, 24, 0};
+    static constexpr int kPlaces[5] = {0, 21, 22, 23, 24};
     if (c.leaving_view < 0) c.leaving_view = kPlaces[std::clamp(int(random(0, 1) * 5), 0, 4)];
 }
 
