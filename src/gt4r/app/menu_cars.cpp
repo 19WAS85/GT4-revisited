@@ -1169,7 +1169,7 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         if (backdrop_pending) composite_backdrops(page_rect, opacity);
     }
     c->visual->add_items(items_, state, eye);
-    if (const SDL_Point px = app_.menu_model_size(page_rect); px.x > 0) o.fixed_width = px.x, o.fixed_height = px.y;
+    if (!app_.video().sharp_menu_models) menu_face3d::set_console_size(o, page_part);
     else if (page_scale_ != 1) {
         // A growing page (set_page_scale): the picture made at the size View3D::draw makes it for the face once the page
         // is in (the screen's pixels at the scale its targets are made for), and stretched over the grown face.
