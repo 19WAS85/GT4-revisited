@@ -562,6 +562,78 @@ TEST(disc_mod_event_prize_roulette) {
     CHECK(series.size() == 1 && series[0].prize_cars.size() == 1 && series[0].prize_cars[0].first == cars[0]);
 }
 
+// Gran Turismo 4 Spec II's prize car randomizer (its settings' `r`, bit 0) puts a car of its own in the place of the one get_car is
+// given. With it off the page gives a car of the event's; with it on, Spec II's draw, and no roulette over cars that are not given.
+TEST(disc_spec_ii_prize_roulette_and_randomizer) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    const std::vector<std::string> cars{"lancer_ex_1800gsr_ic_turbo_83", "civic_sir2_92", "_147_20_twinspark_02", "focus_rs_02"};
+    ModEventFlow m(*disc, "roulette_s2",
+                   "[event]\ntitle = Roulette\nleague = r/beginner/beginner\nchampionship = yes\nprizes = 1000\nprize_cars = " + cars[0] + ", " +
+                       cars[1] + ", " + cars[2] + ", " + cars[3] + "\n[field]\nopponents = civic_sir2_92\n[race1]\ncourse = tsukuba\nlaps = 1\n");
+    CHECK(m.f->gt_mode_with_a_car());
+    menu::GameState& g = m.f->rt->game();
+    g.username = "GT4R";
+    script::Vm& vm = m.f->rt->vm();
+    const std::shared_ptr<script::Reference> flag = vm.member(vm.lookup("GTmodeProject"), "randomizer_flag");
+    CHECK(flag != nullptr);
+    if (!flag) return;
+    const std::string item = "am_x_m_roulette_s2_0100";
+    for (const int randomizers : {0, 1, 2, 3}) { // (bit 1: the tracks', nothing to do with the prize cars)
+        flag->set(vm, Value::integer(randomizers));
+        std::map<std::string, int> got;
+        const auto notes = [&] {
+            const auto& log = m.f->rt->log();
+            return int(std::count_if(log.begin(), log.end(), [](const std::string& line) { return line.find("prize roulette: ") != std::string::npos; }));
+        };
+        const int before_these = notes();
+        for (int i = 0; i < 30; ++i) {
+            u32& w = g.mod_race_units.emplace(item, 0xFFF0u).first->second;
+            w = (w & 0xF000u) | 2u;
+            const size_t before = g.garage.size();
+            const std::vector<Value> args{m.f->rt->context(), Value::string("win"), Value::string(item), Value::string("car"), Value::string(cars[0]), Value::string("-")};
+            vm.call(vm.lookup("GTmodeProject::PresentRoot::CarPane::get_car"), args);
+            CHECK(g.garage.size() == before + 1);
+            if (g.garage.size() != before + 1) return;
+            const Value face = vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace");
+            CHECK(vm.attribute(face, "car_code").to_string() == g.garage.back().car);
+            ++got[g.garage.back().car];
+        }
+        int of_the_event = 0;
+        const int roulettes = notes() - before_these;
+        for (const auto& [car, n] : got) {
+            std::printf("  r=%d: %s %d\n", randomizers, car.c_str(), n);
+            if (std::find(cars.begin(), cars.end(), car) != cars.end()) of_the_event += n;
+        }
+        std::printf("  r=%d: %d of the event's cars, %d roulettes\n", randomizers, of_the_event, roulettes);
+        // (Spec II draws by the player's name and the event: the same car at every win.)
+        if (randomizers & 1) CHECK(got.size() == 1 && of_the_event == 0 && roulettes == 0);
+        else CHECK(got.size() == cars.size() && of_the_event == 30 && roulettes == 30);
+    }
+    CHECK(m.f->clean());
+
+    // An event of one race, won again after a first car: with the randomizer nothing more (as an event with one prize car),
+    // without it the roulette runs at every win.
+    ModEventFlow o(*disc, "roulette_s2",
+                   "[event]\ntitle = Roulette\nleague = r/beginner/beginner\nprizes = 1000\nprize_cars = " + cars[0] + ", " + cars[1] +
+                       "\n[field]\nopponents = civic_sir2_92\n[race1]\ncourse = tsukuba\nlaps = 1\n");
+    CHECK(o.f->gt_mode_with_a_car());
+    script::Vm& ovm = o.f->rt->vm();
+    const std::shared_ptr<script::Reference> oflag = ovm.member(ovm.lookup("GTmodeProject"), "randomizer_flag");
+    CHECK(oflag != nullptr);
+    if (!oflag) return;
+    const auto presents_of_a_win = [&](int randomizers) {
+        oflag->set(ovm, Value::integer(randomizers));
+        u32& w = o.f->rt->game().mod_race_units.emplace("am_x_m_roulette_s2_0001", 0xFFF0u).first->second;
+        w = (w & 0xF000u) | 1u;
+        const Value list = ovm.call(ovm.lookup("GTmodeProject::PresentRoot::makeEntitledPresentListByProject"), {});
+        return list.items() ? int(list.items()->size()) : -1;
+    };
+    CHECK(presents_of_a_win(1) == 1 && presents_of_a_win(1) == 0);
+    CHECK(presents_of_a_win(0) == 1 && presents_of_a_win(0) == 1);
+    CHECK(o.f->clean());
+}
+
 // The roulette as the present page waits for it: with a drawer, until it is over; it stops on the car drawn.
 TEST(prize_roulette_stops_on_the_car_won) {
     for (int count = 2; count <= 4; ++count)

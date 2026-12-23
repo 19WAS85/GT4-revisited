@@ -367,7 +367,8 @@ why one is not in the game, and what of its file this game does otherwise.
   (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
   on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
   own events don't have: it stops on one of them, the car you get, on every win of the championship or of an event of one
-  race (a car named twice comes up twice as often). Single races of more than one race give one car, the first. They may be
+  race (a car named twice comes up twice as often). With Spec II's prize car randomizer on there is no roulette: that draw
+  gives the car, from all of the game's, as for its own events. Single races of more than one race give one car, the first. They may be
   mod cars of another mod, ones sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
   (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`. This game's own

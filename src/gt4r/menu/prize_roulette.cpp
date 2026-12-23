@@ -28,6 +28,14 @@ const db::ModEventSeries* roulette_series(GameNatives& n, const std::string& ite
     return nullptr;
 }
 
+// Gran Turismo 4 Spec II's prize car randomizer (docs/formats/spec_ii.md "Gran Turismo mode"), on: its get_car puts a car drawn
+// from all of them in the place of the one it is given, a mod's event's too. The same test as the script's.
+bool cars_randomized(script::Vm& vm) {
+    if (vm.lookup("GTmodeProject::PresentData::allcars_carlist").is_nil()) return false;
+    const Value flag = vm.lookup("GTmodeProject::randomizer_flag");
+    return !flag.is_nil() && (vm.integer(flag) & 1) != 0;
+}
+
 // getColorNum: the paints, less the last when the car's row hides it.
 int paint_count(GameNatives& n, const std::string& car) {
     const ByteSpan row = n.db().car_row(car);
@@ -127,11 +135,12 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
 
     // PresentRoot::win(id, column). A championship's prize car comes with every win of it; an event of single races gives its
     // own once, when its last race is first won. Gran Turismo 3's roulette runs on every win of a one-race event too: the
-    // race's place as the map last showed it is forgotten when it has just been won again.
+    // race's place as the map last showed it is forgotten when it has just been won again. (With Spec II's prize cars randomized
+    // the player's choice goes first: no roulette, and the event gives its car as one with a single prize car does.)
     wrap("GTmodeProject::PresentRoot", "win", [g](const Value& was) {
         return [g, was](script::Vm& vm, const Value&, script::Args a) {
             const std::vector<Value>* column = a.size() > 1 ? a[1].items() : nullptr;
-            const db::ModEventSeries* s = column && column->size() > 1 ? roulette_series(*g, (*column)[1].to_string()) : nullptr;
+            const db::ModEventSeries* s = column && column->size() > 1 && !cars_randomized(vm) ? roulette_series(*g, (*column)[1].to_string()) : nullptr;
             if (s && !s->championship && s->races.size() == 1)
                 if (const auto it = g->state().mod_race_units.find(s->races[0]); it != g->state().mod_race_units.end() && (it->second & 0xF00u) == 0)
                     it->second |= 0xF000u;
@@ -145,7 +154,7 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
     wrap("GTmodeProject::PresentRoot::CarPane", "get_car", [g, r](const Value& was) {
         return [g, r, was](script::Vm& vm, const Value&, script::Args a) {
             std::vector<Value> args(a.begin(), a.end());
-            const db::ModEventSeries* s = args.size() > 5 && args[1].to_string() == "win" ? roulette_series(*g, args[2].to_string()) : nullptr;
+            const db::ModEventSeries* s = args.size() > 5 && args[1].to_string() == "win" && !cars_randomized(vm) ? roulette_series(*g, args[2].to_string()) : nullptr;
             if (s) {
                 const std::shared_ptr<PrizeRoulette> roulette = draw(*g, *r, *s);
                 const PrizeRoulette::Car& won = roulette->cars[size_t(roulette->won)];
