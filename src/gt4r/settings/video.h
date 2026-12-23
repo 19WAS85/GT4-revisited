@@ -11,6 +11,8 @@
 //   split_screen = stacked   ; stacked | side_by_side: a two-player race's halves (side by side needs a picture of 16:9 or wider)
 //   vsync = on               ; on | off
 //   limit_60fps = off        ; on: displays faster than 60 Hz get about 60 frames a second
+//   thermal = auto           ; auto | off: phones and tablets, the frame rate stepped down as the device warms and back up as
+//                            ; it cools (Android's thermal headroom; app/app_thermal.cpp), never over what the line above gives
 //   show_fps = off           ; on: the frames drawn a second in the top left corner
 //   fps_resolution = off     ; on: with show_fps, the 3D resolution now beside them (Developer tools)
 //   msaa = auto              ; auto (the performance benchmark's, else 4; phones and tablets: 2) | 1 | 2 | 4 | 8
@@ -94,6 +96,7 @@ enum class DrawDistance { Original, Unlimited };
 struct Video {
     bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
     bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
+    bool thermal = true; // [video] thermal = auto (phones and tablets: the thermal governor) | off
     bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true, texture_compression = false;
     // Stretch images to 16:9: a mod's pictures drawn narrow for a TV that stretches the console's picture to 16:9 (4/3 wider in shape
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.

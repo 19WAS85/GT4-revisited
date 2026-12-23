@@ -66,6 +66,14 @@ so the CPU's clocks are raised when frames run late and lowered when they have t
 `gt4r.log` says which: "Performance hint: … ms of the game thread's work a frame", or "not offered
 by this system".
 
+**Settings › Display › Thermal control** defaults to **Automatic** (`[video] thermal = auto`).
+The game uses Android's thermal status on Android 11 and later and its forecast on Android 12 and
+later when available. It can also use the frame times of races and replays. It leaves the starting
+refresh rate to Android. On a phone with several modes it can request a lower refresh rate and
+paces frames against the rate the screen actually uses. A 60 Hz screen with no other modes keeps
+its usual pace. Choose **Off** to disable this feature. Both the performance benchmark in Settings
+and `--benchmark` run without thermal control.
+
 The user data folder (settings, saves, mods, screenshots, `gt4r.log`) is the app's own storage;
 the Files app shows it as "GT4 Revisited".
 

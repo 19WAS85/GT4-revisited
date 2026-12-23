@@ -217,6 +217,12 @@ shows which renderer the app chose.
   default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
+
+  On Android phones and tablets, *Thermal control* defaults to *Automatic*. The game leaves the starting refresh
+  rate to Android. If the device warms up or a race or replay consistently misses frames, the game can lower its
+  frame rate in steps. It tries a faster rate again once the device cools and has had time to recover. Your
+  *Frame rate* setting stays the same. Choose *Off* to leave temperature management entirely to Android.
+
 - *Audio* lets you select an output device, adjust music and effects separately, and choose how the app
   sends rear channels to a surround decoder. Both volume sliders default to 100%, which preserves the
   levels in the game options. See *Your music* below to add songs.
@@ -257,6 +263,7 @@ aspect = fill            ; fill | 16:9 | 4:3
 stretch_images_to_16_9 = auto ; auto (on with a mod drawn for a 16:9 TV) | on | off
 vsync = on               ; on | off
 limit_60fps = off        ; on: about 60 frames a second on a faster display
+thermal = auto           ; auto | off (Android phones and tablets)
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
 gamma = 1.00             ; 0.50 .. 2.00
