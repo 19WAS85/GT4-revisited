@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
+#include <set>
 
 using namespace gt4r;
 
@@ -197,6 +199,66 @@ TEST(disc_mod_maker_dealer) {
     for (const std::string& line : rt->log())
         if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
     CHECK(clean);
+}
+
+// Spec II's dealer page: it draws two different pictures of the maker's by their number, which is that of the pictures the
+// mod has (numbered from 0, up to the first one missing); with one or none it asks for the first alone.
+TEST(disc_spec_ii_mod_maker_dealer_pictures) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    const std::string folder = "piece/tuner_screen/img/";
+    const gt3r::Volume::Entry* own = disc->volume().find(folder + "fiat_0.img");
+    CHECK(own != nullptr);
+    if (!own) return;
+    const Bytes picture = disc->volume().read(*own);
+    struct Case {
+        std::vector<int> numbers;
+        int count;
+    };
+    for (const Case& c : {Case{{}, 0}, Case{{0}, 1}, Case{{0, 1}, 2}, Case{{0, 1, 2}, 3}, Case{{0, 1, 3}, 2}}) {
+        std::set<std::string> files;
+        for (const int n : c.numbers) files.insert(folder + "voltra_" + std::to_string(n) + ".img");
+        const menu::FileReader disc_files = reader(*disc, the_list());
+        Flow f(*disc, "US", {}, true, {}, {}, [=](const std::string& path) -> std::optional<Bytes> {
+            return files.count(path) ? std::optional<Bytes>(picture) : disc_files(path);
+        });
+        CHECK(f.gt_mode_with_a_car());
+        script::Vm& vm = f.rt->vm();
+        const std::string info = "GTmodeProject::DealerRoot::ExtraDealerInfo::";
+        CHECK(vm.lookup(info + "voltra_bgnum").i == c.count && vm.lookup(info + "fiat_bgnum").i == 4);
+        f.map_focus("DealerUSA");
+        f.press({menu::Key::Accept});
+        CHECK(f.page() == "NationRoot");
+        std::shared_ptr<menu::LiveWidget> item;
+        std::function<void(menu::LiveWidget&)> find = [&](menu::LiveWidget& w) {
+            for (const auto& child : w.children) {
+                if (child->name == "voltra") item = child;
+                else if (!item) find(*child);
+            }
+        };
+        find(*f.rt->current_page());
+        CHECK(item != nullptr);
+        if (!item) return;
+        std::set<std::string> seen;
+        for (int visit = 0; visit < 12; ++visit) {
+            f.rt->set_focus(*f.rt->current_page(), item);
+            f.press({menu::Key::Accept});
+            CHECK(f.page() == "DealerRoot");
+            if (f.page() != "DealerRoot") return;
+            const std::shared_ptr<menu::LiveWidget> a = f.rt->current_page()->child("screenimg"), b = f.rt->current_page()->child("screenimg2");
+            CHECK(a && b);
+            if (!a || !b) return;
+            const std::string first = a->get("image_path").to_string(), second = b->get("image_path").to_string();
+            seen.insert(first), seen.insert(second);
+            if (c.count > 1) CHECK(first != second && files.count(first) && files.count(second));
+            else CHECK(first == folder + "voltra_0.img" && second == first);
+            f.press({menu::Key::Cancel});
+            CHECK(f.page() == "NationRoot");
+        }
+        std::printf("  %zu pictures, %d counted: %zu shown in 12 visits\n", files.size(), c.count, seen.size());
+        CHECK(int(seen.size()) == std::max(c.count, 1));
+        CHECK(f.clean());
+    }
 }
 
 // Arcade's makers' page: the maker's button (its own picture, at half its size as the page puts every maker's) on its

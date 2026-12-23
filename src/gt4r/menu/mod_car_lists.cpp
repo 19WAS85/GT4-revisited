@@ -105,6 +105,14 @@ void add_to(GameNatives& n, const std::shared_ptr<Module>& fresh, const std::sha
     }
 }
 
+// How many brochure pictures a mod gives its maker for Spec II's dealer page: `piece/tuner_screen/img/<key>_0.img`, `_1`, ...
+// up to the first number missing.
+int dealer_pictures(Runtime& rt, const std::string& key) {
+    int count = 0;
+    while (rt.reader()("piece/tuner_screen/img/" + key + "_" + std::to_string(count) + ".img")) ++count;
+    return count;
+}
+
 // The mods' makers on their countries' pages of GTmodeProject's NationData (and DealerData), once each.
 void add_mod_makers_to_nations(GameNatives& n) {
     Database& d = n.db();
@@ -150,9 +158,9 @@ void add_mod_makers_to_nations(GameNatives& n) {
     const std::shared_ptr<Module> extra = vm.lookup("GTmodeProject::DealerRoot::ExtraDealerInfo").as<Module>();
     if (!nations) return;
     for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
-        // (Spec II's dealer page draws one of the maker's brochure pictures by their number: a mod maker has none. Its module
-        // can load after the countries'.)
-        if (extra && !extra->find(m.key + "_bgnum")) extra->define(m.key + "_bgnum", Value::integer(0));
+        // (Spec II's dealer page draws two of the maker's brochure pictures by their number and fades between them: a mod
+        // maker's are the files its mod has. Its module can load after the countries'.)
+        if (extra && !extra->find(m.key + "_bgnum")) extra->define(m.key + "_bgnum", Value::integer(dealer_pictures(n.rt, m.key)));
         if (nations->find(m.key)) continue;
         std::string nation;
         for (const auto& [name, v] : nations->members)

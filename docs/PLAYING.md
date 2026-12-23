@@ -608,7 +608,9 @@ logo = images/voltra_logo.png       ; the dealer page's logo, 378 x 135 (also it
 ```
 
 A maker the game has already is not a new one: its cars name it in `[car] maker`. The dealer page's moving picture at its top
-is left empty. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
+is left empty unless the mod has one, `files/piece/tuner_screen/<key>.strb`, in the disc's format. Spec II's dealer page
+fades between still pictures instead: `files/piece/tuner_screen/img/<key>_0.img`, `<key>_1.img` and so on without a gap,
+each a 960 x 450 picture in the format of Spec II's own; one alone stays on the page. A mod may have both. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
 the Priuses', the Insight's and the DN-X's, each work beside one; a car made from one of them keeps it), and a drive of
 ours would behave as no car of the game does; one gear and a curve of your own come closest.
 
