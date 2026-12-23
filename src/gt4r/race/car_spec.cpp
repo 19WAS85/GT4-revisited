@@ -1,7 +1,9 @@
 #include "gt4r/race/car_spec.h"
 
-#include <cstring>
 #include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <numbers>
 
 namespace gt4r::race {
 
@@ -73,6 +75,31 @@ CarSpec read_car_spec(db::SpecDb& db, const std::string& car) {
     }
     s.from_database = ok;
     return s;
+}
+
+CarIconSize CarIconSize::read(ByteSpan chassis, ByteSpan racing_modify) {
+    auto dimension = [](ByteSpan row, size_t offset, float& meters) {
+        if (row.size() < offset + 2) return;
+        if (const u16 mm = rd16(row, offset)) meters = float(mm) / 1000;
+    };
+    CarIconSize size;
+    dimension(chassis, 0x00, size.length);      // 0x445D90
+    dimension(chassis, 0x02, size.height);      // 0x445DC0
+    dimension(racing_modify, 0x06, size.width); // 0x445DF0
+    return size;
+}
+
+float CarIconSize::yaw_degrees() const {
+    // 0x394100: fit the car across the picture plane, turning further toward head-on for long, wide cars.
+    constexpr float half = 128.0f / kUnitsPerMeter / 2, minimum = 158;
+    const float half_length = length / 2, half_width = width / 2;
+    const float d2 = half_length * half_length + half_width * half_width;
+    if (d2 <= half * half) return minimum;
+    const float root = std::sqrt(d2 - half * half) * half_length;
+    float c = (half_width * half + root) / d2;
+    if (c > 1 || c < -1) c = (half_width * half - root) / d2;
+    const float angle = std::acos(std::clamp(c, -1.0f, 1.0f)) * 180 / std::numbers::pi_v<float>;
+    return std::max(minimum, (180 - angle) * 1.05f);
 }
 
 std::optional<std::array<float, 4>> car_box(db::SpecDb& db, const std::string& car) {

@@ -3043,7 +3043,6 @@ float RaceWorld::nearest_depth(size_t i, const race::CarState& state, const rend
     return nearest;
 }
 
-// A car's length and height, metres (its CHASSIS row's +0x08 / +0x0A, mm: 0x445D90 / 0x445DC0).
 std::array<u32, 4> RaceWorld::paint_chip(size_t i) const {
     if (i >= setup_.entries.size() || !app_.db()) return {};
     const std::string& label = setup_.entries[i].label; // (the entry's paint: its place in the car's list)
@@ -3053,28 +3052,16 @@ std::array<u32, 4> RaceWorld::paint_chip(size_t i) const {
     return chip;
 }
 
-std::array<float, 3> RaceWorld::car_size(size_t i) const {
-    if (session_ && i < setup_.entries.size()) {
-        const db::Table* t = app_.db()->table("CHASSIS");
-        const db::PartId part = session_->equipment(i).part(sim::Equipment::Chassis);
-        if (t && part != db::kNoPart)
-            if (const ByteSpan r = t->row(db::part_row_id(part)); r.size() >= 0x10 && rd16(r, 0x08) > 0 && rd16(r, 0x0A) > 0 && rd16(r, 0x0E) > 0)
-                return {float(rd16(r, 0x08)) / 1000, float(rd16(r, 0x0A)) / 1000, float(rd16(r, 0x0E)) / 1000};
-    }
-    return {4.4f, 1.35f, 1.7f};
-}
-
-// The icons: one picture over the whole page, an orthographic camera looking down -z, each car
-// side-on, its front to the left, at its icon's place, as the program's small icon stands
-// (CarIconMaker 0x393D20 with its 64 x 32 picture: turned 90 degrees, the middle of its height in the
-// picture's, scaled to 0.85 of the picture's width or height, whichever fills first). The program
+// CarIconMaker (0x393D20) draws the gap and the Race Monitor's followed car from the front at an angle,
+// each through its own lens. The small icons share one orthographic view over the page. Each car faces
+// left, centered vertically and scaled to 0.85 of its 64 x 32 box's width or height, whichever fills first. The program
 // makes the pictures once at the race's set-up through a ShowRoomCar (0x364760), in a light of its own
 // whatever the course (0x394A10: one light, the light set 0x66's ambient 0.8, diffuse 1.5 and specular
 // 1.0 from 0x621480 / 0x621490 / 0x6214A0, toward (1, 0.5, -10.5) from 0x621470; the others off). The light
 // is set once the car is turned (0x4ABEC0 takes its direction through the matrix of that moment), so it is
 // the car's: from its front, its sides in the ambient light alone. The reflection is a picture of the
 // maker's own (0x393F10: 128 x 128, eight strips of 8 lines from white at the top to black, the rest
-// black): the roof, the hood and the edges facing up shine. Here the same each frame, no course fog,
+// black): the roof, the hood and the edges facing up shine. Here the same light for all icons, no course fog,
 // car lights or reflection of the course. ❓ The edge it darkens (eight faint copies) is not drawn.
 namespace {
 const RVec kIconLight{1, 0.5f, -10.5f}; // toward the light, in the car's frame (its front at -z)
@@ -3089,8 +3076,6 @@ std::vector<u32> icon_env_picture() {
     return px;
 }
 constexpr float kIconMetre = 0.085f; // metres a page unit: a car of 4.4 m about 52 units long
-// Orthographic over w x h page units (in metres: x kIconMetre), depth reversed (1 at the near plane, 0 at the far one) as
-// the 3D view's: from the page's top left (x0 0, y0 1) or about its middle (0, 0).
 // The gap's box (64 x 32 page units over `canvas`, the page on the screen in the 2D renderer's logical units) in the screen's
 // pixels, as View3D sizes its picture.
 std::pair<int, int> gap_picture_size(SDL_Renderer* renderer, const SDL_FRect& canvas) {
@@ -3103,6 +3088,7 @@ std::pair<int, int> gap_picture_size(SDL_Renderer* renderer, const SDL_FRect& ca
     return {int(std::ceil(64 * canvas.w / 640 * sx)), int(std::ceil(32 * canvas.h / 480 * sy))};
 }
 
+// Orthographic over w x h page units, depth reversed as in the 3D view (1 at the near plane, 0 at the far one).
 render::Mat4 icon_projection(float w_units, float h_units, float x0, float y0) {
     const float w = w_units * kIconMetre, h = h_units * kIconMetre, zn = 1, zf = 60;
     render::Mat4 proj;
@@ -3116,9 +3102,10 @@ render::Mat4 icon_projection(float w_units, float h_units, float x0, float y0) {
 
 // Kind 0's lens (of 0x393D20): the picture's plane, 128 x 64 units, its height over tan 0.157 (the program's number)
 // away, the car's middle on it. Here the eye is at the origin, the plane at -kLargeFar.
-const float kLargeFar = 64 / std::tan(0.157f) * kIconMetre;
+constexpr float kLargeHeight = 64 * kIconMetre;
+const float kLargeFar = kLargeHeight / std::tan(0.157f);
 render::Mat4 large_icon_projection() {
-    const float w = 128 * kIconMetre, h = 64 * kIconMetre, zn = 0.5f * kLargeFar, zf = 1.5f * kLargeFar;
+    const float w = 128 * kIconMetre, h = kLargeHeight, zn = 0.5f * kLargeFar, zf = 1.5f * kLargeFar;
     render::Mat4 proj;
     proj.m.fill(0);
     proj.at(0, 0) = 2 * kLargeFar / w;
@@ -3129,14 +3116,19 @@ render::Mat4 large_icon_projection() {
 }
 } // namespace
 
-bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items, render::Vec3& light) const {
+bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items, render::Vec3& light) {
     if (ic.car >= car_visuals_.size()) return false;
     constexpr float kIconWidth = 64, kIconHeight = 32, kFill = 0.85f;
     constexpr float kMetre = kIconMetre;
-    const race::CarVisual& v = *car_visuals_[ic.car];
+    race::CarVisual& v = *car_visuals_[ic.car];
     const race::CarSpec& spec = v.spec();
-    const auto [length, height, width] = car_size(ic.car);
-    const float units = length / height < kIconWidth / kIconHeight ? kIconHeight / height : kIconWidth / length; // (page units a metre)
+    race::CarIconSize size;
+    if (session_) {
+        const auto& eq = session_->equipment(ic.car);
+        size = race::CarIconSize::read(db::part_row(*app_.db(), eq.part(sim::Equipment::Chassis)),
+                                       db::part_row(*app_.db(), eq.part(sim::Equipment::RacingModify)));
+    }
+    const float units = std::min(kIconWidth / size.length, kIconHeight / size.height);
     float k = units * kFill * kMetre * (ic.box_h > 0 ? ic.box_h / kIconHeight : 1);
     const float x = ic.x;
     const bool kind0 = ic.large || ic.gap;
@@ -3144,21 +3136,15 @@ bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items,
     const render::Mat4 at = render::translate({x0, y0, z0});
     render::Mat4 turn = render::rotate_y(kPi / 2);
     if (kind0) {
-        // Kind 0 (0x394100): 30 units a meter on its lens's plane, turned as far as the car fills the picture's
-        // width, 158 degrees at least, and 2 degrees down.
-        k = 30 * kMetre;
-        const float half = 128.0f / 30 / 2, L = length / 2, W = width / 2, d2 = L * L + W * W;
-        float yaw = 158;
-        if (d2 > half * half) {
-            const float root = std::sqrt(d2 - half * half) * L;
-            float c = (W * half + root) / d2;
-            if (c > 1 || c < -1) c = (W * half - root) / d2;
-            yaw = std::max(158.0f, (180 - std::acos(std::clamp(c, -1.0f, 1.0f)) * 180 / kPi) * 1.05f);
-        }
-        turn = render::rotate_x(2 * kPi / 180) * render::rotate_y(yaw * kPi / 180);
+        turn = render::rotate_x(2 * kPi / 180) * render::rotate_y(size.yaw_degrees() * kPi / 180);
+        // A tall truck's front tires and shadow can fall below the picture. Keep the nearest bottom corner
+        // inside the lens, whose half-height at that corner is half * (1 - k * corner.z / kLargeFar).
+        const RVec corner = turn.transform_point({-size.width / 2, -size.height / 2, -size.length / 2});
+        constexpr float half = kLargeHeight / 2;
+        k = std::min(race::CarIconSize::kUnitsPerMeter * kMetre, half / (half * corner.z / kLargeFar - corner.y));
     }
     light = render::normalize(turn.transform_point(kIconLight)); // (a turn alone: a direction as a point)
-    const render::Mat4 model = at * turn * render::translate({0, -height / 2, 0});
+    const render::Mat4 model = at * turn * render::translate({0, -size.height / 2, 0});
     const render::Mat4 scaled = at * render::scale({k, k, k}) * render::translate({-x0, -y0, -z0});
     const size_t first = items.size();
     auto apply = [&](const RVec& p, float w) {
@@ -3178,6 +3164,7 @@ bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items,
         const float z = axle == 0 ? -spec.wheelbase / 2 : spec.wheelbase / 2;
         st.wheels[w].center = cv(apply({x, spec.tire_radius[axle], z}, 1));
     }
+    if (kind0) v.add_icon_shadow(items, model);
     v.add_items(items, st, RVec{st.position.x, st.position.y, st.position.z + 100});
     for (size_t j = first; j < items.size(); ++j) items[j].transform = scaled * items[j].transform; // (the car's own metres to the icon's)
     return true;
@@ -3254,9 +3241,7 @@ void RaceWorld::prepare_gap_pictures(const SDL_FRect& canvas) {
     for (size_t i = 0; i < car_visuals_.size(); ++i) make_gap_picture(i, w, h);
 }
 
-// Kind 0's picture (128 x 64 units about the car's middle, at its full scale) into a texture of `w` x `h` pixels: the gap's box
-// (64 x 32 units, the picture at half its scale: ❓ judged against the original's picture, the car whole, undistorted, clear
-// of the gap's words) at the screen's size.
+// Render kind 0's whole 128 x 64 view straight into the screen pixels of the gap's 64 x 32 box.
 bool RaceWorld::make_gap_picture(size_t car, int w, int h) {
     Impl& m = *impl_;
     if (car >= m.gap_pictures.size()) return false;

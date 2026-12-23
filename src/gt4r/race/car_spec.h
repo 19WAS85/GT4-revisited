@@ -30,6 +30,16 @@ struct CarSpec {
 };
 CarSpec read_car_spec(db::SpecDb& db, const std::string& car_label);
 
+// The race icons use the fitted parts' physical dimensions in meters. Catalog dimensions can be blank.
+struct CarIconSize {
+    float length = 4.4f, height = 1.35f, width = 1.7f;
+    static CarIconSize read(ByteSpan chassis, ByteSpan racing_modify);
+
+    // The gap and Race Monitor's front view (CarIconMaker kind 0). Side views turn 90 degrees.
+    static constexpr float kUnitsPerMeter = 30;
+    float yaw_degrees() const;
+};
+
 // The Pat0 paint of each of a car's paint rows, in the rows' order (VARIATION +0x04, less 1).
 std::vector<u32> car_paints(db::SpecDb& db, const std::string& car_label);
 // A paint's chip words (its row's +0x24 .. +0x33, 0x445B28): its colors and their flags, as the menus' color chips take them.
