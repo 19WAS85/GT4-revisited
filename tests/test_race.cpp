@@ -708,6 +708,31 @@ TEST(race_open_body) {
     CHECK(!race::open_body(0, 1, false, false) && !race::open_body(0, 2, false, false));
 }
 
+TEST(race_car_icon_size_and_angle) {
+    // The Impreza Rally Car Prototype has a physical height and a blank catalog height. CHASSIS +0x0E is grip.
+    Bytes chassis(0x25), body(0x1D);
+    put16(chassis, 0, 4405), put16(chassis, 2, 1435), put16(chassis, 0x0E, 1020);
+    put16(body, 6, 1770);
+    const auto car = race::CarIconSize::read(chassis, body);
+    CHECK(std::fabs(car.length - 4.405f) < 1e-5f && std::fabs(car.height - 1.435f) < 1e-5f && std::fabs(car.width - 1.770f) < 1e-5f);
+    CHECK(car.yaw_degrees() == 158);
+
+    // The Ram turns further toward the camera. Only its fitted width matters, even with a different catalog width.
+    put16(chassis, 0, 5784), put16(chassis, 8, 4000), put16(body, 6, 2029), put16(body, 8, 1600);
+    CHECK(std::fabs(race::CarIconSize::read(chassis, body).yaw_degrees() - 162.978f) < 0.001f);
+    put16(body, 6, 1600);
+    CHECK(race::CarIconSize::read(chassis, body).yaw_degrees() == 158);
+
+    // A short car fits at any angle. A missing body row still leaves the chassis dimensions intact.
+    put16(chassis, 0, 3200);
+    const auto small = race::CarIconSize::read(chassis, {});
+    CHECK(std::fabs(small.length - 3.2f) < 1e-5f && small.height == car.height && small.width > 0 && small.yaw_degrees() == 158);
+
+    // A missing measurement falls back independently, even with a partial row.
+    const auto partial = race::CarIconSize::read(ByteSpan(chassis).first(2), body);
+    CHECK(partial.length == small.length && partial.height == race::CarIconSize{}.height && std::fabs(partial.width - 1.6f) < 1e-5f);
+}
+
 TEST(car_spec_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     size_t ran = 0;

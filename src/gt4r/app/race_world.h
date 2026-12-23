@@ -583,8 +583,7 @@ public:
         float x = 0, y = 0;
         float opacity = 1;
         bool large = false; // the maker's other picture (kind 0: 128 x 64, from the front at an angle)
-        // Kind 0's picture as the gap's display shows it (RaceCarIconDisplay::vf5 0x3A6678): its left 96 x 64 texels in a
-        // box of 64 x 32 units whose middle is (x, y).
+        // Kind 0's picture in the gap's 64 x 32 box centered at (x, y) (RaceCarIconDisplay::vf5 0x3A6678).
         bool gap = false;
         // The height of the box it is drawn in (0x393790: the picture fills it top to bottom, its width by its own shape);
         // 0: the picture's own size (64 x 32, `large` 128 x 64).
@@ -592,7 +591,6 @@ public:
     };
     // A car's paint chip's words (race::paint_chip).
     std::array<u32, 4> paint_chip(size_t car) const;
-    std::array<float, 3> car_size(size_t i) const;
     void draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon> icons);
     // The gap's car pictures (Icon::gap), every car's made once into a texture of the box's size on `canvas`, as the original
     // makes its pictures before the race: none is made in the race (a size change makes them again at their next drawing).
@@ -736,7 +734,7 @@ private:
     void step_pit_scene();
     // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light) const;
+    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
