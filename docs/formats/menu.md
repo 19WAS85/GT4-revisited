@@ -1350,6 +1350,11 @@ The menus step at the program's 60 pictures a second whatever the display's rate
 with content of their own are drawn in their place in the page's order (`draw_live` of
 `app/menu_page_drawer.h`): movies, cars and models below.
 
+With **Cars and prizes in menus** set to **640x448 (PS2)**, a car's view spans the 640 x 480 page
+at 640 x 448 pixels. A model drawn over part of the page uses the same number of pixels per page
+unit. During car fades and cross transitions the page is drawn into a texture at its displayed
+size. The page can zoom while the car and model views keep their resolution.
+
 Here: every model face keeps a picture of its own, drawn again only when what it shows changes
 (the model, its turn, the camera, the lights, the reflection, the picture's size), and laid in its
 place in the page's order; the OpenGL ES device draws each face through a view of its own every

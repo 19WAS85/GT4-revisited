@@ -10,6 +10,7 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "gt4r/app/game_area.h"
+#include "gt4r/app/menu_face3d.h"
 #include "gt4r/app/menu_image_key.h"
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/menu/picture_place.h"
@@ -76,6 +77,20 @@ TEST(settings_car_reflections) {
     CHECK(Video::load(ini).car_reflections == CarReflections::PerPixel);
     Video{}.save(ini);
     CHECK(ini.get("video", "car_reflection_method") == std::optional<std::string>("auto"));
+}
+
+// At the console resolution a car covers the whole page. A smaller model and its cached
+// picture use the same pixels per page unit, even when the page is drawn into a fade texture.
+TEST(settings_menu_models_console_resolution) {
+    gt3r::render::DrawOptions o;
+    menu_face3d::set_console_size(o, {0, 0, 640, 480});
+    CHECK(o.fixed_width == 640 && o.fixed_height == 448);
+    menu_face3d::set_console_size(o, {80, 100, 320, 120});
+    CHECK(o.fixed_width == 320 && o.fixed_height == 112);
+    menu_face3d::set_console_size(o, {0, 0, 37.6f, 20});
+    CHECK(o.fixed_width == 38 && o.fixed_height == 19);
+    menu_face3d::set_console_size(o, {0, 0, 0.2f, 0.2f});
+    CHECK(o.fixed_width == 1 && o.fixed_height == 1);
 }
 
 // The car pages' stage pictures: Automatic unless the config says full or smaller; Automatic takes the smaller pictures (at most
