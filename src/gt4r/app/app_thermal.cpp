@@ -3,8 +3,10 @@
 // log line at each change and every 30 s of a race.
 //
 // It never draws faster than the game would without it: its first step is the frame limit Limit to 60 fps gives on the
-// display's refresh as the game started (120 on a 120 Hz phone with the limit off, 60 with it on), with the display left to
-// the system's choice as before; only the steps under it ask for a display mode of their own (90 Hz for 90 and 45 fps).
+// display's refresh as the game started (120 on a 120 Hz phone with the limit off, 60 with it on). Each step asks for its
+// display mode, the first one too while Limit to 60 fps is off: left to the system's choice, a OnePlus Pad 4 and 10T put the
+// game's display at 60 Hz, and the governor took those 60 frames for a slow device. With the limit on, the first step leaves
+// the display to the system's choice, as before.
 
 #include "gt4r/app/app.h"
 
@@ -73,9 +75,9 @@ void App::thermal_start() {
 
 void App::thermal_apply() {
     if (!thermal_on_) return;
-    // The display: the system's choice at the first step, as without the governor; the step's own mode under it.
+    // The display: the step's own mode (the first step's too, unless Limit to 60 fps leaves it to the system's choice).
     // (asked again for a new surface, after a pause: its vote is the old one's)
-    const float hz = thermal_.step() == 0 ? 0.0f : thermal_.current().display_hz;
+    const float hz = thermal_.step() == 0 && video_.limit_60fps ? 0.0f : thermal_.current().display_hz;
     if (void* surface = android_window(window_); hz != thermal_hz_asked_ || surface != thermal_surface_) {
         thermal_hz_asked_ = hz, thermal_surface_ = surface;
         gt3r::platform::prefer_refresh_hz(hz, surface);
@@ -93,7 +95,10 @@ void App::thermal_frame(double wall_ms, bool judged) {
     if (!thermal_on_) return;
     const double now = now_s();
     // (a race's or a replay's view on screen: its frames judged for the frame rate; the menus' never)
-    const bool race = judged && !screens_.empty() && screens_.back()->view_fills_narrow();
+    // (frames held back by the display, a refresh under the step's rate, are not the device's slowness: not judged)
+    const double hz = refresh_rate();
+    const bool display_keeps_up = hz <= 0 || hz + 0.5 >= thermal_.current().fps;
+    const bool race = judged && display_keeps_up && !screens_.empty() && screens_.back()->view_fills_narrow();
     thermal_.frame(now, wall_ms, race);
     if (now >= thermal_poll_s_) {
         thermal_poll_s_ = now + kPollS;
