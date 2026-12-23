@@ -620,19 +620,23 @@ replay through unseen first, every step against the run's: a log line gives the 
 is equal in every bit at every step. A replay run again from its record keeps keyframes as it plays and seeks (the engine's
 `KeyframeStore`, at GT3's spacing: every 300 steps, at most 120 of them and 256 MiB, past either every other one dropped):
 the race's whole state (`RaceWorld::save_state`: the session, the computer drivers, the pit stops, the record's reader, the
-gadgets, the animations, the license scene's run) and the replay's own (its step and states, its count, the display's lines,
-the gear shown, the cameras, the dissolve, the music's clock). A keyframe is about 210 KiB with six cars, so an
+gadgets, the animations, the pit crew and license staff) and the replay's own (its step and states, its count, the display's lines,
+the gear shown, the cameras, the music's clock). In Dive the director keeps its car and shot together. A seek to a
+keyframe recorded in another replay mode keeps the viewer's current mode and car and chooses a shot there. A keyframe
+is about 210 KiB with six cars, so an
 eight-minute replay keeps about 21 MiB. A seek in a replay (the bar over a replay held still; the engine's
 `KeyframeSeekHost`) puts back the latest keyframe at or before the target when the target is earlier or that keyframe is
 nearer than the step shown, then steps the race on to the target, so the moment reached is the one the replay plays
 through, bit for bit; without keyframes (a replay of states alone) an earlier target restarts the race from the record.
 The steps are spread over frames (a few milliseconds of stepping in each) and a newer target replaces the one being
-reached; the picture shown before the seek stays, frozen, until it lands, and the bar shows the share done only once the
-seek has run a quarter of a second (before that its playhead stands at the target). A step back on the US disc takes about
-85 ms of stepping (Prologue about 45 ms), against 1.5 to 2.5 s from the record's start. The replay's count (each car's laps, last and best lap
+reached. The picture shown before the seek stays frozen until it lands. A dissolve passed over has no picture to blend
+from and ends at the seek. The bar shows progress after a quarter of a second. Until then its playhead stands at the
+target. A step back on the US disc takes about 85 ms of stepping (Prologue about 45 ms), against 1.5 to 2.5 s from the
+record's start. The replay's count (each car's laps, last and best lap
 and place, the lap and split boards) is the one counted on the way. `scrub_check=1` (with `replay=N`) plays the replay
-through unseen, every step's cars and count kept, then seeks back and on to several steps and compares each with it: a log
-line gives the first seek apart, or that every one is equal. `scrub=` takes the bar's actions at frames of a replay for
+through unseen, then seeks back and on to several steps and compares the cars and count with those of the uninterrupted run.
+It compares each car and wheel field bit for bit. The padding in a copy of a car can vary on Android even when all the
+fields match. A log line gives the first seek apart, or that every one is equal. `scrub=` takes the bar's actions at frames of a replay for
 screenshots (`<frame>:<action>` joined by `/`; `pause`, `play`, `speed`, `touch`, `open` (the touch buttons), `seek<step>`). Nothing bounds a run's length. A race of other players' machines (online) is not recorded: its
 replay shows its states, its first ten minutes. The world after a replay is where the replay stopped; a restart (Retry)
 logs the race anew.
@@ -888,7 +892,7 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | The brake discs' glow | `car_visual.cpp`, `race_world.cpp` | GT4 (heat² x `Env0` +0x4C / +0x38, the sponsor's vf24 0x3D75F0; heat from the simulation); the ring added under the caliper's face, at its weight before the picture's multiply: model.md | |
 | Fitted wings | `car_visual.cpp`, `race_world.cpp` (the entry's WING part) | GT4 (0x4533A8's place and scale, callback 47 = 1); "spoiler taken off" (2) not reached: no part names it ❓ | |
 | Moving models | `race/animated_models.cpp` | GT4 (the models' scripts and their programs' register moves 0x44 .. 0x4B: seoul's and lasvegas's turning signs; programs with two switches of their own registers, Ice Arena's people: each pair of cases is a key; 37 more of its models move, their motion not compared with the original's; the skies' aeroplanes, not compared with the original's either) | which models the race draws at once |
-| The pit crew | `race/pit_scene.*`, `RaceWorld::step_pit_scene`, `pit_camera` | GT4: the men, the wheels, the hoses, the shadows, the sounds, the pit's cameras ([pit_scene.md](pit_scene.md)) | a replay's stops; the men's lower levels |
+| The pit crew | `race/pit_scene.*`, `RaceWorld::step_pit_scene`, `pit_camera` | GT4: the men, the wheels, the hoses, the shadows, the sounds and the pit's cameras in a race and its replay from the log ([pit_scene.md](pit_scene.md)) | replays of states alone, the men's lower levels |
 | The driver figure | `race/driver_figure.*`, `driver_posture.*`, `posture_*`, `car_visual.cpp`, `RaceWorld::add_drivers` (`GT4R_RACE` `driver=0` leaves them out) | GT4: the set (the car's own +0x34 or a character file by the cockpit kind 0x3B5438), its skeleton, the posture's solver bit for bit (`gt4r_diff posture`), the still posture of the closed cars, the driving posture of the single-seaters, their wheel, hands, elbows and body each step, the gaze's usual way, the gear change of lever kinds 1 and 4 and the left foot (model.md "The driver in the car") | the rest of the record's step 0x403260: the gaze's glances, the right foot, lever kinds 3 .. 5 |
 | Missions | `load_test`, `draw_grid` (the pool in its order), `judge_license`, `race_flow.*` | GT4. ✔ Mission 21 driven by the computers: 3'55.346, 3'57.123, 3'58.953, 4'00.795, 4'02.956 against the original's 3'55.340, 3'57.122, 3'58.953, 4'00.757, 4'02.952 (`31-progress6`, another player's car) | the win's page and missions 2 .. 5 and 8 (no original's picture) |
 | 2 Player Battle: the sequence, the options' rules, the handicap's starts, the boost, the gaps, the results, the pause, the replay | `race/split_battle.*`, `screen_split.cpp`; the rubber band `sim/ai/drivers.cpp` | GT4 ("2 Player Battle") | the original's pictures; the camera after a finish |

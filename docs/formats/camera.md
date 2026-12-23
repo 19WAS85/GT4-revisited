@@ -558,10 +558,17 @@ from the front at 2 and 1, from behind at START and 0.933 s, then from trackside
 Code: `src/gt4r/race/dive_camera.*`; the tables are read from the program. The playback mode 2 (the manager's mode 8, 0x376AF0):
 
 - **When it cuts** (`DiveController` 0x400A18 at manager +0xB80, from the race's music, `RaceBGMPS2::vf3` / `vf4`): at the markers of
-  track 0 of the playing piece (`.adm`, [sound.md](sound.md); read 1/30 s ahead, 0x33D170) while the next is within 8 s, else every
-  8 s; and on Cross. The seconds to the next marker are the new shot's length T.
-- **The car**: from 240 pictures after the mode's start each cut takes a car at random (0x376B84).
-- **The camera** (0x376638) by nine shares: T over 7.8 s 0x621108, under 2 s 0x6210B8, else 0x6210E0 (a car in the pits 0x621130):
+  track 0 of the playing piece (`.adm`, [sound.md](sound.md)) while the next is within 8 s, otherwise every 8 s, and on Cross.
+  The director reads two steps ahead, 1/30 s at 60 Hz (0x33D170), 1/25 s in a 50 Hz recording (Europe, 0x33D2C8).
+  The seconds to the next marker are the new shot's length T.
+- **The car**: after four seconds a cut can choose another car (240 steps at 0x400BA8, 200 in Europe at 0x400F28).
+- **A pit stop** takes priority over the music's choice of camera. After choosing the car, Dive checks that car's view each
+  step (SCUS-97328 v1.01, 0x376C40, 0x3FD620). Mode 1 cuts to the [pit camera](pit_scene.md)
+  and mode 3 to the forward view from place 0 on the car (0x376778, 0x3767E8). Neither waits for a marker or changes the car.
+  Dive cuts directly between them. A marker that leaves the same car and view in place keeps the shot, with the colors still
+  following the music. The exit shot continues past the lane's end to the next cut (0x376C50 to 0x376C80).
+- **The camera** (0x376638) by nine shares: T over 7.8 s 0x621108, under 2 s 0x6210B8, else 0x6210E0. The test for a fourth
+  table at 0x621130 always returns zero on SCUS-97328 v1.01 (0x35C7C0). The choices are
   on board; round the car in three ways; a fixed camera beside the road in three (`CameraAutoFix`); from above; the rest a roadside
   point of the script.
 - **Roadside point** (0x375F58): the points whose stretch the car is in or within 500 m of, scored (0x3FF1B0) by how the shot's

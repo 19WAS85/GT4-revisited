@@ -1196,7 +1196,8 @@ public:
         shifter_.reset(); // (a gate held from the last run is taken afresh)
         recording_ = !demo && recordable();
         bspec_start_ = watched ? world_->bspec_record(0) : std::nullopt;
-        snapshot_ = false, dissolve_total_ = dissolve_left_ = 0; // (a cut of the menus' scene behind the page ends with it)
+        clear_dissolve(); // (a cut of the menus' scene behind the page ends with it)
+        pit_shows_ = PitView::None, pit_cut_ = 0;
         if (before_tv_ && mount_ == kTvView) mount_ = *before_tv_; // (the results page's cameras, back to the player's view)
         before_tv_.reset();
         if (own_view_ && !watched) mount_ = *own_view_, own_view_.reset();
@@ -1804,8 +1805,7 @@ public:
             replay_camera_.reset();
             prev_cars_.clear();
             heard_vel_.reset();
-            dissolve_total_ = dissolve_left_ = 0;
-            snapshot_ = false;
+            clear_dissolve();
             view_cut_ = true;
             return true;
         } catch (const std::exception& e) {
@@ -2047,16 +2047,12 @@ public:
             step_view(history_[replay_at_]);
             if (replay_ev.start) free_run_start();
 
-            const size_t car = focus();
-            camera_.step(history_[replay_at_][car], step_length());
-            step_gear(history_[replay_at_][car]);
-            if (diving()) step_dive(history_[replay_at_]);
-            else step_tv(history_[replay_at_][car], car);
+            step_race_camera(history_[replay_at_], true);
             if (!seeking_) keep_keyframe(); // (a seek's host keeps them as it steps)
             // The music ducked under the course's replay-script shots (the designer's cameras).
             if (page_replay_ || seeking_) return;
             if (audio::RaceSound* sound = world_->sound()) {
-                sound->set_replay_shot(tv_valid_ && !start_camera_.active());
+                sound->set_replay_shot(tv_valid_ && !start_camera_.active() && pit_shows_ == PitView::None);
                 // The start's count heard again from the replay's own (RaceSound::replay: a run started from a hold).
                 if (replay_hold) sound->count(replay_flow_.hold_left());
                 if (replay_ev.start) sound->start();
@@ -2280,12 +2276,7 @@ public:
         const bool shown = demonstrating(); // (a recorded demonstration or the time trial's and free run's)
         if (mount_ != kTvView && !opening && !shown) step_dissolve(); // (else step_tv's)
         if (shown) step_view(world_->cars());
-        const size_t f = focus();
-        camera_.step(world_->cars()[f], step_length());
-        step_gear(world_->cars()[f]);
-        if (shown && diving()) step_dive(world_->cars());
-        else if (mount_ == kTvView || opening || shown) step_tv(world_->cars()[f], f);
-        step_pit_view(f);
+        step_race_camera(world_->cars(), mount_ == kTvView || opening || shown);
         step_event_line();
         if (lead_gap_steps_ >= 0) ++lead_gap_steps_;
         if (gap_line_steps_ >= 0) ++gap_line_steps_;
@@ -2992,6 +2983,8 @@ public:
         begin_behind();
         camera_.reset(history_[0][0]);
         replay_camera_.reset();
+        pit_shows_ = PitView::None, pit_cut_ = 0;
+        clear_dissolve();
         world_->clear_effects();
         begin_start_camera(true);
         heard_vel_.reset();
@@ -3018,6 +3011,7 @@ public:
         seeking_ = true;
         step({}, false);
         seeking_ = false;
+        clear_dissolve(); // no picture of a cut passed over in a seek to dissolve from
         replay_done_ = false; // (the end is the scrubbing's to show)
         return replay_at_ > before;
     }
@@ -3077,12 +3071,23 @@ public:
         return h;
     }
     int replay_laps_done(size_t car) const { return car < replay_flow_.car_count() ? replay_flow_.car(car).laps_done : 0; }
-    // The cars shown now, every bit of their states.
+    // The cars shown now, field by field. The padding of a copied CarState can differ after a seek on Android.
     u64 shown_hash() const {
         u64 h = 1469598103934665603ull;
+        const auto field = [&](const auto& value) {
+            const auto* b = reinterpret_cast<const unsigned char*>(&value);
+            for (size_t i = 0; i < sizeof value; ++i) h = (h ^ b[i]) * 1099511628211ull;
+        };
+        const auto mix = [&](const auto&... values) { (field(values), ...); };
         for (const race::CarState& c : shown()) {
-            const unsigned char* b = reinterpret_cast<const unsigned char*>(&c);
-            for (size_t i = 0; i < sizeof c; ++i) h = (h ^ b[i]) * 1099511628211ull;
+            mix(c.position, c.right, c.up, c.forward, c.velocity, c.speed, c.engine_rpm, c.gear, c.clutch_closed,
+                c.throttle, c.brake, c.steer, c.brake_lamps, c.reverse_lamps);
+            for (const race::WheelState& w : c.wheels)
+                mix(w.center, w.steer, w.spin, w.spin_rate, w.travel, w.slip, w.slip_angle, w.slip_ratio, w.slip_speed,
+                    w.brake_heat, w.on_ground, w.ground, w.ground_given, w.surface, w.material, w.smoke);
+            mix(c.flaps, c.speed_parts, c.course_v, c.lap, c.contact, c.contact_kind, c.contact_car, c.wall_hit, c.car_hit,
+                c.landed, c.body_placed, c.ground_drop, c.jolt, c.jolt_forward, c.jolt_side, c.nod_given, c.nod,
+                c.follow_given, c.follow_heading, c.follow_pitch, c.accel_side, c.accel_up, c.rolling);
         }
         return h;
     }
@@ -3184,8 +3189,8 @@ public:
         else if (export_dive_ && style == race::ReplayStyle::Dive) style = replay_display_ ? race::ReplayStyle::Display : race::ReplayStyle::Plain;
         if (db_ && db_->prologue()) view_.begin_prologue();
         else view_.begin(style);
-        if (view_.style() == race::ReplayStyle::Dive) begin_dive();
         replay_focus_ = 0, view_pad_ = {}, mode_time_ = -1, music_off_ = false, view_time_ = 0, name_time_ = -1;
+        if (view_.style() == race::ReplayStyle::Dive) begin_dive();
         replay_camera_.set_zoom(1);
         quiet_narration();
         narration_asked_ = false; // (asked at the run's START: free_run_start)
@@ -3326,10 +3331,22 @@ public:
         if (!music_off_) music_time_ += step_length() / float(view_.speed());
         if (markers_.length > 0 && music_time_ >= markers_.length) music_time_ -= markers_.length;
     }
+    void step_race_camera(std::span<const race::CarState> cars, bool course) {
+        // Dive can pick a different car this step. Its pit scene, on-board camera and gear all follow that car.
+        if (diving()) step_dive(cars);
+        else {
+            if (course) step_tv(cars[focus()], focus());
+            step_pit_view(focus());
+        }
+        camera_.step(cars[focus()], step_length());
+        step_gear(cars[focus()]);
+    }
     void step_dive(std::span<const race::CarState> cars) {
         const bool beat = dive_clock_.step(markers_.next(music_time_), markers_.passed(music_before_, music_time_));
         race::ViewPose p;
         race::DiveDirector::World w = world_->dive_world(cars, replay_script_);
+        int cut = 0;
+        if (pit_views()) w.pit_view = [this, &cut](size_t car) { return pit_view(car, cut); };
         if (replaying_)
             w.ahead = [this](size_t car, float seconds) -> std::optional<RVec> {
                 const size_t at = replay_at_ + size_t(std::max(seconds, 0.0f) * float(steps_a_second()));
@@ -3348,6 +3365,9 @@ public:
             // (✔ the original's Dive: no car name as its cuts go to another car.)
             if (dive_.car() != replay_focus_) replay_focus_ = dive_.car(), camera_.reset(cars[replay_focus_]), camera_prev_ = camera_;
         }
+        // Dive cuts straight to the pit's shots. A change of clip within the same stop is a cut too.
+        if (dive_.pit_view() == PitView::Stop && cut != pit_cut_) view_cut_ = true;
+        pit_shows_ = dive_.pit_view(), pit_cut_ = cut;
         step_dissolve();
     }
     // Up / Down: the car ahead or behind in the race's order (0x3FD5A8), the shot chosen anew.
@@ -3919,7 +3939,7 @@ public:
         world_->set_effects_blend(blend ? blend_ : 1.0f);
         if (ghost_now_) world_->set_ghost(blend && ghost_prev_ ? race::blend_states(*ghost_prev_, *ghost_now_, blend_, step_length()) : *ghost_now_, kGhostAlpha);
         // The racing views' screen settings; the replays' and the B-spec race's their own.
-        const bool dive = diving() && tv_valid_;
+        const bool dive = diving() && (tv_valid_ || pit_shows_ != PitView::None);
         // (0x33F680: the camera manager's own colors, else the course's (Env0 bit 7, at most 235), else the screen settings.
         // Prologue's program has none of these: no screen settings, no reader of Env0 +0x980, no correction tables; its
         // picture is shown as drawn.)
@@ -3950,7 +3970,7 @@ public:
         const float dissolve_weight = dissolve_total_ > 0 ? float(dissolve_left_) / float(dissolve_total_) : 0.0f;
         // (A seek in flight: the picture before it, frozen, over the whole of the steps it passes through.)
         if (picture_held_) world_->set_dissolve(picture_freeze_, 1.0f, true), picture_freeze_ = false;
-        else world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0 || pit_shows_ != 0 || (pit_views() && world_->pit_stage(focus()) != 0)), snapshot_ = false;
+        else world_->set_dissolve(snapshot_, dissolve_weight * dissolve_weight, replaying_ || menu_scene_ || mount_ == kTvView || start_camera_.active() || opening_tv() || dissolve_total_ > 0 || pit_shows_ != PitView::None || (pit_views() && world_->pit_stage(focus()) != 0)), snapshot_ = false;
         world_->set_cars_hidden(pose.cars_hidden);
         // The passes of the views the player does not drive in (the race's play mode 1 .. 4).
         race::EffectView fx;
@@ -4301,7 +4321,7 @@ public:
     void step_tv(const race::CarState& car, size_t index = 0) {
         const render::Mat4 body = world_->visual(index).body_matrix(car);
         tv_valid_ = replay_camera_.pose(replay_script_, car, body, tv_pose_, [&](const render::Mat4& view) { return world_->nearest_depth(index, car, view); });
-        const bool shown = !(viewing() && view_.ride_on());
+        const bool shown = pit_shows_ == PitView::None && !(viewing() && view_.ride_on());
         view_cut_ = view_cut_ || (shown && (replay_camera_.cut() || tv_valid_ != tv_prev_valid_));
         if (const float d = replay_camera_.cut_dissolve(); d > 0 && shown) begin_dissolve(int(std::lround(d * float(steps_a_second()))));
         step_dissolve();
@@ -4316,19 +4336,29 @@ public:
     static constexpr float kRaceDissolveSeconds = 0.5f;
     // The pit's camera and the view down the rest of the lane after it take over from the race's view and give way to it with
     // a dissolve (0x377898, 0x377A60; back, the race's own); the pit camera's cuts are cuts.
-    bool pit_views() const { return !replaying_ && !menu_scene_ && !diving(); }
+    // A replay from the log steps the pit scene with the race. A film or a replay of states alone has no such scene.
+    using PitView = race::DiveDirector::PitView;
+    bool pit_views() const { return (!replaying_ || rerun_) && !menu_scene_; }
+    PitView pit_view(size_t car, int& cut) const {
+        race::ViewPose pose;
+        if (world_->pit_camera(car, pose, false, &cut)) return PitView::Stop;
+        const bool course = viewing() ? !view_.ride_on() : mount_ == kTvView;
+        return course && world_->pit_leaving_view(car) >= 0 ? PitView::Exit : PitView::None;
+    }
     int pit_leaving() const {
-        return pit_views() && mount_ == kTvView && !(viewing() && view_.ride_on()) ? world_->pit_leaving_view(focus()) : -1;
+        if (pit_shows_ != PitView::Exit) return -1;
+        return diving() ? race::DriveCamera::kInCar : world_->pit_leaving_view(focus());
     }
     void step_pit_view(size_t f) {
-        race::ViewPose pose;
         int cut = 0;
-        const int shows = pit_views() && world_->pit_camera(f, pose, false, &cut) ? 1 : pit_leaving() >= 0 ? 2 : 0;
+        const PitView shows = pit_views() ? pit_view(f, cut) : PitView::None;
         if (shows != pit_shows_) view_cut_ = true, begin_dissolve(int(std::lround(kRaceDissolveSeconds * float(steps_a_second()))));
-        else if (shows == 1 && cut != pit_cut_) view_cut_ = true;
+        else if (shows == PitView::Stop && cut != pit_cut_) view_cut_ = true;
         pit_shows_ = shows, pit_cut_ = cut;
     }
-    int pit_shows_ = 0, pit_cut_ = 0; // 1 the pit's camera, 2 the view after it; the camera's cuts
+    PitView pit_shows_ = PitView::None;
+    int pit_cut_ = 0;
+    void clear_dissolve() { snapshot_ = false, dissolve_total_ = dissolve_left_ = 0; }
     void begin_dissolve(int steps) {
         if (steps <= 0) return;
         snapshot_ = true;
@@ -5154,10 +5184,11 @@ private:
     X(gap_line_steps_) X(license_line_ms_) X(machine_line_) X(machine_speed_) X(event_gap_ms_) X(event_gap_car_) X(event_to_best_)     \
     X(split_index_) X(split_ms_) X(split_timed_) X(split_gap_ms_) X(split_gap_car_) X(split_to_best_) X(lead_gap_ms_) X(lead_gap_car_) \
     X(gear_shown_) X(gear_flash_) X(camera_) X(camera_prev_) X(start_camera_) X(start_prev_) X(replay_camera_) X(tv_pose_) X(tv_prev_)  \
-    X(tv_valid_) X(tv_prev_valid_) X(view_cut_) X(dive_) X(dive_clock_) X(dive_asked_) X(music_time_) X(music_before_) X(view_time_)   \
-    X(mode_time_) X(name_time_) X(mode_word_) X(snapshot_) X(dissolve_total_) X(dissolve_left_) X(replay_sounded_) X(ghost_prev_)       \
-    X(ghost_now_) X(fail_orbit_deg_) X(fail_orbit_prev_)
+    X(tv_valid_) X(tv_prev_valid_) X(view_cut_) X(dive_clock_) X(dive_asked_) X(music_time_) X(music_before_) X(view_time_)            \
+    X(mode_time_) X(name_time_) X(mode_word_) X(pit_shows_) X(pit_cut_) X(replay_sounded_) X(ghost_prev_) X(ghost_now_)                \
+    X(fail_orbit_deg_) X(fail_orbit_prev_)
 struct Race::ReplayState {
+    std::optional<race::DiveDirector> director;
 #define GT4R_REPLAY_MEMBER(m) std::remove_cvref_t<decltype(Race::m)> m;
     GT4R_REPLAY_STATE(GT4R_REPLAY_MEMBER)
 #undef GT4R_REPLAY_MEMBER
@@ -5170,6 +5201,7 @@ void Race::capture_keyframe() {
     k.world = world_->save_state();
     if (!k.world) return;
     auto st = std::make_shared<ReplayState>();
+    if (view_.style() == race::ReplayStyle::Dive && dive_loaded_) st->director = dive_;
 #define GT4R_REPLAY_SAVE(m) st->m = m;
     GT4R_REPLAY_STATE(GT4R_REPLAY_SAVE)
 #undef GT4R_REPLAY_SAVE
@@ -5190,6 +5222,22 @@ bool Race::restore_keyframe(const ReplayKeyframe& k) {
 #define GT4R_REPLAY_LOAD(m) m = st.m;
     GT4R_REPLAY_STATE(GT4R_REPLAY_LOAD)
 #undef GT4R_REPLAY_LOAD
+    // Only Dive chooses the car as part of its shot. Across a change of mode the viewer keeps the current car.
+    const bool dive = view_.style() == race::ReplayStyle::Dive && dive_loaded_;
+    if (dive && st.director) {
+        dive_ = *st.director;
+        replay_focus_ = dive_.car();
+    } else if (dive || st.director) {
+        if (dive) begin_dive();
+        if (!start_camera_.active()) {
+            const auto cars = shown();
+            camera_.reset(cars[focus()]);
+            replay_camera_.reset();
+            step_race_camera(cars, true);
+            view_cut_ = true;
+        }
+    }
+    clear_dissolve(); // the frozen picture of a cut isn't part of the keyframe
     replay_done_ = false;
     shown_past_.clear(); // (the photo mode's past starts again from here)
     return true;
@@ -5198,7 +5246,7 @@ bool Race::restore_keyframe(const ReplayKeyframe& k) {
 // The race's own per-step state beside a replay's.
 #define GT4R_LIVE_STATE(X)                                                                                                            \
     X(flow_) X(shown_steps_) X(ran_steps_) X(distance_) X(lateral_g_) X(last_v_) X(run_dist_) X(player_start_steps_) X(pit_start_steps_) \
-    X(player_was_held_) X(opening_was_) X(graded_place_) X(inputs_)
+    X(player_was_held_) X(opening_was_) X(graded_place_) X(inputs_) X(dive_) X(snapshot_) X(dissolve_total_) X(dissolve_left_)
 struct Race::SectionStart {
     std::shared_ptr<const RaceWorld::Saved> world;
     ReplayState screen;
