@@ -1249,9 +1249,11 @@ public:
         forget_keyframes();
         line_waits_ = false, event_steps_ = -1, license_line_ms_ = -1, machine_line_.clear(), machine_speed_ = gt3r::ee::F();
         release_past_line();
-        // (a replay and a demonstration run in mode 2, under the replay's opening shots: 0x374720, 0x375860; a license test's
-        // best lap from the Replay Theater goes past its hold unseen)
-        begin_start_camera(demo && !(setup_.demo_run && is_license(setup_.sequence)));
+        // B-spec (mode 1) and demonstrations (mode 2) open on the player's car, as in a replay (0x374720, 0x375860).
+        // With no grid hold the replay motion would still play its last second. A license best lap skips the hold unseen.
+        const bool bspec_grid = watched && flow_.hold_left() > 0;
+        const bool demo_opening = demo && !(setup_.demo_run && is_license(setup_.sequence));
+        begin_start_camera(bspec_grid || demo_opening);
         heard_vel_.reset();
         if (net_) attach_online(net_); // (the world's session may be a new one)
     }
