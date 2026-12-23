@@ -18,7 +18,10 @@
 #include "game/data/wheel_export.h"
 #include "vfs/vfs.h"
 
+#include <array>
+#include <cmath>
 #include <filesystem>
+#include <set>
 
 using namespace gt4r;
 
@@ -199,65 +202,63 @@ TEST(disc_mod_wheels_shop) {
 
 namespace {
 
-gt3r::scene::Mesh named_mesh(const char* name, float x) {
-    gt3r::scene::Mesh m;
-    m.name = name;
-    gt3r::scene::Vertex v{};
-    v.pos[0] = x;
-    m.vertices.push_back(v);
-    m.indices = {0, 0, 0};
-    return m;
+// A .glb of a triangle a name, the k-th's at height k + 1 (`under`: the names' nodes are empty, the triangles on a child each).
+Bytes named_glb(const std::vector<std::string>& names, bool under = false) {
+    std::string nodes, meshes, accessors, roots;
+    std::vector<float> points;
+    for (size_t k = 0; k < names.size(); ++k) {
+        const std::string n = std::to_string(k), comma = k ? "," : "";
+        const float y = float(k + 1);
+        points.insert(points.end(), {0, y, 0, 0, y, 1, 1, y, 0});
+        meshes += comma + "{\"primitives\":[{\"attributes\":{\"POSITION\":" + n + "}}]}";
+        accessors += comma + "{\"bufferView\":0,\"byteOffset\":" + std::to_string(k * 36) + ",\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}";
+        nodes += comma + "{\"name\":\"" + names[k] + "\"," + (under ? "\"children\":[" + std::to_string(names.size() + k) + "]}" : "\"mesh\":" + n + "}");
+        roots += comma + n;
+    }
+    if (under)
+        for (size_t k = 0; k < names.size(); ++k) nodes += ",{\"name\":\"part\",\"mesh\":" + std::to_string(k) + "}";
+    const std::string size = std::to_string(points.size() * 4);
+    std::string json = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[" + roots + "]}],\"nodes\":[" + nodes + "],\"meshes\":[" + meshes +
+                       "],\"accessors\":[" + accessors + "],\"bufferViews\":[{\"buffer\":0,\"byteLength\":" + size + "}],\"buffers\":[{\"byteLength\":" + size + "}]}";
+    json.resize((json.size() + 3) & ~size_t(3), ' ');
+    Bytes out;
+    const auto word = [&](u32 v) { for (int i = 0; i < 4; ++i) out.push_back(u8(v >> (8 * i))); };
+    word(0x46546C67), word(2), word(u32(28 + json.size() + points.size() * 4));
+    word(u32(json.size())), word(0x4E4F534A), out.insert(out.end(), json.begin(), json.end());
+    word(u32(points.size() * 4)), word(0x004E4942);
+    const u8* p = reinterpret_cast<const u8*>(points.data());
+    out.insert(out.end(), p, p + points.size() * 4);
+    return out;
 }
 
-float first_x(const gt3r::scene::Model& m) { return m.meshes.empty() || m.meshes[0].vertices.empty() ? -1.0f : m.meshes[0].vertices[0].pos[0]; }
+// The triangles each wheel shows by their heights ("1", "23"), a mirrored wheel's after a "-".
+std::array<std::string, 4> wheels_of(const std::vector<std::string>& names, bool under = false) {
+    const race::GlbWheelSet w = race::load_glb_wheels(named_glb(names, under), {}, {});
+    std::array<std::string, 4> out;
+    for (size_t i = 0; i < 4; ++i) {
+        std::set<int> heights;
+        for (const gt3r::scene::Mesh& m : w.rim[i].meshes)
+            for (const gt3r::scene::Vertex& v : m.vertices) heights.insert(int(std::lround(v.pos[1])));
+        if (w.mirror[i]) out[i] = "-";
+        for (int h : heights) out[i] += std::to_string(h);
+    }
+    return out;
+}
 
 } // namespace
 
+// A rim's file read as the game reads it: load_glb makes one mesh of all it loads, so the wheels are told apart before.
 TEST(glb_wheel_split_modes) {
-    // 1. Unnamed mesh: legacy single rim, mirrored on right side.
-    {
-        gt3r::scene::Model src;
-        src.meshes.push_back(named_mesh("rim_chrome", 1.0f));
-        const race::GlbWheelSet w = race::split_glb_wheels(src);
-        CHECK(first_x(w.rim[0]) == 1.0f && first_x(w.rim[1]) == 1.0f && first_x(w.rim[2]) == 1.0f && first_x(w.rim[3]) == 1.0f);
-        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
-    }
-    // 2. Staggered front/rear pair: front axle uses front, rear axle uses rear, mirrored on right.
-    {
-        gt3r::scene::Model src;
-        src.meshes.push_back(named_mesh("wheel_front", 2.0f));
-        src.meshes.push_back(named_mesh("wheel_rear", 3.0f));
-        const race::GlbWheelSet w = race::split_glb_wheels(src);
-        CHECK(first_x(w.rim[0]) == 2.0f && first_x(w.rim[1]) == 2.0f && first_x(w.rim[2]) == 3.0f && first_x(w.rim[3]) == 3.0f);
-        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
-    }
-    // 3. Four explicit wheels: each slot uses its own mesh without mirroring.
-    {
-        gt3r::scene::Model src;
-        src.meshes.push_back(named_mesh("wheel_fl", 1.0f));
-        src.meshes.push_back(named_mesh("wheel_fr", 2.0f));
-        src.meshes.push_back(named_mesh("wheel_rl", 3.0f));
-        src.meshes.push_back(named_mesh("wheel_rr", 4.0f));
-        const race::GlbWheelSet w = race::split_glb_wheels(src);
-        CHECK(first_x(w.rim[0]) == 1.0f && first_x(w.rim[1]) == 2.0f && first_x(w.rim[2]) == 3.0f && first_x(w.rim[3]) == 4.0f);
-        CHECK(!w.mirror[0] && !w.mirror[1] && !w.mirror[2] && !w.mirror[3]);
-    }
-    // 4. Left-only FL and RL: FR mirrors FL, RR mirrors RL.
-    {
-        gt3r::scene::Model src;
-        src.meshes.push_back(named_mesh("wheel_fl_spokes", 5.0f));
-        src.meshes.push_back(named_mesh("wheel_rl_lip", 6.0f));
-        const race::GlbWheelSet w = race::split_glb_wheels(src);
-        CHECK(first_x(w.rim[0]) == 5.0f && first_x(w.rim[1]) == 5.0f && first_x(w.rim[2]) == 6.0f && first_x(w.rim[3]) == 6.0f);
-        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
-    }
-    // 5. Only unnamed fallback for missing axle (e.g. only rear named).
-    {
-        gt3r::scene::Model src;
-        src.meshes.push_back(named_mesh("default_rim", 7.0f));
-        src.meshes.push_back(named_mesh("wheel_rear", 8.0f));
-        const race::GlbWheelSet w = race::split_glb_wheels(src);
-        CHECK(first_x(w.rim[0]) == 7.0f && first_x(w.rim[1]) == 7.0f && first_x(w.rim[2]) == 8.0f && first_x(w.rim[3]) == 8.0f);
-        CHECK(!w.mirror[0] && w.mirror[1] && !w.mirror[2] && w.mirror[3]);
-    }
+    using Set = std::array<std::string, 4>; // FL, FR, RL, RR
+    CHECK((wheels_of({"rim_chrome", "bolts"}) == Set{"12", "-12", "12", "-12"}));                          // no wheel's name: one rim
+    CHECK((wheels_of({"wheel_front", "wheel_rear"}) == Set{"1", "-1", "2", "-2"}));                        // an axle's pair
+    CHECK((wheels_of({"wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"}) == Set{"1", "2", "3", "4"}));       // four, as made
+    CHECK((wheels_of({"wheel_fl_spokes", "wheel_fl_lip", "wheel_rl"}) == Set{"12", "-12", "3", "-3"}));    // the left ones alone
+    CHECK((wheels_of({"wheel_fr", "wheel_rr"}) == Set{"-1", "1", "-2", "2"}));                             // the right ones alone
+    CHECK((wheels_of({"default_rim", "wheel_rear"}) == Set{"1", "-1", "2", "-2"}));                        // an axle left to the unnamed
+    CHECK((wheels_of({"wheel_fl", "wheel_fr"}) == Set{"1", "2", "1", "2"}));                               // ... or to the other axle
+    CHECK((wheels_of({"front_left", "Wheel Front Right", "rear-l", "wheel.rear.right.lip"}) == Set{"1", "2", "3", "4"}));
+    CHECK((wheels_of({"wheel_front", "wheel_rear"}, true) == Set{"1", "-1", "2", "-2"}));                  // the meshes on nodes under them
+    // A place's letters further in a name are no place: one rim, whole.
+    CHECK((wheels_of({"WHEEL_LF_A_STYLE1_s0_TY", "WHEEL_LF_A_STYLE1_s1_FL", "rim_front", "r_1"}) == Set{"1234", "-1234", "1234", "-1234"}));
 }
