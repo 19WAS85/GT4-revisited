@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,9 @@ struct Database {
     const Spec& spec(const std::string& label);
     // The script modules the makers' lists were read into (mod_car_lists.cpp: refresh_mod_cars adds to them).
     std::vector<std::weak_ptr<script::Module>> car_lists;
+    // The mods' makers whose ExtraDealerInfo `<key>_bgnum` (Spec II's dealer page: how many brochure pictures) is ours, counted
+    // again when the mods change (mod_car_lists.cpp); a maker whose number the disc's script gives is not among them.
+    std::set<std::string> mod_dealer_pictures;
 
     // The showroom car (sim/showroom.h: ShowRoomCar's figures and evaluation); none without the
     // database or for a program whose tables are not mapped.
