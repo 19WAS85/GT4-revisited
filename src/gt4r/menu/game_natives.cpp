@@ -2224,6 +2224,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
             in.offset = opponents::F(arg_number(a, 2, 0.0f));
             in.range = a.size() > 3 ? opponents::F(arg_number(a, 3)) : opponents::F::raw(0x3B03126E); // 0.002
             in.count = a.size() > 4 ? arg_int(a, 4) : 5;
+            in.count_cap = np->arcade_large_field ? kMaxOpponents : 5;
             in.dirt = a.size() > 5 && arg_int(a, 5) != 0;
             in.category = [d](const std::string& label, int& c) {
                 const ByteSpan r = d->car_row(label);
