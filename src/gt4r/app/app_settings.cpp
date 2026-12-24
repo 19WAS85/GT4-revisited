@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 namespace gt4r {
 
@@ -361,8 +362,16 @@ void App::draw_fps(bool own_page) {
 
 // --- the mouse ---
 
-// The cursor goes 2 s after the mouse was last used, and comes back with it.
+// The cursor goes 2 s after the mouse was last used, and comes back with it. Mouse steering (ours, as GT3 Revisited's), a
+// player driving last frame: the arrow shows where the mouse steers and cannot leave the window (a pause lets it go).
 void App::idle_cursor(Uint64 now) {
+    const bool steering = std::exchange(driving_, false) && !scripted_ && !gt3r::platform::is_mobile() && input_ && input_->any_mouse_steering();
+    if (steering != mouse_grabbed_ && window_) SDL_SetWindowMouseGrab(window_, steering), mouse_grabbed_ = steering;
+    if (steering) {
+        if (cursor_hidden_) SDL_ShowCursor(), cursor_hidden_ = false;
+        mouse_used_ns_ = now;
+        return;
+    }
     if (cursor_hidden_ || scripted_) return;
     if (!mouse_used_ns_) mouse_used_ns_ = now;
     if (now - mouse_used_ns_ < 2'000'000'000) return;

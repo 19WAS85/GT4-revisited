@@ -313,6 +313,9 @@ public:
     // read in Gran Turismo 4's layout: formats/db/specdb_prologue.h).
     db::SpecDb* db();
     gt3r::InputManager& input() { return *input_; }
+    // A race calls this on each frame a player drives (not paused, not a replay): with mouse steering on (ours, the engine's
+    // [playerN] mouse_steering), the arrow stays in view and in the window (idle_cursor).
+    void note_driving() { driving_ = true; }
     gt3r::AudioEngine& audio() { return *audio_; }
     // The open disc's sound (the menus' effects and music, the bank library the cars' sounds
     // use), made on first use; null without a disc.
@@ -446,6 +449,7 @@ private:
     Uint64 fps_last_ = 0;
     Uint64 mouse_used_ns_ = 0;
     bool cursor_hidden_ = false, screenshot_wanted_ = false;
+    bool driving_ = false, mouse_grabbed_ = false; // note_driving's frame; the window holds the mouse (mouse steering)
     gt3r::PointerInput pointer_;
     std::vector<gt3r::PointerInput::Action> pointer_actions_, scripted_pointer_;
     std::string dropped_mod_;

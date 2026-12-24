@@ -740,6 +740,7 @@ public:
             return;
         }
         if (!playing_any()) stop_feedback();
+        else app.note_driving(); // (mouse steering: the arrow kept in view and in the window)
         if (paused_) {
             read_controls(app);
             return update_pause(app, m, dt);

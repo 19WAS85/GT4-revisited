@@ -169,7 +169,12 @@ what a computer's devices need: which device drives; the race controls, Modern (
 original (the race reads the menu buttons, each doing what it does on the console's pad in a new game; the race controls
 show which inputs drive what, and changing one makes Custom from it plus the change, asking first when that replaces a kept
 Custom set) or
-your own bindings (Custom, once there are any); the steering's dead zone and response; the rumble, Off (the game's own
+your own bindings (Custom, once there are any); the steering's dead zone and response; *Mouse steering* (computers: the
+arrow's place across the window steers like a wheel, its middle straight ahead, and with the pedals the left button
+accelerates and the right one brakes; it adds to the controls in use, and its width is how much of the window the mouse
+crosses from lock to lock; while you drive the arrow stays in view and in the window, and a pause lets it go; the PIT STOP menu is then chosen with
+the controller, the keyboard or a finger, not the mouse); the
+rumble, Off (the game's own
 vibration option), Modern (Automatic is Modern too: hits, rough ground, kerbs, slides, on both motors) or Gran
 Turismo 4 original (the console's one level on the large motor, as the game sends it); *Steering (the game's own
 options)*: active steering, the GT FORCE and Driving Force steering type (Amateur to Simulation), the Driving Force
@@ -189,6 +194,8 @@ page (a backup first, in the save folder's `backups/`). The rest is kept in `con
 ```
 [player1]
 race = modern            ; modern | original
+mouse_steering = off     ; off | steer | pedals (computers)
+mouse_steering_width = 0.50 ; the part of the window's width from lock to lock, 0.1 .. 1
 rumble = auto            ; auto (Modern) | modern | original
 [wheel]
 kind = driving_force_pro ; driving_force_pro (900 degrees) | driving_force (200 degrees)
