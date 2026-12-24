@@ -5318,8 +5318,11 @@ public:
                 setup_.auto_drive = setup_.auto_drive || env.auto_drive, setup_.view = env.view, setup_.hud = env.hud, setup_.pit = env.pit;
                 online_set_up(setup_, chosen->online);
                 setup_.playlist = chosen->playlist;
-                setup_.options = chosen->options;
-                if (!setup_.options.empty()) pictures_from_options(setup_.options);
+                if (const menu::GameState* game = chosen->online_game) {
+                    setup_.options = game->options;
+                    setup_.spec_ii = game->spec_ii;
+                    if (!setup_.options.empty()) pictures_from_options(setup_.options);
+                }
             }
             if (menus_) setup_.race = menus_->game().race.race;
             if (menus_) {
@@ -9314,13 +9317,11 @@ private:
         }
     }
 
-    // Spec II's switches as the menus' scripts have them now (a race without the menus: as they are at the program's start, or
-    // as GT4R_RACE's `transmission` sets them).
+    // Spec II's switches as the menus' scripts have them now, or as the lobby or GT4R_RACE supplied them.
     void read_spec_ii(App& app) {
-        const std::optional<race::SpecIISwitches> given = setup_.spec_ii;
-        setup_.spec_ii.reset();
-        if (!app.disc() || app.disc()->info().mod != DiscMod::SpecII) return;
-        setup_.spec_ii = menus_ ? menus_->game().spec_ii : given.value_or(race::SpecIISwitches{});
+        if (!app.disc() || app.disc()->info().mod != DiscMod::SpecII) setup_.spec_ii.reset();
+        else if (menus_) setup_.spec_ii = menus_->game().spec_ii;
+        else if (!setup_.spec_ii) setup_.spec_ii.emplace();
     }
 
     // The laps of the next run: the race's own (setup_.laps), or Spec II's overrideLaps (the conductor's virtual 38), for every race but those

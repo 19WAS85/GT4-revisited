@@ -11,6 +11,7 @@
 
 #include "net/protocol.h"
 
+#include <array>
 #include <map>
 #include <memory>
 #include <optional>
@@ -67,6 +68,11 @@ std::string settings_problem(db::SpecDb& db, const sim::Program& program, const 
 // The settings the settings pages give (the rest of an equipment is its parts): as text for config.ini, the hex of their bytes.
 std::string settings_text(const sim::Equipment& eq);
 
+// Spec II's three independent choices, in menu order (oversteer ASM, understeer ASM, traction control).
+// Car keeps the fitted level. On sets level one, even on a car with the assist turned off.
+enum class Assist { Car, Off, On };
+using SpecIIAssists = std::array<Assist, 3>;
+
 // What the host's car rules look at (net/lobby.h LobbyLimits), of the car as it is built.
 struct CarFacts {
     bool known = false;            // this disc has the car
@@ -75,7 +81,8 @@ struct CarFacts {
     int drive = 0;                 // a kDriveRules value (1 FF, 2 FR, 3 4WD, 4 MR, 5 RR); 0 not known
     int aspiration = 0;            // a kAspirationRules value (1 naturally aspirated, 2 turbo, 3 supercharged)
     bool tuned = false;            // parts the car as sold does not have (its tires and wheels are not counted)
-    bool settings_changed = false; // settings other than its parts' own
+    bool settings_changed = false; // settings other than its parts' own, excluding Spec II's driving assists
+    bool assists_changed = false;  // on Spec II only, still counted when resetting the settings sheet
     std::array<int, 2> tires{-1, -1};
 };
 
@@ -106,6 +113,8 @@ public:
     // The car with these settings (a settings_text) on its parts; a disc car becomes one with the lobby's settings (lobby_setup),
     // on the tires it was on. False (unchanged): no text of settings, or none its parts can have.
     bool put_on_settings(CarChoice& c, const std::string& text) const;
+    // Apply to the player's race copy after tires and settings, before taking its digest.
+    void put_on_assists(CarChoice& c, const SpecIIAssists& assists) const;
     // A car's equipment with its parts' own settings (for a disc car: as sold); nullopt: no such car.
     std::optional<sim::Equipment> own_settings(const CarChoice& c) const;
     // The car's tire kinds as raced on a paved course, front and rear (sim::tire_kind; -1: none or no such car).

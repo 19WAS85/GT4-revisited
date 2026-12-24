@@ -41,11 +41,9 @@
 
 #include <atomic>
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
-#include <variant>
 #include <vector>
 
 namespace gt4r {
@@ -601,6 +599,7 @@ class RacePlaylist;
 // the screen below.
 namespace menu {
 class Runtime;
+struct GameState;
 struct RaceRequest;
 }
 namespace net {
@@ -623,10 +622,10 @@ struct RaceStart {
     // The title's time-out plays it (a demonstration's recorded race, sequence "replay"): any button ends it and the time-out
     // (the menus' menu_result "terminate", menu::autodemo_step).
     bool attract = false;
-    // An online race the lobby loaded (net/online_race.h): its cars, rules and places in place of the fields above, and the
-    // game's options (menu::GameState::options; empty: a new game's).
+    // An online race the lobby loaded (net/online_race.h): its cars, rules and places in place of the fields above.
     std::shared_ptr<const net::OnlineRace> online;
-    std::map<std::string, std::variant<s32, float, std::string>> options;
+    // The race copies this player's options and Spec II switches at launch. A scripted lobby has no game.
+    const menu::GameState* online_game = nullptr;
     // The races' music of a race without `menus` (an online race: the game's play list, which the lobby takes back after it);
     // null: a new game's, from where the last race left it.
     std::shared_ptr<audio::RacePlaylist> playlist;

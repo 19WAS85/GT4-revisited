@@ -179,8 +179,15 @@ comes first (✔ the original's B-1 Ranking page).
   four boards, up to 30 characters, with digits, spaces and marks. With a saved game the opening follows at once. The language sets a new
   game's units: miles and HP in English, kilometers and CH, PS or CV in the others. A language changed in Options leaves the units.
 - **Settings kept in a text.** Spec II keeps its own settings in the option `entrance_addr` as `key=value` pairs with `;` between
-  them: `r` randomizer bits; `o`, `u`, `t`, `as` assist overrides (-1 none); `so` owned cars highlighted; `vm` display mode (0 normal, 1 480p, 2 1080i);
-  `c` camera bits (1 bonnet, 2 interior, 4 loose chase, 8 roof); `g` gauge (-1, 0, 1); `tm` transmission volume (0 .. 3).
+  them. `r` holds the randomizer bits, `o`, `u` and `t` the driving assists, `as` the A-spec reward, `so` the highlight for owned cars,
+  `vm` the display mode (0 normal, 1 480p, 2 1080i), `c` the camera bits (1 bonnet, 2 interior, 4 loose chase, 8 roof),
+  `g` the gauge (-1, 0, 1) and `tm` the transmission volume (0 .. 3).
+- **Driving assists.** `GTmodeProject::refreshRideCar` applies `o` to oversteer ASM, `u` to understeer ASM and `t` to traction control.
+  Each independently keeps the car's setting (-1), turns it off (0) or sets level 1 (1). Off writes zero. Level 1 writes 2 to
+  both indices of the corresponding ASM pair (equipment +0x157 and +0x159) or the fitted TCSC row's +6 to equipment +0x156.
+  A refresh increments the positive ASM variables in the running project, so another refresh can raise the level again.
+  [Online battle](../specs/net.md) starts from the saved choices each time and applies them to a race copy.
+  All 27 combinations agree with the first refresh on all 744 cars as sold.
 - **Title.** Arcade, Gran Turismo Mode, Replay Theater, Options, the credits and Spec II's own credits (two pages: `textdata/c1.txt`
   and a picture with a code).
 - **Arcade.** Single Race, Time Trial, 2-Player Battle; no LAN battle and no online item. All courses (20, 13, 12, 7 by category) and

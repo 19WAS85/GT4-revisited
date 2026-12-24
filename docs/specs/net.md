@@ -414,6 +414,18 @@ home screen after. `gt4r --host` and `gt4r --join <code>` take that way at launc
 first page (the engine's `LaunchSession`): Create session, or Host (IP) when no relay server is set, with the code printed
 on standard output and in the log (`Session code: ABCD-EFGH`) once the relay gives it; or Join with a code.
 
+On [Spec II](../formats/spec_ii.md), the shortcut runs `BootProject::endBoot` after loading the game so the disc's
+script applies the settings in `entrance_addr`. Each race takes the local player's view list, chase camera, gauges and
+transmission volume from the lobby's game. These settings stay on that machine. The host sets the lap count.
+
+Spec II's GT Mode reads the three driving assists separately. Online can skip GT Mode altogether, so
+`menu::spec_ii_assists` reads `o`, `u` and `t` from the same option. Explicit lobby choices take precedence.
+When the save leaves a channel at its car's level, the earlier online ASM and TCS switches can still turn it off.
+`CarBuilder::put_on_assists` applies the result to the player's race copy after tires and tuning, before the digest.
+The existing car record carries the levels and switches to every peer. The sheet, garage and CPU cars keep their own settings.
+On Spec II the stock settings rule excludes exactly the five TCS and ASM bytes. The fitted parts' limits still apply,
+and a change to any other setting still fails the rule.
+
 The lobby is the shared engine's (`engine/gt3r/src/app/online_lobby.*`: the start page, the grid, RACE RULES, YOUR CAR,
 SESSION, the pages of rows and lists), with its car, course and CPU car pages (`app/lobby_pickers.*`, `app/opponent_grid.*`) and
 this game's side on our lobby records (`net/lobby.*`): each player's record is one block (at most 1 KB) in
@@ -652,4 +664,6 @@ through a local relay server; `GT4R_NET_LOOPBACK=1` keeps them on this machine (
 
 Tests: `updates_*`, `net_lobby_*`, `disc_net_cars` (every car of the disc through the wire and the digest), `disc_net_online_lobby_tire_rule` (the tire rule and the kinds a car can have), `disc_net_online_lobby_garage_car` (two lobbies in
 one process: a garage car of a saved game, readiness, the host's start, the same race on both), `disc_hub_online_battle` (the
-home screen's Online battle and the arcade's icon both ask for the lobby; back from it, Arcade's own pages).
+home screen shortcut and Arcade's Multi-LAN Race open the same lobby, with Arcade's pages restored on the latter path),
+`disc_hub_online_spec_ii_settings` (the home screen shortcut applies Spec II's saved settings),
+`disc_net_online_lobby_spec_ii_assists` (independent driving assists on both kinds of car, wire format and stock settings).

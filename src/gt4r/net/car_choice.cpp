@@ -76,6 +76,13 @@ constexpr std::pair<u32, u32> kSettings[] = {
     {sim::Equipment::Dampers, sim::Equipment::BallastPlace + 1},            // dampers, bars, differential, aids, ballast
 };
 
+void with_equipment(CarChoice& c, const sim::Equipment& eq) {
+    if (!c.garage) c.garage = c.lobby_setup = true, c.condition = new_condition(), c.tire = -1;
+    c.equipment = eq;
+}
+
+constexpr u8 kAsccLimits[4] = {0x04, 0x0A, 0x0F, 0x15};
+
 } // namespace
 
 std::array<u8, 0x20> new_condition() {
@@ -121,8 +128,7 @@ std::string settings_problem(db::SpecDb& db, const sim::Program& program, const 
     for (u32 i = 0; i < 8; ++i) byte(E::Dampers + i, 1, at(susp, kDamper[i]), "dampers");
     byte(E::AntiRollFront, 1, at(susp, 0x66), "anti-roll bars"), byte(E::AntiRollRear, 1, at(susp, 0x6A), "anti-roll bars");
     // (0: the aid off.)
-    static constexpr u8 kAscc[4] = {0x04, 0x0A, 0x0F, 0x15};
-    for (u32 i = 0; i < 4; ++i) byte(E::AsccIndices + i, 0, ascc.empty() ? 0 : at(ascc, kAscc[i]), "ASM");
+    for (u32 i = 0; i < 4; ++i) byte(E::AsccIndices + i, 0, ascc.empty() ? 0 : at(ascc, kAsccLimits[i]), "ASM");
     byte(E::TcscIndex, 0, tcsc.empty() ? 0 : at(tcsc, 6), "TCS");
     byte(E::Ballast, 0, 200, "ballast");
     if (const int place = gt3r::s8(eq.b(E::BallastPlace)); (place < -50 || place > 50) && why.empty()) why = "a setting out of its range (ballast)";
@@ -332,9 +338,31 @@ bool CarBuilder::put_on_settings(CarChoice& c, const std::string& text) const {
             eq->bytes[o] = u8(hi << 4 | lo);
         }
     if (at != text.size() || !settings_problem(db_, program_, *eq).empty()) return false;
-    if (!c.garage) c.garage = c.lobby_setup = true, c.condition = new_condition(), c.tire = -1;
-    c.equipment = *eq;
+    with_equipment(c, *eq);
     return true;
+}
+
+void CarBuilder::put_on_assists(CarChoice& c, const SpecIIAssists& assists) const {
+    if (!program_.spec_ii()) return;
+    using E = sim::Equipment;
+    const std::optional<E> base = c.garage ? std::optional(c.equipment) : raced(c, 0);
+    if (!base) return;
+    E eq = *base;
+    // GTmodeProject::refreshRideCar sets level one. Each ASM level has two indices and TCS counts backwards.
+    const ByteSpan ascc = db::part_row(db_, eq.part(E::Ascc));
+    for (u32 i = 0; i < 4; ++i) {
+        const Assist mode = assists[i / 2];
+        if (mode == Assist::Car) continue;
+        const u8 at = kAsccLimits[i];
+        eq.set_b(E::AsccIndices + i, mode == Assist::On && at < ascc.size() && ascc[at] >= 2 ? 2 : 0);
+    }
+    if (assists[2] != Assist::Car) {
+        const ByteSpan tcsc = db::part_row(db_, eq.part(E::Tcsc));
+        eq.set_b(E::TcscIndex, assists[2] == Assist::On && tcsc.size() > 6 ? tcsc[6] : 0);
+    }
+    c.asm_on = eq.b(E::AsccIndices) || eq.b(E::AsccIndices + 2);
+    c.tcs_on = eq.b(E::TcscIndex) != 0;
+    if (eq.bytes != base->bytes) with_equipment(c, eq);
 }
 
 std::optional<sim::Equipment> CarBuilder::own_settings(const CarChoice& c) const {
@@ -370,7 +398,11 @@ CarFacts CarBuilder::facts(const CarChoice& c) const {
     sim::Equipment def;
     if (c.garage && default_settings(db_, program_, *eq, def))
         for (const auto& [from, to] : kSettings)
-            f.settings_changed = f.settings_changed || !std::equal(eq->bytes.begin() + from, eq->bytes.begin() + to, def.bytes.begin() + from);
+            for (u32 o = from; o < to; ++o) {
+                if (eq->b(o) == def.b(o)) continue;
+                if (program_.spec_ii() && o >= E::TcscIndex && o < E::Ballast) f.assists_changed = true;
+                else f.settings_changed = true;
+            }
     f.tires = tires(c);
     return f;
 }
