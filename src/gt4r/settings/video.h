@@ -50,6 +50,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gt3r {
@@ -150,6 +151,13 @@ struct Resolution {
     std::string name;           // "75%", "Automatic (100%)"
 };
 std::vector<Resolution> resolutions(float auto_scale, float auto_top, float limit);
+// A race's picture in pixels on a window of pw x ph: picture_width's (view) x 360 units, as large as the window holds. A split
+// screen's views share it.
+std::pair<int, int> race_picture_pixels(gt3r::platform::Aspect a, int pw, int ph);
+// A size's name with the 3D picture's pixels for a race picture of width x height (race_picture_pixels; "300% (11520x6480)"):
+// a percent alone does not say how large the picture gets (300% of a 4K picture is nine times its pixels). Automatic, or an
+// unknown picture: the name.
+std::string resolution_name(const Resolution& r, int width, int height);
 // The choice nearest a configured scale.
 size_t resolution_index(const std::vector<Resolution>& list, std::optional<float> scale);
 

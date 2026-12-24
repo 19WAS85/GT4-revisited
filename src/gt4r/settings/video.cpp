@@ -192,6 +192,19 @@ std::vector<Resolution> resolutions(float auto_scale, float auto_top, float limi
     return out;
 }
 
+std::pair<int, int> race_picture_pixels(gt3r::platform::Aspect a, int pw, int ph) {
+    if (pw <= 0 || ph <= 0) return {0, 0};
+    const int w = picture_width(a, pw, ph, true);
+    const double k = std::min(double(pw) / w, double(ph) / gt3r::platform::kGameHeight); // (letterboxed)
+    return {int(std::lround(w * k)), int(std::lround(gt3r::platform::kGameHeight * k))};
+}
+
+std::string resolution_name(const Resolution& r, int width, int height) {
+    if (!r.scale || width <= 0 || height <= 0) return r.name;
+    const long w = std::lround(double(width) * *r.scale), h = std::lround(double(height) * *r.scale);
+    return r.name + " (" + std::to_string(w) + "x" + std::to_string(h) + ")";
+}
+
 size_t resolution_index(const std::vector<Resolution>& list, std::optional<float> scale) {
     size_t best = 0;
     float near = 1e9f;
