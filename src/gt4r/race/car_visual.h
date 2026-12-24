@@ -133,6 +133,10 @@ public:
         // A GLB `wheel`'s turning rim (a mod wheel's [wheel] race_blur: its face blurred), drawn while the wheel turns as a disc
         // set's turning face is. Empty: the same rim turning.
         ByteSpan wheel_blur;
+        // A GLB `wheel` whose race file is smaller than its menu file (wheel/menu/<label>): a picture rim (a flat or dished face
+        // with the rim in its picture, not the modelled one), whose face the camera's car smears like a disc rim's
+        // (rim_face_picture). Else its turning rim swaps in past 5 degrees.
+        bool picture_rim = false;
         // Showroom wheels in races ([video] showroom_wheels, ours): the nearest level's wheels and tires are the showroom
         // model's (`showroom_car`, car/menu/<model>: its wheel set and tire sets), a fitted wheel's `showroom_wheel`
         // (wheel/menu/<label>) in place of its wheel set; the farther level keeps the race's. A fitted wheel without a
@@ -240,6 +244,15 @@ public:
         float limit = 220;    // the size above which the body is at level 0 (the course's Env0 +0x54, half of it for the followed car)
         int forced = -1;      // the level the program gives every car in this view (2: the mirror, a wet road's reflection), or -1
         bool nearest = false; // ours: level 0 at any size
+        // The race's main view (GT4's car pass with the wheel blur on, 0x340950; null in the others): its projection x view,
+        // for the wheels' movement on screen. The camera's car (`focus`) smears each wheel's still face round the axle by
+        // the wheel's turn (blur kind 16), the others show the turning faces (kind 1). Docs/formats/model.md "The
+        // turning-wheel pictures".
+        const render::Mat4* view_proj = nullptr;
+        bool focus = false;
+        // The game draws 60 frames a second: the movement on screen over a frame is taken as over 1/60 s, this x it
+        // ((1/60) / the displayed frames' time).
+        float moved_scale = 1;
     };
     // The body's level of detail for a state seen from `eye`: the program's rule with a view, else by
     // the distance alone (30 m); a level that does not draw the body shows the nearest that does (the 1886 Benz's).
@@ -354,6 +367,8 @@ public:
     void set_lamp_type_factor(float factor);
     // The brake discs' glow on this course: heat^2 x this (Env0 +0x4C over the picture's scale +0x38).
     void set_brake_glow_gain(float gain) { glow_gain_ = gain; }
+    // The course's wheel blur factor (Env0 +0xEA0): the wheels' turn per step is weighed by it (RaceCarParamSponsor::vf14).
+    void set_wheel_blur_time(float b) { wheel_blur_time_ = b; }
     // A wheel's glow strength for its brake heat, as the race's sponsor gives it (0x3D75F0).
     float brake_glow(float heat) const { return heat * heat * glow_gain_; }
     // A car whose driver moves (an open racer): its models and its seats' cockpits, for a figure of each
@@ -399,6 +414,16 @@ private:
     std::vector<std::unique_ptr<render::GpuModel>> link_parts_;
     float glow_gain_ = 0;
     std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> wheels_; // [wheel][turning]: tire and wheel
+    // The smeared wheels (LodView::focus): per wheel the tire [turning] with the still wheel's other parts, and the still
+    // wheel's face alone (the primitives whose picture the turning set changes), drawn as the mean of 16 copies of its
+    // picture turned about its centre (DrawItem::wheel_blur 2, from the mip level for a 64-texel square per level).
+    std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> wheels_unfaced_;
+    std::array<std::unique_ptr<render::GpuModel>, 4> faces_;
+    std::array<std::array<float, 2>, 4> face_blur_lod_{}; // [wheel][level < kWheelLevels]
+    float wheel_blur_time_ = 0.8f; // Env0 +0xEA0
+    mutable std::array<std::array<float, 2>, 4> hub_ndc_{}; // the wheels' centres on screen at the main view's last frame
+    // The wheel's turn this step as the game weighs it (radians; RaceCarParamSponsor::vf14 x Env0 +0xEA0).
+    float wheel_turn(const WheelState& w, float step) const { return w.spin_rate * step * wheel_blur_time_; }
     // Showroom wheels (Options::showroom_car): the nearest level's tire and wheel per wheel, and the masks of their spin
     // blur's filter (render::DrawItem::spin_mask_shape) for the face on the -x side [0] and the +x side [1].
     std::array<std::unique_ptr<render::GpuModel>, 4> showroom_wheels_;

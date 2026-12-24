@@ -60,6 +60,76 @@ void carry_livery(scene::Model& m) {
 constexpr int kSkip = 99;       // a callback value no switch has a case for: the construct is left out
 constexpr int kWheelLevels = 2; // the body's levels whose wheels are items of their own (the far level draws its own)
 
+// A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
+// textured primitive (no other blending: added, multiplied, alpha-only, depth-only, reflection or glass passes) that is a
+// shape of revolution about the axle (+x, through y = z = 0) with a picture that turns with it about the picture's middle:
+// - its shape: any profile (flat, dished, a cone, a lip's wall, a shell round the space a modelled rim sweeps), every
+//   vertex's radius and place along the axle found again at two or more other angles (within 1 % of the radius; 95 % of
+//   the vertices away from the axle), and its vertices all the way round (each 45-degree sector);
+// - its picture: every vertex's angle about (0.5, 0.5) in the picture its angle about the axle plus one offset, within a
+//   degree, one way round or the other (a right wheel's mirrored rim), as the rim blur turns it (DrawItem::wheel_blur 2);
+//   its radius in the picture may follow the rim's any way.
+// Vertices within 5 % of the radius of the axle, or within 0.01 of the picture's middle, are not weighed; at least 6 must be.
+bool rim_face_picture(const scene::Mesh& mesh, const scene::Primitive& p) {
+    constexpr u32 kOtherBlends = scene::kAdditive | scene::kAlphaFailBlend | scene::kMultiplyDest | scene::kAlphaOnly | scene::kDestAlphaAdd |
+                                 scene::kDepthOnly | scene::kDestAlphaTest | scene::kEnvironmentMap | scene::kGlass;
+    if (p.texture < 0 || (p.flags & kOtherBlends) || p.index_count < 3) return false;
+    const std::array<float, 16>& t = mesh.transform; // (column-major)
+    struct Point {
+        float x, r, a, u, v; // along the axle, radius, angle about it; the picture's offsets from its middle
+    };
+    std::vector<Point> pts;
+    std::vector<u32> seen;
+    float radius = 0;
+    for (u32 k = p.first_index; k < p.first_index + p.index_count && k < mesh.indices.size(); ++k) {
+        const u32 i = mesh.indices[k];
+        if (i >= mesh.vertices.size()) return false;
+        if (std::find(seen.begin(), seen.end(), i) != seen.end()) continue;
+        seen.push_back(i);
+        const scene::Vertex& q = mesh.vertices[i];
+        const float x = t[0] * q.pos[0] + t[4] * q.pos[1] + t[8] * q.pos[2] + t[12];
+        const float y = t[1] * q.pos[0] + t[5] * q.pos[1] + t[9] * q.pos[2] + t[13];
+        const float z = t[2] * q.pos[0] + t[6] * q.pos[1] + t[10] * q.pos[2] + t[14];
+        pts.push_back({x, std::hypot(y, z), std::atan2(z, y), q.uv[0] - 0.5f, q.uv[1] - 0.5f});
+        radius = std::max(radius, pts.back().r);
+    }
+    if (radius <= 0) return false;
+    constexpr float kPi = 3.14159265f;
+    const auto wrap = [kPi](float a) { return std::remainder(a, 2 * kPi); };
+    // The shape of revolution.
+    const float tol = 0.01f * radius;
+    size_t weighed = 0, matched = 0;
+    u32 sectors = 0;
+    for (const Point& q : pts) {
+        if (q.r < 0.05f * radius) continue;
+        ++weighed;
+        sectors |= 1u << (int(std::floor((q.a + kPi) / (kPi / 4))) & 7);
+        int others = 0;
+        for (const Point& o : pts)
+            if (std::fabs(o.r - q.r) < tol && std::fabs(o.x - q.x) < tol && std::fabs(wrap(o.a - q.a)) > kPi / 18 && ++others >= 2) break;
+        matched += others >= 2;
+    }
+    if (weighed < 6 || sectors != 0xFF || matched < weighed * 95 / 100) return false;
+    // The picture turning with it.
+    for (const float way : {1.0f, -1.0f}) {
+        bool have = false, fits = true;
+        float offset = 0;
+        int n = 0;
+        for (const Point& q : pts) {
+            if (q.r < 0.05f * radius || std::hypot(q.u, q.v) < 0.01f) continue;
+            const float d = wrap(std::atan2(q.v, q.u) - way * q.a);
+            if (!have) offset = d, have = true;
+            else if (std::fabs(wrap(d - offset)) > kPi / 180) {
+                fits = false;
+                break;
+            }
+            ++n;
+        }
+        if (fits && n >= 6) return true;
+    }
+    return false;
+}
+
 // Row-vector 4 x 4 matrices (v' = v M), as the decoder places the shapes.
 using RowMatrix = std::array<float, 16>;
 RowMatrix row_mul(const RowMatrix& a, const RowMatrix& b) {
@@ -1151,9 +1221,10 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         for (u32 w = 0; w < 4 && w < wheel_models; ++w) {
             const int axle = int(w / 2), side = int(w & 1);
             const u32 tire_at = c.tire[axle] ? c.tire[axle] : c.tire[0];
+            // The tire, still and turning, and the wheel's levels with each face set.
+            std::array<std::optional<scene::Model>, 2> tire_of;
+            std::array<std::array<scene::Model, kWheelLevels>, 2> wheel_of;
             for (int turning = 0; turning < 2; ++turning) {
-                scene::Model both;
-                both.name = name + "/wheel";
                 if (tire_at) {
                     const ByteSpan tire_set = file.subspan(tire_at);
                     const mdls::Header th = mdls::read_header(tire_set);
@@ -1163,7 +1234,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
-                    gt3r::course::append_model(both, std::move(tire));
+                    tire_of[size_t(turning)] = std::move(tire);
                 }
                 // The face is drawn through outside slot 2: the still picture the level asks for or the
                 // one after it, the turning one (sets 3 / 4 for the nearest level, 5 / 6, 7 / 8; on a set
@@ -1182,12 +1253,89 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = lod;
                     if (fitted_rim ? (turning && fitted_blur ? fitted_blur->mirror[w] : fitted_rim->mirror[w]) : is_mirror_model(wheel_set, w)) mirror_z(wheel);
                     if (opt.clamp_rim_highlights) clamp_rim_highlights(wheel);
-                    gt3r::course::append_model(both, std::move(wheel));
+                    wheel_of[size_t(turning)][size_t(lod)] = std::move(wheel);
                 }
+            }
+            const auto upload = [&](std::unique_ptr<render::GpuModel>& to, scene::Model& m) {
+                std::erase_if(m.meshes, [](const scene::Mesh& mesh) { return mesh.primitives.empty(); });
                 bool any = false;
-                for (const scene::Mesh& mesh : both.meshes) any |= !mesh.indices.empty();
-                scale_wheel_normals(both, spec.rim_radius[axle]);
-                if (any) to_gpu(wheels_[w][size_t(turning)], std::move(both));
+                for (const scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();
+                scale_wheel_normals(m, spec.rim_radius[axle]);
+                if (any) to_gpu(to, std::move(m));
+            };
+            // The still wheel's face: the primitives whose picture the turning face set changes (the game smears the
+            // picture slot 2 binds, 0x453BB0). A fitted rim has none.
+            std::array<scene::Model, kWheelLevels> unfaced, face;
+            bool faced = false;
+            if (fitted_rim) {
+                // A fitted picture rim (Options::picture_rim): the primitives that are a shape of revolution with a picture
+                // turning with it (rim_face_picture).
+                if (opt.picture_rim)
+                for (int lod = 0; lod < kWheelLevels; ++lod) {
+                    const scene::Model& a = wheel_of[0][size_t(lod)];
+                    unfaced[size_t(lod)] = a, face[size_t(lod)] = a;
+                    float width = 0;
+                    for (size_t j = 0; j < a.meshes.size(); ++j) {
+                        std::vector<scene::Primitive> kept, faces;
+                        for (const scene::Primitive& pr : a.meshes[j].primitives) {
+                            const bool flat = rim_face_picture(a.meshes[j], pr) && size_t(pr.texture) < a.textures.size();
+                            (flat ? faces : kept).push_back(pr);
+                            if (flat) width = std::max(width, float(a.textures[size_t(pr.texture)].width));
+                        }
+                        faced |= !faces.empty();
+                        unfaced[size_t(lod)].meshes[j].primitives = std::move(kept);
+                        face[size_t(lod)].meshes[j].primitives = std::move(faces);
+                    }
+                    face_blur_lod_[w][size_t(lod)] = gt3r::race::rim_blur_lod(u32(width));
+                }
+            } else
+                for (int lod = 0; lod < kWheelLevels; ++lod) {
+                    const scene::Model& a = wheel_of[0][size_t(lod)];
+                    const scene::Model& b = wheel_of[1][size_t(lod)];
+                    unfaced[size_t(lod)] = a, face[size_t(lod)] = a;
+                    for (scene::Mesh& mesh : face[size_t(lod)].meshes) mesh.primitives.clear();
+                    if (a.meshes.size() != b.meshes.size()) continue;
+                    float width = 0;
+                    for (size_t j = 0; j < a.meshes.size(); ++j) {
+                        const std::vector<scene::Primitive>& pa = a.meshes[j].primitives;
+                        const std::vector<scene::Primitive>& pb = b.meshes[j].primitives;
+                        if (pa.size() != pb.size()) continue;
+                        std::vector<scene::Primitive> kept, faces;
+                        for (size_t k = 0; k < pa.size(); ++k) {
+                            const int ta = pa[k].texture, tb = pb[k].texture;
+                            const bool differs = ta >= 0 && tb >= 0 && size_t(ta) < a.textures.size() && size_t(tb) < b.textures.size() &&
+                                                 !(a.textures[size_t(ta)].width == b.textures[size_t(tb)].width &&
+                                                   a.textures[size_t(ta)].height == b.textures[size_t(tb)].height &&
+                                                   a.textures[size_t(ta)].rgba == b.textures[size_t(tb)].rgba);
+                            (differs ? faces : kept).push_back(pa[k]);
+                            if (differs) width = std::max(width, float(a.textures[size_t(ta)].width));
+                        }
+                        if (faces.empty()) continue;
+                        unfaced[size_t(lod)].meshes[j].primitives = std::move(kept);
+                        face[size_t(lod)].meshes[j].primitives = std::move(faces);
+                        faced = true;
+                    }
+                    face_blur_lod_[w][size_t(lod)] = gt3r::race::rim_blur_lod(u32(width));
+                }
+            for (int turning = 0; turning < 2; ++turning) {
+                scene::Model both, spun;
+                both.name = spun.name = name + "/wheel";
+                if (tire_of[size_t(turning)]) {
+                    if (faced) gt3r::course::append_model(spun, scene::Model(*tire_of[size_t(turning)]));
+                    gt3r::course::append_model(both, std::move(*tire_of[size_t(turning)]));
+                }
+                for (int lod = 0; lod < kWheelLevels; ++lod) {
+                    if (faced) gt3r::course::append_model(spun, scene::Model(unfaced[size_t(lod)]));
+                    gt3r::course::append_model(both, std::move(wheel_of[size_t(turning)][size_t(lod)]));
+                }
+                upload(wheels_[w][size_t(turning)], both);
+                if (faced) upload(wheels_unfaced_[w][size_t(turning)], spun);
+            }
+            if (faced) {
+                scene::Model faces;
+                faces.name = name + "/wheel face";
+                for (int lod = 0; lod < kWheelLevels; ++lod) gt3r::course::append_model(faces, std::move(face[size_t(lod)]));
+                upload(faces_[w], faces);
             }
         }
     }
@@ -1800,7 +1948,7 @@ size_t CarVisual::triangles(const CarState& s, int lod, int copies, float step) 
         if (lod >= kWheelLevels && far_wheel_face_) break;
         add(brakes_[w].get(), gt3_file_ ? 0 : part_lod);
         if (!wheel_drawn_[w]) continue;
-        const bool turning = wheel_turning(s.wheels[w], step);
+        const bool turning = gt3r::race::rim_spinning_image(wheel_turn(s.wheels[w], step), gt3r::race::kGt4SpinningImage);
         if (lod == 0 && showroom_wheels_[w]) add(showroom_wheels_[w].get(), 0, turning ? copies : 1);
         else add(wheels_[w][turning && wheels_[w][1] ? 1 : 0].get(), std::min(lod, kWheelLevels - 1));
     }
@@ -1883,19 +2031,31 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             add_brake_items(items, brakes_[size_t(w)].get(), glows_[size_t(w)].get(), brake_glow(s.wheels[w].brake_heat), wheel_frame(s, spec_, w), part_lod);
         }
         if (!wheels || !wheel_drawn_[size_t(w)]) continue;
-        const bool turning = wheel_turning(s.wheels[w], step);
-        const render::GpuModel* wheel = wheels_[size_t(w)][turning ? 1 : 0] ? wheels_[size_t(w)][turning ? 1 : 0].get() : wheels_[size_t(w)][0].get();
         // (The program's matrix at the wheel's callback is in the body's frame: taken into the course's around the body.)
         Mat4 m = wheel_matrix(s, spec_, w);
         if (wheel_program_[size_t(w)].m != Mat4{}.m) m = body * wheel_program_[size_t(w)] * render::inverse(body) * m;
+        // The wheel's turn this step (RaceCarParamSponsor::vf14 x the course's factor). In the main view the camera's car
+        // weighs it by exp(-20 x how far the wheel's centre moved on screen since the last frame, 0x4522D8) and smears its
+        // still face round the axle by it (blur kind 16, 0x453BB0: the mean of 16 copies turned by every sum of a subset
+        // of |turn| / 2, / 4, / 8, / 16); the tire, and the other cars' faces, show their turning pictures past 5 degrees.
+        float turn = wheel_turn(s.wheels[w], step);
+        bool smear = false;
+        if (view && view->view_proj) {
+            const float moved = gt3r::race::hub_moved_on_screen(hub_ndc_[size_t(w)], *view->view_proj, m.transform_point({0, 0, 0}));
+            if (view->focus) turn *= std::exp(-20.0f * moved * view->moved_scale), smear = faces_[size_t(w)] && wheels_unfaced_[size_t(w)][0];
+        }
+        const bool turning = gt3r::race::rim_spinning_image(turn, gt3r::race::kGt4SpinningImage);
+        const render::GpuModel* wheel = wheels_[size_t(w)][turning ? 1 : 0] ? wheels_[size_t(w)][turning ? 1 : 0].get() : wheels_[size_t(w)][0].get();
         if (const render::GpuModel* near = showroom_wheels_[size_t(w)].get(); near && lod == 0) {
-            // The showroom wheel, its turning shown by copies of it turned back over the last step's turn about its axle
+            // The showroom wheel, its turning shown by copies of it turned back over the wheel's turn above about its axle
             // (+x; the right wheels' frame turned half a turn about y, so their turn the other way).
+            // (the camera's car at any turn, as the game's smear (kind 16); the others past 5 degrees, where their turning picture shows)
+            const bool spins = view && view->view_proj && view->focus ? turn != 0 : turning;
             render::DrawItem it{near, m, 0};
-            if (turning && !to_body) to_body = render::inverse(body);
+            if (spins && !to_body) to_body = render::inverse(body);
             const gt3r::race::Occluder& cover = has_rim_cover_ ? rim_cover_ : occluder_;
-            if (turning && !rim_hidden(cover, rim_discs_[size_t(w)], *to_body * m, to_body->transform_point(eye)))
-                it.spin_turn = std::clamp(s.wheels[w].spin_rate * step * ((w & 1) ? -1.0f : 1.0f), -6.2831853f, 6.2831853f);
+            if (spins && !rim_hidden(cover, rim_discs_[size_t(w)], *to_body * m, to_body->transform_point(eye)))
+                it.spin_turn = std::clamp(turn * ((w & 1) ? -1.0f : 1.0f), -6.2831853f, 6.2831853f); // (the course's factor in it, and the camera's term on the followed car)
             // The off-screen particles' depth: the race wheel and its tyre at the level this view would draw, in place of
             // the showroom wheel (drawn as turned copies there, which that depth leaves out).
             it.offscreen_depth = 2;
@@ -1914,7 +2074,18 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             }
             continue;
         }
-        if (wheel) items.push_back({wheel, m, std::min(lod, kWheelLevels - 1)});
+        const int level = std::min(lod, kWheelLevels - 1);
+        if (smear && turn != 0) {
+            const auto& unfaced = wheels_unfaced_[size_t(w)];
+            items.push_back({unfaced[turning && unfaced[1] ? 1 : 0].get(), m, level});
+            render::DrawItem face{faces_[size_t(w)].get(), m, level};
+            face.wheel_blur = 2;
+            face.wheel_blur_lod = face_blur_lod_[size_t(w)][size_t(level)];
+            face.wheel_steps = gt3r::race::rim_blur_angles(std::fabs(turn), false);
+            items.push_back(face);
+            continue;
+        }
+        if (wheel) items.push_back({wheel, m, level});
     }
     return {body_first, body_end, own_body_, csm_body_ && csm_body_->valid() ? csm_body_.get() : nullptr};
 }
