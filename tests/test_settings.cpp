@@ -384,6 +384,16 @@ TEST(settings_resolutions) {
     CHECK_EQ(resolution_name({0.75f, "75%"}, 2400, 1080), std::string("75% (1800x810)"));
     CHECK_EQ(resolution_name({std::nullopt, "Automatic (100%)"}, 3840, 2160), std::string("Automatic (100%)"));
     CHECK_EQ(resolution_name({1.0f, "100%"}, 0, 0), std::string("100%"));
+    // The race picture the percent applies to: the window's with fill, letterboxed with 16:9 or 4:3.
+    using gt3r::platform::Aspect;
+    CHECK(race_picture_pixels(Aspect::Fill, 2400, 1080) == std::make_pair(2400, 1080));
+    CHECK(race_picture_pixels(Aspect::Wide, 2400, 1080) == std::make_pair(1920, 1080));
+    CHECK(race_picture_pixels(Aspect::Classic, 3840, 2160) == std::make_pair(2880, 2160));
+    CHECK(race_picture_pixels(Aspect::Fill, 0, 0) == std::make_pair(0, 0));
+    const auto [wide_w, wide_h] = race_picture_pixels(Aspect::Wide, 2400, 1080);
+    CHECK_EQ(resolution_name({0.75f, "75%"}, wide_w, wide_h), std::string("75% (1440x810)"));
+    const auto [classic_w, classic_h] = race_picture_pixels(Aspect::Classic, 3840, 2160);
+    CHECK_EQ(resolution_name({3.0f, "300%"}, classic_w, classic_h), std::string("300% (8640x6480)"));
 }
 
 TEST(settings_game_area) {
