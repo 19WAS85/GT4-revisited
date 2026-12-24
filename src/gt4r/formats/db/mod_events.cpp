@@ -394,9 +394,9 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             if (!cars || !cars->id(p.car)) st.warnings.push_back("prize car not found: " + p.car);
             else s.prize_cars.emplace_back(p.car, p.paint);
         }
-        if (s.prize_cars.size() > 1) {
-            st.warnings.push_back("this game gives one prize car for an event: " + s.prize_cars.front().first);
-            s.prize_cars.resize(1);
+        if (s.prize_cars.size() > def->prize_room()) {
+            st.warnings.push_back("single races of more than one race give one prize car: " + s.prize_cars.front().first);
+            s.prize_cars.resize(def->prize_room());
         }
         // Optional [entry] allowed = car1, car2, ... -> ALLOW_ENTRY row.
         u32 allow_id = 0xFFFFFFFFu;

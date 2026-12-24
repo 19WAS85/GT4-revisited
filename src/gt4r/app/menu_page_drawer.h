@@ -24,6 +24,7 @@
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/picture_place.h"
 #include "gt4r/menu/pointer.h"
+#include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/text_layout.h"
 #include "gt4r/menu/transform.h"
@@ -964,7 +965,8 @@ private:
     void widget(const LiveWidget& live, const Rect& parent, float opacity, const Rect& clip, int parent_state, bool on_plate = false) {
         const Widget& w = live.data;
         const int state = menu::drawn_state(live, parent_state) | forced_;
-        if (w.has("visible") && w.number("visible") == 0) return;
+        // (The present page hides its car face while its roulette runs in the face's place.)
+        if (w.has("visible") && w.number("visible") == 0 && !(w.type == "CarFace" && menu::prize_roulette_of(live))) return;
         if (!menu::state_shows(state, int(w.number("visible_condition")), int(w.number("visible_compare")))) return;
         Rect at = parent;
         if (const std::optional<Rect> g = w.rect("geometry")) at = {parent.x + g->x, parent.y + g->y, g->w, g->h};

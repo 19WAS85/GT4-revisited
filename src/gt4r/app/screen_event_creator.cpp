@@ -650,24 +650,36 @@ private:
             r.action("Points", points_summary(), "the points each place scores", [this] { open(Page::Points); });
         }
         const std::string won = ed_.championship ? "winning the championship" : ed_.races.size() == 1 ? "winning the race" : "winning every race";
-        PageRow& car = r.action("Prize car", ed_.prize_cars.empty() ? std::string("None") : cars_->name(ed_.prize_cars.front().car),
-                                "choose a car, given once for " + won, [this] {
-                                    go_ = [this] {
-                                        CarPickerOptions o;
-                                        o.title = "EVENT CREATOR: THE PRIZE CAR";
-                                        if (!ed_.prize_cars.empty()) o.now = {ed_.prize_cars.front().car, std::max(0, ed_.prize_cars.front().paint)};
-                                        app_.push(make_car_picker(app_, cars_, o, [this](const PickedCar& c) {
-                                            ed_.prize_cars = {{c.label, c.paint}}, dirty_ = true;
-                                        }));
-                                    };
-                                });
-        if (!ed_.prize_cars.empty()) {
-            car.other = [this] { ed_.prize_cars.clear(), dirty_ = true; }, car.other_hint = "none";
-            ModEventPrize& pc = ed_.prize_cars.front();
+        // Two to four cars go to the roulette (menu/prize_roulette.h), which draws one at every win; single races of more than
+        // one race give one car.
+        const size_t room = ed_.prize_room();
+        auto choose = [this](size_t at) {
+            go_ = [this, at] {
+                CarPickerOptions o;
+                o.title = "EVENT CREATOR: THE PRIZE CAR";
+                if (at < ed_.prize_cars.size()) o.now = {ed_.prize_cars[at].car, std::max(0, ed_.prize_cars[at].paint)};
+                app_.push(make_car_picker(app_, cars_, o, [this, at](const PickedCar& c) {
+                    if (at < ed_.prize_cars.size()) ed_.prize_cars[at] = {c.label, c.paint};
+                    else ed_.prize_cars.push_back({c.label, c.paint});
+                    dirty_ = true;
+                }));
+            };
+        };
+        const bool several = ed_.prize_cars.size() > 1 && room > 1;
+        for (size_t i = 0; i < std::min(ed_.prize_cars.size(), room); ++i) {
+            PageRow& car = r.action(i == 0 ? "Prize car" : "or", cars_->name(ed_.prize_cars[i].car),
+                                    several ? "choose a car; the roulette picks one for " + won + ", every time" : "choose a car, given for " + won,
+                                    [choose, i] { choose(i); });
+            car.other = [this, i] { ed_.prize_cars.erase(ed_.prize_cars.begin() + s64(i)), dirty_ = true; }, car.other_hint = several ? "take it out" : "none";
             std::vector<std::string> pn = {"Random"};
-            for (const CarCatalog::Paint& pt : cars_->paints(pc.car)) pn.push_back(pt.name);
-            r.choice("Its color", pn, size_t(std::clamp(pc.paint + 1, 0, int(pn.size()) - 1)), [this, &pc](size_t k) { pc.paint = int(k) - 1, dirty_ = true; });
+            for (const CarCatalog::Paint& pt : cars_->paints(ed_.prize_cars[i].car)) pn.push_back(pt.name);
+            r.choice("Its color", pn, size_t(std::clamp(ed_.prize_cars[i].paint + 1, 0, int(pn.size()) - 1)),
+                     [this, i](size_t k) { ed_.prize_cars[i].paint = int(k) - 1, dirty_ = true; });
         }
+        if (ed_.prize_cars.empty()) r.action("Prize car", "None", "choose a car, given for " + won, [choose] { choose(0); });
+        else if (ed_.prize_cars.size() < room)
+            r.action("", "Add a car for the roulette", "with two to four cars the roulette picks one for " + won + ", every time",
+                     [choose, at = ed_.prize_cars.size()] { choose(at); });
         r.heading("");
         put_back_row(r);
     }
@@ -809,7 +821,9 @@ private:
                 for (const ModEventRace& r : d.races) races += (races.empty() ? "" : ", ") + course_name(r.course);
                 line(races, colors::kDim);
                 line("1st: " + money(d.prizes[0]), colors::kDim);
-                if (!d.prize_cars.empty()) line("Prize car: " + cars_->name(d.prize_cars.front().car), colors::kDim);
+                std::string prizes;
+                for (size_t i = 0; i < std::min(d.prize_cars.size(), d.prize_room()); ++i) prizes += (i ? " or " : "") + cars_->name(d.prize_cars[i].car);
+                if (!prizes.empty()) line("Prize car: " + prizes, colors::kDim);
             } else {
                 line("Make your own Gran Turismo mode events: the courses, the laps and the cars you race, single races or a "
                      "championship, the prize money and a prize car. Gran Turismo mode lists them in the hall you choose.", colors::kDim);
@@ -847,7 +861,11 @@ private:
                  "car with the tune shops' parts you choose, the rest its own.", colors::kDim);
         } else if (p.kind == Page::Prizes) {
             line("Up to " + money(max_prize_) + " a place, what this disc's races pay.", colors::kDim);
-            line("The prize car is given once, the first time the event is won.", colors::kDim);
+            line(ed_.prize_cars.size() > 1 && ed_.prize_room() > 1
+                     ? "The roulette picks one of the prize cars every time the event is won; a car listed twice comes up twice as often."
+                 : ed_.championship ? "The prize car is given every time the championship is won."
+                                    : "The prize car is given once, the first time the event is won.",
+                 colors::kDim);
         } else if (p.kind == Page::Points) {
             line("The points each place scores in a round of the championship.", colors::kDim);
         } else if (p.kind == Page::Rules || p.kind == Page::Allowed) {
@@ -939,6 +957,8 @@ private:
             };
             return !named(ed_.field) && std::none_of(ed_.races.begin(), ed_.races.end(), [&](const ModEventRace& r) { return named(r.opponents); });
         });
+        // Single races of more than one race give one car: the prize page shows only the first, and only it is kept.
+        if (ed_.prize_cars.size() > ed_.prize_room()) ed_.prize_cars.resize(ed_.prize_room());
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
         const std::string text = gt3r::data::format_mod_event(ed_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))

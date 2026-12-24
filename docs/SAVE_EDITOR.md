@@ -64,7 +64,9 @@ weight follow (0x434FD0). The names are the menus' texts. The lists are the scri
   first; else every race first on the map or in its last result, and one of them new. The editor sets just that (the results' last
   or shown halves) and the game gives the car at its next start of Gran Turismo mode; *Receive* does what its page does: the car in
   the list's paint (or any), the diary's day, Arcade, the prize cars' count. The Gran Turismo World Championship's car comes with the
-  ending: it is left for the game to give.
+  ending: it is left for the game to give. The mods' events are not on these pages: their records are kept beside the save
+  (`GameState::mod_race_units`), not in its races' units, so the editor neither shows them nor counts, sets or gives their prize
+  cars. Only the present page gives those.
 - **The B-spec driver's book**: a class of cars' column of the three tables set to the share of what the figures count (1,024,
   1,024, 256). The courses: each course whose attribute text's second character is not 0 (58 of them, whose 8 marks of 255 are the
   program's own most 0xE718 in each of the two sums) gets a record and its marks, and the two sums are the marks'.

@@ -381,9 +381,13 @@ why one is not in the game, and what of its file this game does otherwise.
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
-  entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
-  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars). It may be a
-  mod car of another mod, one sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
+  entry fee, as for the game's own events. `prize_cars`: one to four cars, each `label` or `label:paint`
+  (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
+  on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
+  own events don't have: it stops on one of them, the car you get, on every win of the championship or of an event of one
+  race (a car named twice comes up twice as often). With Spec II's prize car randomizer on there is no roulette: that draw
+  gives the car, from all of the game's, as for its own events. Single races of more than one race give one car, the first. They may be
+  mod cars of another mod, ones sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
   (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`. This game's own
   limits, which the event's page checks as it checks the game's events: `tires` (`any`, `standard`, `sports` for standard
@@ -417,7 +421,7 @@ results and prize cars given are saved with the game, in a file beside the save 
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
 race's room for opponents (none, or at most five). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
-power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
 made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
