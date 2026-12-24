@@ -18,6 +18,7 @@
 #include "gt4r/sim/equipment.h"
 
 #include "base/file.h"
+#include "formats/png_writer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -967,6 +968,38 @@ TEST(mod_car_default_wheel) {
     CHECK(race::mod_car_wheel(sdb, "impreza_wrx_sti_00", "bbs_001w") == "bbs_001w");
     db::SpecDb no_default = open_db(*disc, write_car("wheel_plain.ini", kCar));
     CHECK(race::mod_car_wheel(no_default, "gt4r_test_coupe_26").empty());
+}
+
+// [model] tire / tire_blur: the tires' pictures (PNG) read for the body, the turning one the still one when left out; a picture
+// that cannot be read leaves the body car's tires.
+TEST(mod_car_tire_picture) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_mod_cars";
+    std::filesystem::create_directories(dir / "models");
+    const auto png = [](u32 w, u32 h, u32 rgba) { return gt3r::encode_png(w, h, std::vector<u32>(size_t(w) * h, rgba)); };
+    gt3r::write_host_file((dir / "models" / "tire_still.png").string(), png(128, 64, 0xFF00FFFFu));
+    gt3r::write_host_file((dir / "models" / "tire_turning.png").string(), png(64, 32, 0xFF0000FFu));
+    gt3r::write_host_file((dir / "models" / "tire_huge.png").string(), png(4096, 8, 0xFF000000u));
+    const auto body = [&](const std::string& file, const std::string& keys) {
+        db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
+        CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
+        return race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+    };
+    {
+        const std::optional<race::ModCarBody> b = body("tire_both.ini", "tire = models/tire_still.png\ntire_blur = models/tire_turning.png\n");
+        CHECK(b && b->tire[0] && b->tire[1] && !b->glb);
+        CHECK(b && b->tire[0]->width == 128 && b->tire[0]->height == 64 && b->tire[1]->width == 64);
+    }
+    {
+        const std::optional<race::ModCarBody> b = body("tire_still.ini", "tire = models/tire_still.png\n");
+        CHECK(b && b->tire[0] && b->tire[1] && b->tire[1]->width == 128); // (turning: the still one)
+    }
+    for (const char* keys : {"tire = models/no_such_tire.png\n", "tire = models/tire_huge.png\n", "tire = ../tire_still.png\n", "tire_blur = models/tire_turning.png\n"}) {
+        const std::optional<race::ModCarBody> b = body("tire_bad.ini", keys);
+        CHECK(!b || !b->tire[0]); // (the body car's tires)
+    }
+    CHECK(race::tire_picture(png(2048, 2048, 0)).width == 2048);
 }
 
 TEST(mod_car_upgrades_and_body_mounts) {

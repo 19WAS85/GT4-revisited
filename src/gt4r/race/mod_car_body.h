@@ -7,6 +7,7 @@
 #include "gt4r/base/types.h"
 #include "formats/model/car_model.h"
 #include "formats/model/gltf.h"
+#include "scene/model.h"
 
 #include <array>
 #include "race/car_lamp_list.h"
@@ -41,6 +42,10 @@ struct ModCarBody {
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame
     std::vector<gt3r::GlbMaterialSettings> materials; // [material.<name>]: its materials' lighting and reflections
+    // [model] tire / tire_blur: the tires' pictures, still [0] and turning [1], in place of the body car's (null: the body
+    // car's), and their files.
+    std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> tire;
+    std::array<std::string, 2> tire_path;
     // What tells two bodies apart (the race keeps one model of each).
     std::string key() const;
 };
@@ -48,6 +53,11 @@ struct ModCarBody {
 // A mod car's default rim ([model] wheel), unless a menu, entry or saved equipment fits another.
 // Empty for a disc car or a mod with no default: the body car's own rims.
 std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::string& fitted = {});
+
+// The largest tire picture a mod car may give (each side).
+constexpr u32 kMaxTirePicture = 2048;
+// A tire picture from a PNG file's bytes; throws FormatError when it is no PNG or larger than kMaxTirePicture.
+gt3r::scene::Texture tire_picture(ByteSpan png);
 
 // A mod car's body for the menus' model (`menu`) or a race's at a time of day (0 day, 1 evening, 2 night), in paint `paint`
 // (the menus' number); none for a disc car or a mod car drawn as its body car is. Reads the .glb.

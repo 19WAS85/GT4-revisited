@@ -151,8 +151,13 @@ std::string ModCarDef::model_path(bool menu, int time_of_day) const {
     if (menu) order = {&model_menu, &model_file, &model_race, &model_time[0], &model_time[1], &model_time[2]};
     else order = {&model_time[size_t(t)], &model_race, &model_file, &model_time[0], &model_time[1], &model_time[2], &model_menu};
     for (const std::string* p : order)
-        if (!p->empty()) return (*p)[0] == '/' || p->find("..") != std::string::npos ? std::string() : folder() + *p; // (inside the mod)
+        if (!p->empty()) return file_path(*p);
     return {};
+}
+
+std::string ModCarDef::file_path(const std::string& relative) const {
+    if (relative.empty() || relative[0] == '/' || relative.find("..") != std::string::npos) return {}; // (inside the mod)
+    return folder() + relative;
 }
 
 std::optional<ModCarDef::TireSize> parse_tire_size(std::string_view s) {
@@ -345,6 +350,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "eve") d.model_time[1] = v;
                 else if (key == "night") d.model_time[2] = v;
                 else if (key == "wheel") d.wheel = v;
+                else if (key == "tire") d.tire = v;
+                else if (key == "tire_blur") d.tire_blur = v;
                 else if (key == "lower_mm") {
                     if (const auto n = num()) d.model_lower_mm = float(*n);
                 } else if (key == "exhaust") {

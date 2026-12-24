@@ -81,6 +81,9 @@ struct ModCarDef {
     std::string model_file, model_menu, model_race;
     std::array<std::string, 3> model_time; // day, eve, night
     std::string wheel;
+    // [model] tire / tire_blur: the tires' pictures (PNG, relative to the mod folder) in place of the body car's, still and
+    // turning (the turning one: the still one when left out).
+    std::string tire, tire_blur;
     float model_lower_mm = 0;
     struct ExhaustSpec {
         std::array<float, 3> pos{0, 0, 0};  // glTF frame (m, origin on ground, front +z)
@@ -100,6 +103,8 @@ struct ModCarDef {
     std::string folder() const;
     // The body of its own for the menus (`menu`) or a race at a time of day (0 day, 1 evening, 2 night): its host path, "" none.
     std::string model_path(bool menu, int time_of_day) const;
+    // A file the car names (relative to the mod folder): its host path, "" for none or one outside the mod.
+    std::string file_path(const std::string& relative) const;
 
     // [dealer]
     std::string description, picture, thumb, logo;

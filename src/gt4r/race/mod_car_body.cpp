@@ -5,10 +5,13 @@
 #include "gt4r/race/car_spec.h"
 
 #include "base/file.h"
+#include "formats/png_reader.h"
 #include "base/log.h"
 
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <mutex>
 #include <type_traits>
 
 namespace gt4r::race {
@@ -77,6 +80,8 @@ std::string ModCarBody::key() const {
         std::snprintf(t, sizeof t, "|wg %.4g %.4g %.4g %.4g", double(wing->pos[0]), double(wing->pos[1]), double(wing->pos[2]), double(wing->width));
         k += t;
     }
+    for (size_t i = 0; i < 2; ++i)
+        if (tire[i]) k += "|t" + std::to_string(i) + tire_path[i];
     if (donor_fit) {
         char t[64];
         std::snprintf(t, sizeof t, "|df %.0f %.0f %.0f %.0f", double(donor_fit->to_length), double(donor_fit->to_wheelbase), double(donor_fit->to_width), double(donor_fit->to_height));
@@ -91,10 +96,44 @@ std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::s
     return def ? def->wheel : std::string();
 }
 
+gt3r::scene::Texture tire_picture(ByteSpan png) {
+    const std::optional<std::pair<u32, u32>> size = gt3r::png_size(png);
+    if (!size) throw FormatError("not a PNG");
+    if (size->first > kMaxTirePicture || size->second > kMaxTirePicture)
+        throw FormatError("larger than " + std::to_string(kMaxTirePicture) + " x " + std::to_string(kMaxTirePicture));
+    gt3r::PngImage img = gt3r::decode_png(png, kMaxTirePicture);
+    gt3r::scene::Texture t;
+    t.name = "tire_mod";
+    t.width = img.width, t.height = img.height;
+    t.rgba = std::move(img.rgba);
+    return t;
+}
+
 std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label, bool menu, int time_of_day, int paint) {
     const db::ModCarDef* d = db.mod_cars().def(label);
     if (!d) return std::nullopt;
     ModCarBody out;
+    // The tires' pictures, read once per file (the menus and every race ask again).
+    {
+        static std::mutex mutex;
+        static std::map<std::string, std::shared_ptr<const gt3r::scene::Texture>> read; // by host path (null: not readable)
+        const std::string still = d->file_path(d->tire), turning = d->tire_blur.empty() ? still : d->file_path(d->tire_blur);
+        for (size_t i = 0; i < 2; ++i) {
+            const std::string& path = i ? turning : still;
+            if (path.empty()) continue;
+            std::lock_guard<std::mutex> lock(mutex);
+            auto [it, fresh] = read.try_emplace(path);
+            if (fresh) try {
+                    const std::optional<Bytes> f = gt3r::read_host_file(path);
+                    if (!f) throw FormatError("cannot read it");
+                    it->second = std::make_shared<const gt3r::scene::Texture>(tire_picture(*f));
+                } catch (const std::exception& e) {
+                    LOG_WARN("Mod car %s: [model] %s %s: %s; the body car's tires are drawn", label.c_str(), i ? "tire_blur" : "tire", path.c_str(), e.what());
+                }
+            out.tire[i] = it->second, out.tire_path[i] = path;
+        }
+        if (!out.tire[0]) out.tire[1].reset(); // (a turning picture alone is not worn)
+    }
     if (const std::string path = d->model_path(menu, time_of_day); !path.empty()) {
         if (std::optional<Bytes> f = gt3r::read_host_file(path)) {
             out.glb = std::make_shared<const Bytes>(std::move(*f));
@@ -127,7 +166,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit) return std::nullopt;
+    if (!out.glb && !out.fit && !out.tire[0]) return std::nullopt;
     return out;
 }
 

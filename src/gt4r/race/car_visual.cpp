@@ -244,6 +244,85 @@ void reshape_tire(scene::Model& tire, float width, float rim_radius, float tire_
         }
 }
 
+// A mod car's tire picture ([model] tire, mod_car_body.h) on a tire built from the car file's tire set: each of the set's
+// pictures replaced by it, sampled as the set's (repeating round the tire, clamped across, the set's filtering).
+//
+// The picture is laid out as Gran Turismo 3 Revisited's (its MODDING.md, "The tires' picture"), whatever the set's own
+// UVs: down the picture, the tread from its inner edge (the top row) to its outer edge (the middle row), the shoulder over
+// the next eighth, the sidewall over the bottom three eighths down to the rim (the bottom row); the inner side the same
+// rows as the outer. Across it, round the tire, the set's own U (as many times round as the car file's picture).
+// Each triangle gets vertices of its own, its rows from its place: the tread's (on the tread's cylinder) or a side's;
+// each level of detail measured on its own.
+void lay_out_tire_rows(scene::Model& tire, int lod) {
+    float r_out = 0, r_in = 1e9f, x0 = 1e9f, x1 = -1e9f;
+    for (const scene::Mesh& mesh : tire.meshes)
+        if (mesh.lod == lod)
+            for (const scene::Vertex& v : mesh.vertices) {
+                const float r = std::hypot(v.pos[1], v.pos[2]);
+                r_out = std::max(r_out, r), r_in = std::min(r_in, r), x0 = std::min(x0, v.pos[0]), x1 = std::max(x1, v.pos[0]);
+            }
+    if (r_out <= r_in || x1 <= x0) return;
+    const float eps = 0.01f * (r_out - r_in);
+    // The tread: the cylinder at the outer radius, from xt0 (on the outer face's side, x0) to xt1. Each side's face: its top
+    // (the highest point within 3 % of the width of it).
+    float xt0 = 1e9f, xt1 = -1e9f, top[2] = {r_in, r_in};
+    const float near_face = 0.03f * (x1 - x0);
+    for (const scene::Mesh& mesh : tire.meshes)
+        if (mesh.lod == lod)
+            for (const scene::Vertex& v : mesh.vertices) {
+                const float r = std::hypot(v.pos[1], v.pos[2]);
+                if (r >= r_out - eps) xt0 = std::min(xt0, v.pos[0]), xt1 = std::max(xt1, v.pos[0]);
+                if (v.pos[0] - x0 <= near_face) top[0] = std::max(top[0], r);
+                if (x1 - v.pos[0] <= near_face) top[1] = std::max(top[1], r);
+            }
+    if (xt1 <= xt0) return;
+    const float middle = 0.5f * (xt0 + xt1);
+    // A side's row: along the profile from the tread's edge, over the shoulder to the face's top, then down the face to the rim.
+    const auto side_row = [&](const scene::Vertex& v, int side) {
+        const float r = std::hypot(v.pos[1], v.pos[2]);
+        const float d = side ? x1 - v.pos[0] : v.pos[0] - x0, edge = side ? x1 - xt1 : xt0 - x0; // (from the face)
+        const float shoulder = std::max(1e-4f, edge + (r_out - top[side])), whole = std::max(shoulder + 1e-4f, edge + (r_out - r_in));
+        const float l = std::max(0.0f, (edge - d) + (r_out - r));
+        return l <= shoulder ? 0.5f + 0.125f * l / shoulder : std::min(1.0f, 0.625f + 0.375f * (l - shoulder) / (whole - shoulder));
+    };
+    for (scene::Mesh& mesh : tire.meshes) {
+        if (mesh.lod != lod) continue;
+        std::vector<scene::Vertex> vertices;
+        std::vector<u32> indices;
+        vertices.reserve(mesh.indices.size()), indices.reserve(mesh.indices.size());
+        for (scene::Primitive& p : mesh.primitives) {
+            const u32 first = u32(indices.size());
+            for (u32 k = p.first_index; k + 2 < p.first_index + p.index_count && k + 2 < mesh.indices.size(); k += 3) {
+                const scene::Vertex* t[3] = {&mesh.vertices[mesh.indices[k]], &mesh.vertices[mesh.indices[k + 1]], &mesh.vertices[mesh.indices[k + 2]]};
+                float cr = 0, cx = 0;
+                for (const scene::Vertex* v : t) cr += std::hypot(v->pos[1], v->pos[2]) / 3, cx += v->pos[0] / 3;
+                const bool tread = cr >= r_out - eps;
+                for (const scene::Vertex* v : t) {
+                    scene::Vertex o = *v;
+                    o.uv[1] = tread ? std::clamp(0.5f * (xt1 - o.pos[0]) / (xt1 - xt0), 0.0f, 0.5f) : side_row(o, cx < middle ? 0 : 1);
+                    indices.push_back(u32(vertices.size()));
+                    vertices.push_back(o);
+                }
+            }
+            p.first_index = first, p.index_count = u32(indices.size()) - first;
+        }
+        mesh.vertices = std::move(vertices), mesh.indices = std::move(indices);
+    }
+}
+
+void wear_tire_picture(scene::Model& tire, const scene::Texture* picture) {
+    if (!picture) return;
+    std::set<int> lods;
+    for (const scene::Mesh& mesh : tire.meshes) lods.insert(mesh.lod);
+    for (const int lod : lods) lay_out_tire_rows(tire, lod);
+    for (scene::Texture& t : tire.textures) {
+        t.name = picture->name;
+        t.width = picture->width, t.height = picture->height;
+        t.rgba = picture->rgba;
+        t.livery_cover.reset();
+    }
+}
+
 // A model put together from several decodes of a set (its levels of detail, its lit and unlit lamps) holds the set's
 // pictures once for each: the pictures its shapes use, each kept once.
 void share_textures(scene::Model& m) {
@@ -1162,6 +1241,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     // The turning tire is the set's second list of pictures.
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
+                    if (mod) wear_tire_picture(tire, mod->tire[size_t(turning)] ? mod->tire[size_t(turning)].get() : mod->tire[0].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     gt3r::course::append_model(both, std::move(tire));
                 }
@@ -1225,6 +1305,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     ts.resolve_callbacks = true;
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
+                    if (mod) wear_tire_picture(tire, mod->tire[0].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
                 {
