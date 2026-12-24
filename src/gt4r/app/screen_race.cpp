@@ -5882,6 +5882,7 @@ public:
             return;
         }
         if (!playing()) feedback_.stop(app.input(), 0);
+        else app.note_driving(); // (mouse steering: the arrow kept in view and in the window)
         if (online_) {
             online_->frame(dt);
             online_ui_.frame(*online_, dt);

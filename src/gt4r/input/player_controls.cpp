@@ -343,6 +343,12 @@ RaceInput read_player(const gt3r::InputManager& input, int player, const WheelSe
     }
     if (console_layout(input, player)) {
         GamePort port = pad_port(menu, race);
+        // Mouse steering's pedals (ours): the race pad has them (the engine merges the mouse into it alone), the port's
+        // buttons are the menu pad's.
+        if (input.mouse_steering(player) == gt3r::InputManager::MouseSteering::Pedals) {
+            if (race.down(PadButton::Cross)) press_keys(port, config, Device::DualShock2, ButtonAction::Accel);
+            if (race.down(PadButton::Square)) press_keys(port, config, Device::DualShock2, ButtonAction::Brake);
+        }
         if (nitrous) press_keys(port, config, Device::DualShock2, ButtonAction::Special);
         return finish(read_port(port, config, mode));
     }
