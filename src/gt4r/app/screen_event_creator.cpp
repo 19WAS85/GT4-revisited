@@ -957,6 +957,8 @@ private:
             };
             return !named(ed_.field) && std::none_of(ed_.races.begin(), ed_.races.end(), [&](const ModEventRace& r) { return named(r.opponents); });
         });
+        // Single races of more than one race give one car: the prize page shows only the first, and only it is kept.
+        if (ed_.prize_cars.size() > ed_.prize_room()) ed_.prize_cars.resize(ed_.prize_room());
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
         const std::string text = gt3r::data::format_mod_event(ed_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))

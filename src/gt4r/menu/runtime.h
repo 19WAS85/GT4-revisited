@@ -308,6 +308,12 @@ public:
     // The streams the scripts start wait while `token` lives (the last one asked for is kept); release_stream() starts it.
     void hold_streams(const std::shared_ptr<void>& token) { stream_hold_ = token, held_stream_.reset(); }
     void release_stream();
+    // True while `token` is the one holding the streams (a later hold_streams or release_stream takes its place).
+    bool streams_held_by(const std::shared_ptr<void>& token) const { return token && stream_hold_.lock() == token; }
+    bool streams_held() const { return !stream_hold_.expired(); }
+    bool sync_held() const { return bool(sync_hold_); } // a hold_next_sync no sync has taken yet
+    // Lets go of both: a hold_next_sync no sync has taken, and the streams (the held one starts).
+    void end_holds() { sync_hold_ = {}, release_stream(); }
     // Hold each page by value. A caller can pass an entry of open_pages(), which a callback, a
     // replacement or the close itself can erase.
     // then: called once the page's onInitialize has returned (a page opened after it runs its own then).

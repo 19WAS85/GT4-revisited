@@ -14,6 +14,7 @@
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
 #include "gt4r/menu/prize_roulette.h"
+#include "gt4r/menu/runtime.h"
 #include "gt4r/sim/ai/grid.h"
 
 #include <algorithm>
@@ -523,6 +524,9 @@ TEST(disc_mod_event_prize_roulette) {
         menu::GameState& g = m.f->rt->game();
         std::map<std::string, int> got;
         int given = 0;
+        // What a get_car stopped before its end leaves (its sync and its music held): the next one lets go of it.
+        const std::shared_ptr<void> stale = std::make_shared<int>(0);
+        m.f->rt->hold_streams(stale), m.f->rt->hold_next_sync([] { return false; });
         for (int i = 0; i < times; ++i) {
             const size_t before = g.garage.size();
             u32& w = g.mod_race_units.emplace(championship ? item : race, 0xFFF0u).first->second;
@@ -544,6 +548,10 @@ TEST(disc_mod_event_prize_roulette) {
             CHECK(car != cars[0] || g.garage.back().paint == 0);
             // The page shows the car it gives.
             CHECK(vm.attribute(vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace"), "car_code").to_string() == car);
+            // get_car over (here without its waits): nothing of the roulette is left on the face, the next sync or the music.
+            const auto face = vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace").as<menu::LiveWidget>();
+            CHECK(face && !menu::prize_roulette_of(*face));
+            CHECK(!m.f->rt->sync_held() && !m.f->rt->streams_held());
             ++got[car], ++given;
             // Nothing more until the next win.
             const Value none = vm.call(vm.lookup("GTmodeProject::PresentRoot::makeEntitledPresentListByProject"), {});

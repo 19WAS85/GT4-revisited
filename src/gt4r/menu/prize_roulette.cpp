@@ -150,33 +150,50 @@ void add_prize_roulette(GameNatives& n, Runtime& rt) {
     });
 
     // CarPane::get_car(context, kind, event, type, car, paint): its first wait, with the page empty but for its background, lasts
-    // until the roulette is over; the car it then shows and gives is the one drawn.
+    // until the roulette is over; the car it then shows and gives is the one drawn. Once get_car is over nothing of the roulette
+    // is left: the next sync is not held, the music plays, and the face draws as it does for any other car. A get_car stopped
+    // before its end leaves that to the next one.
     wrap("GTmodeProject::PresentRoot::CarPane", "get_car", [g, r](const Value& was) {
         return [g, r, was](script::Vm& vm, const Value&, script::Args a) {
             std::vector<Value> args(a.begin(), a.end());
+            const std::shared_ptr<LiveWidget> face = vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace").as<LiveWidget>();
+            const std::weak_ptr<LiveWidget> weak = face;
+            const auto settle = [r, weak] {
+                r->end_holds();
+                if (const auto w = weak.lock()) end_prize_roulette(*w);
+            };
+            settle();
             const db::ModEventSeries* s = args.size() > 5 && args[1].to_string() == "win" && !cars_randomized(vm) ? roulette_series(*g, args[2].to_string()) : nullptr;
             if (s) {
                 const std::shared_ptr<PrizeRoulette> roulette = draw(*g, *r, *s);
                 const PrizeRoulette::Car& won = roulette->cars[size_t(roulette->won)];
                 args[4] = Value::string(won.car), args[5] = Value::string(std::to_string(won.paint + 1));
                 r->note("prize roulette: " + won.car + ", " + std::to_string(roulette->won + 1) + " of " + std::to_string(roulette->cars.size()));
-                if (const auto face = vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace").as<LiveWidget>()) {
+                if (face) {
                     face->extras[kExtra] = std::make_shared<script::Variable>(object_value(roulette));
-                    std::weak_ptr<LiveWidget> weak = face;
                     // Its music waits for its cars.
                     std::shared_ptr<void> quiet = std::make_shared<int>(0);
                     r->hold_streams(quiet);
                     r->hold_next_sync([r, roulette, weak, quiet, last = r->frame(), start = r->frame()]() mutable {
-                        if (quiet && (roulette->ready || roulette->over)) r->release_stream(), quiet.reset();
+                        // (Only its own hold of the music: a later roulette's is its own.)
+                        const auto unquiet = [&] {
+                            if (quiet && r->streams_held_by(quiet)) r->release_stream();
+                            quiet.reset();
+                        };
+                        if (quiet && (roulette->ready || roulette->over)) unquiet();
+                        // (Its page gone: nothing to wait for.)
+                        if (weak.expired()) return unquiet(), true;
                         for (; last < r->frame(); ++last)
                             if (roulette->drawn) roulette->step();
                         // (No drawer in the first second: nobody sees it.)
                         if (!roulette->over && (roulette->drawn || r->frame() - start < 60)) return false;
-                        if (quiet) r->release_stream(), quiet.reset();
+                        unquiet();
                         // (Drawn, it stays until the script shows its car: the drawer hands it over then.)
                         if (const auto w = weak.lock(); w && !roulette->pose) w->extras.erase(kExtra);
                         return true;
                     });
+                    vm.then_call(was, std::move(args), [settle](script::Vm&, const Value& v) { return settle(), v; });
+                    return Value{};
                 }
             }
             vm.then_call(was, std::move(args));
