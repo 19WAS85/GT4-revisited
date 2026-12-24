@@ -26,6 +26,16 @@ Please do not send these reports to TheAdmiester or the Spec II maintainers.
 Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II data under
 `spec-ii/` in your save folder so the two games have separate saves, options, replays and photos.
 
+Press Start on the Gran Turismo Mode map to open *Spec II Settings*. In *Online battle*, each
+player keeps their own camera views, *Loose Chase Camera* setting, gauge mode and transmission volume.
+The lobby also reads the saved settings for oversteer ASM, understeer ASM and traction control.
+
+Choose *Driving assists* under *Your car* to set each assist separately. *Default* follows Spec II.
+If Spec II leaves an assist to the car, an existing online *Off* setting still applies. Choose *Car setup*
+to use the car's own level, *On* for level 1 or *Off* to disable it. The lobby remembers these choices
+for Spec II online races and leaves your garage car and save alone. You can use these assists in a
+*Stock settings only* lobby. Other tuning changes still count.
+
 ## Starting
 
 1. Start `gt4r` and choose *Open disc image* (Enter or Cross). Select a Gran Turismo 4 or Gran Turismo 4
@@ -750,7 +760,8 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    rules allow; Left and Right step through them. Then its color, its tires, *Car setup* (its settings, for online races
    only: your garage car is not changed), the transmission and the aids. Tires and settings are kept for each car. A car the
    rules do not allow is marked with the reason, and you cannot ready up with it. On a dirt or snow course every car races on
-   dirt or snow tires.
+   dirt or snow tires. On [Spec II](#gran-turismo-4-spec-ii), *Driving assists* lets you adjust the two ASM
+   settings separately and choose how each assist follows your save.
 6. Each guest readies up; the host's *Start race* begins once everyone is ready and every car races on every copy (a car
    another copy's disc builds differently is named). *Remove a player* is the host's. When a player races a mod car you do not
    have, the game asks before it downloads it; say no and another car stands in for it. A livery you do not have is asked
@@ -787,6 +798,10 @@ drive = 0                ; 0 any; 1 .. one drivetrain alone
 aspiration = 0           ; 0 any; 1 .. one aspiration alone
 allowed_tires = 8191     ; the tire kinds allowed, bit k for kind k (8191: all thirteen)
 car = ...                ; your car, its paint, gearbox (at | mt), asm, tcs
+; Spec II only. Omit a key to follow the save. Each accepts car (use Car setup), 0 (off) or 1 (level 1).
+; spec_ii_asm_oversteer = car
+; spec_ii_asm_understeer = car
+; spec_ii_tcs = car
 car_page_filter = allowed ; allowed | all: the cars the car page lists
 liveries = ask           ; show (download) | ask | off: other players' liveries
 

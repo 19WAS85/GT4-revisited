@@ -136,6 +136,13 @@ TEST(disc_net_online_lobby_garage_car) {
     CHECK(net::limits_problem(cars.builder, c, limits).empty());
     limits.garage_cars = false, limits.stock_settings = true;
     CHECK(net::limits_problem(cars.builder, c, limits).empty());
+    if (!cars.program.spec_ii()) {
+        net::CarChoice same = c;
+        cars.builder.put_on_assists(same, {net::Assist::Off, net::Assist::Off, net::Assist::Off});
+        CHECK(same == c);
+        same.equipment.set_b(sim::Equipment::TcscIndex, c.equipment.b(sim::Equipment::TcscIndex) ? 0 : 1);
+        CHECK(cars.builder.facts(same).settings_changed);
+    }
     sim::Equipment stock;
     CHECK(sim::stock_car(cars.db, cars.program, c.label, stock));
     for (const sim::FittingPart& p : sim::fitting_parts([&](const std::string& path) -> std::optional<Bytes> {
@@ -149,6 +156,69 @@ TEST(disc_net_online_lobby_garage_car) {
             break;
         }
     std::filesystem::remove_all(dir);
+}
+
+TEST(disc_net_online_lobby_spec_ii_assists) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    Builder cars(*disc);
+    using A = net::Assist;
+    using E = sim::Equipment;
+    net::LobbyLimits limits;
+    limits.garage_cars = false, limits.stock_settings = true;
+    auto problem = [&](net::CarChoice& c) {
+        c.digest = cars.builder.digest(c);
+        return net::limits_problem(cars.builder, c, limits);
+    };
+    net::CarChoice disc_car;
+    disc_car.label = "nsx_r_02", disc_car.paint = 2;
+    CHECK(cars.builder.put_on_tires(disc_car, 4));
+    const auto stock = cars.builder.raced(disc_car, 0);
+    CHECK(stock);
+    if (!stock) return;
+    cars.builder.put_on_assists(disc_car, {});
+    CHECK(!disc_car.garage && disc_car.tire == 4);
+
+    // The two ASM channels share one on/off switch in the lobby record. Keep only understeer on.
+    net::CarChoice mixed = disc_car;
+    cars.builder.put_on_assists(mixed, {A::Off, A::On, A::Off});
+    CHECK(mixed.lobby_setup && !mixed.from_garage() && mixed.asm_on && !mixed.tcs_on);
+    E expected = *stock;
+    expected.set_b(E::TcscIndex, 0);
+    for (u32 i = 0; i < 4; ++i) expected.set_b(E::AsccIndices + i, i < 2 ? 0 : 2);
+    CHECK(mixed.equipment.bytes == expected.bytes && mixed.condition == net::new_condition());
+    CHECK(problem(mixed).empty());
+    const net::CarFacts facts = cars.builder.facts(mixed);
+    CHECK(facts.assists_changed && !facts.settings_changed && !facts.tuned && facts.tires == cars.builder.tires(disc_car));
+    net::Member m;
+    m.choice = mixed;
+    const auto peer = net::decode_member(net::encode_member(m, false));
+    CHECK(peer && peer->choice && *peer->choice == mixed && net::limits_problem(cars.builder, *peer->choice, limits).empty());
+    sim::Spec spec;
+    sim::build_spec(cars.db, cars.program, expected, 0, spec);
+    CHECK((sim::aid_switches(spec, cars.program, mixed.asm_on, mixed.tcs_on, false, false) & 5) == 4);
+    CHECK((sim::aid_switches(spec, cars.program, mixed.asm_on, mixed.tcs_on, false, true) & 5) == 0);
+
+    // A garage car whose assists were turned off by GT Mode. Restore just one and TCS on the race copy.
+    net::CarChoice garage = mixed;
+    garage.lobby_setup = false, garage.condition[5] = 9;
+    for (u32 i = 0; i < 4; ++i) garage.equipment.set_b(E::AsccIndices + i, 0);
+    CHECK(problem(garage).empty());
+    net::CarChoice race = garage;
+    cars.builder.put_on_assists(race, {});
+    CHECK(!race.asm_on && !race.tcs_on && race.equipment.bytes == garage.equipment.bytes);
+    cars.builder.put_on_assists(race, {A::On, A::Car, A::On});
+    CHECK(race.from_garage() && race.condition == garage.condition && race.asm_on && race.tcs_on);
+    CHECK(race.equipment.b(E::AsccIndices) == 2 && race.equipment.b(E::AsccIndices + 1) == 2);
+    CHECK(!race.equipment.b(E::AsccIndices + 2) && !race.equipment.b(E::AsccIndices + 3));
+    CHECK(race.equipment.b(E::TcscIndex) == 10 && problem(race).empty());
+    // Only the five valid assist bytes are exempt. Ballast starts at the very next byte.
+    race.equipment.set_b(E::Ballast, 20);
+    CHECK(problem(race) == "changed settings are not allowed (stock settings only)");
+    mixed.equipment.set_b(E::AsccIndices, 255);
+    CHECK(problem(mixed) == "a setting out of its range (ASM)");
+    garage.equipment.set_b(E::TcscIndex, 255);
+    CHECK(problem(garage) == "a setting out of its range (TCS)");
 }
 
 // The host's tire rule (net::LobbyLimits::tires): an arcade car's kinds as raced, the kinds it can be put on, and the rule

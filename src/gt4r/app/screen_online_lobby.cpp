@@ -129,15 +129,16 @@ public:
 private:
     // The lobby's pages, then ours.
     struct Page {
-        enum : int { Start = kPageStart, Lobby = kPageLobby, Cars = kFirstSidePage, Courses, Rules, Tires, Tuning, Cpu };
+        enum : int { Start = kPageStart, Lobby = kPageLobby, Cars = kFirstSidePage, Courses, Rules, Tires, Tuning, Cpu, Assists };
     };
     // Our rows of the lobby page.
-    enum Row { kCpu, kWear, kBoost, kRules, kAllowedTires, kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs };
+    enum Row { kCpu, kWear, kBoost, kRules, kAllowedTires, kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs, kAssists };
     enum StartRow { kStartAsm, kStartTcs };
 
     // ---- The disc and the saved game.
 
     void read_disc(App& app) {
+        if (app.disc()->info().mod == DiscMod::SpecII) saved_assists_ = menu::spec_ii_assists(rt_.game());
         // The tires' names: the race's words in the game's language (rtext/race<language>.rt2, as the race display's).
         if (gt3r::Vfs* vfs = app.vfs())
             for (const std::string& region : {app.disc()->info().language, std::string("US"), std::string("GB"), std::string("JP")})
@@ -217,10 +218,19 @@ private:
     }
     // ASM / TCS on the start page.
     std::vector<LobbyRow> start_rows() override {
+        if (saved_assists_) {
+            std::vector<LobbyRow> rows;
+            for (size_t i = 0; i < assist_choices_.size(); ++i)
+                rows.push_back(lobby_row_of(int(i), kAssistNames[i], assist_value(i), true, true));
+            return rows;
+        }
         return {lobby_row_of(kStartAsm, "Stability control (ASM)", asm_on_ ? "On" : "Off", true, true),
                 lobby_row_of(kStartTcs, "Traction control (TCS)", tcs_on_ ? "On" : "Off", true, true)};
     }
-    void start_row_action(int id, int) override { (id == kStartAsm ? asm_on_ : tcs_on_) ^= true; }
+    void start_row_action(int id, int h) override {
+        if (saved_assists_) change_assist(size_t(id), h);
+        else (id == kStartAsm ? asm_on_ : tcs_on_) ^= true;
+    }
     // The local network's lobbies of this disc.
     std::optional<Lan> lan() const override {
         const std::optional<rv::OnlineDisc> disc = app_.disc() ? net::online_disc(app_.disc()->info()) : std::nullopt;
@@ -300,6 +310,7 @@ private:
     // ---- The lobby page.
 
     Layout lobby_layout() const override {
+        if (saved_assists_) return {{kCpu}, {kWear, kBoost, kRules, kAllowedTires}, {kCar, kColor, kTires, kTuning, kGearbox, kAssists}};
         return {{kCpu}, {kWear, kBoost, kRules, kAllowedTires}, {kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs}};
     }
 
@@ -364,8 +375,11 @@ private:
         }
         case kTuning: {
             if (!cars_.count()) return lobby_row_of(kTuning, "Car setup", "-", false, false);
-            const bool stock_only = rules.stock_settings && ours().facts.settings_changed;
-            r = lobby_row_of(kTuning, "Car setup", !ours().facts.settings_changed ? "Stock" : !settings_.empty() ? "Changed in the lobby" : "The garage car's", true, false,
+            const auto& facts = ours().facts;
+            const bool stock_only = rules.stock_settings && facts.settings_changed;
+            const char* setup = facts.settings_changed ? (!settings_.empty() ? "Changed in the lobby" : "The garage car's")
+                                                       : facts.assists_changed ? "Assists only" : "Stock";
+            r = lobby_row_of(kTuning, "Car setup", setup, true, false,
                              stock_only ? "The host allows stock settings only" : "{Cross}: adjust settings");
             r.hint_color = stock_only ? colors::kBad : colors::kDim;
             r.opens = true;
@@ -374,6 +388,13 @@ private:
         case kGearbox: r = lobby_row_of(kGearbox, "Transmission", automatic_ ? "Automatic" : "Manual", true, true); break;
         case kAsm: r = lobby_row_of(kAsm, "Stability (ASM)", asm_on_ ? "On" : "Off", true, true); break;
         case kTcs: r = lobby_row_of(kTcs, "Traction (TCS)", tcs_on_ ? "On" : "Off", true, true); break;
+        case kAssists: {
+            const auto [over, under, tcs] = assists();
+            const std::string value = std::string("ASM ") + assist_name(over) + "/" + assist_name(under) + "   TCS " + assist_name(tcs);
+            r = lobby_row_of(kAssists, "Driving assists", value, true, false, "{Cross} to adjust oversteer, understeer and traction control");
+            r.opens = true;
+            break;
+        }
         default: break;
         }
         return r;
@@ -461,6 +482,12 @@ private:
             if (!h && !cross) break;
             automatic_ = !automatic_;
             announce();
+            break;
+        case kAssists:
+            if (!cross) break;
+            open_page(Page::Assists);
+            assists_sel_ = 0;
+            page_sound(app_, "ok");
             break;
         case kAsm:
         case kTcs: // our own car's, Ready or not
@@ -585,6 +612,21 @@ private:
         case Page::Courses: update_course_page(); break;
         case Page::Rules: update_rows_page(m, rules_sel_, kRRows, [&](int row, int h, bool cross) { rules_action(row, h, cross); }); break;
         case Page::Tires: update_rows_page(m, tires_sel_, kTRows, [&](int row, int h, bool cross) { tires_action(row, h, cross); }); break;
+        case Page::Assists:
+            update_rows_page(m, assists_sel_, int(assist_choices_.size()) + 1, [&](int row, int h, bool cross) {
+                if (size_t(row) == assist_choices_.size()) {
+                    if (cross) {
+                        back_to_lobby(kAssists);
+                        page_sound(app_, "cancel");
+                    }
+                } else if (h || cross) {
+                    change_assist(size_t(row), h);
+                    announce();
+                    remember();
+                    page_sound(app_, "cursor");
+                }
+            });
+            break;
         case Page::Tuning:
             update_list_page(m, tune_sel_, tune_top_, int(tune_rows().size()), [&](int row, int h, bool cross) { tune_action(tune_rows()[size_t(row)], h, cross); });
             break;
@@ -598,6 +640,7 @@ private:
         case Page::Courses: course_pages_.render(ui); break;
         case Page::Rules: render_rules(ui); break;
         case Page::Tires: render_tires(ui); break;
+        case Page::Assists: render_assists(ui); break;
         case Page::Tuning: render_tuning(ui); break;
         case Page::Cpu: render_cpu_page(ui, cpu_page_grid(), cpu_limit()); break;
         default: break;
@@ -744,7 +787,9 @@ private:
         auto rule = [&](const char* label, std::string value, const char* help) { p.rows.push_back({label, std::move(value), help, "", host, host}); };
         rule("Mod cars", r.mods ? "Allowed: other players can download them" : "Not allowed", "Cars added by mods. Players who don't have one can download it.");
         rule("Tuned cars", r.garage_cars ? "Allowed" : "Stock cars only", "GT Mode garage cars with parts the stock car doesn't have. Tires are a separate rule.");
-        rule("Car settings", r.stock_settings ? "Stock only" : "Allowed", "Car settings changed from stock, in GT Mode or in the lobby.");
+        rule("Car settings", r.stock_settings ? "Stock only" : "Allowed",
+             saved_assists_ ? "Stock settings allow changes to ASM and TCS on Spec II. Other settings must stay stock."
+                            : "Car settings changed from stock, in GT Mode or in the lobby.");
         p.rows.push_back({"Tires", tire_rule_text(), "The tires players may choose. Dirt and snow courses always use their own.", ">"});
         rule("Cars", r.any_car ? "Any" : "Favorites only", "Each player's favorite cars. Garage cars are always allowed.");
         rule("Type", only(net::type_rule_name(r.type), r.type), "Production, race, tuned or concept cars.");
@@ -824,6 +869,48 @@ private:
         render_rows_page(ui, p, tires_sel_);
     }
 
+    // ---- Spec II driving assists. An unset lobby choice follows the current save, including after a save change.
+
+    static constexpr const char* kAssistNames[] = {"ASM (Oversteer)", "ASM (Understeer)", "Traction control (TCS)"};
+    static constexpr const char* kAssistKeys[] = {"spec_ii_asm_oversteer", "spec_ii_asm_understeer", "spec_ii_tcs"};
+
+    net::SpecIIAssists assists() const {
+        net::SpecIIAssists result = *saved_assists_;
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (assist_choices_[i]) result[i] = *assist_choices_[i];
+            // Keep an existing online Off when the save leaves this channel to the car.
+            else if (result[i] == net::Assist::Car && !(i == 2 ? tcs_on_ : asm_on_)) result[i] = net::Assist::Off;
+        }
+        return result;
+    }
+    static const char* assist_name(net::Assist mode) {
+        return mode == net::Assist::Car ? "Car" : mode == net::Assist::On ? "On" : "Off";
+    }
+    std::string assist_value(size_t i) const {
+        if (!assist_choices_[i]) return std::string("Default (") + assist_name(assists()[i]) + ")";
+        return *assist_choices_[i] == net::Assist::Car ? "Car setup" : assist_name(*assist_choices_[i]);
+    }
+    void change_assist(size_t i, int h) {
+        static constexpr std::optional<net::Assist> choices[] = {std::nullopt, net::Assist::Car, net::Assist::Off, net::Assist::On};
+        constexpr int n = int(std::size(choices));
+        const int at = int(std::find(std::begin(choices), std::end(choices), assist_choices_[i]) - std::begin(choices));
+        assist_choices_[i] = choices[(at + (h < 0 ? -1 : 1) + n) % n];
+        ours_key_.clear();
+    }
+    void render_assists(Ui& ui) {
+        RowsPage p;
+        p.title = "DRIVING ASSISTS", p.hint = "Spec II", p.value_x = 240;
+        p.text = "Default follows your Spec II settings. Changes here apply only to online races.";
+        for (size_t i = 0; i < assist_choices_.size(); ++i) {
+            const bool legacy = !assist_choices_[i] && (*saved_assists_)[i] == net::Assist::Car && assists()[i] == net::Assist::Off;
+            p.rows.push_back({kAssistNames[i], assist_value(i), legacy ? "Your existing online setting turns this assist off." : "", "", true, true});
+        }
+        p.rows.push_back({"Back to the lobby", "", "", "", true, false, true});
+        p.notes.push_back({32, "Car setup uses the level on your car. On sets level 1. Off disables the assist."});
+        p.keys = "{Up/Down} to choose   {Left/Right} or {Cross} to change", p.back = "back to the lobby";
+        render_rows_page(ui, p, assists_sel_);
+    }
+
     // ---- The car's settings.
 
     enum TuneAction { kTuneStock = -1, kTuneGarage = -2, kTuneBack = -3 };
@@ -836,7 +923,7 @@ private:
         out.push_back(kTuneBack);
         return out;
     }
-    // Our car as it races here on the sheet.
+    // Edit the underlying setup so changing another setting never copies a global override into the tune.
     bool open_sheet() {
         net::CarBuilder* b = online_builder();
         const std::optional<sim::Equipment> eq = b && cars_.count() ? b->raced(ours().choice, 0) : std::nullopt;
@@ -877,7 +964,7 @@ private:
         p.text = ready               ? "Unready to change your settings."
                  : garage_selected() ? "Changes apply to online races only. Your garage car is not changed."
                                      : "Changes apply to online races only.";
-        const bool changed = ours().facts.settings_changed;
+        const bool changed = ours().facts.settings_changed || ours().facts.assists_changed;
         for (const int row : tune_rows()) {
             if (row == kTuneStock || row == kTuneGarage) {
                 const bool is = row == kTuneStock ? !changed : settings_.empty();
@@ -886,11 +973,19 @@ private:
                 p.rows.push_back({"Back to the lobby", "", "", "", true, false, true});
             } else {
                 const menu::SaveEditor::Setting& s = tuning_.settings()[size_t(row)];
-                p.rows.push_back({can_show(s.name) ? s.name : s.setter + " " + std::to_string(s.index), tuning_.value(s), "", "", !ready, !ready});
+                std::string value = tuning_.value(s);
+                if (saved_assists_ && (s.setter == "ASCC" || s.setter == "TCSC")) {
+                    const net::Assist mode = assists()[s.setter == "TCSC" ? 2 : size_t(s.index)];
+                    if (mode != net::Assist::Car) {
+                        value += mode == net::Assist::On ? "  (Level 1 online)" : "  (Off online)";
+                        if (!ready && int(p.rows.size()) == tune_sel_) p.text = "Choose Car setup in Driving assists to use this level online.";
+                    }
+                }
+                p.rows.push_back({can_show(s.name) ? s.name : s.setter + " " + std::to_string(s.index), value, "", "", !ready, !ready});
             }
         }
         if (tuning_.settings().empty()) p.empty = "This car's parts have no adjustable settings.";
-        if (rules_now().stock_settings && changed) p.warning = "The host allows stock settings only.";
+        if (rules_now().stock_settings && ours().facts.settings_changed) p.warning = "The host allows stock settings only.";
         p.keys = "{Up/Down}: choose   {Left/Right}: change   {L1}/{R1}: by ten", p.back = "back to the lobby";
         render_list_page(ui, p, tune_sel_, tune_top_);
     }
@@ -1053,7 +1148,8 @@ private:
     // ---- Our car.
 
     struct Ours {
-        net::CarChoice choice; // on its lobby tires and settings, with its digest
+        net::CarChoice choice; // on its lobby tires and settings
+        net::CarChoice race;   // with the player's driving assists and the digest the other machines check
         net::CarFacts facts;
         int power = 0;
         std::string livery_why; // why its livery cannot be shared
@@ -1068,8 +1164,10 @@ private:
             ours_.livery_why = online_livery(app_, ours_.choice); // (before the digest: the paint sent is the livery's)
             if (tires_ >= 0) b->put_on_tires(ours_.choice, tires_);
             if (!settings_.empty()) b->put_on_settings(ours_.choice, settings_);
-            ours_.choice.digest = b->digest(ours_.choice);
             ours_.facts = b->facts(ours_.choice), ours_.power = b->power(ours_.choice);
+            ours_.race = ours_.choice;
+            if (saved_assists_) b->put_on_assists(ours_.race, assists());
+            ours_.race.digest = b->digest(ours_.race);
         }
         return ours_;
     }
@@ -1144,8 +1242,9 @@ private:
     void announce() {
         net::Lobby& l = net::lobby();
         if (!l.active() && !l.session().active()) return;
-        net::CarChoice c = ours().choice;
-        c.automatic = automatic_, c.asm_on = asm_on_, c.tcs_on = tcs_on_;
+        net::CarChoice c = ours().race;
+        c.automatic = automatic_;
+        if (!saved_assists_) c.asm_on = asm_on_, c.tcs_on = tcs_on_;
         menu::driving_aids(rt_.game(), c);
         const bool host = l.session().is_host(), car = cars_.count() > 0;
         const int sequence = ready_ || starting_ ? 8 : 2;
@@ -1184,7 +1283,7 @@ private:
         const net::RaceCar& mine = online.cars[size_t(online.ours)];
         start.car = mine.label, start.paint = int(mine.paint), start.cars = int(online.cars.size()), start.laps = online.rules.laps;
         start.online = std::make_shared<const net::OnlineRace>(std::move(online));
-        start.options = rt_.game().options;
+        start.online_game = &rt_.game();
         start.playlist = playlist_ = playlist_from(rt_.game().bgm_playlist);
         if (audio::AppSound* sound = app_.sound()) sound->menu().stop_music(), sound->menu().stop_stream();
         try {
@@ -1241,6 +1340,13 @@ private:
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
         automatic_ = cfg.get("online", "gearbox").value_or("at") != "mt";
         asm_on_ = number("asm", 1) != 0, tcs_on_ = number("tcs", 1) != 0;
+        if (saved_assists_)
+            for (size_t i = 0; i < assist_choices_.size(); ++i) {
+                const auto value = cfg.get("online", kAssistKeys[i]);
+                if (value == "car") assist_choices_[i] = net::Assist::Car;
+                else if (value == "0") assist_choices_[i] = net::Assist::Off;
+                else if (value == "1") assist_choices_[i] = net::Assist::On;
+            }
         car_sel_ = std::max(0, cars_.find(cfg.get("online", "car").value_or("")));
         paint_ = std::clamp(number("paint", 0), 0, 127);
         car_pages_.set_allowed_only(cfg.get("online", "car_page_filter").value_or("allowed") != "all");
@@ -1279,7 +1385,13 @@ private:
         flag("tire_wear", rules_.tire_wear);
         cfg.set("online", "boost", std::to_string(rules_.boost));
         cfg.set("online", "gearbox", automatic_ ? "at" : "mt");
-        flag("asm", asm_on_), flag("tcs", tcs_on_);
+        if (saved_assists_) {
+            for (size_t i = 0; i < assist_choices_.size(); ++i) {
+                if (!assist_choices_[i]) cfg.remove("online", kAssistKeys[i]);
+                else if (*assist_choices_[i] == net::Assist::Car) cfg.set("online", kAssistKeys[i], "car");
+                else flag(kAssistKeys[i], *assist_choices_[i] == net::Assist::On);
+            }
+        } else flag("asm", asm_on_), flag("tcs", tcs_on_);
         if (cars_.count()) cfg.set("online", "car", cars_.key(car_sel_)), cfg.set("online", "paint", std::to_string(paint_));
         cfg.set("online", "car_page_filter", car_pages_.allowed_only() ? "allowed" : "all");
         cfg.remove("online", "tire"); // ([online_tune] has it)
@@ -1304,6 +1416,9 @@ private:
     int car_sel_ = 0, paint_ = 0, tires_ = -1;
     std::string settings_;
     bool automatic_ = true, asm_on_ = true, tcs_on_ = true;
+    std::optional<net::SpecIIAssists> saved_assists_;
+    std::array<std::optional<net::Assist>, 3> assist_choices_{};
+    int assists_sel_ = 0;
     mutable Ours ours_;
     mutable std::string ours_key_;
     std::set<std::string> unshared_told_;

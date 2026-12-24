@@ -34,6 +34,8 @@ struct GarageChoice {
 std::vector<GarageChoice> garage_choices(Runtime& rt);
 // The player's steering aids from the game's options (the aid's kind, active steering) on `c`.
 void driving_aids(const GameState& g, net::CarChoice& c);
+// GT Mode normally reads these when its project opens. Online can start without ever visiting it.
+net::SpecIIAssists spec_ii_assists(const GameState& g);
 
 // Arcade's Multi-LAN Race asked for without Arcade's pages (the home screen's Online battle): the boot project started for
 // its onLoad (a new game's open cars, courses and favorites), the saved game loaded (saves of the app's own), then the
