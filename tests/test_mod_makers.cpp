@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <set>
 
 using namespace gt4r;
@@ -259,6 +260,44 @@ TEST(disc_spec_ii_mod_maker_dealer_pictures) {
         CHECK(int(seen.size()) == std::max(c.count, 1));
         CHECK(f.clean());
     }
+}
+
+// Spec II's dealer page after the mods change: a mod maker's pictures counted again, the disc's makers' numbers as the disc's
+// script gives them.
+TEST(disc_mod_maker_dealer_pictures_recounted) {
+    Disc* disc = test::spec_ii_disc();
+    const bool stand_in = !disc;
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 (GT4R_DISC)");
+    const std::string folder = "piece/tuner_screen/img/";
+    const Bytes picture{1}; // Only the file's presence is checked during a recount.
+    const auto files = std::make_shared<std::set<std::string>>(std::set<std::string>{folder + "voltra_0.img"});
+    const menu::FileReader disc_files = reader(*disc, the_list());
+    Flow f(*disc, "US", {}, true, {}, {}, [=](const std::string& path) -> std::optional<Bytes> {
+        return files->count(path) ? std::optional<Bytes>(picture) : disc_files(path);
+    });
+    CHECK(f.gt_mode_with_a_car());
+    script::Vm& vm = f.rt->vm();
+    if (stand_in) {
+        // The retail disc has no ExtraDealerInfo. Supply just that module and one existing dealer's count.
+        const auto dealer = vm.lookup("GTmodeProject::DealerRoot").as<script::Module>();
+        const auto natives = menu::natives_of(*f.rt);
+        CHECK(dealer && natives);
+        if (!dealer || !natives) return;
+        const auto extra = std::make_shared<script::Module>();
+        extra->define("fiat_bgnum", script::Value::integer(4));
+        dealer->define("ExtraDealerInfo", script::Value::of(script::Kind::Module, extra));
+        menu::add_mod_makers_to_menus(*natives);
+    }
+    const std::string info = "GTmodeProject::DealerRoot::ExtraDealerInfo::";
+    CHECK(vm.lookup(info + "voltra_bgnum").i == 1 && vm.lookup(info + "fiat_bgnum").i == 4);
+    files->insert(folder + "voltra_1.img"), files->insert(folder + "voltra_2.img");
+    menu::refresh_mod_cars(*f.rt);
+    CHECK(vm.lookup(info + "voltra_bgnum").i == 3 && vm.lookup(info + "fiat_bgnum").i == 4);
+    files->erase(folder + "voltra_1.img");
+    menu::refresh_mod_cars(*f.rt);
+    CHECK(vm.lookup(info + "voltra_bgnum").i == 1 && vm.lookup(info + "fiat_bgnum").i == 4);
+    CHECK(f.clean());
 }
 
 // Arcade's makers' page: the maker's button (its own picture, at half its size as the page puts every maker's) on its

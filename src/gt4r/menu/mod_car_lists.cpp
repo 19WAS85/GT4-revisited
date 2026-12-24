@@ -160,7 +160,10 @@ void add_mod_makers_to_nations(GameNatives& n) {
     for (const db::ModMakerDef& m : d.db->mod_makers().makers()) {
         // (Spec II's dealer page draws two of the maker's brochure pictures by their number and fades between them: a mod
         // maker's are the files its mod has. Its module can load after the countries'.)
-        if (extra && !extra->find(m.key + "_bgnum")) extra->define(m.key + "_bgnum", Value::integer(dealer_pictures(n.rt, m.key)));
+        if (extra && !extra->find(m.key + "_bgnum")) {
+            extra->define(m.key + "_bgnum", Value::integer(dealer_pictures(n.rt, m.key)));
+            d.mod_dealer_pictures.insert(m.key);
+        }
         if (nations->find(m.key)) continue;
         std::string nation;
         for (const auto& [name, v] : nations->members)
@@ -216,6 +219,21 @@ void add_mod_cars_to_lists(GameNatives& n, const std::shared_ptr<Module>& into) 
 }
 
 void add_mod_makers_to_menus(GameNatives& n) { add_mod_makers_to_nations(n); }
+
+namespace {
+
+// The mods' makers' brochure pictures counted again (a mod installed, switched or changed since): only the numbers this file
+// gave, never one of the disc's makers'.
+void recount_dealer_pictures(GameNatives& n) {
+    Database& d = n.db();
+    if (d.mod_dealer_pictures.empty()) return;
+    const std::shared_ptr<Module> extra = n.rt.vm().lookup("GTmodeProject::DealerRoot::ExtraDealerInfo").as<Module>();
+    if (!extra) return;
+    for (const std::string& key : d.mod_dealer_pictures)
+        if (const std::shared_ptr<script::Variable> v = extra->find(key + "_bgnum")) v->value = Value::integer(dealer_pictures(n.rt, key));
+}
+
+} // namespace
 
 static void garage_without(GameState& s, const std::map<std::string, u64>& gone) {
     for (size_t i = 0; i < s.garage.size(); ++i) {
@@ -297,6 +315,7 @@ std::vector<std::string> refresh_mod_cars(Runtime& rt) {
         garage_without(rt.game(), gone);
         rt.note("mod cars taken out: " + std::to_string(removed.size()));
     }
+    recount_dealer_pictures(*n); // (before the makers new since, which are counted as they are added)
     std::vector<std::string> added = d.db->add_mod_cars();
     if (added.empty()) return added;
     garage_with(rt.game(), d); // (a car of the garage the database lacked: there again)
