@@ -6083,8 +6083,12 @@ public:
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
                 leave = result_exit_;
-            } else {
-                leave = m.pressed(PadButton::Cross) && !online_;
+            } else if (m.pressed(PadButton::Cross) && !online_) {
+                const size_t rows = race_->board().rows().size();
+                if (race::results_page_range(rows, results_page_ + 1).first != race::results_page_range(rows, results_page_).first)
+                    ++results_page_;
+                else
+                    leave = true;
             }
             if (online_ && m.pressed(PadButton::Cross) && !paused_) { // (back to the lobby: the host takes everyone there)
                 result_.reset();
@@ -9084,6 +9088,10 @@ private:
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
+        if (race_->board().rows().size() > 6) {
+            results_page_ = 0;
+            return;
+        }
         const bool ahead = results_read_.valid();
         if (ahead) { // (read while the race ran: waited for here only if it is still reading)
             const ResultMovies read = results_read_.get();
@@ -9289,19 +9297,23 @@ private:
     // the game's results movie.)
     void draw_results(Ui& ui) {
         const std::vector<race::RaceFlow::ResultRow> rows = race_->flow().results();
-        const float w = 360, row = 16, h = 40 + row * float(rows.size()), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
+        constexpr size_t per_page = 20;
+        const auto [begin, end] = race::results_page_range(rows.size(), results_page_, per_page);
+        const size_t pages = rows.empty() ? 0 : (rows.size() + per_page - 1) / per_page;
+        const float w = 360, row = 16, h = 40 + row * float(end - begin), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
         ui.fill(x, y, w, h, Color{0, 0, 0, 170});
         ui.text_center(y + 8, hud_ ? hud_->word("RaceResult") : std::string("RESULT"), colors::kText);
-        for (size_t i = 0; i < rows.size(); ++i) {
+        if (pages > 1) ui.text_right(x + w - 12, y + 8, "Page " + std::to_string(results_page_ + 1) + "/" + std::to_string(pages), colors::kDim);
+        for (size_t i = begin; i < end; ++i) {
             const race::RaceFlow::ResultRow& r = rows[i];
-            const float ry = y + 30 + row * float(i);
+            const float ry = y + 30 + row * float(i - begin);
             const Color c = r.car == 0 ? colors::kAccent : colors::kText;
             ui.text(x + 12, ry, std::to_string(i + 1), c);
             ui.text(x + 40, ry, Ui::clip(race_->car_name(r.car), 200), c);
             const std::string t = r.finished ? race::format_lap_time(r.total_ms) : std::string("--'--.---");
             ui.text_right(x + w - 12, ry, t, c);
         }
-        ui.text_center(y + h + 4, Ui::expand_prompts("{Cross}: OK"), colors::kDim);
+        ui.text_center(y + h + 4, Ui::expand_prompts(end < rows.size() ? "{Cross}: Next page" : "{Cross}: OK"), colors::kDim);
     }
 
     // Prologue's license tests that start on the move: the player's car from its row, the others' from the test's case.
@@ -9641,6 +9653,7 @@ private:
     bool results_asked_ = false;
     std::unique_ptr<race::StrobePlayer> result_;
     bool result_tried_ = false, result_exit_ = false;
+    size_t results_page_ = 0;
     int points_phase_ = 0; // a championship's results movie: 0 the times, 1 Drivers Point, 2 the points added, 3 Point Ranking
     std::vector<size_t> ranking_shown_; // the finishing row each row of the points pages names
     std::shared_ptr<const race::StrobeMovie> license_movie_;

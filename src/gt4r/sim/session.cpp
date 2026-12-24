@@ -67,8 +67,8 @@ void level_steep(ex::Ground& g) {
     if (g.normal.y < F::raw(0x3F000000)) g.normal = {F(), F::raw(0x3F800000), F()};
 }
 
-// Port extension: continue the road's six-place start grid behind its last two-abreast row for a larger
-// field, with the same row step and lateral offsets, following the road's middle and height.
+// Port extension: continue the road's six-place start grid behind its last pair of columns for a larger
+// field, with the same row step and column offsets, following the road's middle and height.
 std::vector<course::Runway::Place> extend_start_grid(const RoadGround& ground, const course::Runway& road,
                                                      int material, int needed) {
     const size_t n = road.grid.size();
@@ -86,8 +86,13 @@ std::vector<course::Runway::Place> extend_start_grid(const RoadGround& ground, c
     const float row_length = std::max(4.0f, step);
     const float fwd_x = -step_x / step, fwd_z = -step_z / step;
     const float side_x = fwd_z, side_z = -fwd_x;
-    const float lat[2] = {(last0.pos.x - last_centre.x) * side_x + (last0.pos.z - last_centre.z) * side_z,
-                          (last1.pos.x - last_centre.x) * side_x + (last1.pos.z - last_centre.z) * side_z};
+    float along[2], lat[2];
+    for (size_t col = 0; col < 2; ++col) {
+        const course::Runway::Place& p = col ? last1 : last0;
+        const float dx = p.pos.x - last_centre.x, dz = p.pos.z - last_centre.z;
+        along[col] = dx * fwd_x + dz * fwd_z;
+        lat[col] = dx * side_x + dz * side_z;
+    }
     float v = 0;
     if (!ground.distance_along(last_centre, v)) return road.grid;
     std::vector<course::Runway::Place> extended = road.grid;
@@ -100,12 +105,13 @@ std::vector<course::Runway::Place> extend_start_grid(const RoadGround& ground, c
         Vec3 middle = point;
         if (Vec3 refined; ground.road_middle(vk, material, point, refined)) middle = refined;
         const float dir_len = std::hypot(dir.x, dir.z);
-        const float sx = dir_len > 1e-6f ? dir.z / dir_len : side_x;
-        const float sz = dir_len > 1e-6f ? -dir.x / dir_len : side_z;
+        const float ufx = dir_len > 1e-6f ? dir.x / dir_len : fwd_x;
+        const float ufz = dir_len > 1e-6f ? dir.z / dir_len : fwd_z;
+        const float sx = ufz, sz = -ufx;
         const float heading = std::atan2(dir.x, dir.z);
         for (size_t col = 0; col < 2 && base + col < size_t(needed); ++col) {
             course::Runway::Place p;
-            p.pos = {middle.x + sx * lat[col], middle.y, middle.z + sz * lat[col]};
+            p.pos = {middle.x + ufx * along[col] + sx * lat[col], middle.y, middle.z + ufz * along[col] + sz * lat[col]};
             p.heading = heading;
             GroundHit h;
             if (!ground.at_place(p.pos, h)) return road.grid;

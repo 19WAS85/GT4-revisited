@@ -179,7 +179,7 @@ public:
     // fits them with 0x48F790 to the field's width).
     void fit_field(const race::StrobeMovie::TextField* field) { fitted_fields_.insert(field); }
     // The course map in a box of the canvas (race::CourseMap::fit), each car's letter at its place (`grid` 0 .. 5: A .. F; the
-    // car `lit` in orange, over the others): the Race Monitor's MAP_PANEL.
+    // car `lit` in orange, over the others; places past six are target/rival dots): the Race Monitor's MAP_PANEL.
     struct Letter {
         float x = 0, z = 0;
         int grid = 0;

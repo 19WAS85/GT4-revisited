@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gt4r::sim::suspend {
@@ -101,6 +102,11 @@ constexpr s64 clock_ms(s64 units) { return units / 3; }
 // The grid's order: the player takes the last place, the others the places before it in entry order.
 // Returns each entry's place (0 the front).
 std::vector<int> grid_places(size_t entries, size_t player);
+
+// The HUD's decimal place (clamped to 1 .. kMaxRaceCars).
+std::string place_text(int place);
+// A page of the plain results list: half-open row range, clamped to the last page.
+std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page = 20);
 
 // The hold's length in steps for a start type (0 for none).
 int start_hold_steps(StartType type, int given_seconds, int steps_a_second = 60);

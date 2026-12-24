@@ -19,6 +19,16 @@ std::vector<int> grid_places(size_t entries, size_t player) {
     return place;
 }
 
+std::string place_text(int place) { return std::to_string(std::clamp(place, 1, kMaxRaceCars)); }
+
+std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page) {
+    if (rows == 0 || per_page == 0) return {0, 0};
+    const size_t pages = (rows + per_page - 1) / per_page;
+    const size_t at = std::min(page, pages - 1);
+    const size_t begin = at * per_page;
+    return {begin, std::min(rows, begin + per_page)};
+}
+
 int start_hold_steps(StartType type, int given_seconds, int hz) {
     switch (type) {
     case StartType::Given: return std::max(0, given_seconds) * hz;
