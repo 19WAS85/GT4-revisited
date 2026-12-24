@@ -1362,6 +1362,7 @@ public:
     // from its start.
     bool recordable() const {
         if (!disc_ || !db_ || db_->prologue() || setup_.event_row.empty() || setup_.skip != 0 || setup_.auto_drive || !world_->simulated()) return false;
+        if (world_->car_count() > size_t(replay::Demonstration::kMaxEntries)) return false;
         if (is_license(setup_.sequence)) return setup_.conductor == race::Conductor::License || setup_.conductor == race::Conductor::Training;
         return setup_.sequence == "single_race" && world_->computer_drivers();
     }

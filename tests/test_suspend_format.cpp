@@ -730,3 +730,19 @@ TEST(suspend_live_capture_install) {
     }
     if (!ran) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
 }
+
+TEST(suspend_launch_shell_32_entries) {
+    sim::suspend::LaunchShell shell;
+    shell.sequence = "single_race";
+    shell.course = "tsukuba", shell.car = "ka_01";
+    for (int i = 0; i < 32; ++i) {
+        shell.entries.push_back("ka_01");
+        shell.entry_paints.push_back(i % 4);
+        shell.grid_slots.push_back(i);
+    }
+    shell.player_slot = 31;
+    const Bytes encoded = sim::suspend::encode_launch_shell(shell);
+    const sim::suspend::LaunchShell parsed = sim::suspend::parse_launch_shell(ByteSpan(encoded.data(), encoded.size()));
+    CHECK(parsed.entries.size() == 32 && parsed.grid_slots.size() == 32);
+    CHECK(parsed.entries == shell.entries && parsed.grid_slots == shell.grid_slots && parsed.player_slot == 31);
+}
