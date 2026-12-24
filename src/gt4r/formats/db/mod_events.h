@@ -22,6 +22,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gt4r::db {
@@ -127,12 +128,26 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
 constexpr int kModEventPictureW = 640, kModEventPictureH = 285; // the banner, as the event's page shows it
 constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, as the hall's page shows it
 
+// Each race's `tire_wear_scale` (a GT4-only key in [raceN]), one per race; absent or default is Default. An invalid value
+// goes to *warnings ("[raceN] tire_wear_scale: default, 1x, 1.5x, 2x or 4x, not '<value>'") and stays Default.
+std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings = nullptr);
+// The event as the engine's format_mod_event writes it, with each non-default tire_wear_scale in its [raceN] section.
+std::string format_mod_event_with_wear(const gt3r::data::ModEventDef& def, const std::vector<TireWearSetting>& tire_wear);
+
+// An event's file as read: its definition and each race's tire wear scale.
+struct ModEventFile {
+    gt3r::data::ModEventDef def;
+    std::vector<TireWearSetting> tire_wear;
+};
+
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
 Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
-                    const std::optional<Bytes>& icon);
+                    const std::optional<Bytes>& icon, const std::vector<TireWearSetting>& tire_wear = {});
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
 std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
+// The same with each event's tire wear scales.
+std::vector<ModEventFile> read_mod_event_folder_files(const std::string& dir, std::vector<std::string>* failed = nullptr);
 
 } // namespace gt4r::db

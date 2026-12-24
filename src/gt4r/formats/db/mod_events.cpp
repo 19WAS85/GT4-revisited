@@ -2,6 +2,7 @@
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_makers.h"
+#include "gt4r/race/start_rule.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -160,6 +161,33 @@ int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship
     return r.cars < 0 ? std::min(room, gt3r::data::ModEventDef::kDefaultOpponents) : std::clamp(r.cars, 0, room);
 }
 
+std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings) {
+    std::vector<TireWearSetting> out(races, TireWearSetting::Default);
+    const gt3r::IniDocument ini = gt3r::IniDocument::parse(text);
+    for (size_t k = 0; k < races; ++k) {
+        const std::string sec = "race" + std::to_string(k + 1);
+        const std::optional<std::string> raw = ini.get(sec, "tire_wear_scale");
+        if (!raw) continue;
+        const std::string value = std::string(gt3r::trim(*raw));
+        if (value.empty()) continue;
+        const std::optional<TireWearSetting> setting = tire_wear_setting_from_key(value);
+        if (setting) {
+            out[k] = *setting;
+        } else if (warnings) {
+            warnings->push_back("[" + sec + "] tire_wear_scale: default, 1x, 1.5x, 2x or 4x, not '" + value + "'");
+        }
+    }
+    return out;
+}
+
+std::string format_mod_event_with_wear(const gt3r::data::ModEventDef& def, const std::vector<TireWearSetting>& tire_wear) {
+    gt3r::IniDocument ini = gt3r::IniDocument::parse(gt3r::data::format_mod_event(def));
+    for (size_t k = 0; k < def.races.size() && k < tire_wear.size(); ++k)
+        if (tire_wear[k] != TireWearSetting::Default)
+            ini.set("race" + std::to_string(k + 1), "tire_wear_scale", tire_wear_key(tire_wear[k]));
+    return ini.serialize();
+}
+
 ModEventHall mod_event_hall(const std::string& league) {
     std::string l = league;
     for (char& c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -271,12 +299,13 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             continue;
         }
         std::string error;
-        const std::optional<gt3r::data::ModEventDef> def =
-            gt3r::data::parse_mod_event(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
+        const std::string_view raw(reinterpret_cast<const char*>(text->data()), text->size());
+        const std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(raw, id, &error, &st.warnings);
         if (!def) {
             fail(error);
             continue;
         }
+        const std::vector<TireWearSetting> scales = parse_tire_wear_scales(raw, def->races.size(), &st.warnings);
         if (mod_event_hall(def->league) == ModEventHall::Dealer) {
             const std::string key = dealer_key(def->league);
             if (key.empty() || key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {
@@ -464,7 +493,13 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                 const ByteSpan from = skill_rows[size_t(std::min(r.skill, 2))];
                 std::copy(from.begin() + 0x57, from.begin() + 0x63, row.begin() + 0x57);
             }
-            if (r.wear >= 0) row[0x4F] = r.wear ? wear_on : 0;
+            const size_t race_index = size_t(&r - def->races.data());
+            const TireWearSetting wear = race_index < scales.size() ? scales[race_index] : TireWearSetting::Default;
+            if (wear == TireWearSetting::Default) {
+                if (r.wear >= 0) row[0x4F] = r.wear ? wear_on : 0;
+                if (r.wear == 0 && row.size() >= 0x74) std::fill(row.begin() + 0x6B, row.begin() + 0x74, u8(0));
+                if (r.wear == 1) race::force_wear_curve(row);
+            }
             if (r.catch_up == 0) std::fill(row.begin() + 0x65, row.begin() + 0x6B, u8(0));
             return row;
         };
@@ -477,7 +512,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                 st.warnings.push_back(at + (s.championship ? "a championship has at most 5 opponents" : "a race has at most 31 opponents"));
             if (r.skill == 3) st.warnings.push_back(at + "skill 3: this game's hardest drivers are Arcade's Hard");
             if (r.catch_up == 1) st.warnings.push_back(at + "catch_up: no race of this game has catch-up; none");
-            if (r.wear == 1 && !wear_on) st.warnings.push_back(at + "tire_wear: this disc has no race with wear");
             if (s.championship && !r.opponents.empty()) st.warnings.push_back(at + "a championship's races all race the [field]");
         }
         std::string why;
@@ -503,24 +537,25 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail(why);
             continue;
         }
-        auto add = [&](const std::string& code, const Bytes& row, const Bytes& pool, const gt3r::data::ModEventRace& r) {
+        auto add = [&](const std::string& code, const Bytes& row, const Bytes& pool, const gt3r::data::ModEventRace& r,
+                       TireWearSetting wear) {
             const u32 race_id = free_id(mod_row_id(code, "RACE", 0), taken, race_table);
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.empty()) out.pools_[race_id] = pool;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, wear};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);
         const size_t prefix = s.championship ? count : 0;
         if (s.championship) {
             std::snprintf(code, sizeof code, "%s_%02zu00", s.series.c_str(), count);
-            add(code, built.front(), pools.front(), def->races.front());
+            add(code, built.front(), pools.front(), def->races.front(), scales.empty() ? TireWearSetting::Default : scales.front());
             s.item = code;
         }
         for (size_t k = 0; k < count; ++k) {
             std::snprintf(code, sizeof code, "%s_%02zu%02zu", s.series.c_str(), prefix, k + 1);
-            add(code, built[k], pools[k], def->races[k]);
+            add(code, built[k], pools[k], def->races[k], k < scales.size() ? scales[k] : TireWearSetting::Default);
             s.races.push_back(code);
         }
         if (!s.championship) {
@@ -710,7 +745,7 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
 }
 
 Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
-                    const std::optional<Bytes>& icon) {
+                    const std::optional<Bytes>& icon, const std::vector<TireWearSetting>& tire_wear) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
     def.id = id;
@@ -721,12 +756,12 @@ Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const st
     std::string mod = "[mod]\nname = " + (def.title.empty() ? id : def.title) + "\n";
     if (!def.description.empty()) mod += "description = " + def.description + "\n";
     files.emplace_back(id + "/mod.ini", text(mod));
-    files.emplace_back(id + "/events/" + id + ".ini", text(gt3r::data::format_mod_event(def)));
+    files.emplace_back(id + "/events/" + id + ".ini", text(format_mod_event_with_wear(def, tire_wear)));
     return gt3r::write_zip(files);
 }
 
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
-    std::vector<gt3r::data::ModEventDef> out;
+std::vector<ModEventFile> read_mod_event_folder_files(const std::string& dir, std::vector<std::string>* failed) {
+    std::vector<ModEventFile> out;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/events")) {
         const std::string& name = e.name;
         if (e.dir || name.size() < 5) continue;
@@ -736,12 +771,24 @@ std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& di
         const std::optional<Bytes> b = gt3r::read_host_file(dir + "/events/" + name);
         if (!b) continue;
         std::string error;
-        std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(
-            std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
-        if (def) out.push_back(std::move(*def));
-        else if (failed) failed->push_back(name + ": " + error);
+        const std::string_view raw(reinterpret_cast<const char*>(b->data()), b->size());
+        std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(raw, name.substr(0, name.size() - 4), &error);
+        if (def) {
+            std::vector<TireWearSetting> wear = parse_tire_wear_scales(raw, def->races.size());
+            out.push_back(ModEventFile{std::move(*def), std::move(wear)});
+        } else if (failed) {
+            failed->push_back(name + ": " + error);
+        }
     }
-    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.title < b.title; });
+    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.def.title < b.def.title; });
+    return out;
+}
+
+std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
+    std::vector<ModEventFile> files = read_mod_event_folder_files(dir, failed);
+    std::vector<gt3r::data::ModEventDef> out;
+    out.reserve(files.size());
+    for (ModEventFile& f : files) out.push_back(std::move(f.def));
     return out;
 }
 

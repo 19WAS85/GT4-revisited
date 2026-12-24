@@ -11,6 +11,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "vfs/mod_archive.h"
 #include "gt4r/formats/db/race_events.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
 #include "gt4r/menu/prize_roulette.h"
@@ -763,6 +764,61 @@ TEST(mod_event_creator_files) {
     }
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(mod_event_tire_wear_scale_roundtrip) {
+    gt3r::data::ModEventDef d;
+    d.title = "Scale Cup", d.league = "r/beginner/beginner";
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1;
+    d.races = {r, r, r};
+    const std::vector<TireWearSetting> wear{TireWearSetting::Two, TireWearSetting::Default, TireWearSetting::OneHalf};
+    const std::string text = db::format_mod_event_with_wear(d, wear);
+    CHECK(db::parse_tire_wear_scales(text, 3) == wear);
+    CHECK(gt3r::data::parse_mod_event(text, "scale", nullptr, nullptr).has_value()); // engine ignores the GT4-only key
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_tire_wear_zip";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "mods");
+    const Bytes zip = db::mod_event_zip(d, "scale_cup", std::nullopt, std::nullopt, wear);
+    CHECK(gt3r::write_host_file((dir / "scale_cup.zip").string(), zip));
+    std::string err;
+    const std::unique_ptr<gt3r::ZipArchive> z = gt3r::ZipArchive::open((dir / "scale_cup.zip").string(), &err);
+    CHECK(z != nullptr);
+    if (z) {
+        const std::optional<gt3r::ModArchivePlan> plan = gt3r::plan_mod_install(*z, "scale_cup.zip", (dir / "mods").string(), &err);
+        CHECK(plan && gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
+    }
+    const std::vector<db::ModEventFile> back = db::read_mod_event_folder_files((dir / "mods" / "scale_cup").string());
+    CHECK(back.size() == 1 && back[0].tire_wear == wear);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::vector<std::string> warnings;
+    const std::string bad = "[event]\ntitle = Bad\n[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 3x\n";
+    CHECK(db::parse_tire_wear_scales(bad, 1, &warnings) == std::vector<TireWearSetting>{TireWearSetting::Default});
+    CHECK(!warnings.empty());
+}
+
+TEST(disc_mod_event_tire_wear_scale_and_legacy) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    ModEventFlow m(*disc, "wearscale",
+        "[event]\ntitle = Wear Scale\nleague = r/beginner/beginner\nprizes = 1000\n"
+        "[field]\nopponents = civic_sir2_92\n"
+        "[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 2x\n"
+        "[race2]\ncourse = tsukuba\nlaps = 1\ntire_wear = on\n"
+        "[race3]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\n"
+        "[race4]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\ntire_wear_scale = 1.5x\n");
+    CHECK(m.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    db::SpecDb& sdb = *n->db().db;
+    const auto* r1 = sdb.mod_events().rules("am_x_m_wearscale_0001");
+    const auto* r4 = sdb.mod_events().rules("am_x_m_wearscale_0004");
+    CHECK(r1 && r1->tire_wear == TireWearSetting::Two);
+    CHECK(r4 && r4->tire_wear == TireWearSetting::OneHalf);
+    const ByteSpan row2 = m.row("am_x_m_wearscale_0002");
+    const ByteSpan row3 = m.row("am_x_m_wearscale_0003");
+    CHECK(race::has_wear_curve(row2));
+    CHECK(std::all_of(row3.begin() + 0x6B, row3.begin() + 0x74, [](u8 b) { return b == 0; }));
 }
 
 // What the Event creator offers on the disc: a part of every category the shops have for a car, each that fits it, and an event
