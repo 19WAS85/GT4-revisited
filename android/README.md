@@ -20,12 +20,18 @@ The APK is written to `app/build/outputs/apk/debug/`. Install it with
 replaces it or its saves. Its disc image is chosen once, as a new install's is. From a git worktree (no
 `local.properties`), set `ANDROID_HOME` (macOS: `~/Library/Android/sdk`) first.
 
-`fetch-sdl.sh` checks out SDL3, at the release the shared engine pins, into
-`android/third_party/SDL`. That one checkout supplies both SDL's Java glue (`org.libsdl.app`)
-and the native library, so the two always match. It then applies the shared engine's one change to SDL
-(`engine/gt3r/android/sdl-pipeline-cache.patch`): the Vulkan device keeps the pipelines it builds in
-`vulkan_pipelines.cache` in the user data folder, so later starts skip building them again. The top-level `CMakeLists.txt` builds the game
-as `libmain.so`, which SDL's activity loads.
+`fetch-sdl.sh` checks out the SDL3 release the shared engine pins into `android/third_party/SDL`.
+That checkout supplies both SDL's Java glue (`org.libsdl.app`) and the native library. The
+top-level `CMakeLists.txt` builds the game as `libmain.so`, which SDL's activity loads.
+
+Run the script again after updating, even if SDL is already checked out. For both phones and
+Quest (`--xr`), the script patches SDL's Vulkan barriers to synchronize texture writes with
+reads by compute shaders. On phones and tablets it also enables the Vulkan pipeline cache
+(`vulkan_pipelines.cache` in the user data folder) to speed up later starts.
+
+Gradle uses a custom checkout (`-PSDL_DIR` or `-PSDL_XR_DIR`) as supplied. If its Vulkan sampler
+barriers cover only vertex and fragment shaders, apply
+`engine/gt3r/cmake/patches/sdl-vulkan-compute-sampling.patch` to that checkout before building.
 
 What the app is made of:
 
