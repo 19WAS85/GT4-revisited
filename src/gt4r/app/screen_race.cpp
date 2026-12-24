@@ -6866,7 +6866,8 @@ private:
         if (m.vertical()) key(m.vertical() < 0 ? 0x26 : 0x28);
         if (m.horizontal()) key(m.horizontal() < 0 ? 0x25 : 0x27);
         if (m.pressed(PadButton::Cross)) key(0x20);
-        if (RaceHud::point_movie(app, *pit_)) touched = true;
+        // (a mouse that steers points nowhere here: its arrow and buttons drive the car, and a finger still chooses)
+        if (RaceHud::point_movie(app, *pit_, app.input().mouse_steering(0) == gt3r::InputManager::MouseSteering::Off)) touched = true;
         if (touched && !pit_touched_) world.pit_wait(0), pit_touched_ = true;
         return pit_open_;
     }

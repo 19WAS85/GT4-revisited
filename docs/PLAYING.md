@@ -162,7 +162,8 @@ Custom set) or
 your own bindings (Custom, once there are any); the steering's dead zone and response; *Mouse steering* (computers: the
 arrow's place across the window steers like a wheel, its middle straight ahead, and with the pedals the left button
 accelerates and the right one brakes; it adds to the controls in use, and its width is how much of the window the mouse
-crosses from lock to lock; while you drive the arrow stays in view and in the window, and a pause lets it go); the
+crosses from lock to lock; while you drive the arrow stays in view and in the window, and a pause lets it go; the PIT STOP menu is then chosen with
+the controller, the keyboard or a finger, not the mouse); the
 rumble, Off (the game's own
 vibration option), Modern (Automatic is Modern too: hits, rough ground, kerbs, slides, on both motors) or Gran
 Turismo 4 original (the console's one level on the large motor, as the game sends it); *Steering (the game's own

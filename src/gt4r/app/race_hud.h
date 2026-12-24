@@ -209,8 +209,9 @@ public:
     // edges; 0 the middle's)
     static SDL_FRect canvas(float edge = 0);
     // The pointer's hovers and taps (UI units) on a movie's buttons drawn on the canvas (StrobePlayer::point):
-    // a hover or a tap on a button focuses it, a tap on the focused one chooses it. True when one was tapped.
-    static bool point_movie(const App& app, race::StrobePlayer& player);
+    // a hover or a tap on a button focuses it, a tap on the focused one chooses it. True when one was tapped. `mouse` false:
+    // only fingers count (the mouse steers: InputManager::mouse_steering).
+    static bool point_movie(const App& app, race::StrobePlayer& player, bool mouse = true);
     // Whether one of a movie's buttons drawn on the canvas is under (x, y), UI units.
     static bool movie_button_at(const race::StrobePlayer& player, float x, float y);
     // The event line's place on the canvas in the display `s` draws (false: none).
