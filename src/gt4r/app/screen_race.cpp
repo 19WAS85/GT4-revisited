@@ -36,6 +36,7 @@
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/app/world_record.h"
 #include "gt4r/menu/no_card.h"
+#include "gt4r/race/tire_wear.h"
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
@@ -234,6 +235,7 @@ struct Setup {
     int save_replay = 0; // `save=1`: the run `replay=N` drove saved as a replay file; `save=N`: the run at its step N
     bool photo_pause = false; // `photo=1`: Select in its replay opens the photo pause (as the Replay Theater's and the photo drive's)
     std::string race;     // `race=<label>`: the event (the car database's RACE row) the sequence runs
+    TireWearSetting tire_wear = TireWearSetting::Default; // Quick Race's choice, else a mod event's scale (tire_wear.h)
     sim::ai::Pace pace;   // the computer drivers' (the event's)
     std::vector<u8> event_row; // the event's RACE row (its tire wear's curve); empty: none
     int limit_seconds = 0;     // `limit=<seconds>`: the race's time limit in place of its row's (checks of the time limit's finish)
@@ -913,6 +915,14 @@ std::shared_ptr<audio::RacePlaylist> new_game_playlist(App& app) {
 
 namespace {
 
+// A Quick Race choice other than Default wins; otherwise a mod event's own scale applies. A saved replay keeps the
+// setting its record carries.
+void resolve_tire_wear(App& app, Setup& setup) {
+    if (setup.tire_wear != TireWearSetting::Default || setup.race.empty() || setup.online || setup.world_record || !app.db()) return;
+    if (const db::ModRaceRules* r = app.db()->mod_events().rules(setup.race); r && tire_wear_forced(r->tire_wear))
+        setup.tire_wear = r->tire_wear;
+}
+
 // The race itself: the world (race_world.h), its flow (race_flow.h) and the cameras.
 class Race {
 public:
@@ -932,6 +942,7 @@ public:
         ws.bspec_book = setup.bspec_book, ws.bspec_course_marks = setup.bspec_course_marks, ws.bspec_course_known = setup.bspec_course_known;
         ws.bspec_info = setup.bspec_info;
         ws.event_row = setup.event_row;
+        ws.tire_wear = setup.tire_wear;
         // The race's conductor: a run alone (its virtual 6 answers 1: the time trial and free run, the license tests but the
         // three trainings, the machine test), and whose class grips the event's row gives.
         const int license_test = setup.race.size() >= 4 ? std::atoi(setup.race.c_str() + setup.race.size() - 4) : 0;
@@ -1115,7 +1126,8 @@ public:
         setup_.laps = laps;
         setup_.penalty_option = next.penalty_option, setup_.tire_damage = next.tire_damage;
         setup_.event_row = next.event_row;
-        stale_ = world_->set_run_options(laps, next.event_row, next.options) || stale_;
+        setup_.tire_wear = next.tire_wear;
+        stale_ = world_->set_run_options(laps, next.event_row, next.options, next.tire_wear) || stale_;
     }
     // What the player chose for his car (the next run's).
     void set_player(const RaceWorld::PlayerChoice& c) {
@@ -5317,6 +5329,7 @@ public:
             menus_ = chosen->menus, sequence_ = chosen->sequence, attract_ = chosen->attract;
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
+            setup_.tire_wear = chosen->tire_wear;
             if (chosen->online) {
                 const Setup env = setup_from_env(); // (a scripted run: `drive`, `view`, `skip`, `hud`, `pit`)
                 setup_.auto_drive = setup_.auto_drive || env.auto_drive, setup_.view = env.view, setup_.hud = env.hud, setup_.pit = env.pit;
@@ -9368,6 +9381,7 @@ private:
             race::row_start(setup_.event_row, setup_.start, setup_.start_seconds);
         try {
             load_test(app, setup_, menus_ && !setup_.demo_run && !setup_.world_record ? menus_->game().race.race : setup_.race);
+            resolve_tire_wear(app, setup_);
             if (setup_.penalty_given && !setup_.event_row.empty()) race::arcade_rules(setup_.event_row, setup_.penalty_option, setup_.tire_damage);
             // An endurance race of a time limit (RACE +0x18 minutes, its laps +0x43 0): no number of laps, the time ends it.
             if (!setup_.online && race::row_time_limit_ms(setup_.event_row) > 0 && setup_.event_row.size() > 0x43 && setup_.event_row[0x43] == 0) setup_.laps = 0;

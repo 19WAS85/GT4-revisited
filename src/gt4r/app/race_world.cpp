@@ -751,10 +751,20 @@ void RaceWorld::build_simulation() {
             }
             if (setup_.event_row.size() >= 0x74) { // the event's tire wear (the rule block's +0x2C .. +0x34, 0x35E108)
                 u8 rule_block[0x80] = {};
-                sim::rules::event_wear_bytes(setup_.event_row.data(), rule_block);
+                const bool wear_allowed = race::course_start(*app_.db(), setup_.course).fuel;
+                const bool forced = tire_wear_forced(setup_.tire_wear);
+                std::vector<u8> forced_row;
+                const u8* row = setup_.event_row.data();
+                if (forced && wear_allowed) {
+                    forced_row = setup_.event_row;
+                    race::force_wear_curve(forced_row);
+                    row = forced_row.data();
+                }
+                sim::rules::event_wear_bytes(row, rule_block);
                 // (vf26 sets the wear's rules on a course that counts fuel alone)
-                if (!race::course_start(*app_.db(), setup_.course).fuel && !app_.db()->prologue()) std::memset(rule_block, 0, sizeof rule_block);
-                session_->set_wear_rules(rule_block, !session_->loose(), program);
+                if (!wear_allowed && !app_.db()->prologue()) std::memset(rule_block, 0, sizeof rule_block);
+                session_->set_wear_rules(rule_block, !session_->loose(), program,
+                                         forced ? tire_wear_multiplier(setup_.tire_wear) : 1.0f);
             }
             if (setup_.lan_wear >= 0) { // (a battle between machines: 0x354F30 in place of the event's)
                 u8 rule_block[0x80] = {};

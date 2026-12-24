@@ -1,6 +1,7 @@
 // Tire wear choices, curve validity and threshold scaling; no game data needed.
 #include "test_framework.h"
 
+#include "gt4r/app/world_record.h"
 #include "gt4r/race/start_rule.h"
 #include "gt4r/race/tire_wear.h"
 #include "gt4r/sim/rules_wear.h"
@@ -62,4 +63,27 @@ TEST(wear_curve_validity_and_force) {
     CHECK(!race::has_wear_curve(row));
     race::force_wear_curve(row);
     CHECK(race::has_wear_curve(row));
+}
+
+TEST(world_record_tire_wear_versions) {
+    WorldRecord w;
+    w.setup.course = "tsukuba";
+    w.setup.tire_wear = TireWearSetting::Default;
+    const Bytes v1 = w.encode();
+    u32 version = 0;
+    std::memcpy(&version, v1.data() + 8, 4);
+    CHECK(version == 1 && WorldRecord::decode(v1).setup.tire_wear == TireWearSetting::Default);
+    w.setup.tire_wear = TireWearSetting::Two;
+    const Bytes v2 = w.encode();
+    std::memcpy(&version, v2.data() + 8, 4);
+    CHECK(version == 2 && WorldRecord::decode(v2).setup.tire_wear == TireWearSetting::Two);
+    Bytes bad = v2;
+    bad[8] = 3;
+    bool refused = false;
+    try {
+        (void)WorldRecord::decode(bad);
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    CHECK(refused);
 }

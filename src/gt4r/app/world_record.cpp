@@ -89,7 +89,7 @@ sim::ai::Pace get_pace(ByteReader& r) {
     return p;
 }
 
-void put_setup(ByteWriter& w, const WorldSetup& s) {
+void put_setup(ByteWriter& w, const WorldSetup& s, u32 version) {
     w.str(s.course);
     w.u32v(u32(s.entries.size()));
     for (const WorldEntry& e : s.entries) put_entry(w, e);
@@ -114,8 +114,9 @@ void put_setup(ByteWriter& w, const WorldSetup& s) {
         else w.str(std::get<std::string>(value));
     }
     w.u8v(s.your_music), w.u8v(s.remember_song);
+    if (version >= WorldRecord::kVersionTireWear) w.u8v(u8(s.tire_wear));
 }
-WorldSetup get_setup(ByteReader& r) {
+WorldSetup get_setup(ByteReader& r, u32 version) {
     WorldSetup s;
     s.course = r.str(256);
     const u32 n = r.u32v();
@@ -153,6 +154,11 @@ WorldSetup get_setup(ByteReader& r) {
         else throw FormatError("race record: an option of a kind not known");
     }
     s.your_music = r.u8v(), s.remember_song = r.u8v();
+    if (version >= WorldRecord::kVersionTireWear) {
+        const u8 setting = r.u8v();
+        if (setting > u8(TireWearSetting::Four)) throw FormatError("race record: a tire wear setting not known");
+        s.tire_wear = TireWearSetting(setting);
+    }
     return s;
 }
 
@@ -161,8 +167,9 @@ constexpr char kMagic[] = "GT4RWREC";
 } // namespace
 
 Bytes WorldRecord::encode() const {
+    const u32 version = setup.tire_wear == TireWearSetting::Default ? kVersion : kVersionTireWear;
     ByteWriter w;
-    put_setup(w, setup);
+    put_setup(w, setup, version);
     w.u32v(u32(overrides.size()));
     for (const std::optional<WorldEntry>& o : overrides) {
         w.u8v(o.has_value());
@@ -183,7 +190,7 @@ Bytes WorldRecord::encode() const {
     if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
-    out.u32v(kVersion);
+    out.u32v(version);
     out.u32v(u32(w.b.size()));
     const Bytes packed = gt3r::deflate_zlib(w.b);
     out.u32v(u32(packed.size()));
@@ -193,14 +200,15 @@ Bytes WorldRecord::encode() const {
 
 WorldRecord WorldRecord::decode(ByteSpan b) {
     if (b.size() < 20 || std::memcmp(b.data(), kMagic, 8) != 0) throw FormatError("race record: not one");
-    if (rd32(b, 8) != kVersion) throw race::ReplayTooOld(race::kReplayTooOld);
+    const u32 version = rd32(b, 8);
+    if (version != kVersion && version != kVersionTireWear) throw race::ReplayTooOld(race::kReplayTooOld);
     const u32 size = rd32(b, 12), packed = rd32(b, 16);
     if (size > (1u << 30) || 20 + u64(packed) > b.size() || packed < 6) throw FormatError("race record: bad sizes");
     // (zlib: a two-byte header, the raw stream, the checksum.)
     const Bytes body = gt3r::inflate_raw(b.subspan(22, packed - 2), size);
     ByteReader r{body};
     WorldRecord w;
-    w.setup = get_setup(r);
+    w.setup = get_setup(r, version);
     const u32 overrides = r.u32v();
     if (overrides > 32) throw FormatError("race record: too many overrides");
     for (u32 i = 0; i < overrides; ++i) w.overrides.push_back(r.u8v() ? std::optional<WorldEntry>(get_entry(r)) : std::nullopt);
