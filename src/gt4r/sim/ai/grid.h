@@ -62,6 +62,7 @@ std::vector<size_t> scripted_entries(const menu::RaceRequest& request, int place
 // most the scripts' max_entry; any other race its row's grid (the request's max_entry when the row has none). (The online
 // public test's program: 0x10FD40, 0x10E100, 0x1129A0.) No event row's grid passes its own course's most cars on the US
 // disc, the online public test's or Spec II's: the bound counts when the scripts choose the course (the Event Synthesizer).
+// Port extension: a mod event's own grid and a Quick Race custom request (max_entry above six) may hold up to kMaxRaceCars.
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request);
 
 // The grid of a race request, in grid order, the player's car last. The race draws every opponent place from the event's
