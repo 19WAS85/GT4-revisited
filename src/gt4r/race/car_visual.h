@@ -8,6 +8,8 @@
 #include "gt4r/base/types.h"
 #include "gt4r/formats/model/car_model.h"
 #include "formats/model/car_model.h"
+#include "formats/model/gltf.h"
+#include "formats/model/wheel_model.h"
 #include "gt4r/race/car_light.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/drive_camera.h"
@@ -82,6 +84,16 @@ struct Gt3NearWheels {
     std::array<gt3r::scene::Model, 4> rim, tire, race_rim;
 };
 Gt3NearWheels gt3_near_wheels(ByteSpan car_file, ByteSpan menu_file, const gt3r::WheelSpec& spec, const std::string& name);
+// A mod wheel's glTF rim as up to four wheels (FL, FR, RL, RR), like GT4's native four-node wheel sets. The nodes are told
+// apart by how their names, or those of the nodes above them, start, after `wheel` or not (fl/fr/rl/rr or front_left/...;
+// front/rear for an axle's pair, alone or after `wheel`), before load_glb makes one mesh of all it loads. A file without those names is one rim for
+// all four wheels, mirrored on the right side.
+struct GlbWheelSet {
+    std::array<gt3r::scene::Model, 4> rim;
+    std::array<bool, 4> mirror{}; // true: mirror_z() when drawing this wheel
+};
+GlbWheelSet load_glb_wheels(ByteSpan glb, const gt3r::GlbOptions& options, const gt3r::RimShape& shape);
+
 // A rim or tire of gt3_near_wheels moved from about the hub's center in meters (a right wheel turned half round about y) to the
 // wheel's frame: units of the rim's radius, the outer face at x = 0 (the tire's `width` in meters).
 void gt3_hub_to_wheel(gt3r::scene::Model& m, bool right, float width, float rim_radius);

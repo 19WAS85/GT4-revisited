@@ -3,6 +3,7 @@
 
 #include "base/log.h"
 #include "formats/course/course_model.h"
+#include "formats/json.h"
 #include "formats/model/brake_model.h"
 #include "formats/model/gltf.h"
 #include "formats/model/livery_transfer.h"
@@ -22,6 +23,7 @@
 #include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -343,6 +345,139 @@ Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3
 
 } // namespace
 
+namespace {
+
+std::vector<std::string> lower_tokens(const std::string& name) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (unsigned char ch : name) {
+        if (std::isalnum(ch)) {
+            cur.push_back(char(std::tolower(ch)));
+        } else if (!cur.empty()) {
+            out.push_back(std::move(cur));
+            cur.clear();
+        }
+    }
+    if (!cur.empty()) out.push_back(std::move(cur));
+    return out;
+}
+
+// Classifies a glTF wheel node name: 0..3 for FL/FR/RL/RR, 4 for front axle, 5 for rear axle, -1 otherwise. The place stands at
+// the name's start, after `wheel` or not (wheel_fl, front_left, wheel_rear_lip): further in, it is part of another name (a
+// material's `..._STYLE1_FL`), and the file is one rim as before. An axle alone counts only as the whole name or after
+// `wheel` (front, wheel_front_lip): a single rim's parts named `front_face` and `rear_barrel` stay one rim.
+int glb_wheel_slot(const std::string& name) {
+    std::vector<std::string> t = lower_tokens(name);
+    const bool wheel = !t.empty() && t[0] == "wheel";
+    if (wheel) t.erase(t.begin());
+    if (t.empty()) return -1;
+    if (t[0] == "fl") return 0;
+    if (t[0] == "fr") return 1;
+    if (t[0] == "rl") return 2;
+    if (t[0] == "rr") return 3;
+    if (t[0] != "front" && t[0] != "rear") return -1;
+    const int axle = t[0] == "front" ? 0 : 1;
+    if (t.size() > 1 && (t[1] == "left" || t[1] == "l")) return axle * 2;
+    if (t.size() > 1 && (t[1] == "right" || t[1] == "r")) return axle * 2 + 1;
+    return wheel || t.size() == 1 ? 4 + axle : -1;
+}
+
+constexpr int kUnnamed = 6; // the meshes under no wheel's name
+
+// The JSON chunk of a .glb, whose header is 12 bytes and each chunk's 8.
+std::string_view glb_json(ByteSpan glb) {
+    if (glb.size() < 20) throw FormatError("glTF: truncated file");
+    const size_t size = rd32(glb, 12);
+    if (size > glb.size() - 20) throw FormatError("glTF: truncated file");
+    return {reinterpret_cast<const char*>(glb.data()) + 20, size};
+}
+
+// Each node's wheel: its own name's, else that of the nearest node above it.
+std::vector<int> glb_node_slots(const gt3r::json::Value& doc) {
+    const std::vector<gt3r::json::Value>& nodes = doc["nodes"].items();
+    std::vector<int> parent(nodes.size(), -1), slots(nodes.size(), kUnnamed);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        for (const gt3r::json::Value& c : nodes[i]["children"].items())
+            if (const int k = c.integer(-1); k >= 0 && size_t(k) < nodes.size()) parent[size_t(k)] = int(i);
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        int at = int(i);
+        for (int depth = 0; at >= 0 && depth <= 64; ++depth, at = parent[size_t(at)])
+            if (const int slot = glb_wheel_slot(nodes[size_t(at)]["name"].string()); slot >= 0) {
+                slots[i] = slot;
+                break;
+            }
+    }
+    return slots;
+}
+
+// The same .glb with the meshes of one wheel's nodes alone (every node keeps its place).
+Bytes glb_of_slot(ByteSpan glb, const gt3r::json::Value& doc, const std::vector<int>& slots, int slot) {
+    gt3r::json::Value own = doc;
+    gt3r::json::Value* nodes = own.member("nodes");
+    for (size_t i = 0; i < slots.size(); ++i)
+        if (slots[i] != slot) nodes->item(i)->erase("mesh");
+    std::string text = own.dump();
+    text.resize((text.size() + 3) & ~size_t(3), ' ');
+    const ByteSpan rest = glb.subspan(20 + glb_json(glb).size());
+    Bytes out(glb.begin(), glb.begin() + 20);
+    out.insert(out.end(), text.begin(), text.end());
+    out.insert(out.end(), rest.begin(), rest.end());
+    const u32 total = u32(out.size()), size = u32(text.size());
+    std::memcpy(out.data() + 8, &total, 4), std::memcpy(out.data() + 12, &size, 4);
+    return out;
+}
+
+} // namespace
+
+GlbWheelSet load_glb_wheels(ByteSpan glb, const gt3r::GlbOptions& options, const gt3r::RimShape& shape) {
+    const auto load = [&](ByteSpan file) {
+        scene::Model rim = gt3r::load_glb(file, options, "wheel");
+        if (rim.meshes.empty()) throw FormatError("GLB rim has no drawable meshes");
+        if (shape.any()) gt3r::apply_rim_shape(rim, shape);
+        for (scene::Mesh& mesh : rim.meshes) mesh.name = "wheel";
+        return rim;
+    };
+    const gt3r::json::Value doc = gt3r::json::Value::parse(glb_json(glb));
+    const std::vector<int> slots = glb_node_slots(doc);
+    std::array<bool, 7> has{}; // 0..3 FL/FR/RL/RR, 4 front axle, 5 rear axle, kUnnamed
+    for (size_t i = 0; i < slots.size(); ++i)
+        if (doc["nodes"][i].has("mesh")) has[size_t(slots[i])] = true;
+
+    GlbWheelSet out;
+    out.mirror = {false, true, false, true};
+    if (std::none_of(has.begin(), has.begin() + kUnnamed, [](bool h) { return h; })) {
+        out.rim.fill(load(glb)); // (one rim, as made)
+        return out;
+    }
+    // Which nodes each wheel shows: its own, its axle's, the other side's mirrored; an axle without any the unnamed
+    // meshes, else the other axle's.
+    std::array<int, 4> from{-1, -1, -1, -1};
+    for (int axle = 0; axle < 2; ++axle) {
+        const size_t l = size_t(axle) * 2, r = l + 1;
+        const bool pair = has[size_t(4 + axle)];
+        if (has[l]) from[l] = int(l);
+        else if (pair) from[l] = 4 + axle;
+        else if (has[r]) from[l] = int(r), out.mirror[l] = true;
+        if (has[r]) from[r] = int(r), out.mirror[r] = false;
+        else if (pair) from[r] = 4 + axle;
+        else if (has[l]) from[r] = int(l);
+    }
+    for (size_t axle = 0; axle < 2; ++axle) {
+        const size_t l = axle * 2, other = (1 - axle) * 2;
+        if (from[l] >= 0) continue;
+        if (has[kUnnamed]) from[l] = from[l + 1] = kUnnamed;
+        else
+            for (size_t side = 0; side < 2; ++side) from[l + side] = from[other + side], out.mirror[l + side] = out.mirror[other + side];
+    }
+    std::map<int, scene::Model> rims;
+    for (size_t w = 0; w < 4; ++w) {
+        auto it = rims.find(from[w]);
+        if (it == rims.end()) it = rims.emplace(from[w], load(glb_of_slot(glb, doc, slots, from[w]))).first;
+        out.rim[w] = it->second;
+    }
+    return out;
+}
+
 gt3r::GlbRoleLooks own_body_looks() {
     gt3r::GlbRoleLooks l;
     // ambient, diffuse, specular, shininess (exponent 8), emission, reflection: Gran Turismo 4's race bodies (car_visual.h)
@@ -546,13 +681,15 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     Bytes far_body;
     int far_set = -1;
     // The wheel set: a fitted wheel's, else the car file's own.
-    const auto glb_rim = [&](ByteSpan bytes) -> std::optional<scene::Model> {
+    const auto glb_rim = [&](ByteSpan bytes) -> std::optional<GlbWheelSet> {
         if (bytes.empty() || mdls::is_mdls(bytes)) return std::nullopt;
         try {
-            if (!gt3r::is_glb_rim(gt3r::unwrap_rim(bytes))) return std::nullopt;
-            auto rim = gt3r::load_wheel_model(bytes, car_options(opt.frame_alpha), "wheel");
-            if (rim.meshes.empty()) throw FormatError("GLB rim has no drawable meshes");
-            return rim;
+            gt3r::RimShape shape;
+            const ByteSpan data = gt3r::unwrap_rim(bytes, &shape);
+            if (!gt3r::is_glb_rim(data)) return std::nullopt;
+            gt3r::GlbOptions g;
+            g.reflections = car_options(opt.frame_alpha).reflection;
+            return load_glb_wheels(data, g, shape);
         } catch (const std::exception& error) {
             LOG_WARN("Car %s: fitted GLB wheel: %s", name.c_str(), error.what());
             return std::nullopt;
@@ -1041,9 +1178,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
                     o.run.lod = lod;
-                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? *fitted_blur : *fitted_rim) : converted->build(o, "wheel");
+                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? fitted_blur->rim[w] : fitted_rim->rim[w]) : converted->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = lod;
-                    if (fitted_rim ? (w & 1) != 0 : is_mirror_model(wheel_set, w)) mirror_z(wheel);
+                    if (fitted_rim ? (turning && fitted_blur ? fitted_blur->mirror[w] : fitted_rim->mirror[w]) : is_mirror_model(wheel_set, w)) mirror_z(wheel);
                     if (opt.clamp_rim_highlights) clamp_rim_highlights(wheel);
                     gt3r::course::append_model(both, std::move(wheel));
                 }
@@ -1061,7 +1198,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             const car::CarFile mc = car::CarFile::parse(menu);
             // A fitted wheel: its showroom file, else the race's; the car's own: the showroom model's wheel set.
             const auto menu_rim = glb_rim(opt.showroom_wheel);
-            const scene::Model* near_rim = menu_rim ? &*menu_rim : fitted_rim ? &*fitted_rim : nullptr;
+            const GlbWheelSet* near_rim = menu_rim ? &*menu_rim : fitted_rim ? &*fitted_rim : nullptr;
             const ByteSpan near_set = mdls::is_mdls(opt.showroom_wheel) ? opt.showroom_wheel
                                     : opt.wheel.empty() && mc.wheel ? menu.subspan(mc.wheel) : wheel_set;
             const u32 wheel_models = near_rim ? 4 : near_set.empty() ? 0 : mdls::read_header(near_set).models;
@@ -1093,13 +1230,13 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 {
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
-                    wheel = near_rim ? *near_rim : wheels->build(o, "wheel");
+                    wheel = near_rim ? near_rim->rim[w] : wheels->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = 0;
                     // A menus' rim whose image is lit from one side (formats/model/rim_light.h: the menus never turn their
                     // rims): that light evened out round the axle (+x), as the rim turns here; an evenly lit one is left.
                     if (menu_set)
                         if (const std::optional<double> lit = gt3r::rim_light_one_sidedness(wheel); lit && *lit > kOneSidedRim) gt3r::even_rim_light(wheel);
-                    if (near_rim ? (w & 1) != 0 : is_mirror_model(near_set, w)) mirror_z(wheel);
+                    if (near_rim ? near_rim->mirror[w] : is_mirror_model(near_set, w)) mirror_z(wheel);
                     if (menu_set || opt.clamp_rim_highlights)
                         if (const int n = clamp_rim_highlights(wheel); n > 0 && w == 0)
                             LOG_INFO("Car %s: the showroom wheels' highlight layers clamped (%d)", name.c_str(), n);
@@ -1112,8 +1249,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 if ((menu_set || (menu_rim && opt.showroom_rim_race_texture)) && !opt.showroom_rim_own_colors && race_rim) try {
                         scene::Model race;
                         if (fitted_rim) {
-                            race = *fitted_rim;
-                            if (w & 1) mirror_z(race);
+                            race = fitted_rim->rim[w];
+                            if (fitted_rim->mirror[w]) mirror_z(race);
                         } else {
                             mdls::Scene rs;
                             rs.resolve_callbacks = true;
