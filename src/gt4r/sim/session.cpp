@@ -67,6 +67,55 @@ void level_steep(ex::Ground& g) {
     if (g.normal.y < F::raw(0x3F000000)) g.normal = {F(), F::raw(0x3F800000), F()};
 }
 
+// Port extension: continue the road's six-place start grid behind its last two-abreast row for a larger
+// field, with the same row step and lateral offsets, following the road's middle and height.
+std::vector<course::Runway::Place> extend_start_grid(const RoadGround& ground, const course::Runway& road,
+                                                     int material, int needed) {
+    const size_t n = road.grid.size();
+    if (needed <= int(n) || n < 4 || n % 2 != 0) return road.grid;
+    auto centre = [](const course::Runway::Place& a, const course::Runway::Place& b) {
+        return Vec3{(a.pos.x + b.pos.x) * 0.5f, (a.pos.y + b.pos.y) * 0.5f, (a.pos.z + b.pos.z) * 0.5f};
+    };
+    const course::Runway::Place& last0 = road.grid[n - 2];
+    const course::Runway::Place& last1 = road.grid[n - 1];
+    const Vec3 last_centre = centre(last0, last1);
+    const Vec3 prev_centre = centre(road.grid[n - 4], road.grid[n - 3]);
+    const float step_x = last_centre.x - prev_centre.x, step_z = last_centre.z - prev_centre.z;
+    const float step = std::hypot(step_x, step_z);
+    if (step < 1e-4f) return road.grid;
+    const float row_length = std::max(4.0f, step);
+    const float fwd_x = -step_x / step, fwd_z = -step_z / step;
+    const float side_x = fwd_z, side_z = -fwd_x;
+    const float lat[2] = {(last0.pos.x - last_centre.x) * side_x + (last0.pos.z - last_centre.z) * side_z,
+                          (last1.pos.x - last_centre.x) * side_x + (last1.pos.z - last_centre.z) * side_z};
+    float v = 0;
+    if (!ground.distance_along(last_centre, v)) return road.grid;
+    std::vector<course::Runway::Place> extended = road.grid;
+    extended.resize(size_t(needed));
+    for (size_t base = n; base < size_t(needed); base += 2) {
+        const int row = int((base - n) / 2) + 1;
+        const float vk = v - float(row) * row_length;
+        Vec3 point, dir;
+        ground.middle_at(vk, point, dir);
+        Vec3 middle = point;
+        if (Vec3 refined; ground.road_middle(vk, material, point, refined)) middle = refined;
+        const float dir_len = std::hypot(dir.x, dir.z);
+        const float sx = dir_len > 1e-6f ? dir.z / dir_len : side_x;
+        const float sz = dir_len > 1e-6f ? -dir.x / dir_len : side_z;
+        const float heading = std::atan2(dir.x, dir.z);
+        for (size_t col = 0; col < 2 && base + col < size_t(needed); ++col) {
+            course::Runway::Place p;
+            p.pos = {middle.x + sx * lat[col], middle.y, middle.z + sz * lat[col]};
+            p.heading = heading;
+            GroundHit h;
+            if (!ground.at_place(p.pos, h)) return road.grid;
+            p.pos.y = h.point.y;
+            extended[base + col] = p;
+        }
+    }
+    return extended;
+}
+
 } // namespace
 
 Session::~Session() = default;
@@ -194,6 +243,16 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     specs_.resize(entries.size());
     equipment_.resize(entries.size()), blocks_.resize(entries.size());
     states_.resize(entries.size());
+    // Larger fields continue behind the road's grid; the first six places stay as the road has them.
+    std::vector<course::Runway::Place> extended;
+    if (gt4_rules_) {
+        int needed = 0;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const int want = entries[i].grid_place >= 0 ? entries[i].grid_place : int(i);
+            if (want + 1 > needed) needed = want + 1;
+        }
+        if (size_t(needed) > road_->grid.size()) extended = extend_start_grid(*ground_, *road_, start.material, needed);
+    }
     for (size_t i = 0; i < entries.size(); ++i) {
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
@@ -274,6 +333,8 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();
         } else if (gt4_rules_ && size_t(want) < road_->grid.size()) {
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
+        } else if (gt4_rules_ && size_t(want) < extended.size()) {
+            at = extended[size_t(want)];
         } else if (size_t(want) >= places.size()) {
             at = places[0];
             const float back = 8.0f * float(want);

@@ -66,6 +66,9 @@ StartTables start_tables(const Program& program);
 // car at grid place `place` of `count` starts at offset + (count - place - 1) x spacing.
 // The online public test's (0x208680) puts the player's car at the offset whatever its place: `count` its place + 1.
 int rolling_start_distance(int offset, int spacing, int count, int place);
+// The offset that keeps the front of a field where a six-car grid has it and extends the tail backwards:
+// offset - max(0, count - 6) * spacing.
+int rolling_start_offset(int offset, int spacing, int count);
 
 // 0x36BF68: the gear for a start at v (m/s): reverse for v < 0; first for a one-speed gearbox (kind 3)
 // or a stepless one of kind 1; else the first gear g (1 .. gears - 1) whose up-shift speed less 2,000 rpm

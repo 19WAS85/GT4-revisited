@@ -296,7 +296,7 @@ Setup setup_from_env() {
         const std::string k(gt3r::trim(kv.substr(0, eq))), v(gt3r::trim(kv.substr(eq + 1)));
         if (k == "course") s.course = v;
         else if (k == "car") s.car = v;
-        else if (k == "cars") s.cars = std::clamp(std::atoi(v.c_str()), 1, 16);
+        else if (k == "cars") s.cars = std::clamp(std::atoi(v.c_str()), 1, kMaxRaceCars);
         else if (k == "view") {
             s.view = v == "in" ? race::DriveCamera::kInCar : v == "roof" ? race::DriveCamera::kRoof : race::DriveCamera::kChase;
             if (v == "back") s.look_back = true;
@@ -730,7 +730,7 @@ void load_entries(App& app, Setup& setup) {
     if (!fp || !app.db()) return;
     u32 n = 0;
     if (std::fread(&n, 4, 1, fp) != 1) n = 0;
-    setup.cars = int(std::min<u32>(n, 16));
+    setup.cars = int(std::min<u32>(n, u32(kMaxRaceCars)));
     setup.opponents.clear(), setup.opponent_equipment.clear(), setup.paints.clear(), setup.grid_slots.clear();
     const db::Labels* labels = app.db()->labels("GENERIC_CAR");
     for (u32 i = 0; i < u32(setup.cars); ++i) {
@@ -962,8 +962,11 @@ public:
                 // In single file behind the line: the last place the course's distance back, its spacing
                 // between places (docs/formats/race_flow.md "Which start a course has").
                 e.start_speed = setup.start_speed, e.start_kind = setup.start_kind;
-                e.start_distance = float(sim::rules::rolling_start_distance(-int(std::lround(setup.start_back)), int(std::lround(setup.start_spacing)),
-                                                                                  online_test ? places[0] + 1 : setup.cars, e.grid_place));
+                const int count = online_test ? places[0] + 1 : setup.cars;
+                const int offset = -int(std::lround(setup.start_back));
+                const int spacing = int(std::lround(setup.start_spacing));
+                const int start_offset = online_test ? offset : sim::rules::rolling_start_offset(offset, spacing, count);
+                e.start_distance = float(sim::rules::rolling_start_distance(start_offset, spacing, count, e.grid_place));
             }
             if (size_t(i) < setup.test_starts.size()) e.start_speed = setup.test_starts[size_t(i)][0] / 3.6f, e.start_distance = setup.test_starts[size_t(i)][1];
             if (i == 0 && setup.row_start_kmh > 0) e.start_speed = float(setup.row_start_kmh) / 3.6f, e.start_distance = float(setup.row_start_m);
@@ -5304,7 +5307,7 @@ public:
         if (chosen) {
             setup_.course = chosen->course, setup_.car = chosen->car;
             setup_.paint = u32(std::max(0, chosen->paint));
-            setup_.cars = std::clamp(chosen->cars, 1, 16), setup_.laps = db::event_laps(chosen->laps);
+            setup_.cars = std::clamp(chosen->cars, 1, kMaxRaceCars), setup_.laps = db::event_laps(chosen->laps);
             setup_.scripted = true;
             from_menus_ = true;
             // GT4R_AUTODRIVE=1: the computer drives the player's car in every race the menus start (scripted
@@ -5655,7 +5658,7 @@ public:
         setup_.paint = u32(std::max(0, v.paint));
         setup_.laps = v.menu_laps >= 0 ? v.menu_laps : v.laps;
         setup_.spec_ii = v.spec_ii;
-        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, 16);
+        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, kMaxRaceCars);
         setup_.scripted = true;
         setup_.start = race::StartType::None;
         setup_.start_given = true;

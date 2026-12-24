@@ -7,11 +7,14 @@
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/db/race_events.h"
+#include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/demonstration_run.h"
 #include "gt4r/race/license_rules.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/race_start.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/sim/ai/drivers.h"
+#include "gt4r/sim/rules_start.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 
@@ -322,5 +325,101 @@ TEST(race_free_practice_pit_start) {
         CHECK(std::hypot(dx, dz) < 0.5f && me.speed < 0.1f);
         CHECK(session.start_hold_of(0) == 120);
         CHECK(std::fabs(behind + 500) < 10 && std::fabs(session.cars()[1].speed * 3.6f - 120) < 1);
+    }
+}
+
+TEST(race_rolling_start_offset_wide_fields) {
+    CHECK(sim::rules::rolling_start_offset(-400, 20, 2) == -400);
+    CHECK(sim::rules::rolling_start_offset(-400, 20, 6) == -400);
+    CHECK(sim::rules::rolling_start_offset(-400, 20, 32) == -920);
+    CHECK(sim::rules::rolling_start_distance(sim::rules::rolling_start_offset(-400, 20, 32), 20, 32, 0) == -300);
+    CHECK(sim::rules::rolling_start_distance(sim::rules::rolling_start_offset(-400, 20, 32), 20, 32, 31) == -920);
+}
+
+TEST(race_standing_start_many_cars_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (!disc && d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Volume* vol = &disc->volume();
+    const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = vol->find(path);
+        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+    };
+    db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    std::string course;
+    if (const db::Labels* l = db.labels("COURSE"))
+        for (const auto& [label, id] : l->entries)
+            if (course.empty() && vol->find("crs/" + label) && !race::course_start(db, label).rolling) course = label;
+    CHECK(!course.empty());
+    if (course.empty()) return;
+    const std::vector<std::string> labels(32, "ka_01");
+    std::unique_ptr<sim::Session> s = sim::Session::open(*disc, course, labels);
+    CHECK(s && s->cars().size() == 32);
+    if (!s || s->cars().size() != 32) return;
+    const course::Runway& road = s->ground().road();
+    const float h0 = road.grid.empty() ? 0.0f : road.grid[0].heading;
+    const float fx = std::sin(h0), fz = std::cos(h0);
+    for (size_t i = 0; i < 32; ++i) {
+        const course::Vec3 p = s->cars()[i].position;
+        sim::GroundHit h;
+        CHECK(s->ground().cast_down({p.x, p.y + 3.0f, p.z}, h));
+        CHECK(std::fabs(h.point.y - p.y) < 0.25f);
+        for (size_t j = 0; j < i; ++j) {
+            const course::Vec3 q = s->cars()[j].position;
+            CHECK(std::hypot(p.x - q.x, p.z - q.z) > 4.0f);
+        }
+        if (i < road.grid.size() && i < 6) {
+            const auto& r = s->record(i);
+            const float front = r.p.body_front.host(), h = road.grid[i].heading;
+            CHECK(std::fabs(r.pos.x.host() - (road.grid[i].pos.x - front * std::sin(h))) < 0.1f);
+            CHECK(std::fabs(-r.pos.y.host() - (road.grid[i].pos.z - front * std::cos(h))) < 0.1f);
+        }
+    }
+    // Extra rows continue behind the six-place grid in the same two-column pattern.
+    for (size_t i = 6; i < 32; ++i) {
+        const course::Vec3 p = s->cars()[i].position, q = s->cars()[i - 2].position;
+        CHECK((p.x - q.x) * fx + (p.z - q.z) * fz < -4.0f);
+    }
+}
+
+TEST(race_rolling_start_many_cars_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (!disc && d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Volume* vol = &disc->volume();
+    const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = vol->find(path);
+        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+    };
+    db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    const sim::Program program = sim::Program::load(*disc);
+    const std::optional<Bytes> data = read("crs/tsukuba");
+    CHECK(data.has_value());
+    if (!data) return;
+    const course::CourseFile file = course::CourseFile::parse(*data);
+    const std::optional<course::Runway> road = course::course_road(file, *data);
+    CHECK(road.has_value());
+    if (!road) return;
+    std::vector<sim::Entry> entries(32);
+    const int offset = sim::rules::rolling_start_offset(-400, 20, 32);
+    for (size_t i = 0; i < entries.size(); ++i) {
+        CHECK(sim::stock_car(db, program, "ka_01", entries[i].equipment));
+        entries[i].grid_place = int(i), entries[i].control = 2;
+        entries[i].start_speed = 80.0f / 3.6f;
+        entries[i].start_distance = float(sim::rules::rolling_start_distance(offset, 20, 32, int(i)));
+    }
+    sim::Session s(db, program, std::make_shared<const course::Runway>(*road), entries, sim::course_row(db, "tsukuba"));
+    CHECK(s.cars().size() == 32);
+    for (size_t i = 0; i < 32; ++i) {
+        sim::GroundHit h;
+        CHECK(s.ground().cast_down({s.cars()[i].position.x, s.cars()[i].position.y + 3.0f, s.cars()[i].position.z}, h));
+        CHECK(std::fabs(h.point.y - s.cars()[i].position.y) < 0.25f);
+        const float want = float(sim::rules::rolling_start_distance(offset, 20, 32, int(i)));
+        float want_wrapped = std::fmod(want, road->length);
+        if (want_wrapped < 0) want_wrapped += road->length;
+        const float d0 = std::fabs(s.cars()[i].course_v - want_wrapped);
+        CHECK(std::min(d0, road->length - d0) < 2.0f);
     }
 }
