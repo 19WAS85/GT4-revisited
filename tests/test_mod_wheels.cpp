@@ -261,4 +261,9 @@ TEST(glb_wheel_split_modes) {
     CHECK((wheels_of({"wheel_front", "wheel_rear"}, true) == Set{"1", "-1", "2", "-2"}));                  // the meshes on nodes under them
     // A place's letters further in a name are no place: one rim, whole.
     CHECK((wheels_of({"WHEEL_LF_A_STYLE1_s0_TY", "WHEEL_LF_A_STYLE1_s1_FL", "rim_front", "r_1"}) == Set{"1234", "-1234", "1234", "-1234"}));
+    // A single rim's front and rear parts are no axles: an axle alone is the whole name or follows `wheel`.
+    CHECK((wheels_of({"front_face", "rear_barrel"}) == Set{"12", "-12", "12", "-12"}));
+    CHECK((wheels_of({"Front", "rear"}) == Set{"1", "-1", "2", "-2"}));
+    CHECK((wheels_of({"wheel_front_face", "wheel_rear_barrel"}) == Set{"1", "-1", "2", "-2"}));
+    CHECK((wheels_of({"front_left_face", "rear_r_barrel"}) == Set{"1", "-1", "-2", "2"}));
 }

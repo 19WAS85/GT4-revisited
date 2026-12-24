@@ -86,7 +86,7 @@ struct Gt3NearWheels {
 Gt3NearWheels gt3_near_wheels(ByteSpan car_file, ByteSpan menu_file, const gt3r::WheelSpec& spec, const std::string& name);
 // A mod wheel's glTF rim as up to four wheels (FL, FR, RL, RR), like GT4's native four-node wheel sets. The nodes are told
 // apart by how their names, or those of the nodes above them, start, after `wheel` or not (fl/fr/rl/rr or front_left/...;
-// front/rear for an axle's pair), before load_glb makes one mesh of all it loads. A file without those names is one rim for
+// front/rear for an axle's pair, alone or after `wheel`), before load_glb makes one mesh of all it loads. A file without those names is one rim for
 // all four wheels, mirrored on the right side.
 struct GlbWheelSet {
     std::array<gt3r::scene::Model, 4> rim;

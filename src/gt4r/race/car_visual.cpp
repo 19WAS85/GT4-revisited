@@ -363,10 +363,12 @@ std::vector<std::string> lower_tokens(const std::string& name) {
 
 // Classifies a glTF wheel node name: 0..3 for FL/FR/RL/RR, 4 for front axle, 5 for rear axle, -1 otherwise. The place stands at
 // the name's start, after `wheel` or not (wheel_fl, front_left, wheel_rear_lip): further in, it is part of another name (a
-// material's `..._STYLE1_FL`), and the file is one rim as before.
+// material's `..._STYLE1_FL`), and the file is one rim as before. An axle alone counts only as the whole name or after
+// `wheel` (front, wheel_front_lip): a single rim's parts named `front_face` and `rear_barrel` stay one rim.
 int glb_wheel_slot(const std::string& name) {
     std::vector<std::string> t = lower_tokens(name);
-    if (!t.empty() && t[0] == "wheel") t.erase(t.begin());
+    const bool wheel = !t.empty() && t[0] == "wheel";
+    if (wheel) t.erase(t.begin());
     if (t.empty()) return -1;
     if (t[0] == "fl") return 0;
     if (t[0] == "fr") return 1;
@@ -376,7 +378,7 @@ int glb_wheel_slot(const std::string& name) {
     const int axle = t[0] == "front" ? 0 : 1;
     if (t.size() > 1 && (t[1] == "left" || t[1] == "l")) return axle * 2;
     if (t.size() > 1 && (t[1] == "right" || t[1] == "r")) return axle * 2 + 1;
-    return 4 + axle;
+    return wheel || t.size() == 1 ? 4 + axle : -1;
 }
 
 constexpr int kUnnamed = 6; // the meshes under no wheel's name
