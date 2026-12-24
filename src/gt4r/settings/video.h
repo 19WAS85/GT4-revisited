@@ -150,6 +150,9 @@ struct Resolution {
     std::string name;           // "75%", "Automatic (100%)"
 };
 std::vector<Resolution> resolutions(float auto_scale, float auto_top, float limit);
+// A size's name with the 3D picture's pixels for a window of width x height ("300% (11520x6480)"): a percent alone does
+// not say how large the picture gets (300% of a 4K window is nine times its pixels). Automatic, or an unknown window: the name.
+std::string resolution_name(const Resolution& r, int width, int height);
 // The choice nearest a configured scale.
 size_t resolution_index(const std::vector<Resolution>& list, std::optional<float> scale);
 

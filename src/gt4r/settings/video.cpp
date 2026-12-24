@@ -192,6 +192,12 @@ std::vector<Resolution> resolutions(float auto_scale, float auto_top, float limi
     return out;
 }
 
+std::string resolution_name(const Resolution& r, int width, int height) {
+    if (!r.scale || width <= 0 || height <= 0) return r.name;
+    const long w = std::lround(double(width) * *r.scale), h = std::lround(double(height) * *r.scale);
+    return r.name + " (" + std::to_string(w) + "x" + std::to_string(h) + ")";
+}
+
 size_t resolution_index(const std::vector<Resolution>& list, std::optional<float> scale) {
     size_t best = 0;
     float near = 1e9f;

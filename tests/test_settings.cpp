@@ -379,6 +379,11 @@ TEST(settings_resolutions) {
     r = resolutions(0.62f, 1.0f, 1.0f);
     CHECK_EQ(r.back().name, std::string("100%"));
     CHECK_EQ(r[resolution_index(r, std::nullopt)].name, std::string("Automatic (up to 100%)"));
+    // Its pixels beside a size: 300% of a 3840x2160 window is 11520x6480; Automatic and an unknown window: the name alone.
+    CHECK_EQ(resolution_name({3.0f, "300%"}, 3840, 2160), std::string("300% (11520x6480)"));
+    CHECK_EQ(resolution_name({0.75f, "75%"}, 2400, 1080), std::string("75% (1800x810)"));
+    CHECK_EQ(resolution_name({std::nullopt, "Automatic (100%)"}, 3840, 2160), std::string("Automatic (100%)"));
+    CHECK_EQ(resolution_name({1.0f, "100%"}, 0, 0), std::string("100%"));
 }
 
 TEST(settings_game_area) {
