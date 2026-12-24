@@ -28,6 +28,9 @@ struct DisplayPlace {
     u8 anchor_x = 2, anchor_y = 2;
 };
 
+// RaceDisplay::vf9 (0x39B9C8): the opening logo belongs to the picture's bottom right.
+inline constexpr DisplayPlace kCourseLogo{0x11B0, 604, 441, 0, 0, 13, 1};
+
 struct DisplayRect {
     float x = 0, y = 0, w = 0, h = 0;
 };

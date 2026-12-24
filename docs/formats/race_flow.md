@@ -21,6 +21,21 @@ pushes event 1, the run over. Codes: 1 Start in mode 4; 2 Start in a replay (0.5
 pause's "exit"; 3 a set length ran out (a demo, a replay's end) or the pause's idle time-out; 4
 the pause's "retry"; 5 a restart inside the run (free run only); 6 the time limit.
 
+**The first picture** takes the race's dissolve. Race +0xCF5A is clear at reset (0x33C058).
+The first vf106 (0x33F890, before the flag is set at 0x33DA70) takes the duration at +0xCF44
+and keeps the preceding picture (0x3429E0). Its weight falls evenly and the picture is drawn at
+the weight's square (0x342C68, [camera.md](camera.md)). Here a race opens from the black at the
+end of the menu transition over 0.5 s, or 1 s for both players together in 2 Player Battle.
+
+**The end of a replay** runs under a fade. In modes 2 and 3, with no end timer running, vf75
+(0x389C3C .. 0x389CBC) takes the last step less the current one (race +0xD2C and +0xD28).
+At 60 steps or fewer it sets the timer to the time left and the fade length (org +0xD8) to
+1 s. Start requests 0.5 s for both values (0x38B180). The picture's level is the remaining
+time divided by the fade length, at most 1 (0x3C0FB0), and the picture is drawn at its cube
+(0x33FBFC .. 0x33FC48). Here the last second follows the recording's rate. A replay held for
+scrubbing shows the picture at full brightness. A license replay that ends as the staff come
+out has the test's own fade ([pit_scene.md](pit_scene.md)).
+
 ## The start (`fn_003C0208`, every frame; reset by `fn_003C0190`)
 
 The start type is the race information's byte +0x40, its seconds byte +0x41: the event's `RACE` row's

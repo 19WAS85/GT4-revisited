@@ -393,9 +393,24 @@ TEST(settings_game_area) {
     DisplayPlace right;
     right.x = 600, right.anchor_x = 1 | 4 | 8;
     CHECK_EQ(place_x(right, true), 696.0f);
+    // The opening card's logo keeps its bottom right on the picture, even when touch pedals move the meters.
+    const DisplayRect logo = place_rect(kCourseLogo, 128, 64, false);
+    CHECK_EQ(logo.x + logo.w, 604.0f);
+    CHECK_EQ(logo.y + logo.h, 441.0f);
+    CHECK_EQ(place_rect(kCourseLogo, 128, 64, true).x, logo.x + 96);
     set_wide_push(anchor_push(wide));
     CHECK(std::fabs(place_x(right, true) - (600 + anchor_push(wide))) < 1e-3f);
     CHECK_EQ(place_x(right, false), 600.0f);
+    take_lower_box(true);
+    set_touch_shift(180, 0);
+    const DisplayRect phone = place_rect(kCourseLogo, 128, 64, true);
+    CHECK(std::fabs(phone.x - logo.x - anchor_push(wide)) < 1e-3f);
+    CHECK_EQ(phone.y, logo.y);
+    CHECK_EQ(take_lower_box(true).w, 0.0f);
+    right.y = 420;
+    CHECK(std::fabs(place_x(right, true) - (600 + anchor_push(wide) - 180)) < 1e-3f);
+    take_lower_box(true);
+    set_touch_shift(0, 0);
     set_wide_push(96.0f);
     // A picture narrower than 4:3 (fill on a screen squarer than 4:3): the canvas fits its width, in the middle, with room above
     // and below; at 4:3 and wider it is 360 tall with none.

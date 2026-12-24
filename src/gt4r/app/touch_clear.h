@@ -9,6 +9,19 @@
 
 namespace gt4r {
 
+// The opening logo fits across the transparent pedals. Keep its bottom above their lettering, even when the player has
+// moved them. The pedals are the driving layout's tall boxes (62 by 132), their labels centered 13 units from the bottom.
+inline float clear_pedal_labels(const SDL_FRect& logo, const std::vector<SDL_FRect>& controls) {
+    constexpr float kHalfLabel = 4, kGap = 3;
+    float lift = 0;
+    for (const SDL_FRect& c : controls) {
+        if (c.h < 2 * c.w || c.x >= logo.x + logo.w || c.x + c.w <= logo.x) continue;
+        const float label = c.y + c.h - 13;
+        if (label + kHalfLabel > logo.y) lift = std::max(lift, logo.y + logo.h - label + kHalfLabel + kGap);
+    }
+    return lift;
+}
+
 // The Race Monitor's outer 1/24 at the top is blank. If an upper control reaches
 // into the picture, fit the monitor below it, keeping the bottom edge fixed.
 // The thumb controls in the lower corners should not shrink the whole table.

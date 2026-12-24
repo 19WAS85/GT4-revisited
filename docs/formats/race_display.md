@@ -846,6 +846,15 @@ the same way; its target times are on faders of their own (below), so they show 
 else (✔ the original's B-4 in PCSX2: the camera over the car at the section's start, the three times and the Deep Forest logo).
 ❓ B-spec's is not checked against the original.
 
+The course logo's bottom right is at (604, 441) with anchors 13, 1 (0x39B9C8 .. 0x39B9F4). On a wide screen
+that puts its right edge 96 units farther right, as for the little GT logo. Here the opening logo stays
+on the right when the on-screen controls move the meters. It lifts just enough to clear the pedal labels.
+
+Both lines of the A-spec offer (vf43) and award (vf44, 0x39C6D0) and both lines of the replay card (vf45)
+use the same two messages (+0x267C and +0x27CC). All six font settings (0x3A4D80) set the shadow flag
+(message +0x24), as does the replay car's name (+0x23DC, 0x39B968). Each glyph has a black shadow
+1.2 frame pixels right and down (0x3A4C20, the same draw as the status line below).
+
 ## A replay's opening card (`RaceDisplay::vf45`, 0x39C838)
 
 Two lines in the middle of the picture, color 0x80C8C8C8: the car's name (the entry's +0x348C) in
@@ -853,10 +862,9 @@ Two lines in the middle of the picture, color 0x80C8C8C8: the car's name (the en
 ("%s  %s  %s") filled with the car's power as built (`"%d%s"` in the unit the options name; `"--%s"`
 when its GENERIC_CAR row hides it), its tires (`"%s/%s"`: the words `TireShort_NN` of the front and
 rear tires, "SM/SM") and the race's name (a word the organization gives, `"%s%d"` with a number:
-`ARCADE_SINGLE_RACE` "Single Race"); the times it shows and fades are its caller's (❓ not read).
-In the original's replay the picture under it is darkened and the course's logo shows bottom right;
-here the card shows the first 3.5 s with fades of 0.5 s over a darkening of 75 % (judged), and the
-course logo is not drawn (❓ its picture was not found).
+`ARCADE_SINGLE_RACE` "Single Race"). The card starts 0.1 s in and is gone at 6.1 s, with a second's fade
+each way (vf30, 0x39BEC8). The course logo appears at the bottom right. The picture under the card
+is black until about 2.1 s and fully visible by 2.9 s (judged from the original's replays).
 
 ## The small gauges
 

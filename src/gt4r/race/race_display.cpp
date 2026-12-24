@@ -157,7 +157,11 @@ float g_wide_push = 96.0f;
 float g_touch_shift[2] = {0, 0};
 DisplayRect g_lower[2] = {};
 bool g_lower_any[2] = {false, false};
-int lower_side(const DisplayPlace& p) { return p.y < 240 || !(p.anchor_x & 4) ? -1 : (p.anchor_x & 8) ? 1 : 0; }
+int lower_side(const DisplayPlace& p) {
+    // The opening logo stays at the picture's edge when touch controls move the meters.
+    if (p.y < 240 || !(p.anchor_x & 4) || p.member == kCourseLogo.member) return -1;
+    return (p.anchor_x & 8) ? 1 : 0;
+}
 void note_lower(int side, const DisplayRect& r) {
     DisplayRect& b = g_lower[side];
     if (!g_lower_any[side]) {

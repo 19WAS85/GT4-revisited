@@ -21,6 +21,7 @@
 #include "gt4r/menu/runtime.h"
 #include "gt4r/race/car_pose.h"
 #include "gt4r/race/drive_camera.h"
+#include "gt4r/race/race_fade.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/sections.h"
@@ -346,6 +347,10 @@ public:
     bool has_run() const { return !history_.empty(); }
     bool replaying() const { return replaying_; }
     bool replay_done() const { return replay_done_; }
+    float picture_cover() const {
+        if (replaying_) return race::replay_end_cover(float(history_.size() - 1 - replay_at_) / 60);
+        return setup_.skip > 0 ? 0 : race::start_cover(float(steps_) / 60, 1.0f); // 2 Player Battle's own dissolve
+    }
     bool any_finished() const { return flow_.car(0).finished || flow_.car(1).finished; }
     bool finished(size_t i) const { return flow_.car(i).finished; }
     // The screen shows both halves (a replay only with the options' replay_2p_split).
@@ -742,8 +747,8 @@ public:
         // The first player's Start opens the pause (the race's virtual 70, 0x32F910: his controller; 0x38B0E0), in the replay too (its
         // virtual 23 answers 0): there Retry races again and Exit ends it.
         if (race_->replaying()) {
-            if (m.pressed(PadButton::Start)) return open_pause(app);
-            if (race_->replay_done()) return leave(app);
+            if (race_->replay_done() || replay_exit_.advance(dt)) return leave(app);
+            if (!replay_exit_.active() && m.pressed(PadButton::Start)) return open_pause(app);
         } else if (race_->any_finished()) {
             // The results page goes up at the first finish of either (ResultArcade's +0x64 is 1), and may be left at once.
             if (!result_ && !result_tried_) open_results(app);
@@ -831,6 +836,8 @@ public:
                 race_->world().draw_icons(ui, RaceHud::canvas(), icons);
             });
         }
+        const float cover = std::max(race_->picture_cover(), replay_exit_.cover());
+        if (cover > 0) ui.fill(0, 0, whole.w, whole.h, Color{0, 0, 0, u8(std::lround(255 * cover))});
         if (paused_) {
             if (pause_ && hud_) hud_->draw_movie(*pause_movie_, *pause_);
             else {
@@ -941,7 +948,7 @@ private:
         pause_.reset();
         race_->world().pause_sound(false);
         if (result == "retry") return again();
-        if (result == "exit") return race_->replaying() ? leave(app) : run_over(app);
+        if (result == "exit") return race_->replaying() ? replay_exit_.begin() : run_over(app);
     }
 
     // The run again (end code 4).
@@ -1041,6 +1048,7 @@ private:
     std::shared_ptr<const race::StrobeMovie> pause_movie_, result_movie_;
     std::unique_ptr<race::StrobePlayer> pause_, result_;
     std::string pause_result_;
+    race::ReplayExit replay_exit_;
     bool paused_ = false, result_tried_ = false, result_exit_ = false, left_ = false;
     double clock_ = 0;
     gt3r::race::FramePacer pacer_;
