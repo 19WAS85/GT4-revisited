@@ -2591,7 +2591,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         m.add_drivers(m.items, i, cars[i], pose.eye, &lod_view_of);
         // The pit scene runs in the race and in playback of its log. Car states alone have no crew.
         const bool pit = (m.live_cars || playing_) && i == focus && m.pit_scene && m.pit_scene->active(i);
-        car_visuals_[i]->add_items(m.items, cars[i], pose.eye, dt, &lod_view_of, !(pit && m.pit_scene->wheels_off(i)), m.motion(i));
+        const bool wheels = !(pit && m.pit_scene->wheels_off(i));
+        const auto body_items = car_visuals_[i]->add_items(m.items, cars[i], pose.eye, dt, &lod_view_of, wheels, m.motion(i));
         m.detail.add_items(i, first, m.items.size());
         set_lamp(m.items, first, m.brake_ramp(i, cars[i]));
         if (const float a = car_alpha(i); a < 1)
@@ -2609,24 +2610,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
                 m.prev_car_valid.resize(i + 1, 0);
             }
             const render::Mat4 cur_body = car_visuals_[i]->body_matrix(cars[i]);
-            const bool has_prev = m.prev_car_valid[i] != 0;
-            const render::Mat4 body_delta = has_prev ? (m.prev_car_body[i] * render::affine_inverse(cur_body)) : render::Mat4::identity();
-            const render::GpuModel* csm_body = car_visuals_[i]->csm_body_model();
-            const bool has_csm_body = csm_body && csm_body->valid();
-            bool replaced_body = false;
-            for (size_t k = first; k < m.items.size(); ++k) {
-                // With the car's own caster (csm_body_model) the body's items (the depth pre-pass ones) cast no shadow
-                // in the shadow maps, the caster does; the wheels and a fitted wing, other models, cast their own.
-                const bool is_body_mesh = has_csm_body && m.items[k].depth_prepass;
-                replaced_body |= is_body_mesh;
-                m.items[k].cinema_class = is_body_mesh ? 1 : 3;
-                if (has_prev) m.items[k].prev_transform = body_delta * m.items[k].transform;
-            }
-            if (replaced_body && skip_cast_shadow) {
-                render::DrawItem caster{csm_body, cur_body, 0};
-                caster.cinema_class = 2; // (in the shadow maps only)
-                m.items.push_back(caster);
-            }
+            body_items.mark_for_lighting(m.items, first, cur_body, m.prev_car_valid[i] ? &m.prev_car_body[i] : nullptr, skip_cast_shadow);
             m.prev_car_body[i] = cur_body;
             m.prev_car_valid[i] = 1;
         } else if (i < m.prev_car_valid.size()) {

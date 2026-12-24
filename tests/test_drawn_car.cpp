@@ -269,6 +269,39 @@ TEST(drawn_car_keeps_its_tires_under_the_arches) {
     CHECK(worst_drawn < 1e-4);
 }
 
+// Full lighting reads the emission and brake ramp on a body's additive lamps. The same blend on
+// a rotor or exhaust draws a glow. A glTF body and its moving parts skip the depth pre-pass.
+TEST(drawn_car_glb_lamps_use_body_lighting) {
+    using namespace gt3r::render;
+    const auto* caster = reinterpret_cast<const GpuModel*>(uintptr_t(0x1000));
+    const Mat4 body = translate({1, 2, 3}), prev = translate({1, 2, 4});
+    for (bool shadows : {false, true}) {
+        // Scenery, a fitted wing, the body and its moving band, a rotor glow.
+        std::vector<DrawItem> items(5);
+        items[2].transform = items[3].transform = body;
+        items[2].lamp = items[3].lamp = 0.25f;
+        const race::CarVisual::BodyItems meshes{2, 4, true, caster};
+        meshes.mark_for_lighting(items, 1, body, &prev, shadows);
+        CHECK(items[0].cinema_class == 0 && !items[0].prev_transform);
+        CHECK(items[1].cinema_class == 3 && items[4].cinema_class == 3);
+        for (size_t i : {2, 3}) {
+            CHECK(items[i].cinema_class == 1 && items[i].lamp == 0.25f);
+            CHECK(!items[i].model_order && !items[i].depth_prepass);
+            CHECK(items[i].prev_transform && items[i].prev_transform->m == prev.m);
+        }
+        CHECK(items.size() == (shadows ? 6 : 5));
+        if (shadows) CHECK(items.back().cinema_class == 2 && items.back().model == caster && items.back().transform.m == body.m);
+    }
+    // Without a shadow mesh, a glTF body's lamps still follow the brake. A disc body casts its own shadow.
+    for (bool glb : {false, true}) {
+        std::vector<DrawItem> items(1);
+        items[0].model_order = items[0].depth_prepass = !glb;
+        const race::CarVisual::BodyItems meshes{0, 1, glb, nullptr};
+        meshes.mark_for_lighting(items, 0, body, nullptr, true);
+        CHECK(items.size() == 1 && items[0].cinema_class == (glb ? 1 : 3));
+    }
+}
+
 // Brake parts and rotor glow draw in one in-order run: the opaque rotor and caliper back write
 // depth first, then the additive rotor glow draws before the blended caliper face (which writes
 // no depth and must cover the glowing rotor rather than have the glow added over it).
