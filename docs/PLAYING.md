@@ -176,7 +176,7 @@ crosses from lock to lock; while you drive the arrow stays in view and in the wi
 the controller, the keyboard or a finger, not the mouse); the
 rumble, Off (the game's own
 vibration option), Modern (Automatic is Modern too: hits, rough ground, kerbs, slides, on both motors) or Gran
-Turismo 4 original (the console's one level on the large motor, as the game sends it); *Steering (the game's own
+Turismo 4 original (the console's one level on the large motor, as the game sends it), and its strength (0 to 200 %); *Steering (the game's own
 options)*: active steering, the GT FORCE and Driving Force steering type (Amateur to Simulation), the Driving Force
 Pro's power assist and force strength; the triggers' effects (a
 DualSense's brake resistance and a buzz under the throttle at the edge of grip, each with its strength, an Xbox pad's
@@ -197,6 +197,7 @@ race = modern            ; modern | original
 mouse_steering = off     ; off | steer | pedals (computers)
 mouse_steering_width = 0.50 ; the part of the window's width from lock to lock, 0.1 .. 1
 rumble = auto            ; auto (Modern) | modern | original
+rumble_strength = 1.00   ; 0 .. 2 (0: none)
 [wheel]
 kind = driving_force_pro ; driving_force_pro (900 degrees) | driving_force (200 degrees)
 rotation = 900           ; how far your wheel turns, lock to lock, as its own driver has it
