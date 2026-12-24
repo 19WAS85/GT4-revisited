@@ -7,6 +7,8 @@
 
 #include "base/config.h"
 #include "base/file.h"
+#include "base/log.h"
+#include "formats/png_reader.h"
 #include "game/data/mod_car_dealer.h"
 #include "vfs/mod_wheels.h"
 
@@ -14,6 +16,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <mutex>
 #include <set>
 
 namespace gt4r::db {
@@ -1320,6 +1324,55 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         return fail(d.records + ": no car row");
     st.warnings.push_back("made from its records (this disc has no " + d.donor + ")");
     return true;
+}
+
+gt3r::scene::Texture decode_tire_picture(ByteSpan png) {
+    const std::optional<std::pair<u32, u32>> size = gt3r::png_size(png);
+    if (!size) throw FormatError("not a PNG");
+    if (size->first > kMaxTirePicture || size->second > kMaxTirePicture)
+        throw FormatError("larger than " + std::to_string(kMaxTirePicture) + " x " + std::to_string(kMaxTirePicture));
+    gt3r::PngImage img = gt3r::decode_png(png, kMaxTirePicture);
+    gt3r::scene::Texture t;
+    t.name = "tire_mod";
+    t.width = img.width, t.height = img.height;
+    t.rgba = std::move(img.rgba);
+    return t;
+}
+
+// Opening the database again drops both decoded pictures and failed reads. A model already built
+// keeps its own reference, even when the next car's pictures put the cache over its budget.
+struct ModCars::TirePictures {
+    std::mutex mutex;
+    std::map<std::string, std::shared_ptr<const gt3r::scene::Texture>> pictures;
+    std::deque<std::string> decoded;
+    size_t bytes = 0;
+};
+
+ModCars::ModCars() : tires_(std::make_shared<TirePictures>()) {}
+
+std::shared_ptr<const gt3r::scene::Texture> ModCars::tire_picture(const std::string& path) const {
+    TirePictures& cache = *tires_;
+    std::lock_guard lock(cache.mutex);
+    auto [it, fresh] = cache.pictures.try_emplace(path);
+    if (!fresh) return it->second;
+    try {
+        const std::optional<Bytes> f = gt3r::read_host_file(path);
+        if (!f) throw FormatError("cannot read it");
+        it->second = std::make_shared<const gt3r::scene::Texture>(decode_tire_picture(*f));
+    } catch (const std::exception& e) {
+        LOG_WARN("Mod car tire picture %s: %s", path.c_str(), e.what());
+        return {};
+    }
+    constexpr size_t kCacheBytes = 32u << 20; // two 2048 x 2048 pictures
+    cache.decoded.push_back(path);
+    cache.bytes += it->second->rgba.size() * sizeof(u32);
+    while (cache.bytes > kCacheBytes && cache.decoded.size() > 1) {
+        const auto old = cache.pictures.find(cache.decoded.front());
+        cache.bytes -= old->second->rgba.size() * sizeof(u32);
+        cache.pictures.erase(old);
+        cache.decoded.pop_front();
+    }
+    return it->second;
 }
 
 // The cars of a list's files, read; `before`'s files and loaded labels passed over.

@@ -17,6 +17,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -142,10 +143,16 @@ struct ModCarStatus {
     bool loaded() const { return error.empty(); }
 };
 
+// The largest tire picture a mod car may give (each side).
+constexpr u32 kMaxTirePicture = 2048;
+// A tire picture from a PNG file's bytes; throws FormatError when it is no PNG or larger than kMaxTirePicture.
+gt3r::scene::Texture decode_tire_picture(ByteSpan png);
+
 // The rows the mods' cars add to a database, worked out once from the disc's tables (ModCars::build) and added to each table,
 // label list and string pool as the database reads it (SpecDb).
 class ModCars {
 public:
+    ModCars();
     // The cars of the files `list` names ("<mod id>\t<host path>" lines, gt3r::Vfs::kModCarsList; makers' and events' files
     // are passed over), in that order: a later file's car replaces an earlier one of the same label. `makers` are the program's
     // names by number (menu::ProgramTables::makers: "toyota"); without them a car keeps its donor's maker.
@@ -194,6 +201,8 @@ public:
         std::string disc, png;
     };
     std::optional<Picture> picture(std::string_view path) const;
+    // A still or turning tire picture, shared by host path until the next scan. Null for a failed read.
+    std::shared_ptr<const gt3r::scene::Texture> tire_picture(const std::string& path) const;
 
 private:
     static ModCars build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::map<int, std::string>& makers, const ModCars* before);
@@ -209,6 +218,8 @@ private:
         u32 car_id = 0;
         std::string name;
     };
+    struct TirePictures;
+    std::shared_ptr<TirePictures> tires_;
     std::vector<ModCarStatus> statuses_;
     std::map<std::string, ModCarDef> defs_;
     std::map<std::string, std::vector<std::pair<u32, Bytes>>> rows_;               // by table

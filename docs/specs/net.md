@@ -515,8 +515,11 @@ as sent (on every machine alike).
 
 `net/mod_car_package.*`, `app/online_mod_cars.cpp`. A mod car (docs/formats/database.md "Mod cars") travels as any car,
 with its package's SHA-256, size and donor after the rest of the record (`u8 'P'`, the hash, u32 the size, the donor; a
-record without them ends before). The package is the car's file, the pictures and bodies (`.glb`) it names, in the shared engine's
-package layout, offered to the session; a machine that lacks the car and has its donor asks the owner for it (the shared
+record without them ends before). The package uses the shared engine's `GT3PKG1` layout. GT4's reader allows up to 12
+files, counting each path once across the car file, three dealer pictures, `[model] tire` and `tire_blur`, and six
+body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The limits are 32 MiB total, 64 KiB for the definition,
+4 MiB per PNG and 16 MiB per GLB. A mod rescan discards cached packages and tire pictures, including failed reads.
+A machine that lacks the car and has its donor asks the owner for it (the shared
 session's package transfer, through the host: nothing is added to its protocol). The package is checked (one car file of
 the label named, its donor a car of this disc, values a car can have, its other files exactly the PNG pictures, at
 most 2048 a side, and bodies it names, each body one the glTF loader reads whole with pictures of at most 2048 a side),

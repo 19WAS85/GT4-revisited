@@ -110,7 +110,7 @@ bool TurningCar::draw(App& app, const SDL_FRect& dst, const gt3r::PickerCar& car
     if (!app.gpu() || !app.vfs() || !db || label.empty() || dst.w < 8 || dst.h < 8) return false;
     if (!s_) s_ = std::make_unique<State>();
     State& s = *s_;
-    const std::string key = label + "#" + std::to_string(paint) + "#" + car.wheel;
+    const std::string key = label + "#" + std::to_string(paint) + "#" + car.wheel + "#" + std::to_string(app.mods_generation());
     if (key != s.want) {
         s.want = key, s.rest = 0;
         if (label != s.label) s.visual.reset(), s.shown.clear(); // a new car: nothing until it is ready

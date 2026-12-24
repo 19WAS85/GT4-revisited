@@ -999,7 +999,23 @@ TEST(mod_car_tire_picture) {
         const std::optional<race::ModCarBody> b = body("tire_bad.ini", keys);
         CHECK(!b || !b->tire[0]); // (the body car's tires)
     }
-    CHECK(race::tire_picture(png(2048, 2048, 0)).width == 2048);
+    // A rescan opens a new database. Both a picture and a failed read last only until then, even at the same path.
+    const std::string list = write_car("tire_rescan.ini", std::string(kCar) + "\n[model]\ntire = models/tire_still.png\ntire_blur = models/tire_turning.png\n");
+    db::SpecDb first = open_db(*disc, list);
+    const auto before = race::mod_car_body(first, "gt4r_test_coupe_26", true, 0, 0);
+    const auto again = race::mod_car_body(first, "gt4r_test_coupe_26", false, 0, 0);
+    CHECK(before && again && before->tire == again->tire);
+    gt3r::write_host_file((dir / "models" / "tire_still.png").string(), png(128, 64, 0xFFABCDEFu));
+    std::filesystem::remove(dir / "models" / "tire_turning.png");
+    db::SpecDb second = open_db(*disc, list);
+    const auto edited = race::mod_car_body(second, "gt4r_test_coupe_26", true, 0, 0);
+    CHECK(edited && edited->tire[0] && edited->tire[0]->rgba.front() == 0xFFABCDEFu && !edited->tire[1]);
+    CHECK(before && before->tire[0] && before->tire[0]->rgba.front() == 0xFF00FFFFu);
+    gt3r::write_host_file((dir / "models" / "tire_turning.png").string(), png(64, 32, 0xFF123456u));
+    db::SpecDb third = open_db(*disc, list);
+    const auto repaired = race::mod_car_body(third, "gt4r_test_coupe_26", false, 0, 0);
+    CHECK(repaired && repaired->tire[1] && repaired->tire[1]->rgba.front() == 0xFF123456u);
+    CHECK(db::decode_tire_picture(png(2048, 2048, 0)).width == 2048);
 }
 
 TEST(mod_car_upgrades_and_body_mounts) {

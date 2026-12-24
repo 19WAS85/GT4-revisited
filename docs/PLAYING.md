@@ -571,8 +571,12 @@ serves a car in both games, whatever its body car:
 - **Across the picture**, round the tire: as many times round as the body car's own picture goes (twice for most of the
   disc's cars, once for others, the Formula GT among them).
 - No mipmaps, as the disc's tires (128 x 64 in races, 256 x 128 in the menus): a picture much larger than that shimmers.
-  At most 2048 x 2048, PNG only. A picture that is missing, not a PNG or too large leaves the body car's tires, with a
-  warning in the log.
+  At most 2048 x 2048, PNG only. If the still picture fails to load, the car keeps the body car's tires. If only the
+  turning picture fails, the still picture turns. The log names the file.
+
+After editing or replacing a tire picture, reopen **Settings → Mods** to scan the files again. The next time you
+view or race the car it uses the new pictures. Both pictures go with the car when another player downloads it
+in Online battle. Each PNG must be at most 4 MiB for sharing. Players who already have the car keep their local copy.
 
 Custom `.glb` bodies plug into GT4's race LOD system (mid-distance LOD 1, far and rear-view mirror LOD 2, and the
 `Car detail` frame-rate budget): author your own levels under `LOD 0`, `LOD 1`, and `LOD 2` nodes in the `.glb`
