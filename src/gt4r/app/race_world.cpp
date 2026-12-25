@@ -95,6 +95,7 @@ constexpr float kPi = 3.14159265f;
 struct CarJob {
     std::string key, label;
     std::optional<Bytes> file, pat, wing, wheel, wheel_blur, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
+    std::optional<Bytes> wheel_rear, wheel_rear_blur, showroom_wheel_rear; // (the rear's own rim: Options::own_rear_wheel)
     race::CarSpec spec;
     race::CarVisual::Options options;
     std::promise<std::unique_ptr<race::CarVisual>> made;
@@ -397,8 +398,9 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                 if (const db::Labels* l = app.db()->labels("WHEEL"))
                     if (const std::string* name = l->label(db::part_row_id(part))) wheel = *name;
         }
-        // A mod car's default rim, unless this entry or its equipment fits another.
-        wheel = race::mod_car_wheel(*app.db(), entry->label, wheel);
+        // A mod car's default rims (each axle's), unless this entry or its equipment fits another on all four.
+        const race::AxleWheels wheels = race::mod_car_wheels(*app.db(), entry->label, wheel);
+        wheel = wheels.front;
         // The car's lamp level (RaceBase::vf38 0x3882F8, through RaceCarModel::vf43): the course's night flag, but the pace car
         // (the program's name for it, 0x68D018) always lit: its glows and lit lenses in a daytime race too.
         const int lamp_level = night_ || entry->label == kPaceCar ? 1 : 0;
@@ -411,7 +413,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         const bool open = !app.db()->prologue() && race::open_body(race::open_top_kind(*app.db(), entry->label), setup.entries.size(), dirt_course, setup.split_screen) &&
                           app.vfs()->exists("car/open/" + entry->model);
         const std::string folder = open ? "car/open/" : "car/lod/";
-        const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string());
+        const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string());
         if (const auto [at, fresh] = job_of.try_emplace(key, jobs.size()); fresh) {
             CarJob& job = jobs.add();
             job.key = key, job.label = entry->label, job.spec = spec;
@@ -442,6 +444,22 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                     if (job.wheel_blur) o.wheel_blur = *job.wheel_blur;
                     else LOG_WARN("Race car %s: no turning rim %s", entry->label.c_str(), mw->race_blur.c_str());
                 }
+            // A mod car's own rear rim ([model] wheel_rear or wheel_front), its turning rim: as the front's above. One not read
+            // leaves the rear on the body car's rims.
+            if (wheels.own_rear() && car::CarFile::is_car(*file)) {
+                o.own_rear_wheel = true;
+                if (!wheels.rear.empty()) {
+                    job.wheel_rear = app.vfs()->read("wheel/lod/" + wheels.rear);
+                    if (!job.wheel_rear) LOG_WARN("Race car %s: no rear wheel model wheel/lod/%s", entry->label.c_str(), wheels.rear.c_str());
+                }
+                if (job.wheel_rear) o.wheel_rear = *job.wheel_rear;
+                if (job.wheel_rear)
+                    if (const db::ModWheel* mw = app.db()->mod_wheels().find(wheels.rear); mw && !mw->race_blur.empty()) {
+                        job.wheel_rear_blur = gt3r::read_host_file(mw->race_blur);
+                        if (job.wheel_rear_blur) o.wheel_rear_blur = *job.wheel_rear_blur;
+                        else LOG_WARN("Race car %s: no turning rim %s", entry->label.c_str(), mw->race_blur.c_str());
+                    }
+            }
             // Showroom wheels in races: the showroom model's wheels and tires up close (a fitted wheel's showroom file).
             if (showroom_wheels && car::CarFile::is_car(*file)) {
                 job.showroom_car = app.vfs()->read("car/menu/" + entry->model);
@@ -451,6 +469,11 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                     if (!wheel.empty()) job.showroom_wheel = app.vfs()->read("wheel/menu/" + wheel);
                     if (const db::ModWheel* mw = wheel.empty() ? nullptr : app.db()->mod_wheels().find(wheel)) o.showroom_rim_race_texture = mw->race_texture;
                     if (job.showroom_wheel) o.showroom_wheel = *job.showroom_wheel;
+                    if (o.own_rear_wheel && !wheels.rear.empty()) {
+                        job.showroom_wheel_rear = app.vfs()->read("wheel/menu/" + wheels.rear);
+                        if (job.showroom_wheel_rear) o.showroom_wheel_rear = *job.showroom_wheel_rear;
+                        if (const db::ModWheel* mw = app.db()->mod_wheels().find(wheels.rear)) o.showroom_rim_race_texture_rear = mw->race_texture;
+                    }
                 }
             }
             // (Prologue's cars: the showroom file's own rim and tire; it has no fitted wheels)

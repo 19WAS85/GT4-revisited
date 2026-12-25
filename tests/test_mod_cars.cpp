@@ -24,6 +24,7 @@
 #include <cmath>
 #include <set>
 #include <filesystem>
+#include <tuple>
 
 using namespace gt4r;
 
@@ -1191,4 +1192,91 @@ TEST(mod_car_wing_flag_and_shop_rows) {
         }
     }
     CHECK(gears > 1 && stock == 2);
+}
+
+// Each axle's own rim ([model] wheel_front, wheel_rear) and tire pictures (tire_front, tire_rear, tire_blur_front,
+// tire_blur_rear): in place of `wheel`, `tire` and `tire_blur` on that axle, with their fallbacks.
+TEST(mod_car_axles) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    std::string error;
+    std::vector<std::string> warnings;
+    // The keys; a rim label no wheel can have is dropped with a warning.
+    const auto d = db::parse_mod_car(std::string(kCar) + "\n[model]\nwheel_front = front_rim\nwheel_rear = ../Rear\ntire_front = f.png\ntire_rear = r.png\n"
+                                                         "tire_blur_front = fb.png\ntire_blur_rear = rb.png\n",
+                                     &error, &warnings);
+    CHECK(d && d->wheel_front == "front_rim" && d->wheel_rear.empty() && d->tire_front == "f.png" && d->tire_rear == "r.png");
+    CHECK(d && d->tire_blur_front == "fb.png" && d->tire_blur_rear == "rb.png");
+    CHECK(std::any_of(warnings.begin(), warnings.end(), [](const std::string& w) { return w.find("[model] wheel_rear") != std::string::npos; }));
+    for (const std::string& w : warnings) CHECK(w.find("unknown key") == std::string::npos);
+
+    // Rims: each axle's own, else `wheel`, else the body car's; a fitted wheel on all four.
+    const auto wheels = [&](const std::string& file, const std::string& keys, const std::string& fitted = {}) {
+        db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
+        CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
+        return race::mod_car_wheels(sdb, "gt4r_test_coupe_26", fitted);
+    };
+    race::AxleWheels w = wheels("axle_both.ini", "wheel = all_rim\nwheel_front = front_rim\nwheel_rear = rear_rim\n");
+    CHECK(w.front == "front_rim" && w.rear == "rear_rim" && w.own_rear());
+    w = wheels("axle_rear.ini", "wheel = all_rim\nwheel_rear = rear_rim\n");
+    CHECK(w.front == "all_rim" && w.rear == "rear_rim" && w.own_rear());
+    w = wheels("axle_front.ini", "wheel_front = front_rim\n");
+    CHECK(w.front == "front_rim" && w.rear.empty() && w.own_rear()); // (the rear: the body car's)
+    w = wheels("axle_one.ini", "wheel = all_rim\n");
+    CHECK(w.front == "all_rim" && w.rear == "all_rim" && !w.own_rear());
+    w = wheels("axle_fitted.ini", "wheel_front = front_rim\nwheel_rear = rear_rim\n", "bbs_001w");
+    CHECK(w.front == "bbs_001w" && w.rear == "bbs_001w" && !w.own_rear());
+    {
+        db::SpecDb sdb = open_db(*disc, write_car("axle_default.ini", std::string(kCar) + "\n[model]\nwheel = all_rim\nwheel_front = front_rim\n"));
+        CHECK(race::mod_car_wheel(sdb, "gt4r_test_coupe_26") == "front_rim"); // (the front's)
+        CHECK(race::mod_car_wheels(sdb, "impreza_wrx_sti_00").front.empty() && !race::mod_car_wheels(sdb, "impreza_wrx_sti_00").own_rear());
+    }
+
+    // Tire pictures.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_mod_cars";
+    std::filesystem::create_directories(dir / "models");
+    const auto png = [](u32 w, u32 h, u32 rgba) { return gt3r::encode_png(w, h, std::vector<u32>(size_t(w) * h, rgba)); };
+    const std::pair<const char*, u32> pictures[] = {{"all", 0xFF000001u}, {"all_turn", 0xFF000002u}, {"front", 0xFF000003u},
+                                                    {"rear", 0xFF000004u}, {"front_turn", 0xFF000005u}, {"rear_turn", 0xFF000006u}};
+    for (const auto& [name, rgba] : pictures) gt3r::write_host_file((dir / "models" / (std::string(name) + ".png")).string(), png(16, 8, rgba));
+    using Pictures = std::array<std::shared_ptr<const gt3r::scene::Texture>, 2>;
+    const auto colors = [](const Pictures& p) {
+        return std::pair{p[0] ? p[0]->rgba.front() : 0u, p[1] ? p[1]->rgba.front() : 0u};
+    };
+    const auto axles = [&](const std::string& file, const std::string& keys) {
+        db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
+        const std::optional<race::ModCarBody> b = race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+        return std::pair{b ? colors(b->tire_pictures(0)) : std::pair{0u, 0u}, b ? colors(b->tire_pictures(1)) : std::pair{0u, 0u}};
+    };
+    using C = std::pair<u32, u32>;
+    // Every key: each axle its own, still and turning.
+    auto [f, r] = axles("tires_all.ini", "tire = models/all.png\ntire_blur = models/all_turn.png\ntire_front = models/front.png\ntire_rear = models/rear.png\n"
+                                         "tire_blur_front = models/front_turn.png\ntire_blur_rear = models/rear_turn.png\n");
+    CHECK(f == C(0xFF000003u, 0xFF000005u) && r == C(0xFF000004u, 0xFF000006u));
+    // One axle's own: the other wears `tire` (and tire_blur); the own one without a turning picture turns its still one.
+    std::tie(f, r) = axles("tires_rear.ini", "tire = models/all.png\ntire_blur = models/all_turn.png\ntire_rear = models/rear.png\n");
+    CHECK(f == C(0xFF000001u, 0xFF000002u) && r == C(0xFF000004u, 0xFF000004u));
+    // An axle wearing `tire` takes its own turning picture over tire_blur.
+    std::tie(f, r) = axles("tires_turn.ini", "tire = models/all.png\ntire_blur = models/all_turn.png\ntire_blur_front = models/front_turn.png\n");
+    CHECK(f == C(0xFF000001u, 0xFF000005u) && r == C(0xFF000001u, 0xFF000002u));
+    // Without `tire`: an axle without its own keeps the body car's tires.
+    std::tie(f, r) = axles("tires_front_only.ini", "tire_front = models/front.png\ntire_blur_rear = models/rear_turn.png\n");
+    CHECK(f == C(0xFF000003u, 0xFF000003u) && r == C(0u, 0u));
+    // An axle's own picture that fails: `tire`'s on that axle, with tire_blur; with no `tire`, the body car's.
+    std::tie(f, r) = axles("tires_bad.ini", "tire = models/all.png\ntire_blur = models/all_turn.png\ntire_front = models/missing.png\n");
+    CHECK(f == C(0xFF000001u, 0xFF000002u) && r == C(0xFF000001u, 0xFF000002u));
+    std::tie(f, r) = axles("tires_bad_alone.ini", "tire_rear = models/missing.png\n");
+    CHECK(f == C(0u, 0u) && r == C(0u, 0u));
+    // A turning picture that fails: the axle's still one turns.
+    std::tie(f, r) = axles("tires_bad_turn.ini", "tire_front = models/front.png\ntire_blur_front = models/missing.png\n");
+    CHECK(f == C(0xFF000003u, 0xFF000003u));
+    // Each axle's keys tell two bodies apart.
+    {
+        db::SpecDb a = open_db(*disc, write_car("tires_key_a.ini", std::string(kCar) + "\n[model]\ntire = models/all.png\n"));
+        const auto ka = race::mod_car_body(a, "gt4r_test_coupe_26", false, 0, 0);
+        db::SpecDb b = open_db(*disc, write_car("tires_key_b.ini", std::string(kCar) + "\n[model]\ntire = models/all.png\ntire_rear = models/rear.png\n"));
+        const auto kb = race::mod_car_body(b, "gt4r_test_coupe_26", false, 0, 0);
+        CHECK(ka && kb && ka->key() != kb->key());
+    }
+    for (const auto& [name, rgba] : pictures) std::filesystem::remove(dir / "models" / (std::string(name) + ".png"));
 }

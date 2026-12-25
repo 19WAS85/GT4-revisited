@@ -188,9 +188,11 @@ void MenuCars::end_frame() {
 }
 
 MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::string& wing, const std::string& fitted_wheel) {
-    const std::string wheel = app_.db() ? race::mod_car_wheel(*app_.db(), code, fitted_wheel) : fitted_wheel;
+    const race::AxleWheels wheels = app_.db() ? race::mod_car_wheels(*app_.db(), code, fitted_wheel) : race::AxleWheels{fitted_wheel, fitted_wheel};
+    const std::string& wheel = wheels.front;
     const bool per_pixel = app_.per_pixel_reflections(); // (a changed setting builds the car again)
-    const std::string key = code + "#" + std::to_string(color) + "#" + wing + "#" + wheel + (per_pixel ? "#p" : "");
+    const std::string key = code + "#" + std::to_string(color) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) +
+                            (per_pixel ? "#p" : "");
     std::unique_ptr<Car>& c = cars_[key];
     if (c) {
         c->used = shown_;
@@ -223,7 +225,7 @@ MenuCars::Car* MenuCars::car(const std::string& code, int color, const std::stri
     }
     c = std::make_unique<Car>();
     c->asked = SDL_GetTicksNS(), c->used = shown_;
-    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel, c->per_pixel = per_pixel;
+    c->waiting = true, c->code = code, c->color = color, c->wing = wing, c->wheel = wheel, c->wheels = wheels, c->per_pixel = per_pixel;
     return nullptr;
 }
 
@@ -258,7 +260,7 @@ void MenuCars::start(Car& c) {
         race::colour_mod_body(b, cp);
         if (b) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
         render::GpuContext* gpu = app_.gpu();
-        c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel]() mutable {
+        c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel, rear = c.wheels]() mutable {
             std::optional<Bytes> file = vfs->read(path);
             if (!file || !(car::CarFile::is_car(*file) || race::CarVisual::is_gt3_car(*file))) throw FormatError("no showroom model " + path); // (Prologue's: Gran Turismo 3's car files)
             const bool gt4_car = car::CarFile::is_car(*file);
@@ -272,6 +274,14 @@ void MenuCars::start(Car& c) {
             if (!wheel.empty() && !wheel_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), wheel.c_str());
             if (wing_file) o.wing = *wing_file; // (views of the files, which last until the model is made)
             if (wheel_file) o.wheel = *wheel_file;
+            // A mod car's own rear rim (its showroom model set; none read: the body car's at the rear).
+            std::optional<Bytes> rear_file;
+            if (rear.own_rear() && gt4_car) {
+                o.own_rear_wheel = true;
+                if (!rear.rear.empty()) rear_file = vfs->read("wheel/menu/" + rear.rear);
+                if (!rear.rear.empty() && !rear_file) LOG_WARN("Menu car %s: no wheel model wheel/menu/%s", code.c_str(), rear.rear.c_str());
+                if (rear_file) o.wheel_rear = *rear_file;
+            }
             return race::CarVisual::make_unuploaded(*gpu, *file, pat ? ByteSpan(*pat) : ByteSpan{}, spec, o, code);
         });
         LOG_INFO("Menu car %s%s%s%s%s asked for (%.1f ms on the drawing thread, %.1f ms after it was first asked for)", code.c_str(), wing.empty() ? "" : ", wing ",

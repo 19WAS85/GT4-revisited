@@ -9,6 +9,7 @@
 #include "net/protocol.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -33,16 +34,21 @@ std::string lower_ext(const std::string& p) {
 // The files of a car file a package carries, as written (paths from the mod's folder): its pictures and its bodies of its own.
 std::vector<std::string> named_files(const db::ModCarDef& d) {
     std::vector<std::string> out;
-    for (const std::string* s : {&d.thumb, &d.picture, &d.logo, &d.tire, &d.tire_blur,
-                                 &d.model_file, &d.model_menu, &d.model_race, &d.model_time[0], &d.model_time[1], &d.model_time[2]})
+    for (const std::string* s : {&d.thumb, &d.picture, &d.logo, &d.tire, &d.tire_blur, &d.tire_front, &d.tire_rear, &d.tire_blur_front,
+                                 &d.tire_blur_rear, &d.model_file, &d.model_menu, &d.model_race, &d.model_time[0], &d.model_time[1], &d.model_time[2]})
         if (!s->empty() && std::find(out.begin(), out.end(), *s) == out.end()) out.push_back(*s);
     return out;
+}
+
+// A car file's tire pictures, both axles' and each axle's own, still and turning.
+std::array<const std::string*, 6> tire_files(const db::ModCarDef& d) {
+    return {&d.tire, &d.tire_blur, &d.tire_front, &d.tire_rear, &d.tire_blur_front, &d.tire_blur_rear};
 }
 
 // The files a car file names, as a package can carry them: the tire pictures PNG, and no two names that differ only in
 // case (a package holds each path once, ignoring case; on a disk that ignores case they are one file, on another two).
 bool named_paths(const db::ModCarDef& d, std::string* error) {
-    for (const std::string* file : {&d.tire, &d.tire_blur})
+    for (const std::string* file : tire_files(d))
         if (!file->empty() && lower_ext(*file) != "png") return fail(error, "the tire picture '" + *file + "' must be a .png file");
     std::map<std::string, std::string> by_lower;
     for (const std::string& f : named_files(d))
@@ -127,7 +133,8 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
             return std::nullopt;
         }
         if (!package_file(f, data->size(), label, error)) return std::nullopt;
-        if (f == d->tire || f == d->tire_blur) {
+        const std::array<const std::string*, 6> tires = tire_files(*d);
+        if (std::any_of(tires.begin(), tires.end(), [&](const std::string* t) { return *t == f; })) {
             try {
                 db::decode_tire_picture(*data);
             } catch (const std::exception& e) {
@@ -146,9 +153,9 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
 }
 
 std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* error) {
-    // GT3PKG1. GT4's six body keys, three dealer pictures, two tire pictures and car file
-    // can exceed the shared engine reader's eight files. The wire format and byte limits are the same.
-    constexpr size_t kMaxFiles = 1 + 6 + 3 + 2;
+    // GT3PKG1. GT4's six body keys, three dealer pictures, six tire pictures (both axles' and each axle's own, still and
+    // turning) and car file can exceed the shared engine reader's limit. The wire format and byte limits are the same.
+    constexpr size_t kMaxFiles = 1 + 6 + 3 + 6;
     auto bad = [&](const std::string& why) -> std::optional<gt3r::game::ModPackage> {
         fail(error, "package: " + why);
         return std::nullopt;

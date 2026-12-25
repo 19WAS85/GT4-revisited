@@ -509,8 +509,9 @@ thumb = images/thumb.png     ; the car's icon (the car strips, Car database, sav
 file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited's MODDING.md "Car models" says); also
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
                              ;   of day), each falling back to the others; lower_mm = moves it down
-wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
-tire = models/tire.png       ; optional: the tires' own picture (PNG; below), tire_blur = the turning one
+wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label (also wheel_front, wheel_rear)
+tire = models/tire.png       ; optional: the tires' own picture (PNG; below), tire_blur = the turning one (also
+                             ;   tire_front, tire_rear, tire_blur_front, tire_blur_rear: one axle's own)
 exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
 wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
 ; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
@@ -559,6 +560,14 @@ The menus and races use it when no other wheel is fitted; a wheel selected in GT
 precedence. Without this setting the body car's wheels are kept. The wheel pack must also be installed and enabled.
 A missing rim falls back to the body car's wheels, with a warning in the log.
 
+`wheel` puts one rim on all four wheels. A car whose axles wear different rims (a narrow front rim and a wide rear one)
+gives each axle its own, `[model] wheel_front = <label>` and `wheel_rear = <label>`. Either one takes the place of
+`wheel` on its axle only; an axle with neither keeps the body car's rim. Each rim is sized to its own axle's tires
+(`[tires] front` and `rear`), turns with its own spinning picture or turning rim, and keeps its own showroom wheel up
+close. A wheel bought in GT Auto or chosen for a race entry goes on all four wheels, as on any car. A rear rim that is
+not installed leaves the rear on the body car's rims (the log says so). At the farthest level of detail, where the body
+car's model draws its own wheels, all four show the front rim's face.
+
 A mod car can paint its tires with a picture of its own, `[model] tire = <png>` (grooved treads, lettered sidewalls,
 rally tires), and `tire_blur = <png>` for the tires turning fast (without it, the still picture turns). The body car's
 tire shape, size, shine and lighting stay; only the picture changes, in the menus, in races at every level of detail and
@@ -574,10 +583,24 @@ serves a car in both games, whatever its body car:
   At most 2048 x 2048, PNG only. If the still picture fails to load, the car keeps the body car's tires. If only the
   turning picture fails, the still picture turns. The log names the file.
 
+Each axle can wear a picture of its own, so the front and rear tires can have different treads (slicks on one axle, a
+rain pattern on the other): `[model] tire_front = <png>` and `tire_rear = <png>`, with `tire_blur_front` and
+`tire_blur_rear` for their turning pictures. `tire` still covers both axles, and `tire_front` or `tire_rear` takes its
+place on that axle only, so a car can give `tire` and one of the two. On each axle:
+
+- The still picture is the axle's own; if that is left out or fails to load, `tire`'s; else the body car's.
+- The turning picture is the axle's own turning one (`tire_blur_front` or `tire_blur_rear`); else, on an axle that wears
+  `tire`'s picture, `tire_blur`; else the axle's still picture turns. A turning picture without a still one changes
+  nothing.
+
+Each picture follows the layout above and is read once, however many axles wear it. The game keeps about 64 MiB of
+decoded tire pictures (two cars' still and turning pictures at 2048 x 2048); a car with more large pictures than that
+reads the others again when it is next built.
+
 After editing or replacing a tire picture, reopen **Settings → Mods** to scan the files again. The next time you
-view or race the car it uses the new pictures. Both pictures go with the car when another player downloads it
+view or race the car it uses the new pictures. All its tire pictures go with the car when another player downloads it
 in Online battle. Each PNG must be at most 4 MiB for sharing. Players who already have the car keep their local copy.
-A car whose `tire` or `tire_blur` file is missing, not a `.png` file, not a PNG picture of at most 2048 x 2048, or named
+A car whose `tire`, `tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front` or `tire_blur_rear` file is missing, not a `.png` file, not a PNG picture of at most 2048 x 2048, or named
 twice in different capitals (`Tire.png` and `tire.png`, also with a dealer picture or body) still drives with the
 fallback above on your own copy, but it is not shared: the lobby says why, and the other players see a substitute car.
 Fix the file and reopen **Settings → Mods** to share it again.

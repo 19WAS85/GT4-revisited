@@ -99,11 +99,12 @@ TEST(mod_car_package_format) {
     p.files[0].data.resize((64u << 10) + 1);
     CHECK(!net::parse_package(serialize_mod_package(p)));
     p.files[0].data.resize(1);
-    for (const char* name : {"file.glb", "menu.glb", "race.glb", "day.glb", "eve.glb", "night.glb", "thumb.png", "picture.png", "logo.png", "turning.png"})
+    for (const char* name : {"file.glb", "menu.glb", "race.glb", "day.glb", "eve.glb", "night.glb", "thumb.png", "picture.png", "logo.png", "turning.png",
+                             "front.png", "rear.png", "front_turning.png", "rear_turning.png"})
         p.files.push_back({name, {3}});
     Bytes all = serialize_mod_package(p);
     const auto parsed = net::parse_package(all);
-    CHECK(parsed && parsed->files.size() == 12 && serialize_mod_package(*parsed) == all);
+    CHECK(parsed && parsed->files.size() == 16 && serialize_mod_package(*parsed) == all); // (six tire pictures: both axles', each axle's own)
     refused("extra.png", 1);
     all.push_back(0);
     CHECK(!net::parse_package(all));
@@ -156,6 +157,31 @@ TEST(mod_car_package) {
     CHECK(once && once->files.size() == 2 && net::validate_package(*once, *other, "shared", &why));
     write(mod / "images" / "shared.png", "not a PNG");
     CHECK(!net::build_package(*shared, "shared", &why));
+    // Each axle's own tire pictures go too, each file once however many keys name it; a bad one is not offered.
+    const auto axles_ini = mod / "cars" / "axles.ini";
+    write(axles_ini, "[car]\nlabel = axles\nname = Axles\ndonor = nsx_r_02\n[model]\ntire = images/tire.png\ntire_front = images/front.png\n"
+                     "tire_rear = images/rear.png\ntire_blur = images/turning.png\ntire_blur_front = images/front_turning.png\n"
+                     "tire_blur_rear = images/turning.png\n");
+    for (const char* name : {"front.png", "rear.png", "front_turning.png"}) gt3r::write_host_file((mod / "images" / name).string(), picture(128, 64));
+    const auto axles = open_db(*disc, "fast\t" + axles_ini.string() + "\n");
+    const auto axles_blob = net::build_package(*axles, "axles", &why);
+    const auto axles_p = axles_blob ? net::parse_package(*axles_blob, &why) : std::nullopt;
+    CHECK(axles_p && axles_p->files.size() == 6 && net::validate_package(*axles_p, *other, "axles", &why));
+    if (axles_p) {
+        auto missing = *axles_p;
+        std::erase_if(missing.files, [](const auto& f) { return f.path == "images/rear.png"; });
+        CHECK(!net::validate_package(missing, *other, "axles", &why));
+    }
+    write(mod / "images" / "front_turning.png", "not a PNG");
+    CHECK(!net::build_package(*axles, "axles", &why) && why.find("front_turning.png") != std::string::npos);
+    const auto clash_ini = mod / "cars" / "clash.ini";
+    write(clash_ini, "[car]\nlabel = clash\nname = Clash\ndonor = nsx_r_02\n[model]\ntire_front = images/front.png\ntire_rear = images/Front.png\n");
+    const auto clash = open_db(*disc, "fast\t" + clash_ini.string() + "\n");
+    CHECK(!net::build_package(*clash, "clash", &why) && why.find("differ only in case") != std::string::npos);
+    const auto jpeg_ini = mod / "cars" / "jpeg.ini";
+    write(jpeg_ini, "[car]\nlabel = jpeg\nname = Jpeg\ndonor = nsx_r_02\n[model]\ntire_blur_rear = images/rear.jpg\ntire = images/tire.png\n");
+    const auto jpeg = open_db(*disc, "fast\t" + jpeg_ini.string() + "\n");
+    CHECK(!net::build_package(*jpeg, "jpeg", &why) && why.find("must be a .png") != std::string::npos);
     // Two names of one file that differ only in case: refused on both ends (a package holds each path once, ignoring case).
     const auto cased_ini = mod / "cars" / "cased.ini";
     write(cased_ini, "[car]\nlabel = cased\nname = Cased\ndonor = nsx_r_02\n[dealer]\nthumb = images/thumb.png\n[model]\ntire = images/Thumb.png\n");

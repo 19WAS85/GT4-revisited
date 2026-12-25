@@ -77,8 +77,11 @@ std::string ModCarBody::key() const {
         std::snprintf(t, sizeof t, "|wg %.4g %.4g %.4g %.4g", double(wing->pos[0]), double(wing->pos[1]), double(wing->pos[2]), double(wing->width));
         k += t;
     }
-    for (size_t i = 0; i < 2; ++i)
-        if (!tire_path[i].empty()) k += "|t" + std::to_string(i) + tire_path[i];
+    const std::pair<const char*, const std::string*> tires[] = {{"|t0", &tire_path.still},        {"|t1", &tire_path.turning},
+                                                                {"|tf0", &tire_path.axle[0]},    {"|tr0", &tire_path.axle[1]},
+                                                                {"|tf1", &tire_path.axle_turning[0]}, {"|tr1", &tire_path.axle_turning[1]}};
+    for (const auto& [tag, path] : tires)
+        if (!path->empty()) k += tag + *path;
     if (donor_fit) {
         char t[64];
         std::snprintf(t, sizeof t, "|df %.0f %.0f %.0f %.0f", double(donor_fit->to_length), double(donor_fit->to_wheelbase), double(donor_fit->to_width), double(donor_fit->to_height));
@@ -87,18 +90,27 @@ std::string ModCarBody::key() const {
     return k;
 }
 
-std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> ModCarBody::tire_pictures() const {
+std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> ModCarBody::tire_pictures(int axle) const {
+    const size_t a = axle ? 1 : 0;
+    const auto read = [&](const std::string& path) { return path.empty() || !tire_reader ? nullptr : tire_reader(path); };
     std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> out;
-    if (!tire_reader || tire_path[0].empty() || !(out[0] = tire_reader(tire_path[0]))) return {};
-    out[1] = tire_path[1].empty() || tire_path[1] == tire_path[0] ? nullptr : tire_reader(tire_path[1]);
+    out[0] = read(tire_path.axle[a]);
+    const bool own = out[0] != nullptr;
+    if (!own) out[0] = read(tire_path.still);
+    if (!out[0]) return {};
+    out[1] = read(tire_path.axle_turning[a]);
+    if (!out[1] && !own) out[1] = read(tire_path.turning);
     if (!out[1]) out[1] = out[0];
     return out;
 }
 
-std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::string& fitted) {
-    if (!fitted.empty()) return fitted;
+std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::string& fitted) { return mod_car_wheels(db, label, fitted).front; }
+
+AxleWheels mod_car_wheels(db::SpecDb& db, const std::string& label, const std::string& fitted) {
+    if (!fitted.empty()) return {fitted, fitted};
     const db::ModCarDef* def = db.mod_cars().def(label);
-    return def ? def->wheel : std::string();
+    if (!def) return {};
+    return {def->wheel_front.empty() ? def->wheel : def->wheel_front, def->wheel_rear.empty() ? def->wheel : def->wheel_rear};
 }
 
 std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label, bool menu, int time_of_day, int paint) {
@@ -107,11 +119,10 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
     if (!d) return std::nullopt;
     ModCarBody out;
     // (the pictures are decoded where the model is built, off the menus' thread)
-    out.tire_path[0] = d->file_path(d->tire);
-    if (!out.tire_path[0].empty()) {
-        out.tire_path[1] = d->tire_blur.empty() ? out.tire_path[0] : d->file_path(d->tire_blur);
-        out.tire_reader = cars.tire_reader();
-    }
+    out.tire_path.still = d->file_path(d->tire), out.tire_path.turning = d->file_path(d->tire_blur);
+    out.tire_path.axle = {d->file_path(d->tire_front), d->file_path(d->tire_rear)};
+    out.tire_path.axle_turning = {d->file_path(d->tire_blur_front), d->file_path(d->tire_blur_rear)};
+    if (out.tire_path.any()) out.tire_reader = cars.tire_reader();
     if (const std::string path = d->model_path(menu, time_of_day); !path.empty()) {
         if (std::optional<Bytes> f = gt3r::read_host_file(path)) {
             out.glb = std::make_shared<const Bytes>(std::move(*f));
@@ -144,7 +155,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit && out.tire_path[0].empty()) return std::nullopt;
+    if (!out.glb && !out.fit && !out.tire_path.any()) return std::nullopt;
     return out;
 }
 

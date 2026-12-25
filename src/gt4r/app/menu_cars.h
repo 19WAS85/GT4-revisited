@@ -12,6 +12,7 @@
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/stage_motion.h"
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/mod_car_body.h"
 #include "render/view3d.h"
 
 #include <SDL3/SDL_render.h>
@@ -80,6 +81,7 @@ private:
         // Waiting for a worker (start): what it was asked for, read and built once a worker is free.
         bool waiting = false;
         std::string code, wing, wheel;
+        race::AxleWheels wheels; // each axle's rim (wheel: the front's)
         int color = 0;
         bool per_pixel = false; // the reflections per pixel (App::per_pixel_reflections)
         race::CarVisual::Shadow shadow;                         // the shadow's look last set

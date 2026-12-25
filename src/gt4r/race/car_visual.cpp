@@ -778,6 +778,15 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     const auto fitted_blur = fitted_rim ? glb_rim(opt.wheel_blur) : std::nullopt; // (its turning rim, when it has one)
     const ByteSpan stock_wheel = c.wheel ? file.subspan(c.wheel) : ByteSpan{};
     const ByteSpan wheel_set = mdls::is_mdls(opt.wheel) ? opt.wheel : stock_wheel;
+    // Each axle's: the front's above, the rear's its own (Options::own_rear_wheel) or the front's.
+    const auto rear_rim = opt.own_rear_wheel ? glb_rim(opt.wheel_rear) : std::nullopt;
+    const auto rear_blur = rear_rim ? glb_rim(opt.wheel_rear_blur) : std::nullopt;
+    const std::array<const GlbWheelSet*, 2> axle_rim{fitted_rim ? &*fitted_rim : nullptr,
+                                                     opt.own_rear_wheel ? (rear_rim ? &*rear_rim : nullptr) : (fitted_rim ? &*fitted_rim : nullptr)};
+    const std::array<const GlbWheelSet*, 2> axle_blur{fitted_blur ? &*fitted_blur : nullptr,
+                                                      opt.own_rear_wheel ? (rear_blur ? &*rear_blur : nullptr) : (fitted_blur ? &*fitted_blur : nullptr)};
+    const std::array<ByteSpan, 2> axle_set{wheel_set, !opt.own_rear_wheel ? wheel_set : mdls::is_mdls(opt.wheel_rear) ? opt.wheel_rear : stock_wheel};
+    const auto axle_models = [&](int axle) -> u32 { return axle_rim[size_t(axle)] ? 4 : axle_set[size_t(axle)].empty() ? 0 : mdls::read_header(axle_set[size_t(axle)]).models; };
     if (!fitted_rim && !wheel_set.empty()) {
         const mdls::Header wh = mdls::read_header(wheel_set);
         const u32 list = wh.texture_lists ? rd32(wheel_set, wh.texture_table) : 0;
@@ -1222,15 +1231,21 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         if (any) to_gpu(link_parts_[k], std::move(m));
     }
     // A mod car's tire pictures ([model] tire), read here, on the thread that builds the model.
-    const std::array<std::shared_ptr<const scene::Texture>, 2> mod_tire = mod ? mod->tire_pictures() : std::array<std::shared_ptr<const scene::Texture>, 2>{};
+    // (each axle's, still and turning)
+    std::array<std::array<std::shared_ptr<const scene::Texture>, 2>, 2> mod_tire{};
+    if (mod) mod_tire = {mod->tire_pictures(0), mod->tire_pictures(1)};
     // Wheels and tires, still and turning. Both sets are in units of the rim's radius, modelled
     // as a left wheel with the outer face at x = 0.
-    if (fitted_rim || !wheel_set.empty()) {
-        const u32 wheel_models = fitted_rim ? 4 : mdls::read_header(wheel_set).models;
-        std::map<u32, mdls::Converted> tires;                                // by the set's place in the file
-        std::array<std::optional<mdls::Converted>, 2 * kWheelLevels> wheels; // by level and turning
-        for (u32 w = 0; w < 4 && w < wheel_models; ++w) {
+    if (axle_models(0) || axle_models(1)) {
+        std::map<u32, mdls::Converted> tires;                                                   // by the set's place in the file
+        std::array<std::array<std::optional<mdls::Converted>, 2 * kWheelLevels>, 2> wheels; // by the axle's set, level and turning
+        for (u32 w = 0; w < 4; ++w) {
             const int axle = int(w / 2), side = int(w & 1);
+            if (w >= axle_models(axle)) continue;
+            const GlbWheelSet* const fitted = axle_rim[size_t(axle)];
+            const GlbWheelSet* const blur = axle_blur[size_t(axle)];
+            const ByteSpan set = axle_set[size_t(axle)];
+            const size_t own_set = opt.own_rear_wheel && axle == 1 ? 1 : 0;
             const u32 tire_at = c.tire[axle] ? c.tire[axle] : c.tire[0];
             for (int turning = 0; turning < 2; ++turning) {
                 scene::Model both;
@@ -1243,7 +1258,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     // The turning tire is the set's second list of pictures.
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
-                    wear_tire_picture(tire, mod_tire[size_t(turning)].get());
+                    wear_tire_picture(tire, mod_tire[size_t(axle)][size_t(turning)].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     gt3r::course::append_model(both, std::move(tire));
                 }
@@ -1255,14 +1270,14 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     ws.resolve_callbacks = true;
                     ws.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet + 2 * lod + turning;
                     ws.wheel_face = turning; // the set the level asks for (the rear wheels' own on some sets)
-                    std::optional<mdls::Converted>& converted = wheels[size_t(2 * lod + turning)];
-                    if (!fitted_rim && !converted) converted.emplace(wheel_set, ws, &shared);
+                    std::optional<mdls::Converted>& converted = wheels[own_set][size_t(2 * lod + turning)];
+                    if (!fitted && !converted) converted.emplace(set, ws, &shared);
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
                     o.run.lod = lod;
-                    scene::Model wheel = fitted_rim ? (turning && fitted_blur ? fitted_blur->rim[w] : fitted_rim->rim[w]) : converted->build(o, "wheel");
+                    scene::Model wheel = fitted ? (turning && blur ? blur->rim[w] : fitted->rim[w]) : converted->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = lod;
-                    if (fitted_rim ? (turning && fitted_blur ? fitted_blur->mirror[w] : fitted_rim->mirror[w]) : is_mirror_model(wheel_set, w)) mirror_z(wheel);
+                    if (fitted ? (turning && blur ? blur->mirror[w] : fitted->mirror[w]) : is_mirror_model(set, w)) mirror_z(wheel);
                     if (opt.clamp_rim_highlights) clamp_rim_highlights(wheel);
                     gt3r::course::append_model(both, std::move(wheel));
                 }
@@ -1274,29 +1289,48 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
     }
     // Showroom wheels (ours): the nearest level's tire and wheel from the showroom model, in the same units and place.
-    if ((fitted_rim || !wheel_set.empty()) && car::CarFile::is_car(opt.showroom_car)) try {
+    if ((axle_models(0) || axle_models(1)) && car::CarFile::is_car(opt.showroom_car)) try {
             const Bytes menu_painted = car::painted_file(opt.showroom_car, {}, opt.paint);
             const ByteSpan menu = menu_painted;
             const car::CarFile mc = car::CarFile::parse(menu);
-            // A fitted wheel: its showroom file, else the race's; the car's own: the showroom model's wheel set.
-            const auto menu_rim = glb_rim(opt.showroom_wheel);
-            const GlbWheelSet* near_rim = menu_rim ? &*menu_rim : fitted_rim ? &*fitted_rim : nullptr;
-            const ByteSpan near_set = mdls::is_mdls(opt.showroom_wheel) ? opt.showroom_wheel
-                                    : opt.wheel.empty() && mc.wheel ? menu.subspan(mc.wheel) : wheel_set;
-            const u32 wheel_models = near_rim ? 4 : near_set.empty() ? 0 : mdls::read_header(near_set).models;
-            // (the menus' rim from the disc: the showroom wheel's file or the showroom model's own set; not a mod's GLB rim,
-            // whose picture is its own, nor the race's set standing in)
-            const bool menu_set = !near_rim && !near_set.empty() && near_set.data() != wheel_set.data();
-            std::map<u32, mdls::Converted> tires; // by the set's place in the file
-            std::optional<mdls::Converted> wheels;
-            if (!near_rim && wheel_models) {
-                mdls::Scene ws;
-                ws.resolve_callbacks = true;
-                ws.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet;
-                wheels.emplace(near_set, ws, &shared);
+            // Each axle's (the rear's when it has its own, Options::own_rear_wheel): a fitted wheel's showroom file, else the
+            // race's; the car's own: the showroom model's wheel set.
+            struct Near {
+                std::optional<GlbWheelSet> menu_rim;
+                const GlbWheelSet* rim = nullptr;
+                ByteSpan set;
+                u32 models = 0;
+                bool menu_set = false, race_texture = false;
+                std::optional<mdls::Converted> wheels;
+            };
+            std::array<Near, 2> nears;
+            for (size_t a = 0; a < (opt.own_rear_wheel ? 2 : 1); ++a) {
+                Near& n = nears[a];
+                const ByteSpan showroom = a ? opt.showroom_wheel_rear : opt.showroom_wheel, fitted = a ? opt.wheel_rear : opt.wheel;
+                n.menu_rim = glb_rim(showroom);
+                n.rim = n.menu_rim ? &*n.menu_rim : axle_rim[a];
+                n.set = mdls::is_mdls(showroom) ? showroom : fitted.empty() && mc.wheel ? menu.subspan(mc.wheel) : axle_set[a];
+                n.models = n.rim ? 4 : n.set.empty() ? 0 : mdls::read_header(n.set).models;
+                // (the menus' rim from the disc: the showroom wheel's file or the showroom model's own set; not a mod's GLB
+                // rim, whose picture is its own, nor the race's set standing in)
+                n.menu_set = !n.rim && !n.set.empty() && n.set.data() != axle_set[a].data();
+                n.race_texture = a ? opt.showroom_rim_race_texture_rear : opt.showroom_rim_race_texture;
+                if (!n.rim && n.models) {
+                    mdls::Scene ws;
+                    ws.resolve_callbacks = true;
+                    ws.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet;
+                    n.wheels.emplace(n.set, ws, &shared);
+                }
             }
-            for (u32 w = 0; w < 4 && w < wheel_models; ++w) {
+            std::map<u32, mdls::Converted> tires; // by the set's place in the file
+            for (u32 w = 0; w < 4; ++w) {
                 const int axle = int(w / 2), side = int(w & 1);
+                Near& n = nears[opt.own_rear_wheel && axle == 1 ? 1 : 0];
+                if (w >= n.models) continue;
+                const GlbWheelSet* const near_rim = n.rim;
+                const ByteSpan near_set = n.set, race_set = axle_set[size_t(axle)];
+                const GlbWheelSet* const fitted = axle_rim[size_t(axle)];
+                const bool menu_set = n.menu_set;
                 const u32 tire_at = mc.tire[axle] ? mc.tire[axle] : mc.tire[0];
                 scene::Model both, tire, wheel;
                 both.name = name + "/showroom_wheel";
@@ -1307,13 +1341,13 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     ts.resolve_callbacks = true;
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
-                    wear_tire_picture(tire, mod_tire[0].get());
+                    wear_tire_picture(tire, mod_tire[size_t(axle)][0].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
                 {
                     gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                     o.node = int(w);
-                    wheel = near_rim ? near_rim->rim[w] : wheels->build(o, "wheel");
+                    wheel = near_rim ? near_rim->rim[w] : n.wheels->build(o, "wheel");
                     for (scene::Mesh& mesh : wheel.meshes) mesh.lod = 0;
                     // A menus' rim whose image is lit from one side (formats/model/rim_light.h: the menus never turn their
                     // rims): that light evened out round the axle (+x), as the rim turns here; an evenly lit one is left.
@@ -1328,12 +1362,12 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 // its still face, built and placed as the race's. A showroom rim from the disc, or a mod wheel's GLB showroom
                 // rim when its .ini asks (race_texture = yes); the race wheel a fitted GLB rim (as the race draws it) or the
                 // disc's set.
-                const bool race_rim = fitted_rim ? true : !wheel_set.empty() && w < mdls::read_header(wheel_set).models;
-                if ((menu_set || (menu_rim && opt.showroom_rim_race_texture)) && !opt.showroom_rim_own_colors && race_rim) try {
+                const bool race_rim = fitted ? true : !race_set.empty() && w < mdls::read_header(race_set).models;
+                if ((menu_set || (n.menu_rim && n.race_texture)) && !opt.showroom_rim_own_colors && race_rim) try {
                         scene::Model race;
-                        if (fitted_rim) {
-                            race = fitted_rim->rim[w];
-                            if (fitted_rim->mirror[w]) mirror_z(race);
+                        if (fitted) {
+                            race = fitted->rim[w];
+                            if (fitted->mirror[w]) mirror_z(race);
                         } else {
                             mdls::Scene rs;
                             rs.resolve_callbacks = true;
@@ -1342,8 +1376,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                             gt3r::gtm1::Options o = car_options(opt.frame_alpha);
                             o.node = int(w);
                             o.run.lod = 0;
-                            race = mdls::build_model(wheel_set, o, rs, "wheel");
-                            if (is_mirror_model(wheel_set, w)) mirror_z(race);
+                            race = mdls::build_model(race_set, o, rs, "wheel");
+                            if (is_mirror_model(race_set, w)) mirror_z(race);
                         }
                         // (the tire's width in units of the rim's radius)
                         const float width = spec.rim_radius[axle] > 0 ? spec.tire_width[axle] / spec.rim_radius[axle] : 1.0f;

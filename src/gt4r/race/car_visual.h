@@ -146,6 +146,14 @@ public:
         bool showroom_rim_own_colors = false;
         // A mod wheel's .glb showroom rim takes the race rim's colors too (its .ini's race_texture = yes); else it keeps its own.
         bool showroom_rim_race_texture = false;
+        // The rear wheels' own rim (a mod car's [model] wheel_front or wheel_rear, race/mod_car_body.h AxleWheels), when
+        // `own_rear_wheel`: its model set or GLB rim, its turning rim, its showroom file and its race_texture, as `wheel`,
+        // `wheel_blur`, `showroom_wheel` and showroom_rim_race_texture are the front's (`wheel_rear` empty: the car file's own
+        // set at the rear). Without it the rear wheels wear the front's. The far level, whose body draws its own wheels,
+        // shows the front's face on all four.
+        bool own_rear_wheel = false;
+        ByteSpan wheel_rear, wheel_rear_blur, showroom_wheel_rear;
+        bool showroom_rim_race_texture_rear = false;
         // The driver: a character file's set for a car without its own (driver_figure.h
         // character_driver_file). Empty: the car's own set alone / no figure.
         ByteSpan driver_set;
