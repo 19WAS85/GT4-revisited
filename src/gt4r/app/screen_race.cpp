@@ -5411,6 +5411,7 @@ public:
                     else if (std::optional<std::vector<int>> places = sequence_ == "championship" ? menu::championship_start_places(*menus_, grid_entries()) : std::nullopt)
                         setup_.grid_slots = std::move(*places);
                     else mod_event_grid(app, q);
+                    apply_starting_grid(app);
                 }
                 arcade_tires(app, setup_, q);
                 if (sequence_ == "single_race") apply_arcade_options(setup_);
@@ -8768,6 +8769,7 @@ private:
                 setup_.pace = sim::ai::pace_for(*next_event);
             }
         }
+        apply_starting_grid(app);
         if (!app.vfs()->exists("crs/" + setup_.course) && setup_.course.rfind("r_", 0) == 0) setup_.course = setup_.course.substr(2);
         apply_course_start(app, setup_, true);
         if (sequence_ == "championship") apply_mod_start(app, setup_, championship_race());
@@ -8957,6 +8959,16 @@ private:
         }
         report();
         app.pop();
+    }
+
+    // The Settings > GT Mode Starting Grid: the player's place on a GT Mode event race's grid (Default: last), the
+    // opponents keeping the order of the grid already drawn (a championship's, a mod event's).
+    void apply_starting_grid(App& app) {
+        if (!setup_.gt_mode || setup_.cars <= 0) return;
+        const settings::GtMode gt = settings::GtMode::load(app.config());
+        const int place = settings::gt_mode_player_place(gt, true, setup_.cars);
+        const std::vector<int> base = setup_.grid_slots.size() == size_t(setup_.cars) ? setup_.grid_slots : race::grid_places(size_t(setup_.cars), 0);
+        setup_.grid_slots = settings::grid_slots_with_player(base, place);
     }
 
     // A championship's race now: the series' label ("..._0500") with the race's number for its last

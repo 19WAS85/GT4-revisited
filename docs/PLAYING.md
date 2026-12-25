@@ -257,11 +257,13 @@ shows which renderer the app chose.
   replay pause mode and adjust heat haze, vignette, motion blur and depth of field. These changes apply
   at race start and when you resume a paused race.
 - *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Opponents**
-  (`Default` — the original five — or 6 to 31; five is the minimum), **Laps Multiplayer**
-  (`Default`, `2x`, `4x` or `8x`), **Tire wear** and **Fuel usage** (`Default`, `1x`, `2x` or `4x`).
-  A single event fields the chosen opponents when
-  that raises its grid: a mod event takes them from the original five (the floor), a disc event above
-  the original five; a mod event with more cars keeps its own grid and championships keep their field.
+  (`Default` — the original five — or 6 to 31; five is the minimum), **Starting Grid** (`Default` puts
+  you last, or 1 to 32: the place you start from), **Laps Multiplayer** (`Default`, `2x`, `4x` or
+  `8x`), **Tire wear** and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A single event fields the
+  chosen opponents when that raises its grid: a mod event takes them from the original five (the floor),
+  a disc event above the original five; a mod event with more cars keeps its own grid and championships
+  keep their field. Starting Grid sets your place on every GT Mode event race's grid (single events and
+  championships), the opponents keeping their order.
   The lap multiplier runs every GT Mode event race's laps times the choice, each championship round
   included; endurance events and races with a time limit keep theirs. Wear and fuel choices work as in
   Quick Race: `Default` keeps the event's own rule or a mod event's scale; a numeric choice forces wear
@@ -352,6 +354,7 @@ folder =                 ; empty: the data folder (Android: a picked folder's co
 start = game             ; game | hub
 [gtmode]
 opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (5 shows as Default; a mod event with more keeps its own)
+starting_grid = default  ; default (last) | 1 .. 32: the player's place on a GT Mode event race's grid
 laps_multiplier = default ; default | 2x | 4x | 8x: GT Mode's single races and championships (endurance events keep theirs)
 tire_wear = default      ; default | 1x | 2x | 4x: GT Mode's single races and championships
 fuel_usage = default     ; default | 1x | 2x | 4x

@@ -940,6 +940,10 @@ private:
         rows_.choice("Opponents", counts, at, [set](size_t i) {
             set([i](auto& n) { n.opponents = settings::GtMode::kMinOpponents + int(i); });
         });
+        std::vector<std::string> grid_choices{"Default"};
+        for (int n = 1; n <= kMaxRaceCars; ++n) grid_choices.push_back(std::to_string(n));
+        const size_t grid_at = size_t(std::clamp(g.starting_grid, 0, kMaxRaceCars));
+        rows_.choice("Starting Grid", grid_choices, grid_at, [set](size_t i) { set([i](auto& n) { n.starting_grid = int(i); }); });
         std::vector<std::string> lap_choices;
         size_t lap_at = 0;
         for (size_t i = 0; i < std::size(settings::kLapsMultiplierChoices); ++i) {
