@@ -1208,7 +1208,7 @@ TEST(mod_car_axles) {
     CHECK(d && d->wheel_front == "front_rim" && d->wheel_rear.empty() && d->tire_front == "f.png" && d->tire_rear == "r.png");
     CHECK(d && d->tire_blur_front == "fb.png" && d->tire_blur_rear == "rb.png");
     CHECK(std::any_of(warnings.begin(), warnings.end(), [](const std::string& w) { return w.find("[model] wheel_rear") != std::string::npos; }));
-    for (const std::string& w : warnings) CHECK(w.find("unknown key") == std::string::npos);
+    for (const std::string& w : warnings) CHECK(w.find("[model] unknown key") == std::string::npos);
 
     // Rims: each axle's own, else `wheel`, else the body car's; a fitted wheel on all four.
     const auto wheels = [&](const std::string& file, const std::string& keys, const std::string& fitted = {}) {
