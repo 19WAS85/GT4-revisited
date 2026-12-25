@@ -41,6 +41,7 @@
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
+#include "gt4r/settings/gt_mode.h"
 #include "race/suspend_saves.h"
 #include "gt4r_version.h"
 #include "gt4r/app/race_vr.h"
@@ -236,8 +237,10 @@ struct Setup {
     int save_replay = 0; // `save=1`: the run `replay=N` drove saved as a replay file; `save=N`: the run at its step N
     bool photo_pause = false; // `photo=1`: Select in its replay opens the photo pause (as the Replay Theater's and the photo drive's)
     std::string race;     // `race=<label>`: the event (the car database's RACE row) the sequence runs
-    TireWearSetting tire_wear = TireWearSetting::Default; // Quick Race's choice, else a mod event's scale (tire_wear.h)
-    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // Quick Race's choice, else a mod event's scale (fuel_usage.h)
+    // The race's requested choice: Quick Race's or the GT Mode setting's (`gt_mode`); else a mod event's scale (tire_wear.h).
+    TireWearSetting tire_wear = TireWearSetting::Default;
+    // The race's requested choice: Quick Race's or the GT Mode setting's (`gt_mode`); else a mod event's scale (fuel_usage.h).
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default;
     sim::ai::Pace pace;   // the computer drivers' (the event's)
     std::vector<u8> event_row; // the event's RACE row (its tire wear's curve); empty: none
     int limit_seconds = 0;     // `limit=<seconds>`: the race's time limit in place of its row's (checks of the time limit's finish)
@@ -261,6 +264,7 @@ struct Setup {
     int penalty_option = 0, tire_damage = 0;         // an arcade race's options (race::arcade_rules)
     bool penalty_given = false;
     bool is_quick_race = false;                      // launched from Quick race: never career-linked
+    bool gt_mode = false;                            // a GT Mode event race started from the menus: the Settings' GT Mode choices apply
     int auto_after = 0;                              // `auto_after=<steps>`: the computer takes the player's car from that step (checks)                      // `penalty=<0..2>`: the option over the event's row without the menus
 };
 
@@ -516,7 +520,7 @@ bool test_with_cars(App& app, const Setup& setup, int& grid) {
 
 // The event's grid (the opponents drawn from its pool, the player last), each opponent with its pool's
 // parts, settings and paint (docs/specs/ai.md "Who races"), and the drivers' pace.
-void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
+void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q, int gt_cars = 0) {
     db::SpecDb* sdb = app.db();
     if (!sdb) return;
     try {
@@ -531,7 +535,7 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
         const std::optional<db::RaceEvent> event = db::find_event(events, q.race, region_of(app));
         const std::string& sequence = q.sequence.empty() ? setup.sequence : q.sequence;
         asked.sequence = sequence;
-        for (const size_t i : sim::ai::scripted_entries(q, event ? sim::ai::grid_places(events, *event, asked) : 0)) {
+        for (const size_t i : sim::ai::scripted_entries(q, event ? sim::ai::grid_places(events, *event, asked, gt_cars) : 0)) {
             asked.entries.push_back(q.entries[i]);
             paints.push_back(i < q.entry_paints.size() ? q.entry_paints[i] : -1);
             rows.push_back(i < q.entry_enemies.size() ? q.entry_enemies[i] : std::string());
@@ -550,7 +554,7 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
         // A grid of one car with no opponents chosen (Quick race's custom race with none) is the player alone: no draw from the
         // event row's pool.
         const bool alone = q.max_entry == 1 && asked.entries.empty();
-        if (!training && !alone) grid = sim::ai::grid_for(events, asked, random, online_test, &drawn);
+        if (!training && !alone) grid = sim::ai::grid_for(events, asked, random, online_test, &drawn, gt_cars);
         if (!asked.entries.empty())
             for (size_t i = 0; i < grid.size() && i < paints.size(); ++i) {
                 if (!grid[i].player && grid[i].paint < 0) grid[i].paint = paints[i];
@@ -917,26 +921,30 @@ std::shared_ptr<audio::RacePlaylist> new_game_playlist(App& app) {
 
 namespace {
 
-// The current race's tire wear: a Quick Race choice other than Default wins; otherwise the mod event race's own scale
-// applies. A saved replay keeps the setting its record carries.
+// The current race's tire wear: the race's requested choice (Quick Race's or the GT Mode setting's on a GT Mode race) other
+// than Default wins; otherwise the mod event race's own scale applies. A saved replay keeps the setting its record carries.
 TireWearSetting race_tire_wear(App& app, const Setup& setup, const std::string& race_code) {
     if (setup.world_record) return setup.world_record->setup.tire_wear;
+    const settings::GtMode gt = settings::GtMode::load(app.config());
+    const TireWearSetting requested = settings::gt_mode_tire_wear(gt, setup.gt_mode, setup.tire_wear);
     TireWearSetting mod_scale = TireWearSetting::Default;
     if (!setup.online && !race_code.empty() && app.db())
         if (const db::ModRaceRules* r = app.db()->mod_events().rules(race_code); r && tire_wear_forced(r->tire_wear))
             mod_scale = r->tire_wear;
-    return resolve_tire_wear(setup.tire_wear, mod_scale);
+    return resolve_tire_wear(requested, mod_scale);
 }
 
-// The current race's fuel usage: a Quick Race choice other than Default wins; otherwise the mod event race's own scale
-// applies. A saved replay keeps the setting its record carries.
+// The current race's fuel usage: the race's requested choice (Quick Race's or the GT Mode setting's on a GT Mode race) other
+// than Default wins; otherwise the mod event race's own scale applies. A saved replay keeps the setting its record carries.
 FuelUsageSetting race_fuel_usage(App& app, const Setup& setup, const std::string& race_code) {
     if (setup.world_record) return setup.world_record->setup.fuel_usage;
+    const settings::GtMode gt = settings::GtMode::load(app.config());
+    const FuelUsageSetting requested = settings::gt_mode_fuel_usage(gt, setup.gt_mode, setup.fuel_usage);
     FuelUsageSetting mod_scale = FuelUsageSetting::Default;
     if (!setup.online && !race_code.empty() && app.db())
         if (const db::ModRaceRules* r = app.db()->mod_events().rules(race_code); r && fuel_usage_forced(r->fuel_usage))
             mod_scale = r->fuel_usage;
-    return resolve_fuel_usage(setup.fuel_usage, mod_scale);
+    return resolve_fuel_usage(requested, mod_scale);
 }
 
 // The race itself: the world (race_world.h), its flow (race_flow.h) and the cameras.
@@ -5347,6 +5355,7 @@ public:
             menus_ = chosen->menus, sequence_ = chosen->sequence, attract_ = chosen->attract;
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
+            setup_.gt_mode = settings::is_gt_mode_race(setup_.is_quick_race, menus_ != nullptr, sequence_);
             setup_.tire_wear = chosen->tire_wear;
             setup_.fuel_usage = chosen->fuel_usage;
             if (chosen->online) {
@@ -5394,7 +5403,8 @@ public:
                     // A championship entered again after it was left: the field it raced (its entrants kept in the save).
                     menu::RaceRequest grid_q = q;
                     if (sequence_ == "championship") menu::resumed_championship_field(*menus_, grid_q);
-                    draw_grid(app, setup_, grid_q);
+                    const int gt_cars = setup_.gt_mode && sequence_ == "solo_event" ? settings::GtMode::load(app.config()).opponents + 1 : 0;
+                    draw_grid(app, setup_, grid_q, gt_cars);
                     if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
                     // A kept championship taken up again lines up by its entrants' cars; a new one in its drawn order
                     // (menu::championship_start_places).
@@ -5803,6 +5813,7 @@ public:
             if (courses_[i].label == setup_.course) course_sel_ = int(i);
         for (size_t i = 0; i < cars_.size(); ++i)
             if (!setup_.car.empty() && (cars_[i].label == setup_.car || cars_[i].model == setup_.car)) car_sel_ = int(i);
+        setup_.gt_mode = settings::is_gt_mode_race(setup_.is_quick_race, menus_ != nullptr, setup_.sequence);
         start(app);
         if (race_ && menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
         if (!race_ || !race_->install_suspension(cp))
