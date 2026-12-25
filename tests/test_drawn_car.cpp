@@ -5,12 +5,14 @@
 
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/formats/model/mdls.h"
 #include "gt4r/race/car_pose.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
+#include "render/cinema_pass.h"
 
 #include <algorithm>
 #include <cmath>
@@ -300,6 +302,41 @@ TEST(drawn_car_glb_lamps_use_body_lighting) {
         meshes.mark_for_lighting(items, 0, body, nullptr, true);
         CHECK(items.size() == 1 && items[0].cinema_class == (glb ? 1 : 3));
     }
+}
+
+// Full lighting with per-triangle reflections: a rim's additive highlights share the
+// rotor glow's draw class, but only the rotor should light up.
+TEST(drawn_car_wheel_highlights_do_not_glow_disc) {
+    using namespace gt3r::render;
+    std::vector<DrawItem> items(2); // body, wheel
+    race::CarVisual::BodyItems{0, 1}.mark_for_lighting(items, 0, Mat4{}, nullptr, false);
+    CHECK(items[1].cinema_class == 3);
+    mdls::Scene scene;
+    scene.resolve_callbacks = true;
+    scene.outside_sets[mdls::kWheelFaceSlot] = mdls::kWheelFaceSet;
+    gt3r::gtm1::Options opt;
+    opt.weighted_reflection = true;
+    opt.program_alpha_test = opt.program_cull = opt.gs_mip_levels = true;
+    bool ran = false;
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        ran = true;
+        for (const char* path : {"wheel/lod/hond0010", "wheel/menu/acra0012"}) {
+            const auto* entry = disc->volume().find(path);
+            CHECK(entry);
+            if (!entry) continue;
+            const Bytes file = disc->volume().read(*entry);
+            int highlights = 0;
+            for (const auto& mesh : mdls::build_model(file, opt, scene, "wheel").meshes)
+                for (const auto& p : mesh.primitives) {
+                    if (!p.index_count || !(p.flags & gt3r::scene::kAdditive) || !p.material.specular_local) continue;
+                    ++highlights;
+                    for (bool rt : {false, true}) CHECK(car_emission(items[1], p, rt).mode == CarEmission::None);
+                }
+            CHECK(highlights > 0);
+        }
+    }
+    if (!ran) SKIP("needs a Gran Turismo 4 disc (GT4R_DISC)");
 }
 
 // Brake parts and rotor glow draw in one in-order run: the opaque rotor and caliper back write
