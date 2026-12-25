@@ -601,6 +601,7 @@ reads the others again when it is next built.
 After editing or replacing a tire picture, reopen **Settings → Mods** to scan the files again. The next time you
 view or race the car it uses the new pictures. All its tire pictures go with the car when another player downloads it
 in Online battle. Each PNG must be at most 4 MiB for sharing. Players who already have the car keep their local copy.
+Players on older builds see a substitute car if a download includes a picture named only by a per-axle key.
 A car whose `tire`, `tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front` or `tire_blur_rear` file is missing, not a `.png` file, not a PNG picture of at most 2048 x 2048, or named
 twice in different capitals (`Tire.png` and `tire.png`, also with a dealer picture or body) still drives with the
 fallback above on your own copy, but it is not shared: the lobby says why, and the other players see a substitute car.

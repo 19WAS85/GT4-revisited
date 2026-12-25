@@ -520,8 +520,9 @@ files, counting each path once across the car file, three dealer pictures, six t
 `tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front`, `tire_blur_rear`), and six body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The limits are 32 MiB total, 64 KiB for the definition,
 4 MiB per PNG and 16 MiB per GLB. Two files the car file names may not differ only in case (a package holds each path
 once, ignoring case): such a car is not shared, and a package naming them is refused. A tire picture that is not read
-leaves the car unshared too (its own copy falls back as docs/PLAYING.md says). A build whose reader allows 12 files
-refuses a package of more (a car with more than two tire pictures), and that player sees a substitute car. A mod rescan discards cached packages and
+leaves the car unshared too (its own copy falls back as docs/PLAYING.md says). Older builds reject packages with more
+than 12 files. Even in a smaller package, they reject a picture named only by a per-axle key because they cannot match
+it to the car definition. In either case the player sees a substitute car. A mod rescan discards cached packages and
 tire pictures, including failed reads.
 A machine that lacks the car and has its donor asks the owner for it (the shared
 session's package transfer, through the host: nothing is added to its protocol). The package is checked (one car file of
