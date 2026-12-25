@@ -98,3 +98,21 @@ TEST(start_grid_capacity_limited_course_disc) {
     CHECK(grid.places.size() >= road->grid.size());
     CHECK(grid.places.size() < 32); // the road behind the start narrows before 32 places fit
 }
+
+TEST(start_grid_fit_keeps_player_and_drops_rear) {
+    const int places[] = {3, 5, 0, 1, 4, 2};
+    const sim::StartGridFit fit = sim::fit_start_grid(places, 4);
+    CHECK((fit.entries == std::vector<size_t>{0, 2, 3, 5}));
+    CHECK((fit.places == std::vector<int>{3, 0, 1, 2}));
+    const int pole[] = {5, 0, 1, 2, 3, 4};
+    const sim::StartGridFit far = sim::fit_start_grid(pole, 3);
+    CHECK((far.entries == std::vector<size_t>{0, 1, 2}));
+    CHECK((far.places == std::vector<int>{2, 0, 1}));
+    CHECK(sim::fit_start_grid(pole, 6).entries.size() == 6);
+    CHECK(sim::fit_start_grid(pole, 6).places == std::vector<int>({5, 0, 1, 2, 3, 4}));
+    CHECK(sim::fit_start_grid(pole, 0).entries.empty());
+    const int simple[] = {2, 0, 1};
+    const sim::StartGridFit same = sim::fit_start_grid(simple, 3);
+    CHECK((same.entries == std::vector<size_t>{0, 1, 2}));
+    CHECK((same.places == std::vector<int>{2, 0, 1}));
+}

@@ -315,4 +315,46 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
     return result;
 }
 
+StartGridFit fit_start_grid(std::span<const int> grid_places, int capacity) {
+    StartGridFit fit;
+    if (capacity <= 0 || grid_places.empty()) return fit;
+    const size_t n = grid_places.size();
+    if (capacity >= int(n)) {
+        fit.entries.resize(n);
+        for (size_t i = 0; i < n; ++i) fit.entries[i] = i;
+        fit.places.assign(grid_places.begin(), grid_places.end());
+        return fit;
+    }
+    const int target = grid_places[0] >= 0 && grid_places[0] < capacity ? grid_places[0] : capacity - 1;
+    struct Keep {
+        int place;
+        size_t index;
+    };
+    std::vector<Keep> candidates;
+    for (size_t i = 1; i < n; ++i) {
+        const int place = grid_places[i];
+        if (place < 0 || place >= capacity || place == target) continue;
+        candidates.push_back({place, i});
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Keep& a, const Keep& b) {
+        return a.place != b.place ? a.place < b.place : a.index < b.index;
+    });
+    std::vector<Keep> kept;
+    for (const Keep& k : candidates) {
+        if (kept.size() >= size_t(capacity - 1)) break;
+        if (!kept.empty() && kept.back().place == k.place) continue; // duplicate places keep one
+        kept.push_back(k);
+    }
+    std::sort(kept.begin(), kept.end(), [](const Keep& a, const Keep& b) { return a.index < b.index; });
+    fit.entries.reserve(kept.size() + 1);
+    fit.places.reserve(kept.size() + 1);
+    fit.entries.push_back(0);
+    fit.places.push_back(target);
+    for (const Keep& k : kept) {
+        fit.entries.push_back(k.index);
+        fit.places.push_back(k.place);
+    }
+    return fit;
+}
+
 } // namespace gt4r::sim

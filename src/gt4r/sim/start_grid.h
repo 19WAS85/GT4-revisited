@@ -5,6 +5,8 @@
 
 #include "gt4r/formats/course/runway.h"
 
+#include <cstddef>
+#include <span>
 #include <vector>
 
 namespace gt4r::sim {
@@ -32,5 +34,12 @@ struct StartGridResult {
 };
 
 StartGridResult build_start_grid(const StartGridRequest& request);
+
+// Which entries of a standing field fit in `capacity` safe grid places, and their new places.
+struct StartGridFit {
+    std::vector<size_t> entries; // kept original entry indices, ascending; entry 0 (player) first
+    std::vector<int> places;     // new grid place per kept entry in the same order, distinct in 0 .. entries.size()-1
+};
+StartGridFit fit_start_grid(std::span<const int> grid_places, int capacity);
 
 } // namespace gt4r::sim
