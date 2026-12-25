@@ -1108,7 +1108,13 @@ private:
         if (!yes) return;
         const net::Lobby::Offer p = std::move(prompts_.front());
         prompts_.pop_front();
-        if (*yes) {
+        if (!p.extra.wheels.empty()) {
+            for (const auto& w : p.extra.wheels) {
+                if (*yes) net::lobby().accept(w.hash);
+                else net::lobby().decline(w.hash);
+            }
+            status(*yes ? "Downloading wheels from " + p.from + "..." : "Skipped wheel download.", false);
+        } else if (*yes) {
             net::lobby().accept(p.hash);
             status(p.livery ? "Downloading " + p.from + "'s livery..." : "Downloading " + p.car.label + " from " + p.from + "...", false);
         } else {
@@ -1118,7 +1124,8 @@ private:
     }
     void modal_render(Ui& ui) override {
         const net::Lobby::Offer& p = prompts_.front();
-        if (p.livery) render_download_question(ui, {DownloadKind::Livery, p.from, name_of(p.car.label), p.car.livery_size});
+        if (!p.extra.wheels.empty()) render_wheel_question(ui, p.from, p.extra);
+        else if (p.livery) render_download_question(ui, {DownloadKind::Livery, p.from, name_of(p.car.label), p.car.livery_size});
         else render_download_question(ui, {DownloadKind::Car, p.from, p.car.label, p.car.package_size});
     }
     bool overlay_busy() const override { return !net::lobby().fetching().empty(); }
@@ -1142,7 +1149,7 @@ private:
         car_sel_ = std::max(0, cars_.find(car));
         sync_lineup();
         announce();
-        status("Installed " + name_of(f.label) + " (from " + f.from + ")", false);
+        status("Installed " + (f.wheel ? f.label : name_of(f.label)) + " (from " + f.from + ")", false);
     }
 
     // ---- Our car.

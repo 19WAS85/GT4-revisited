@@ -193,6 +193,70 @@ TEST(net_lobby_missing_car_mod) {
 
 // A car's livery travels at the end of its record (a reader that knows none stops before it), and another machine fetches its
 // package once the player says yes; the race then shows the car in the livery as installed there, else in its paint.
+TEST(net_lobby_wheel_offers) {
+    Pair p;
+    CHECK(p.ok);
+    if (!p.ok) return;
+    auto& a = p.a.lobby;
+    auto& b = p.b.lobby;
+    const Bytes front(1700, 1), rear(2300, 2);
+    const gt3r::game::WheelOffer f{"front", gt3r::sha256_hex(front), u32(front.size())};
+    const gt3r::game::WheelOffer r{"rear", gt3r::sha256_hex(rear), u32(rear.size())};
+    a.session().offer_package(f.hash, front);
+    a.session().offer_package(r.hash, rear);
+    a.describe_wheels = [&](const net::CarChoice& c) {
+        return c.label == "coupe" ? gt3r::game::OnlineCarExtra{{f, r}} : gt3r::game::OnlineCarExtra{};
+    };
+    b.ask_downloads = true;
+    b.wants_wheel = [](const std::string&) { return true; };
+    int installed = 0;
+    b.on_wheel = [&](const gt3r::game::WheelOffer& w, Bytes blob, const std::string& from) {
+        CHECK(from == "One" && ((w == f && blob == front) || (w == r && blob == rear)));
+        ++installed;
+        return std::string();
+    };
+    a.change([](net::Member& m) { m.choice = some_choice("coupe"), m.limits.mods = false; });
+    CHECK(pump({&p.a, &p.b}, [&] { return b.session().car_extra(0) && !b.host_member().limits.mods; }));
+    CHECK(b.offers().empty());
+    a.change([](net::Member& m) { m.limits.mods = true; });
+    CHECK(pump({&p.a, &p.b}, [&] { return b.host_member().limits.mods; }));
+    const auto offers = b.offers();
+    CHECK(offers.size() == 1 && offers.front().extra.wheels == (std::vector{f, r}));
+    CHECK(b.offers().empty() && b.fetching().empty() && installed == 0);
+    if (offers.empty()) return;
+    for (const auto& w : offers.front().extra.wheels) b.accept(w.hash);
+    CHECK(pump({&p.a, &p.b}, [&] { return installed == 2; }));
+    const auto done = b.take_fetched();
+    CHECK(done.size() == 2 && done[0].wheel && done[1].wheel && done[0].why.empty() && done[1].why.empty());
+    a.change([](net::Member& m) { m.choice = some_choice(); });
+    CHECK(pump({&p.a, &p.b}, [&] {
+        const Bytes* data = b.session().car_extra(0);
+        return data && gt3r::game::decode_online_car_extra(*data) == gt3r::game::OnlineCarExtra{};
+    }));
+}
+
+TEST(net_lobby_wheel_skip) {
+    Pair p;
+    CHECK(p.ok);
+    if (!p.ok) return;
+    auto& a = p.a.lobby;
+    auto& b = p.b.lobby;
+    a.describe_wheels = [](const net::CarChoice&) {
+        return gt3r::game::OnlineCarExtra{{{"front", std::string(64, 'a'), 300}, {"rear", std::string(64, 'b'), 700}}};
+    };
+    b.wants_wheel = [](const std::string& label) { return label != "front"; };
+    b.on_wheel = [](const gt3r::game::WheelOffer&, Bytes, const std::string&) { return std::string(); };
+    a.change([](net::Member& m) { m.choice = some_choice(); });
+    CHECK(pump({&p.a, &p.b}, [&] { return b.session().car_extra(0) && b.member(0).choice; }));
+    CHECK(b.offers().empty() && b.fetching().empty());
+    b.ask_downloads = true;
+    const auto offers = b.offers();
+    CHECK(offers.size() == 1 && offers[0].extra.wheels.size() == 1 && offers[0].extra.wheels[0].label == "rear");
+    for (const auto& o : offers)
+        for (const auto& w : o.extra.wheels) b.decline(w.hash);
+    CHECK(b.offers().empty() && b.fetching().empty());
+}
+
 TEST(net_lobby_liveries) {
     net::Member m;
     m.account = "Host", m.cpu_cars = true, m.choice = some_choice();

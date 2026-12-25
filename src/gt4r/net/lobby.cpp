@@ -231,6 +231,14 @@ void Lobby::publish() {
     seen_[id] = b;
     members_[id] = mine_;
     session_.set_car_info(b);
+    if (describe_wheels) {
+        const auto extra = mine_.choice ? describe_wheels(*mine_.choice) : gt3r::game::OnlineCarExtra{};
+        const Bytes* old = session_.car_extra(id);
+        if (old || !extra.wheels.empty()) {
+            const Bytes data = gt3r::game::encode_online_car_extra(extra);
+            if (!old || *old != data) session_.set_car_extra(data);
+        }
+    }
     ++version_;
 }
 
@@ -273,6 +281,25 @@ std::vector<Lobby::Offer> Lobby::offers() {
     std::vector<Offer> out;
     for (auto& [hash, k] : packages_)
         if (ask_downloads && k.state == Package::State::Offered) k.state = Package::State::Waiting, out.push_back({hash, k.from, k.car, k.livery});
+    // Only the interactive lobby asks for wheels. Never fetch cosmetics silently on LAN.
+    if (ask_downloads && host_member().limits.mods && wants_wheel && on_wheel) {
+        for (const auto& [id, m] : members_) {
+            if (int(id) == session_.my_id() || !m.choice) continue;
+            const Bytes* raw = session_.car_extra(id);
+            if (!raw) continue;
+            auto extra = gt3r::game::decode_online_car_extra(*raw);
+            if (!extra) continue;
+            std::erase_if(extra->wheels, [&](const auto& w) { return packages_.count(w.hash) || !wants_wheel(w.label); });
+            if (extra->wheels.empty()) continue;
+            const auto* p = session_.player(id);
+            const std::string from = m.account.empty() && p ? p->name : m.account;
+            for (const auto& w : extra->wheels) {
+                Package& k = packages_[w.hash];
+                k.player = id, k.from = from, k.wheel = w, k.state = Package::State::Waiting;
+            }
+            out.push_back({{}, from, *m.choice, false, std::move(*extra)});
+        }
+    }
     return out;
 }
 void Lobby::accept(const std::string& hash) {
@@ -286,7 +313,7 @@ std::vector<Lobby::Fetching> Lobby::fetching() const {
     std::vector<Fetching> out;
     for (const auto& [hash, k] : packages_) {
         if (k.state != Package::State::Fetching) continue;
-        Fetching f{hash, k.from, k.livery ? k.from + "'s livery" : k.car.label};
+        Fetching f{hash, k.from, k.label()};
         f.livery = k.livery;
         if (const gt3r::net::Session::Download* d = session_.download(hash)) f.received = d->received, f.total = d->total;
         out.push_back(std::move(f));
@@ -302,12 +329,17 @@ void Lobby::package_done(const std::string& hash, const std::string& failed) {
     if (why.empty()) {
         std::optional<Bytes> blob = session_.take_package(hash);
         if (!blob) return;
-        const auto& take = it->second.livery ? on_livery : on_package;
-        why = take ? take(hash, std::move(*blob), it->second.car, it->second.from) : std::string();
+        const Package& k = it->second;
+        if (!k.wheel.hash.empty()) {
+            why = on_wheel ? on_wheel(k.wheel, std::move(*blob), k.from) : "wheel downloads unavailable";
+        } else {
+            const auto& take = k.livery ? on_livery : on_package;
+            if (take) why = take(hash, std::move(*blob), k.car, k.from);
+        }
     }
     Package& k = packages_[hash];
     k.state = why.empty() ? Package::State::Installed : Package::State::Failed, k.why = why;
-    fetched_.push_back({k.livery ? k.from + "'s livery" : k.car.label, k.from, why, k.livery});
+    fetched_.push_back({k.label(), k.from, why, k.livery, !k.wheel.hash.empty()});
     problems_.clear();
     ++version_;
 }

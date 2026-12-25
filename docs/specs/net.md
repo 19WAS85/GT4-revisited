@@ -532,6 +532,20 @@ installed as `mods/dl-<the hash's first 12 digits>/` with the pictures (the bodi
 and the database reloaded. The game then compares the installed car with the owner's car. The lobby shows download
 progress or the reason a download failed. Players who skip the download see the stock donor car.
 
+### Mod wheels
+
+The lobby uses the engine's optional `CarExtra` message. Neither the lobby record nor the protocol
+version changes. A fitted wheel takes precedence over both default rims. Otherwise each distinct
+mod rim is offered, front first. The version 1 offer carries one label, hash and size. An optional
+`W` and a second offer follow. Older readers stop after the first or ignore the message. A host
+that knows `CarExtra` can relay it without decoding it. At the next incompatible protocol change,
+move the offers into the car record as a counted list alongside GT3.
+
+With mods allowed, the lobby asks once for the missing rims and shows the combined size. Each
+package is checked and installed separately. Only glTF models, PNGs and references to disc rims
+can travel. MDLS models stay local. The car definition or fitted WHEEL part still selects each
+rim. Garage equipment must still pass the normal part checks.
+
 ### Liveries
 
 `app/online_liveries.cpp`, the shared engine's `game/livery_package.*`. A car whose paint choice is one of its liveries

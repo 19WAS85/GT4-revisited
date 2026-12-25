@@ -834,6 +834,8 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    another copy's disc builds differently is named). *Remove a player* is the host's. When a player races a mod car you do not
    have, the game asks before it downloads it; say no and another car stands in for it. A livery you do not have is asked
    about too (Settings' *Other players' liveries*); say no and the car shows the livery's paint.
+   When mods are allowed, one more prompt lists any missing mod rims and their total size. You can
+   skip them. Older versions may show only the first rim or use the car's original wheels.
 7. The race goes on for nobody's pause: Start opens the pause window over it, and Select there a list with the view, the
    gearbox and *Retire*. The names stand over the cars, the map has the players' letters, the list at the right the order. A
    player whose connection goes leaves the race; the others race on.

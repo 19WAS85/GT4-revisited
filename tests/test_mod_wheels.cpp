@@ -15,7 +15,9 @@
 #include "gt4r/menu/runtime.h"
 
 #include "base/file.h"
+#include "base/sha256.h"
 #include "game/data/wheel_export.h"
+#include "game/wheel_package.h"
 #include "vfs/vfs.h"
 
 #include <array>
@@ -66,6 +68,29 @@ menu::Runtime::Config menus_config(Disc& d) {
 }
 
 } // namespace
+
+TEST(disc_mod_wheels_online) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string src = fresh_dir("online_src"), dst = fresh_dir("online_dst");
+    write_text(src + "/pack/wheels/wide.ini", "[wheel]\nmodel = disc:acra0001\nfor_sale = no\nrace_texture = yes\n");
+    const auto owner = vfs_with(*disc, src);
+    const auto guest = vfs_with(*disc, dst);
+    const auto blob = gt3r::game::build_wheel_package(*owner, "wide");
+    CHECK(blob && !guest->exists("wheel/lod/wide"));
+    if (!blob) return;
+    gt3r::game::WheelOffer offer{"wide", gt3r::sha256_hex(*blob), u32(blob->size())};
+    std::string why;
+    ++offer.size;
+    CHECK(!gt3r::game::install_wheel_package(offer, *blob, *guest, dst, "One", &why));
+    --offer.size;
+    CHECK(gt3r::game::install_wheel_package(offer, *blob, *guest, dst, "One", &why));
+    const auto installed = vfs_with(*disc, dst);
+    const auto wheels = db::ModWheels::build([&](const std::string& path) { return installed->read(path); }, nullptr, 1);
+    CHECK(wheels.find("wide") && wheels.find("wide")->race_texture);
+    CHECK(installed->exists("wheel/lod/wide") && installed->read("wheel/lod/wide") == installed->read("wheel/lod/acra0001"));
+    CHECK(installed->exists("wheel/menu/wide") && installed->read("wheel/menu/wide") == installed->read("wheel/menu/acra0001"));
+}
 
 TEST(disc_mod_wheels_stock) {
     Disc* disc = gt4_disc();

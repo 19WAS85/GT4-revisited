@@ -12,6 +12,7 @@
 
 #include "gt4r/net/car_choice.h"
 
+#include "game/car_extra.h"
 #include "net/session.h"
 
 #include <array>
@@ -171,6 +172,10 @@ public:
     std::function<void(CarChoice&)> describe_car;
     std::function<bool(const CarChoice&)> wants_package;
     std::function<std::string(const std::string& hash, Bytes blob, const CarChoice&, const std::string& from)> on_package;
+    // The engine's optional CarExtra offers. Both missing rims share one decision.
+    std::function<gt3r::game::OnlineCarExtra(const CarChoice&)> describe_wheels;
+    std::function<bool(const std::string&)> wants_wheel;
+    std::function<std::string(const gt3r::game::WheelOffer&, Bytes, const std::string& from)> on_wheel;
     // Liveries (race/car_liveries.h, the engine's game/livery_package.h), set by whoever has the disc: `wants_livery` says
     // whether another player's car wears one to fetch (this machine has the car and not the livery, and takes others'
     // liveries); `on_livery` takes a livery's package fetched as on_package does; `local_paint` is a car's paint choice on
@@ -192,6 +197,7 @@ public:
         std::string hash, from;
         CarChoice car;
         bool livery = false; // the livery the car wears, not the car
+        gt3r::game::OnlineCarExtra extra{};
     };
     std::vector<Offer> offers();
     void accept(const std::string& hash);
@@ -205,7 +211,7 @@ public:
     // What became of a package ("Installed ...", or why not), oldest first.
     struct Fetched {
         std::string label, from, why; // `why` "": installed
-        bool livery = false;
+        bool livery = false, wheel = false;
     };
     std::vector<Fetched> take_fetched() { return std::exchange(fetched_, {}); }
     bool stand_in(const CarChoice& c) const; // a mod car not here, its donor is
@@ -238,6 +244,11 @@ private:
         u8 player = 0;
         CarChoice car;
         bool livery = false;
+        gt3r::game::WheelOffer wheel{};
+        std::string label() const {
+            if (!wheel.hash.empty()) return "wheel " + wheel.label;
+            return livery ? from + "'s livery" : car.label;
+        }
     };
     std::map<std::string, Package> packages_;
     std::vector<Fetched> fetched_;
