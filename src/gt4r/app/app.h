@@ -576,8 +576,8 @@ enum class ControlsSection { Top, Wheel, Rumble, Steering };
 std::unique_ptr<Screen> make_controls_screen(App& app, int player = 0, bool to_game = false, ControlsSection section = ControlsSection::Top,
                                              std::shared_ptr<GameOptions> options = nullptr);
 // The app's settings (screen_settings.cpp), from a page on (0 Display: kDisplayPage, 1 Audio, 2 Controls, 3 Views & replays,
-// 4 Disc & saves, 5 Mods: kModsPage).
-constexpr int kDisplayPage = 0, kDiscPage = 4, kModsPage = 5;
+// 4 GT Mode: kGtModePage, 5 Disc & saves, 6 Mods: kModsPage).
+constexpr int kDisplayPage = 0, kGtModePage = 4, kDiscPage = 5, kModsPage = 6;
 std::unique_ptr<Screen> make_settings_screen(App& app, int page = 0, const std::string& install = {});
 // Settings > Controls > Touch screen > Layout: the on-screen controls placed, sized and hidden (screen_touch_editor.cpp).
 std::unique_ptr<Screen> make_touch_editor_screen();

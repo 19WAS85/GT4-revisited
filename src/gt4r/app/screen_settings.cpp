@@ -18,6 +18,7 @@
 #include "gt4r/app/updates.h"
 #include "gt4r/app/texture_dump.h"
 #include "gt4r/input/player_controls.h"
+#include "gt4r/settings/gt_mode.h"
 #include "gt4r/settings/mod_files.h"
 #include "disc/disc.h"
 #include "formats/pcsx2_textures.h"
@@ -40,6 +41,7 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <thread>
 
 namespace gt4r {
@@ -96,8 +98,8 @@ private:
 
 class SettingsScreen : public Screen {
 public:
-    enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kPages };
-    static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
+    enum Page { kDisplay, kAudio, kControls, kViews, kGtMode, kDisc, kMods, kPages };
+    static_assert(int(kDisplay) == kDisplayPage && int(kGtMode) == kGtModePage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
 
     SettingsScreen(App& app, int page, std::string install) : scripted_(app.scripted()), page_(std::clamp(page, 0, int(kPages) - 1)), install_(std::move(install)) {}
 
@@ -196,7 +198,7 @@ public:
     }
 
 private:
-    static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods"};
+    static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "GT Mode", "Disc & saves", "Mods"};
 
     // A sub-page (a camera's, the song list, the benchmark's results, a mod's): its own page under its tab, back one step to it.
     bool sub_page() const {
@@ -260,6 +262,7 @@ private:
         case kAudio: return song_list_ ? song_list(app) : audio(app);
         case kControls: return controls(app);
         case kViews: return views(app);
+        case kGtMode: return gt_mode(app);
         case kDisc: return disc(app);
         default:
             // Both the list and a mod's details show counts, including for disabled mods after a rescan.
@@ -918,6 +921,39 @@ private:
             if (c.id == naming_id_) c.name = name.substr(0, gt3r::race::CustomCamera::kMaxName);
         gt3r::race::save_custom_cameras(app.config(), cams);
         app.save_config();
+    }
+
+    // --- GT Mode ---
+
+    void gt_mode(App& app) {
+        App* a = &app;
+        const settings::GtMode g = settings::GtMode::load(app.config());
+        const auto set = [a](auto&& change) {
+            settings::GtMode n = settings::GtMode::load(a->config());
+            change(n);
+            n.save(a->config());
+            a->save_config();
+        };
+        std::vector<std::string> counts;
+        for (int n = settings::GtMode::kMinOpponents; n <= settings::GtMode::kMaxOpponents; ++n) counts.push_back(std::to_string(n));
+        const size_t at = size_t(std::clamp(g.opponents, settings::GtMode::kMinOpponents, settings::GtMode::kMaxOpponents) - settings::GtMode::kMinOpponents);
+        rows_.choice("Opponents", counts, at, [set](size_t i) {
+            set([i](auto& n) { n.opponents = settings::GtMode::kMinOpponents + int(i); });
+        });
+        std::vector<std::string> wear;
+        size_t wear_at = 0;
+        for (size_t i = 0; i < std::size(kTireWearChoices); ++i) {
+            wear.push_back(tire_wear_label(kTireWearChoices[i]));
+            if (kTireWearChoices[i] == g.tire_wear) wear_at = i;
+        }
+        rows_.choice("Tire wear", wear, wear_at, [set](size_t i) { set([i](auto& n) { n.tire_wear = kTireWearChoices[i]; }); });
+        std::vector<std::string> fuel;
+        size_t fuel_at = 0;
+        for (size_t i = 0; i < std::size(kFuelUsageChoices); ++i) {
+            fuel.push_back(fuel_usage_label(kFuelUsageChoices[i]));
+            if (kFuelUsageChoices[i] == g.fuel_usage) fuel_at = i;
+        }
+        rows_.choice("Fuel usage", fuel, fuel_at, [set](size_t i) { set([i](auto& n) { n.fuel_usage = kFuelUsageChoices[i]; }); });
     }
 
     // --- Disc & saves ---
