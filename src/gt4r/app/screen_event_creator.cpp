@@ -493,7 +493,7 @@ private:
             const TireWearSetting now = tire_wear_[size_t(k)];
             std::vector<std::string> labels;
             size_t index = 0;
-            for (size_t i = 0; i < 5; ++i) {
+            for (size_t i = 0; i < std::size(kTireWearChoices); ++i) {
                 labels.push_back(tire_wear_label(kTireWearChoices[i]));
                 if (kTireWearChoices[i] == now) index = i;
             }
@@ -508,7 +508,7 @@ private:
             const FuelUsageSetting now = fuel_usage_[size_t(k)];
             std::vector<std::string> labels;
             size_t index = 0;
-            for (size_t i = 0; i < 5; ++i) {
+            for (size_t i = 0; i < std::size(kFuelUsageChoices); ++i) {
                 labels.push_back(fuel_usage_label(kFuelUsageChoices[i]));
                 if (kFuelUsageChoices[i] == now) index = i;
             }

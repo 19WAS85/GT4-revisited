@@ -772,7 +772,7 @@ TEST(mod_event_tire_wear_scale_roundtrip) {
     gt3r::data::ModEventRace r;
     r.course = "tsukuba", r.laps = 1;
     d.races = {r, r, r};
-    const std::vector<TireWearSetting> wear{TireWearSetting::Two, TireWearSetting::Default, TireWearSetting::OneHalf};
+    const std::vector<TireWearSetting> wear{TireWearSetting::Two, TireWearSetting::Default, TireWearSetting::One};
     const std::string text = db::format_mod_event_with_scales(d, wear);
     CHECK(db::parse_tire_wear_scales(text, 3) == wear);
     CHECK(gt3r::data::parse_mod_event(text, "scale", nullptr, nullptr).has_value()); // engine ignores the GT4-only key
@@ -804,7 +804,7 @@ TEST(mod_event_fuel_usage_scale_roundtrip) {
     gt3r::data::ModEventRace r;
     r.course = "tsukuba", r.laps = 1;
     d.races = {r, r, r};
-    const std::vector<FuelUsageSetting> fuel{FuelUsageSetting::Four, FuelUsageSetting::Default, FuelUsageSetting::OneHalf};
+    const std::vector<FuelUsageSetting> fuel{FuelUsageSetting::Four, FuelUsageSetting::Default, FuelUsageSetting::One};
     const std::string text = db::format_mod_event_with_scales(d, {}, fuel);
     CHECK(db::parse_fuel_usage_scales(text, 3) == fuel);
     CHECK(gt3r::data::parse_mod_event(text, "fuel", nullptr, nullptr).has_value());
@@ -839,14 +839,14 @@ TEST(disc_mod_event_tire_wear_scale_and_legacy) {
         "[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 2x\nfuel_usage_scale = 4x\n"
         "[race2]\ncourse = tsukuba\nlaps = 1\ntire_wear = on\n"
         "[race3]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\n"
-        "[race4]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\ntire_wear_scale = 1.5x\nfuel_usage_scale = 1.5x\n");
+        "[race4]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\ntire_wear_scale = 1x\nfuel_usage_scale = 1x\n");
     CHECK(m.f->gt_mode_with_a_car());
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
     db::SpecDb& sdb = *n->db().db;
     const auto* r1 = sdb.mod_events().rules("am_x_m_wearscale_0001");
     const auto* r4 = sdb.mod_events().rules("am_x_m_wearscale_0004");
     CHECK(r1 && r1->tire_wear == TireWearSetting::Two && r1->fuel_usage == FuelUsageSetting::Four);
-    CHECK(r4 && r4->tire_wear == TireWearSetting::OneHalf && r4->fuel_usage == FuelUsageSetting::OneHalf);
+    CHECK(r4 && r4->tire_wear == TireWearSetting::One && r4->fuel_usage == FuelUsageSetting::One);
     const ByteSpan row2 = m.row("am_x_m_wearscale_0002");
     const ByteSpan row3 = m.row("am_x_m_wearscale_0003");
     CHECK(race::has_wear_curve(row2));

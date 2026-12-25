@@ -176,7 +176,7 @@ std::vector<Setting> parse_scales(std::string_view text, size_t races, const cha
         if (value.empty()) continue;
         const std::optional<Setting> setting = from_key(value);
         if (setting) out[k] = *setting;
-        else if (warnings) warnings->push_back("[" + sec + "] " + key + ": default, 1x, 1.5x, 2x or 4x, not '" + value + "'");
+        else if (warnings) warnings->push_back("[" + sec + "] " + key + ": default, 1x, 2x or 4x, not '" + value + "'");
     }
     return out;
 }

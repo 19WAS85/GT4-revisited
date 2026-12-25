@@ -17,11 +17,11 @@
 //   GT4R_QUICKRACE="event=am_sunday_0001,car=ka_01,paint=1,mt=1,tire_wear=2x,fuel_usage=2x,start"
 // selects the event (a race's label; `arcade:<course>` Arcade's single race there; `license:<test>` a test, `mission:<label>`)
 // and the car; `level=<n>` Arcade's difficulty (the slider's value), `laps=<n>` its laps, `run=free` a license test's free run,
-// `opponents=none` an event's race without its opponents; `tire_wear=default|1x|1.5x|2x|4x` its tire wear;
-// `fuel_usage=default|1x|1.5x|2x|4x` its fuel usage; `page=setup` / `page=cars` opens that page; `start` starts the race at once.
+// `opponents=none` an event's race without its opponents; `tire_wear=default|1x|2x|4x` its tire wear;
+// `fuel_usage=default|1x|2x|4x` its fuel usage; `page=setup` / `page=cars` opens that page; `start` starts the race at once.
 // A custom race: `page=custom` (or `race=<saved name>`) with `course=<label>`, `car`, `paint`, `mt`, `laps=<n>`, `place=<n>` (1
 // pole), `grid=<car>:<paint>/...` (the opponents; `grid=none` none), `fill=<level>` (drawn as Arcade draws them),
-// `tire_wear=default|1x|1.5x|2x|4x`, `fuel_usage=default|1x|1.5x|2x|4x`, `save=<name>`, `start`.
+// `tire_wear=default|1x|2x|4x`, `fuel_usage=default|1x|2x|4x`, `save=<name>`, `start`.
 //
 // The custom race (the list's first item): any course, the laps, the player's car, color and place, none or up to 31 opponents
 // (32 cars, the player included), each any car and color. It runs as Arcade's single race on its row sample_entry_6 (its
@@ -988,7 +988,7 @@ private:
                 if (const std::optional<TireWearSetting> setting = tire_wear_setting_from_key(v)) {
                     wear_ = *setting, custom_.tire_wear = *setting;
                 } else {
-                    LOG_WARN("Quick race: tire_wear: default, 1x, 1.5x, 2x or 4x, not '%s'", v.c_str());
+                    LOG_WARN("Quick race: tire_wear: default, 1x, 2x or 4x, not '%s'", v.c_str());
                     wear_ = custom_.tire_wear = TireWearSetting::Default;
                 }
             } else if (k == "fuel_usage") {
@@ -996,7 +996,7 @@ private:
                 if (const std::optional<FuelUsageSetting> setting = fuel_usage_setting_from_key(v)) {
                     fuel_usage_ = *setting, custom_.fuel_usage = *setting;
                 } else {
-                    LOG_WARN("Quick race: fuel_usage: default, 1x, 1.5x, 2x or 4x, not '%s'", v.c_str());
+                    LOG_WARN("Quick race: fuel_usage: default, 1x, 2x or 4x, not '%s'", v.c_str());
                     fuel_usage_ = custom_.fuel_usage = FuelUsageSetting::Default;
                 }
             } else if (k == "page") page = v;

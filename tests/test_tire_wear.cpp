@@ -17,17 +17,17 @@ using gt3r::ee::F;
 TEST(tire_wear_setting_labels_and_keys) {
     CHECK(std::string(tire_wear_label(TireWearSetting::Default)) == "Default");
     CHECK(std::string(tire_wear_label(TireWearSetting::One)) == "1x");
-    CHECK(std::string(tire_wear_label(TireWearSetting::OneHalf)) == "1.5x");
     CHECK(std::string(tire_wear_label(TireWearSetting::Two)) == "2x");
     CHECK(std::string(tire_wear_label(TireWearSetting::Four)) == "4x");
-    CHECK(std::string(tire_wear_key(TireWearSetting::OneHalf)) == "1.5x");
-    CHECK(tire_wear_setting_from_key(" 1.5X ") == TireWearSetting::OneHalf);
+    CHECK(std::string(tire_wear_key(TireWearSetting::Two)) == "2x");
+    CHECK(tire_wear_setting_from_key(" 2X ") == TireWearSetting::Two);
     CHECK(tire_wear_setting_from_key("default") == TireWearSetting::Default);
+    CHECK(!tire_wear_setting_from_key("1.5x").has_value());
     CHECK(!tire_wear_setting_from_key("3x").has_value());
     CHECK(!tire_wear_forced(TireWearSetting::Default));
     CHECK(tire_wear_forced(TireWearSetting::One));
     CHECK(tire_wear_multiplier(TireWearSetting::Default) == 1.0f);
-    CHECK(tire_wear_multiplier(TireWearSetting::OneHalf) == 1.5f);
+    CHECK(tire_wear_multiplier(TireWearSetting::Two) == 2.0f);
     CHECK(tire_wear_multiplier(TireWearSetting::Four) == 4.0f);
 }
 
@@ -55,12 +55,12 @@ TEST(scale_wear_thresholds_keeps_losses_and_pit_limit) {
 
 TEST(tire_wear_resolution_precedence) {
     CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::Default) == TireWearSetting::Default);
-    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::OneHalf) == TireWearSetting::OneHalf);
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::One) == TireWearSetting::One);
     CHECK(resolve_tire_wear(TireWearSetting::Four, TireWearSetting::Two) == TireWearSetting::Four);
     CHECK(resolve_tire_wear(TireWearSetting::One, TireWearSetting::Four) == TireWearSetting::One);
     // A later race resolves from the original choice again, not the previous race's mod scale.
     CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::Two) == TireWearSetting::Two);
-    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::OneHalf) == TireWearSetting::OneHalf);
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::Four) == TireWearSetting::Four);
 }
 
 TEST(wear_curve_validity_and_force) {

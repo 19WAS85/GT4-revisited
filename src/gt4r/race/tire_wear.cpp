@@ -3,13 +3,14 @@
 #include "gt4r/race/tire_wear.h"
 
 #include <cctype>
+#include <iterator>
 
 namespace gt4r {
 
 namespace {
-constexpr const char* kLabels[5] = {"Default", "1x", "1.5x", "2x", "4x"};
-constexpr const char* kKeys[5] = {"default", "1x", "1.5x", "2x", "4x"};
-constexpr float kMultipliers[5] = {1.0f, 1.0f, 1.5f, 2.0f, 4.0f};
+constexpr const char* kLabels[4] = {"Default", "1x", "2x", "4x"};
+constexpr const char* kKeys[4] = {"default", "1x", "2x", "4x"};
+constexpr float kMultipliers[4] = {1.0f, 1.0f, 2.0f, 4.0f};
 } // namespace
 
 const char* tire_wear_label(TireWearSetting s) { return kLabels[size_t(s)]; }
@@ -20,7 +21,7 @@ std::optional<TireWearSetting> tire_wear_setting_from_key(std::string_view text)
     while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
     while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
     if (text.empty()) return std::nullopt;
-    for (size_t i = 0; i < 5; ++i) {
+    for (size_t i = 0; i < std::size(kKeys); ++i) {
         const std::string_view key = kKeys[i];
         if (key.size() != text.size()) continue;
         bool equal = true;

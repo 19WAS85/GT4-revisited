@@ -18,28 +18,28 @@ using gt3r::ee::F;
 TEST(fuel_usage_setting_labels_and_keys) {
     CHECK(std::string(fuel_usage_label(FuelUsageSetting::Default)) == "Default");
     CHECK(std::string(fuel_usage_label(FuelUsageSetting::One)) == "1x");
-    CHECK(std::string(fuel_usage_label(FuelUsageSetting::OneHalf)) == "1.5x");
     CHECK(std::string(fuel_usage_label(FuelUsageSetting::Two)) == "2x");
     CHECK(std::string(fuel_usage_label(FuelUsageSetting::Four)) == "4x");
-    CHECK(std::string(fuel_usage_key(FuelUsageSetting::OneHalf)) == "1.5x");
-    CHECK(fuel_usage_setting_from_key(" 1.5X ") == FuelUsageSetting::OneHalf);
+    CHECK(std::string(fuel_usage_key(FuelUsageSetting::Two)) == "2x");
+    CHECK(fuel_usage_setting_from_key(" 2X ") == FuelUsageSetting::Two);
     CHECK(fuel_usage_setting_from_key("default") == FuelUsageSetting::Default);
+    CHECK(!fuel_usage_setting_from_key("1.5x").has_value());
     CHECK(!fuel_usage_setting_from_key("3x").has_value());
     CHECK(!fuel_usage_forced(FuelUsageSetting::Default));
     CHECK(fuel_usage_forced(FuelUsageSetting::One));
     CHECK(fuel_usage_multiplier(FuelUsageSetting::Default) == 1.0f);
-    CHECK(fuel_usage_multiplier(FuelUsageSetting::OneHalf) == 1.5f);
+    CHECK(fuel_usage_multiplier(FuelUsageSetting::Two) == 2.0f);
     CHECK(fuel_usage_multiplier(FuelUsageSetting::Four) == 4.0f);
 }
 
 TEST(fuel_usage_resolution_precedence) {
     CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::Default) == FuelUsageSetting::Default);
-    CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::OneHalf) == FuelUsageSetting::OneHalf);
+    CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::One) == FuelUsageSetting::One);
     CHECK(resolve_fuel_usage(FuelUsageSetting::Four, FuelUsageSetting::Two) == FuelUsageSetting::Four);
     CHECK(resolve_fuel_usage(FuelUsageSetting::One, FuelUsageSetting::Four) == FuelUsageSetting::One);
     // A later race resolves from the original choice again, not the previous race's mod scale.
     CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::Two) == FuelUsageSetting::Two);
-    CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::OneHalf) == FuelUsageSetting::OneHalf);
+    CHECK(resolve_fuel_usage(FuelUsageSetting::Default, FuelUsageSetting::Four) == FuelUsageSetting::Four);
 }
 
 TEST(fuel_usage_scales_the_burn_rate) {

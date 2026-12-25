@@ -131,10 +131,10 @@ constexpr int kModEventPictureW = 640, kModEventPictureH = 285; // the banner, a
 constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, as the hall's page shows it
 
 // Each race's `tire_wear_scale` (a GT4-only key in [raceN]), one per race; absent or default is Default. An invalid value
-// goes to *warnings ("[raceN] tire_wear_scale: default, 1x, 1.5x, 2x or 4x, not '<value>'") and stays Default.
+// goes to *warnings ("[raceN] tire_wear_scale: default, 1x, 2x or 4x, not '<value>'") and stays Default.
 std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings = nullptr);
 // Each race's `fuel_usage_scale` (a GT4-only key in [raceN]), one per race; absent or default is Default. An invalid value
-// goes to *warnings ("[raceN] fuel_usage_scale: default, 1x, 1.5x, 2x or 4x, not '<value>'") and stays Default.
+// goes to *warnings ("[raceN] fuel_usage_scale: default, 1x, 2x or 4x, not '<value>'") and stays Default.
 std::vector<FuelUsageSetting> parse_fuel_usage_scales(std::string_view text, size_t races, std::vector<std::string>* warnings = nullptr);
 // The event as the engine's format_mod_event writes it, with each non-default tire_wear_scale and fuel_usage_scale in its
 // [raceN] section.
