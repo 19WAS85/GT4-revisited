@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <set>
 
 namespace gt4r::net {
@@ -38,9 +39,15 @@ std::vector<std::string> named_files(const db::ModCarDef& d) {
     return out;
 }
 
-bool tire_paths(const db::ModCarDef& d, std::string* error) {
+// The files a car file names, as a package can carry them: the tire pictures PNG, and no two names that differ only in
+// case (a package holds each path once, ignoring case; on a disk that ignores case they are one file, on another two).
+bool named_paths(const db::ModCarDef& d, std::string* error) {
     for (const std::string* file : {&d.tire, &d.tire_blur})
         if (!file->empty() && lower_ext(*file) != "png") return fail(error, "the tire picture '" + *file + "' must be a .png file");
+    std::map<std::string, std::string> by_lower;
+    for (const std::string& f : named_files(d))
+        if (const auto [it, fresh] = by_lower.try_emplace(gt3r::to_lower(f), f); !fresh)
+            return fail(error, "it names '" + it->second + "' and '" + f + "', which differ only in case");
     return true;
 }
 
@@ -97,7 +104,7 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
         fail(error, label + " is a car exported from a disc: it is not sent");
         return std::nullopt;
     }
-    if (!tire_paths(*d, error)) return std::nullopt;
+    if (!named_paths(*d, error)) return std::nullopt;
     const std::string root = d->folder();
     gt3r::game::ModPackage p;
     p.label = label;
@@ -180,7 +187,7 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
     const std::optional<db::ModCarDef> d = definition(p, error);
     if (!d) return false;
     if (d->label != p.label) return fail(error, "its car file names " + d->label);
-    if (!tire_paths(*d, error)) return false;
+    if (!named_paths(*d, error)) return false;
     if (!d->records.empty()) return fail(error, "it is a car exported from a disc");
     const db::Labels* cars = db.labels("GENERIC_CAR");
     if (!cars || !cars->id(d->donor) || db.mod_cars().def(d->donor)) return fail(error, "its donor " + d->donor + " is not a car of this disc");

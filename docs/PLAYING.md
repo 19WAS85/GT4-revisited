@@ -577,6 +577,10 @@ serves a car in both games, whatever its body car:
 After editing or replacing a tire picture, reopen **Settings → Mods** to scan the files again. The next time you
 view or race the car it uses the new pictures. Both pictures go with the car when another player downloads it
 in Online battle. Each PNG must be at most 4 MiB for sharing. Players who already have the car keep their local copy.
+A car whose `tire` or `tire_blur` file is missing, not a `.png` file, not a PNG picture of at most 2048 x 2048, or named
+twice in different capitals (`Tire.png` and `tire.png`, also with a dealer picture or body) still drives with the
+fallback above on your own copy, but it is not shared: the lobby says why, and the other players see a substitute car.
+Fix the file and reopen **Settings → Mods** to share it again.
 
 Custom `.glb` bodies plug into GT4's race LOD system (mid-distance LOD 1, far and rear-view mirror LOD 2, and the
 `Car detail` frame-rate budget): author your own levels under `LOD 0`, `LOD 1`, and `LOD 2` nodes in the `.glb`

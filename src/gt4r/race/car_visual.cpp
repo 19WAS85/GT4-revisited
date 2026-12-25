@@ -1221,6 +1221,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         for (const scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();
         if (any) to_gpu(link_parts_[k], std::move(m));
     }
+    // A mod car's tire pictures ([model] tire), read here, on the thread that builds the model.
+    const std::array<std::shared_ptr<const scene::Texture>, 2> mod_tire = mod ? mod->tire_pictures() : std::array<std::shared_ptr<const scene::Texture>, 2>{};
     // Wheels and tires, still and turning. Both sets are in units of the rim's radius, modelled
     // as a left wheel with the outer face at x = 0.
     if (fitted_rim || !wheel_set.empty()) {
@@ -1241,7 +1243,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     // The turning tire is the set's second list of pictures.
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     scene::Model tire = build_levels(converted, th.models > u32(side) ? side : 0, kWheelLevels, th.texture_lists > 1 ? turning : 0, "tire", opt.frame_alpha);
-                    if (mod) wear_tire_picture(tire, mod->tire[size_t(turning)] ? mod->tire[size_t(turning)].get() : mod->tire[0].get());
+                    wear_tire_picture(tire, mod_tire[size_t(turning)].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                     gt3r::course::append_model(both, std::move(tire));
                 }
@@ -1305,7 +1307,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     ts.resolve_callbacks = true;
                     mdls::Converted& converted = tires.try_emplace(tire_at, tire_set, ts, &shared).first->second;
                     tire = build_levels(converted, th.models > u32(side) ? side : 0, 1, 0, "tire", opt.frame_alpha);
-                    if (mod) wear_tire_picture(tire, mod->tire[0].get());
+                    wear_tire_picture(tire, mod_tire[0].get());
                     reshape_tire(tire, spec.tire_width[axle], spec.rim_radius[axle], spec.tire_radius[axle]);
                 }
                 {

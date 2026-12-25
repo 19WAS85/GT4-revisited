@@ -156,6 +156,18 @@ TEST(mod_car_package) {
     CHECK(once && once->files.size() == 2 && net::validate_package(*once, *other, "shared", &why));
     write(mod / "images" / "shared.png", "not a PNG");
     CHECK(!net::build_package(*shared, "shared", &why));
+    // Two names of one file that differ only in case: refused on both ends (a package holds each path once, ignoring case).
+    const auto cased_ini = mod / "cars" / "cased.ini";
+    write(cased_ini, "[car]\nlabel = cased\nname = Cased\ndonor = nsx_r_02\n[dealer]\nthumb = images/thumb.png\n[model]\ntire = images/Thumb.png\n");
+    const auto cased = open_db(*disc, "fast\t" + cased_ini.string() + "\n");
+    CHECK(!net::build_package(*cased, "cased", &why) && why.find("differ only in case") != std::string::npos);
+    {
+        gt3r::game::ModPackage c{"cased", {{"cars/cased.ini", {}}, {"images/thumb.png", thumb}}};
+        const std::string text = "[car]\nlabel = cased\nname = Cased\ndonor = nsx_r_02\n[dealer]\nthumb = images/thumb.png\n[model]\ntire = images/Thumb.png\n";
+        c.files[0].data.assign(text.begin(), text.end());
+        CHECK(net::parse_package(gt3r::game::serialize_mod_package(c)));
+        CHECK(!net::validate_package(c, *other, "cased", &why) && why.find("differ only in case") != std::string::npos);
+    }
     // What is refused: another label, a file it does not name, a donor this disc lacks, values no car has.
     CHECK(!net::validate_package(*p, *other, "gt4r_other", &why));
     gt3r::game::ModPackage q = *p;
@@ -265,8 +277,10 @@ TEST(mod_car_package) {
         CHECK(cars.digest(*seen.choice) == choice.digest);
         const auto sent = race::mod_car_body(*owner, choice.label, false, 0, 0);
         const auto got = race::mod_car_body(*again, choice.label, false, 0, 0);
+        const auto sent_tire = sent ? sent->tire_pictures() : decltype(sent->tire_pictures()){};
+        const auto got_tire = got ? got->tire_pictures() : decltype(got->tire_pictures()){};
         for (size_t i = 0; i < 2; ++i)
-            CHECK(sent && got && sent->tire[i] && got->tire[i] && sent->tire[i]->rgba == got->tire[i]->rgba);
+            CHECK(sent_tire[i] && got_tire[i] && sent_tire[i] != sent_tire[1 - i] && sent_tire[i]->rgba == got_tire[i]->rgba);
     }
     a.lobby.end(), b.lobby.end();
     fs::remove_all(root);

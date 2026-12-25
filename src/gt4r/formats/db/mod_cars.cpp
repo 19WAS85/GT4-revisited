@@ -16,7 +16,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
+#include <list>
 #include <mutex>
 #include <set>
 
@@ -1339,40 +1339,53 @@ gt3r::scene::Texture decode_tire_picture(ByteSpan png) {
     return t;
 }
 
-// Opening the database again drops both decoded pictures and failed reads. A model already built
-// keeps its own reference, even when the next car's pictures put the cache over its budget.
+// Opening the database again drops both decoded pictures and failed reads (each failure is logged once). The decoded
+// pictures are kept most recently used first within kBytes; one still held elsewhere (a model being built, a body read
+// before) is found again without a second decode or a second copy, also after it has left the budget.
 struct ModCars::TirePictures {
+    static constexpr size_t kBytes = 64u << 20; // two cars' still and turning pictures at 2048 x 2048
     std::mutex mutex;
-    std::map<std::string, std::shared_ptr<const gt3r::scene::Texture>> pictures;
-    std::deque<std::string> decoded;
+    std::map<std::string, std::weak_ptr<const gt3r::scene::Texture>> seen;
+    std::set<std::string> failed;
+    std::list<std::pair<std::string, std::shared_ptr<const gt3r::scene::Texture>>> kept; // most recently used first
     size_t bytes = 0;
+
+    std::shared_ptr<const gt3r::scene::Texture> get(const std::string& path) {
+        std::lock_guard lock(mutex);
+        if (failed.count(path)) return {};
+        for (auto it = kept.begin(); it != kept.end(); ++it)
+            if (it->first == path) {
+                kept.splice(kept.begin(), kept, it);
+                return it->second;
+            }
+        std::shared_ptr<const gt3r::scene::Texture> t;
+        if (const auto at = seen.find(path); at != seen.end()) t = at->second.lock();
+        if (!t) try {
+                const std::optional<Bytes> f = gt3r::read_host_file(path);
+                if (!f) throw FormatError("cannot read it");
+                t = std::make_shared<const gt3r::scene::Texture>(decode_tire_picture(*f));
+                seen[path] = t;
+            } catch (const std::exception& e) {
+                LOG_WARN("Mod car tire picture %s: %s", path.c_str(), e.what());
+                failed.insert(path);
+                return {};
+            }
+        kept.emplace_front(path, t);
+        bytes += t->rgba.size() * sizeof(u32);
+        while (bytes > kBytes && kept.size() > 1) {
+            bytes -= kept.back().second->rgba.size() * sizeof(u32);
+            kept.pop_back();
+        }
+        return t;
+    }
 };
 
 ModCars::ModCars() : tires_(std::make_shared<TirePictures>()) {}
 
-std::shared_ptr<const gt3r::scene::Texture> ModCars::tire_picture(const std::string& path) const {
-    TirePictures& cache = *tires_;
-    std::lock_guard lock(cache.mutex);
-    auto [it, fresh] = cache.pictures.try_emplace(path);
-    if (!fresh) return it->second;
-    try {
-        const std::optional<Bytes> f = gt3r::read_host_file(path);
-        if (!f) throw FormatError("cannot read it");
-        it->second = std::make_shared<const gt3r::scene::Texture>(decode_tire_picture(*f));
-    } catch (const std::exception& e) {
-        LOG_WARN("Mod car tire picture %s: %s", path.c_str(), e.what());
-        return {};
-    }
-    constexpr size_t kCacheBytes = 32u << 20; // two 2048 x 2048 pictures
-    cache.decoded.push_back(path);
-    cache.bytes += it->second->rgba.size() * sizeof(u32);
-    while (cache.bytes > kCacheBytes && cache.decoded.size() > 1) {
-        const auto old = cache.pictures.find(cache.decoded.front());
-        cache.bytes -= old->second->rgba.size() * sizeof(u32);
-        cache.pictures.erase(old);
-        cache.decoded.pop_front();
-    }
-    return it->second;
+std::shared_ptr<const gt3r::scene::Texture> ModCars::tire_picture(const std::string& path) const { return tires_->get(path); }
+
+ModCars::TireReader ModCars::tire_reader() const {
+    return [tires = tires_](const std::string& path) { return tires->get(path); };
 }
 
 // The cars of a list's files, read; `before`'s files and loaded labels passed over.

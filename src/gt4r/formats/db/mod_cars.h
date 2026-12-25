@@ -201,8 +201,11 @@ public:
         std::string disc, png;
     };
     std::optional<Picture> picture(std::string_view path) const;
-    // A still or turning tire picture, shared by host path until the next scan. Null for a failed read.
+    // A still or turning tire picture, shared by host path until the next scan. Null for a failed read. Safe on any thread.
     std::shared_ptr<const gt3r::scene::Texture> tire_picture(const std::string& path) const;
+    // tire_picture for a model built on another thread: it keeps this database's pictures alive after the database is gone.
+    using TireReader = std::function<std::shared_ptr<const gt3r::scene::Texture>(const std::string& path)>;
+    TireReader tire_reader() const;
 
 private:
     static ModCars build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::map<int, std::string>& makers, const ModCars* before);

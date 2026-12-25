@@ -518,7 +518,10 @@ with its package's SHA-256, size and donor after the rest of the record (`u8 'P'
 record without them ends before). The package uses the shared engine's `GT3PKG1` layout. GT4's reader allows up to 12
 files, counting each path once across the car file, three dealer pictures, `[model] tire` and `tire_blur`, and six
 body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The limits are 32 MiB total, 64 KiB for the definition,
-4 MiB per PNG and 16 MiB per GLB. A mod rescan discards cached packages and tire pictures, including failed reads.
+4 MiB per PNG and 16 MiB per GLB. Two files the car file names may not differ only in case (a package holds each path
+once, ignoring case): such a car is not shared, and a package naming them is refused. A tire picture that is not read
+leaves the car unshared too (its own copy falls back as docs/PLAYING.md says). A mod rescan discards cached packages and
+tire pictures, including failed reads.
 A machine that lacks the car and has its donor asks the owner for it (the shared
 session's package transfer, through the host: nothing is added to its protocol). The package is checked (one car file of
 the label named, its donor a car of this disc, values a car can have, its other files exactly the PNG pictures, at

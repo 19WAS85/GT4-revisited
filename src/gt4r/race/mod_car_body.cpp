@@ -78,13 +78,21 @@ std::string ModCarBody::key() const {
         k += t;
     }
     for (size_t i = 0; i < 2; ++i)
-        if (tire[i]) k += "|t" + std::to_string(i) + tire_path[i];
+        if (!tire_path[i].empty()) k += "|t" + std::to_string(i) + tire_path[i];
     if (donor_fit) {
         char t[64];
         std::snprintf(t, sizeof t, "|df %.0f %.0f %.0f %.0f", double(donor_fit->to_length), double(donor_fit->to_wheelbase), double(donor_fit->to_width), double(donor_fit->to_height));
         k += t;
     }
     return k;
+}
+
+std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> ModCarBody::tire_pictures() const {
+    std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> out;
+    if (!tire_reader || tire_path[0].empty() || !(out[0] = tire_reader(tire_path[0]))) return {};
+    out[1] = tire_path[1].empty() || tire_path[1] == tire_path[0] ? nullptr : tire_reader(tire_path[1]);
+    if (!out[1]) out[1] = out[0];
+    return out;
 }
 
 std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::string& fitted) {
@@ -98,11 +106,11 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
     const db::ModCarDef* d = cars.def(label);
     if (!d) return std::nullopt;
     ModCarBody out;
+    // (the pictures are decoded where the model is built, off the menus' thread)
     out.tire_path[0] = d->file_path(d->tire);
-    if (!out.tire_path[0].empty()) out.tire[0] = cars.tire_picture(out.tire_path[0]);
-    if (out.tire[0]) {
+    if (!out.tire_path[0].empty()) {
         out.tire_path[1] = d->tire_blur.empty() ? out.tire_path[0] : d->file_path(d->tire_blur);
-        if (!out.tire_path[1].empty()) out.tire[1] = cars.tire_picture(out.tire_path[1]);
+        out.tire_reader = cars.tire_reader();
     }
     if (const std::string path = d->model_path(menu, time_of_day); !path.empty()) {
         if (std::optional<Bytes> f = gt3r::read_host_file(path)) {
@@ -136,7 +144,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit && !out.tire[0]) return std::nullopt;
+    if (!out.glb && !out.fit && out.tire_path[0].empty()) return std::nullopt;
     return out;
 }
 
