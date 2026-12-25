@@ -10,16 +10,20 @@ using namespace gt4r::settings;
 TEST(gt_mode_settings_defaults_and_keys) {
     GtMode g;
     CHECK(g.opponents == 5);
+    CHECK(g.laps_multiplier == LapsMultiplier::Default);
     CHECK(g.tire_wear == TireWearSetting::Default && g.fuel_usage == FuelUsageSetting::Default);
     gt3r::IniDocument ini;
     g.save(ini);
+    CHECK(ini.get("gtmode", "laps_multiplier") == std::optional<std::string>("default"));
     CHECK(ini.get("gtmode", "opponents") == std::optional<std::string>("5"));
     CHECK(ini.get("gtmode", "tire_wear") == std::optional<std::string>("default"));
     CHECK(ini.get("gtmode", "fuel_usage") == std::optional<std::string>("default"));
-    g.opponents = 31, g.tire_wear = TireWearSetting::Four, g.fuel_usage = FuelUsageSetting::Two;
+    g.opponents = 31, g.laps_multiplier = LapsMultiplier::Eight, g.tire_wear = TireWearSetting::Four, g.fuel_usage = FuelUsageSetting::Two;
     g.save(ini);
     const GtMode back = GtMode::load(ini);
-    CHECK(back.opponents == 31 && back.tire_wear == TireWearSetting::Four && back.fuel_usage == FuelUsageSetting::Two);
+    CHECK(back.opponents == 31 && back.laps_multiplier == LapsMultiplier::Eight && back.tire_wear == TireWearSetting::Four && back.fuel_usage == FuelUsageSetting::Two);
+    CHECK(std::string_view(laps_multiplier_label(LapsMultiplier::Default)) == "Default");
+    CHECK(std::string_view(laps_multiplier_label(LapsMultiplier::Eight)) == "8x");
 }
 
 TEST(gt_mode_settings_clamp_and_fallback) {
@@ -29,11 +33,37 @@ TEST(gt_mode_settings_clamp_and_fallback) {
     CHECK(load("[gtmode]\nopponents = seven\n").opponents == 5);
     CHECK(load("[gtmode]\nopponents = 7x\n").opponents == 5);
     CHECK(load("[gtmode]\nopponents = 12\n").opponents == 12);
+    CHECK(load("[gtmode]\nlaps_multiplier = 2x\n").laps_multiplier == LapsMultiplier::Two);
+    CHECK(load("[gtmode]\nlaps_multiplier = 4x\n").laps_multiplier == LapsMultiplier::Four);
+    CHECK(load("[gtmode]\nlaps_multiplier = 8X\n").laps_multiplier == LapsMultiplier::Eight);
+    CHECK(load("[gtmode]\nlaps_multiplier = 3x\n").laps_multiplier == LapsMultiplier::Default);
+    CHECK(load("[gtmode]\nlaps_multiplier = 1x\n").laps_multiplier == LapsMultiplier::Default);
     CHECK(load("[gtmode]\ntire_wear = 2x\nfuel_usage = 4x\n").tire_wear == TireWearSetting::Two);
     CHECK(load("[gtmode]\ntire_wear = 2x\nfuel_usage = 4x\n").fuel_usage == FuelUsageSetting::Four);
     CHECK(load("[gtmode]\ntire_wear = 3x\nfuel_usage = off\n").tire_wear == TireWearSetting::Default);
     CHECK(load("[gtmode]\ntire_wear = 3x\nfuel_usage = off\n").fuel_usage == FuelUsageSetting::Default);
     CHECK(load("").opponents == 5);
+}
+
+TEST(gt_mode_laps_multiplier) {
+    GtMode g;
+    CHECK(gt_mode_laps(g, true, "am_sunday_0001", 3) == 3); // Default keeps the event's laps
+    g.laps_multiplier = LapsMultiplier::Two;
+    CHECK(gt_mode_laps(g, true, "am_sunday_0001", 3) == 6);
+    g.laps_multiplier = LapsMultiplier::Four;
+    CHECK(gt_mode_laps(g, true, "am_sunday_0001", 3) == 12);
+    g.laps_multiplier = LapsMultiplier::Eight;
+    CHECK(gt_mode_laps(g, true, "am_sunday_0001", 3) == 24);
+    // Championship rounds, mod events and rally races multiply like the disc's events; other races do not.
+    CHECK(gt_mode_laps(g, true, "am_clubman_0501", 2) == 16);
+    CHECK(gt_mode_laps(g, true, "am_x_mod_0001", 2) == 16);
+    CHECK(gt_mode_laps(g, true, "rh_assisi_e_0001", 2) == 16);
+    CHECK(gt_mode_laps(g, false, "am_sunday_0001", 3) == 3);
+    // Endurance events (disc or mod) keep their laps, and a race without laps keeps none.
+    CHECK(gt_mode_laps(g, true, "en_suzuka_1000km", 172) == 172);
+    CHECK(gt_mode_laps(g, true, "en_x_mod_endurance_0001", 20) == 20);
+    CHECK(gt_mode_laps(g, true, "en_x_mod_endurance_0001", 0) == 0);
+    CHECK(gt_mode_laps(g, true, "ex_mod_24h_0001", 0) == 0);
 }
 
 TEST(gt_mode_race_predicate) {

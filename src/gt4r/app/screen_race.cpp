@@ -5433,6 +5433,12 @@ public:
                     if (laps > 0) setup_.laps = db::event_laps(laps);
                 }
             }
+            // The Settings > GT Mode lap multiplier: a GT Mode event race runs its event's laps times the choice (an
+            // endurance event or a race without laps keeps its own).
+            if (setup_.gt_mode) {
+                const std::string event_code = sequence_ == "championship" ? championship_race() : setup_.race;
+                setup_.laps = settings::gt_mode_laps(settings::GtMode::load(app.config()), true, event_code, setup_.laps);
+            }
             setup_.course_start = !setup_.online;
             if (setup_.online) {
                 // The LAN race: a standing start from the grid with the 10 s hold whatever the course's start code (RACE row
@@ -8739,7 +8745,11 @@ private:
         // The race again on the new course: a championship's with the same entrants, a test with its own car and field.
         report();
         setup_.course = q.course, setup_.race = q.race;
-        if (laps > 0) setup_.laps = db::event_laps(laps);
+        if (laps > 0) {
+            const int base = db::event_laps(laps);
+            const std::string code = next_event ? next_event->label : q.race;
+            setup_.laps = settings::gt_mode_laps(settings::GtMode::load(app.config()), setup_.gt_mode, code, base);
+        }
         if (sequence_ == "license") {
             setup_.car = q.car, setup_.paint = u32(std::max(0, q.paint)), setup_.player_equipment.reset(), setup_.player_condition.reset(), test_car(app, setup_, q);
             // The next test's own field, not the last test's: a pace car test's cars from its pool, else the player's car alone.

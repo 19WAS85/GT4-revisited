@@ -256,15 +256,17 @@ shows which renderer the app chose.
 - *Views & replays* controls the available views, camera shake and custom cameras. You can select a
   replay pause mode and adjust heat haze, vignette, motion blur and depth of field. These changes apply
   at race start and when you resume a paused race.
-- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Opponents** (5 to 31,
-  the original five by default), **Tire wear** and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A
-  single event fields the chosen opponents when that raises its grid: a mod event takes them from the
-  original five (the floor), a disc event above the original five; a mod event with more cars keeps its
-  own grid and championships keep their field. Wear and fuel choices work as in Quick Race:
-  `Default` keeps the event's own rule or a mod event's scale; a numeric choice forces wear or fuel use
-  on (not on dirt, snow or courses without pits) and scales its rate, overriding a mod event's scale.
-  Changes apply from the next race and are saved in `config.ini` `[gtmode]`. Quick Race's own choices
-  are separate.
+- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Laps multiplier**
+  (`Default`, `2x`, `4x` or `8x`), **Opponents** (5 to 31, the original five by default), **Tire wear**
+  and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A single event fields the chosen opponents when
+  that raises its grid: a mod event takes them from the original five (the floor), a disc event above
+  the original five; a mod event with more cars keeps its own grid and championships keep their field.
+  The lap multiplier runs every GT Mode event race's laps times the choice, each championship round
+  included; endurance events and races with a time limit keep theirs. Wear and fuel choices work as in
+  Quick Race: `Default` keeps the event's own rule or a mod event's scale; a numeric choice forces wear
+  or fuel use on (not on dirt, snow or courses without pits) and scales its rate, overriding a mod
+  event's scale. Changes apply from the next race and are saved in `config.ini` `[gtmode]`. Quick
+  Race's own choices are separate.
 - *Disc & saves* shows the current disc and its release status. *Known release* means the disc ID, version,
   game program and archive indexes match a release the app recognizes. *Modified release* means the program
   or an index differs for a recognized ID and version. *Unknown release* means the app has no match.
@@ -348,6 +350,7 @@ folder =                 ; empty: the data folder (Android: a picked folder's co
 [game]
 start = game             ; game | hub
 [gtmode]
+laps_multiplier = default ; default | 2x | 4x | 8x: GT Mode's single races and championships (endurance events keep theirs)
 opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (a mod event with more keeps its own)
 tire_wear = default      ; default | 1x | 2x | 4x: GT Mode's single races and championships
 fuel_usage = default     ; default | 1x | 2x | 4x

@@ -19,7 +19,7 @@ Please report issues with this adaptation to [GT4 Revisited](https://github.com/
 - Quick races and custom events can run without opponents (#729).
 - Quick Race and mod events offer **Tire wear** `Default / 1x / 2x / 4x`, including forced wear on races that had none (not on dirt, snow or courses without pits).
 - Quick Race and mod events offer **Fuel usage** `Default / 1x / 2x / 4x`, including forced fuel use on races that had none (not on dirt, snow or courses without pits).
-- **Settings > GT Mode** adjusts the Gran Turismo mode's races: opponents (5 to 31, the original five by default), **Tire wear** and **Fuel usage** (`Default / 1x / 2x / 4x`). Championships keep their field; mod events with more cars keep theirs.
+- **Settings > GT Mode** adjusts the Gran Turismo mode's races: **Laps multiplier** (`Default / 2x / 4x / 8x`; endurance events and time-limited races keep their laps), opponents (5 to 31, the original five by default), **Tire wear** and **Fuel usage** (`Default / 1x / 2x / 4x`). Championships keep their field; mod events with more cars keep theirs.
 - Mod single races and Quick Race custom races can field up to 31 opponents (32 cars). Championships, online races and the disc's own events stay at six.
 - The disc screen identifies more regional releases and flags untested images. See the [tested discs](https://github.com/matt-pulsipher/GT4-revisited#discs) and [player guide](PLAYING.md).
 - The game can read more original replays and best laps from PS2 saves.
