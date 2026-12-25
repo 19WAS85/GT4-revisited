@@ -85,6 +85,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    moves the focus there and a second one chooses it (a mouse's hover focuses, so one click chooses); a list or a row of
    cars or courses follows a drag or the wheel, a scroll box's arrows step it, Gran Turismo mode's map follows a drag;
    the right button goes back, and a tap on a page with nothing to choose (the opening movie) is Start.
+   In Spec II, move the right stick up or down (Page Up or Page Down on a keyboard) to zoom in or out on a showroom car.
+   You can also scroll the wheel over the car or spread and pinch two fingers there. The view stays at that zoom until
+   you move the stick or leave the page. Scrolling over the thumbnails still changes cars.
 5. The *Car database* lists every car of the disc (by maker, name, power, price or year: Square, or the *Order* button) with
    its picture and four tabs: *Specifications* (the dealer's spec sheet in the game's units for the disc's region, then the
    wheelbase, gears, tires and more), *Power & torque* (the engine's curves as the settings pages chart them), *Tune shop
