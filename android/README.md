@@ -39,7 +39,7 @@ What the app is made of:
 - The shared engine's activity code (`engine/gt3r/android/app/src/main/java`, compiled from the
   submodule as it is): SDL's activity, read access to the chosen disc image kept across launches,
   the save folder through the Storage Access Framework, the user data folder in the Files app
-  (a documents provider), the display's cutout and corners. `GT4Activity` opens the disc picker
+  (a documents provider), the display's cutout and corners. The shared `GT3Activity` opens the disc picker
   and holds its answer until the game reads it, even if Android restarted the game while Files
   was open. The engine's Java reads its resources through `org.gt3revisited.gt3r.R`,
   so that is the Gradle `namespace`; the app's own identity is its application id,
