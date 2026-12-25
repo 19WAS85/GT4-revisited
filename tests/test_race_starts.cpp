@@ -465,6 +465,91 @@ TEST(race_rolling_start_many_cars_disc) {
     }
 }
 
+// A rolling start wider than the course's standing grid (Hong Kong, Assisi, Paris, Seoul and their reversals hold fewer
+// than 32 places): the cars stand on the course's driving line at their rolling distances (start kind 2, 0x363B10), so
+// the set-up succeeds and every car is on the road at its distance.
+TEST(race_rolling_start_beyond_grid_places_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    gt3r::Volume* vol = &disc->volume();
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    const sim::Program program = sim::Program::load(*disc);
+    const sim::ai::Tables tables = sim::ai::Tables::load(program);
+    int ran = 0;
+    for (const char* course : {"assisi", "hongkong", "paris_tarmac", "r_hongkong", "r_paris_tarmac", "seoul"}) {
+        const gt3r::Volume::Entry* f = vol->find(std::string("crs/") + course);
+        if (!f) continue;
+        const Bytes data = vol->read(*f);
+        const course::CourseFile file = course::CourseFile::parse(data);
+        const std::optional<course::Runway> road = course::course_road(file, data);
+        if (!road) continue;
+        const race::CourseStart cs = race::course_start(db, course);
+        if (!cs.rolling) continue;
+        const std::optional<course::AiData> ai = sim::ai::Field::read(*disc, course);
+        if (!ai) continue;
+        sim::RoadGround ground(*road);
+        const sim::ai::CourseLines lines(*ai, ground, tables);
+        constexpr int kCars = 32;
+        const int spacing = int(std::lround(cs.spacing_m));
+        const int offset = sim::rules::rolling_start_offset(-int(std::lround(cs.distance_m)), spacing, kCars);
+        std::vector<sim::Entry> entries(kCars);
+        for (int i = 0; i < kCars; ++i) {
+            const int place = i == 0 ? kCars - 1 : i - 1; // (the player last, the opponents in front: race::grid_places)
+            sim::Entry& e = entries[size_t(i)];
+            CHECK(sim::stock_car(db, program, "nsx_r_02", e.equipment));
+            e.grid_place = place;
+            e.start_speed = cs.speed();
+            const int distance = sim::rules::rolling_start_distance(offset, spacing, kCars, place);
+            sim::ai::CourseLines::StartPlace at;
+            if (lines.start_place(sim::ai::CourseLines::kMain, gt3r::ee::F(float(distance)), false, at)) {
+                sim::Entry::LineStart l;
+                l.kind = 2, l.x = at.x, l.y = at.y, l.z = at.h, l.heading = at.heading, l.hint = at.hint;
+                l.speed = int(std::lround(cs.speed() * 3.6f));
+                e.line_start = std::move(l);
+            } else {
+                e.start_distance = float(distance);
+            }
+        }
+        sim::Session::Options no_hold;
+        no_hold.hold_steps = 0;
+        std::unique_ptr<sim::Session> s;
+        try {
+            s = std::make_unique<sim::Session>(db, program, std::make_shared<const course::Runway>(*road), entries,
+                                               sim::course_row(db, course), &no_hold);
+        } catch (const std::exception& ex) {
+            std::printf("  %s: %s\n", course, ex.what());
+            CHECK(false);
+            continue;
+        }
+        CHECK(s->cars().size() == size_t(kCars));
+        if (s->cars().size() != size_t(kCars)) continue;
+        ++ran;
+        for (int i = 0; i < kCars; ++i) {
+            const race::CarState& c = s->cars()[size_t(i)];
+            sim::GroundHit h;
+            CHECK(s->ground().cast_down({c.position.x, c.position.y + 3.0f, c.position.z}, h));
+            CHECK(std::fabs(h.point.y - c.position.y) < 0.25f);
+            const sim::Entry& e = entries[size_t(i)];
+            if (e.line_start) { // (the car stands on the line's place: the set-up's distance, not the grid's)
+                const auto& r = s->record(size_t(i));
+                CHECK(std::fabs(r.pos.x.host() - e.line_start->x.host()) < 0.2f);
+                CHECK(std::fabs(-r.pos.y.host() + e.line_start->y.host()) < 0.2f);
+            } else {
+                float want = float(sim::rules::rolling_start_distance(offset, spacing, kCars, i == 0 ? kCars - 1 : i - 1));
+                if (want < 0) want += road->length;
+                const float d0 = std::fabs(c.course_v - want);
+                CHECK(std::min(d0, road->length - d0) < 2.0f);
+            }
+            for (int j = 0; j < i; ++j) {
+                const course::Vec3 q = s->cars()[size_t(j)].position;
+                CHECK(std::hypot(c.position.x - q.x, c.position.z - q.z) >= 2.0f);
+            }
+        }
+    }
+    CHECK(ran > 0);
+}
+
 TEST(race_first_line_extension_nearest_disc) {
     Disc* disc = nullptr;
     for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;

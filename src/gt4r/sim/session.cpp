@@ -262,7 +262,9 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     if (gt4_rules_) {
         int needed = 0;
         for (size_t i = 0; i < entries.size(); ++i) {
-            const int want = entries[i].grid_place >= 0 ? entries[i].grid_place : int(i);
+            const Entry& e = entries[i];
+            if (e.place || e.line_start || (!std::isnan(e.start_distance) && road_->length > 0)) continue; // (placed without the grid)
+            const int want = e.grid_place >= 0 ? e.grid_place : int(i);
             if (want + 1 > needed) needed = want + 1;
         }
         if (needed > int(road_->grid.size())) {
@@ -310,6 +312,8 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
         } else if (gt4_rules_ && size_t(want) < extended.size()) {
             at = extended[size_t(want)];
+        } else if (gt4_rules_ && e.line_start) {
+            // (a driver-line start stands on the line's place, not the grid's: its place below overrides the grid)
         } else if (gt4_rules_) {
             throw std::runtime_error("session: the course's grid cannot hold place " + std::to_string(want + 1));
         } else if (size_t(want) >= places.size()) {
