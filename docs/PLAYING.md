@@ -256,9 +256,10 @@ shows which renderer the app chose.
 - *Views & replays* controls the available views, camera shake and custom cameras. You can select a
   replay pause mode and adjust heat haze, vignette, motion blur and depth of field. These changes apply
   at race start and when you resume a paused race.
-- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Laps Multiplayer**
-  (`Default`, `2x`, `4x` or `8x`), **Opponents** (5 to 31, the original five by default), **Tire wear**
-  and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A single event fields the chosen opponents when
+- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Opponents**
+  (`Default` — the original five — or 6 to 31; five is the minimum), **Laps Multiplayer**
+  (`Default`, `2x`, `4x` or `8x`), **Tire wear** and **Fuel usage** (`Default`, `1x`, `2x` or `4x`).
+  A single event fields the chosen opponents when
   that raises its grid: a mod event takes them from the original five (the floor), a disc event above
   the original five; a mod event with more cars keeps its own grid and championships keep their field.
   The lap multiplier runs every GT Mode event race's laps times the choice, each championship round
@@ -350,8 +351,8 @@ folder =                 ; empty: the data folder (Android: a picked folder's co
 [game]
 start = game             ; game | hub
 [gtmode]
+opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (5 shows as Default; a mod event with more keeps its own)
 laps_multiplier = default ; default | 2x | 4x | 8x: GT Mode's single races and championships (endurance events keep theirs)
-opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (a mod event with more keeps its own)
 tire_wear = default      ; default | 1x | 2x | 4x: GT Mode's single races and championships
 fuel_usage = default     ; default | 1x | 2x | 4x
 ```

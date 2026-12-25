@@ -934,6 +934,12 @@ private:
             n.save(a->config());
             a->save_config();
         };
+        std::vector<std::string> counts{"Default"};
+        for (int n = settings::GtMode::kMinOpponents + 1; n <= settings::GtMode::kMaxOpponents; ++n) counts.push_back(std::to_string(n));
+        const size_t at = size_t(std::clamp(g.opponents, settings::GtMode::kMinOpponents, settings::GtMode::kMaxOpponents) - settings::GtMode::kMinOpponents);
+        rows_.choice("Opponents", counts, at, [set](size_t i) {
+            set([i](auto& n) { n.opponents = settings::GtMode::kMinOpponents + int(i); });
+        });
         std::vector<std::string> lap_choices;
         size_t lap_at = 0;
         for (size_t i = 0; i < std::size(settings::kLapsMultiplierChoices); ++i) {
@@ -941,12 +947,6 @@ private:
             if (settings::kLapsMultiplierChoices[i] == g.laps_multiplier) lap_at = i;
         }
         rows_.choice("Laps Multiplayer", lap_choices, lap_at, [set](size_t i) { set([i](auto& n) { n.laps_multiplier = settings::kLapsMultiplierChoices[i]; }); });
-        std::vector<std::string> counts;
-        for (int n = settings::GtMode::kMinOpponents; n <= settings::GtMode::kMaxOpponents; ++n) counts.push_back(std::to_string(n));
-        const size_t at = size_t(std::clamp(g.opponents, settings::GtMode::kMinOpponents, settings::GtMode::kMaxOpponents) - settings::GtMode::kMinOpponents);
-        rows_.choice("Opponents", counts, at, [set](size_t i) {
-            set([i](auto& n) { n.opponents = settings::GtMode::kMinOpponents + int(i); });
-        });
         std::vector<std::string> wear;
         size_t wear_at = 0;
         for (size_t i = 0; i < std::size(kTireWearChoices); ++i) {

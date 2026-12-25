@@ -4,8 +4,8 @@
 // game's menus, and the race screen reads them when a GT Mode race starts (app/screen_race.cpp).
 //
 //   [gtmode]
+//   opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (5 shows as Default; a mod event with more keeps its own)
 //   laps_multiplier = default ; default | 2x | 4x | 8x: multiplies a GT Mode event race's laps; endurance events keep theirs
-//   opponents = 5            ; 5 .. 31: the opponents a GT Mode single race fields (a mod event with more keeps its own)
 //   tire_wear = default      ; default | 1x | 2x | 4x: Default keeps the event's own rule (or a mod event's scale)
 //   fuel_usage = default     ; default | 1x | 2x | 4x: Default keeps the event's own rule (or a mod event's scale)
 

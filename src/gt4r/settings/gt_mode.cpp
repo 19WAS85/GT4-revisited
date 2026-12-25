@@ -52,8 +52,8 @@ GtMode GtMode::load(const gt3r::IniDocument& config) {
 }
 
 void GtMode::save(gt3r::IniDocument& config) const {
-    config.set(kSection, "laps_multiplier", laps_multiplier_key(laps_multiplier));
     config.set(kSection, "opponents", std::to_string(std::clamp(opponents, kMinOpponents, kMaxOpponents)));
+    config.set(kSection, "laps_multiplier", laps_multiplier_key(laps_multiplier));
     config.set(kSection, "tire_wear", tire_wear_key(tire_wear));
     config.set(kSection, "fuel_usage", fuel_usage_key(fuel_usage));
 }
