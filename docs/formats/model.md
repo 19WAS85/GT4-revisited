@@ -662,11 +662,13 @@ GT3's); with kind 0 it is 0.
 
 Ours: `race::CarVisual` (`LodView::view_proj`, `focus`): the face found as the primitives whose
 picture the turning set changes, drawn with the shared engine's rim blur (`DrawItem::wheel_blur`
-2, `race/wheel_fx.h`). A mod rim (.glb) whose race file is smaller than its menu file (a picture rim, flat or dished:
-the menu rim is not read, only its size) has its face found as the opaque, alpha-tested or alpha-blended textured
-primitives that are a shape of revolution about the axle with a picture turning with it about its middle; other mod
-rims keep their turning rim. The camera term is taken over 1/60 s (the displayed frames' time). The other views keep
-kind 1.
+2, `race/wheel_fx.h`). A mod rim's (.glb) face is its opaque, alpha-tested or alpha-blended textured primitives that are
+a shape of revolution about the axle with a picture turning with it about the picture's middle (`race::rim_face_picture`),
+the only ones the picture's turned copies show spinning; the rest of it, an atlas-mapped rim's whole, keeps its turning
+rim. Each car keeps its own wheels' places on the screen (`race::HubTrack`: cars of one model, paint and wheels share
+their models); a wheel not seen in the main view the frame before (the first frame, after an on-board view hid the car,
+out of the view, after a split screen or a headset) has no camera term that frame. The camera term is taken over 1/60 s
+(the displayed frames' time). The other views keep kind 1.
 
 ### A car in a race
 

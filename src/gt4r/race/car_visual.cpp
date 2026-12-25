@@ -29,6 +29,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 
 namespace gt4r::race {
 
@@ -59,76 +60,6 @@ void carry_livery(scene::Model& m) {
 
 constexpr int kSkip = 99;       // a callback value no switch has a case for: the construct is left out
 constexpr int kWheelLevels = 2; // the body's levels whose wheels are items of their own (the far level draws its own)
-
-// A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
-// textured primitive (no other blending: added, multiplied, alpha-only, depth-only, reflection or glass passes) that is a
-// shape of revolution about the axle (+x, through y = z = 0) with a picture that turns with it about the picture's middle:
-// - its shape: any profile (flat, dished, a cone, a lip's wall, a shell round the space a modelled rim sweeps), every
-//   vertex's radius and place along the axle found again at two or more other angles (within 1 % of the radius; 95 % of
-//   the vertices away from the axle), and its vertices all the way round (each 45-degree sector);
-// - its picture: every vertex's angle about (0.5, 0.5) in the picture its angle about the axle plus one offset, within a
-//   degree, one way round or the other (a right wheel's mirrored rim), as the rim blur turns it (DrawItem::wheel_blur 2);
-//   its radius in the picture may follow the rim's any way.
-// Vertices within 5 % of the radius of the axle, or within 0.01 of the picture's middle, are not weighed; at least 6 must be.
-bool rim_face_picture(const scene::Mesh& mesh, const scene::Primitive& p) {
-    constexpr u32 kOtherBlends = scene::kAdditive | scene::kAlphaFailBlend | scene::kMultiplyDest | scene::kAlphaOnly | scene::kDestAlphaAdd |
-                                 scene::kDepthOnly | scene::kDestAlphaTest | scene::kEnvironmentMap | scene::kGlass;
-    if (p.texture < 0 || (p.flags & kOtherBlends) || p.index_count < 3) return false;
-    const std::array<float, 16>& t = mesh.transform; // (column-major)
-    struct Point {
-        float x, r, a, u, v; // along the axle, radius, angle about it; the picture's offsets from its middle
-    };
-    std::vector<Point> pts;
-    std::vector<u32> seen;
-    float radius = 0;
-    for (u32 k = p.first_index; k < p.first_index + p.index_count && k < mesh.indices.size(); ++k) {
-        const u32 i = mesh.indices[k];
-        if (i >= mesh.vertices.size()) return false;
-        if (std::find(seen.begin(), seen.end(), i) != seen.end()) continue;
-        seen.push_back(i);
-        const scene::Vertex& q = mesh.vertices[i];
-        const float x = t[0] * q.pos[0] + t[4] * q.pos[1] + t[8] * q.pos[2] + t[12];
-        const float y = t[1] * q.pos[0] + t[5] * q.pos[1] + t[9] * q.pos[2] + t[13];
-        const float z = t[2] * q.pos[0] + t[6] * q.pos[1] + t[10] * q.pos[2] + t[14];
-        pts.push_back({x, std::hypot(y, z), std::atan2(z, y), q.uv[0] - 0.5f, q.uv[1] - 0.5f});
-        radius = std::max(radius, pts.back().r);
-    }
-    if (radius <= 0) return false;
-    constexpr float kPi = 3.14159265f;
-    const auto wrap = [kPi](float a) { return std::remainder(a, 2 * kPi); };
-    // The shape of revolution.
-    const float tol = 0.01f * radius;
-    size_t weighed = 0, matched = 0;
-    u32 sectors = 0;
-    for (const Point& q : pts) {
-        if (q.r < 0.05f * radius) continue;
-        ++weighed;
-        sectors |= 1u << (int(std::floor((q.a + kPi) / (kPi / 4))) & 7);
-        int others = 0;
-        for (const Point& o : pts)
-            if (std::fabs(o.r - q.r) < tol && std::fabs(o.x - q.x) < tol && std::fabs(wrap(o.a - q.a)) > kPi / 18 && ++others >= 2) break;
-        matched += others >= 2;
-    }
-    if (weighed < 6 || sectors != 0xFF || matched < weighed * 95 / 100) return false;
-    // The picture turning with it.
-    for (const float way : {1.0f, -1.0f}) {
-        bool have = false, fits = true;
-        float offset = 0;
-        int n = 0;
-        for (const Point& q : pts) {
-            if (q.r < 0.05f * radius || std::hypot(q.u, q.v) < 0.01f) continue;
-            const float d = wrap(std::atan2(q.v, q.u) - way * q.a);
-            if (!have) offset = d, have = true;
-            else if (std::fabs(wrap(d - offset)) > kPi / 180) {
-                fits = false;
-                break;
-            }
-            ++n;
-        }
-        if (fits && n >= 6) return true;
-    }
-    return false;
-}
 
 // Row-vector 4 x 4 matrices (v' = v M), as the decoder places the shapes.
 using RowMatrix = std::array<float, 16>;
@@ -414,6 +345,98 @@ Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3
 }
 
 } // namespace
+
+// A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
+// textured primitive (no other blending: added, multiplied, alpha-only, depth-only, reflection or glass passes) whose
+// picture turning about its middle is the same as the primitive turning about the axle (+x, through y = z = 0), so the
+// rim blur's turned copies of the picture (DrawItem::wheel_blur 2) show it spinning:
+// - its picture: every vertex's angle about (0.5, 0.5) in the picture its angle about the axle plus one offset, within a
+//   degree, one way round or the other (a right wheel's mirrored rim); its radius in the picture may follow the rim's any
+//   way. An atlas (a picture laid out in pieces, as most modelled rims' are) does not fit;
+// - its shape: a shape of revolution of any profile (flat, dished, a cone, a lip's wall), every vertex's radius and place
+//   along the axle found again at two or more other angles (within 1 % of the radius; 95 % of the vertices away from the
+//   axle), and its vertices all the way round (each 45-degree sector).
+// Vertices within 5 % of the radius of the axle, or within 0.01 of the picture's middle, are not weighed; at least 6 must be.
+// (The vertices are met once each, and the shape is matched through a grid of cells of the tolerance: it takes about as
+// long as the primitive's vertices, not their square.)
+bool rim_face_picture(const scene::Mesh& mesh, const scene::Primitive& p) {
+    constexpr u32 kOtherBlends = scene::kAdditive | scene::kAlphaFailBlend | scene::kMultiplyDest | scene::kAlphaOnly | scene::kDestAlphaAdd |
+                                 scene::kDepthOnly | scene::kDestAlphaTest | scene::kEnvironmentMap | scene::kGlass;
+    if (p.texture < 0 || (p.flags & kOtherBlends) || p.index_count < 3) return false;
+    const size_t end = std::min<size_t>(size_t(p.first_index) + p.index_count, mesh.indices.size());
+    if (size_t(p.first_index) >= end) return false;
+    std::vector<u32> used(mesh.indices.begin() + p.first_index, mesh.indices.begin() + std::ptrdiff_t(end));
+    std::sort(used.begin(), used.end());
+    used.erase(std::unique(used.begin(), used.end()), used.end());
+    if (used.back() >= mesh.vertices.size()) return false;
+    const std::array<float, 16>& t = mesh.transform; // (column-major)
+    struct Point {
+        float x, r, a, u, v; // along the axle, radius, angle about it; the picture's offsets from its middle
+    };
+    std::vector<Point> pts;
+    pts.reserve(used.size());
+    float radius = 0;
+    for (const u32 i : used) {
+        const scene::Vertex& q = mesh.vertices[i];
+        const float x = t[0] * q.pos[0] + t[4] * q.pos[1] + t[8] * q.pos[2] + t[12];
+        const float y = t[1] * q.pos[0] + t[5] * q.pos[1] + t[9] * q.pos[2] + t[13];
+        const float z = t[2] * q.pos[0] + t[6] * q.pos[1] + t[10] * q.pos[2] + t[14];
+        pts.push_back({x, std::hypot(y, z), std::atan2(z, y), q.uv[0] - 0.5f, q.uv[1] - 0.5f});
+        radius = std::max(radius, pts.back().r);
+    }
+    if (!(radius > 0) || !std::isfinite(radius)) return false;
+    constexpr float kPi = 3.14159265f;
+    const auto wrap = [kPi](float a) { return std::remainder(a, 2 * kPi); };
+    // The picture turning with it (first: it turns most primitives away at once).
+    bool turns = false;
+    for (const float way : {1.0f, -1.0f}) {
+        bool have = false, fits = true;
+        float offset = 0;
+        int n = 0;
+        for (const Point& q : pts) {
+            if (q.r < 0.05f * radius || std::hypot(q.u, q.v) < 0.01f) continue;
+            const float d = wrap(std::atan2(q.v, q.u) - way * q.a);
+            if (!have) offset = d, have = true;
+            else if (std::fabs(wrap(d - offset)) > kPi / 180) {
+                fits = false;
+                break;
+            }
+            ++n;
+        }
+        if (fits && n >= 6) {
+            turns = true;
+            break;
+        }
+    }
+    if (!turns) return false;
+    // The shape of revolution: each vertex's matches lie in its cell of (x, r) or the ones next to it.
+    const float tol = 0.01f * radius;
+    const auto cell = [tol](float c) { return s64(std::floor(c / tol)); };
+    const auto key = [](s64 cx, s64 cr) { return (u64(cx) << 32) ^ u64(u32(cr)); };
+    std::unordered_map<u64, std::vector<u32>> grid;
+    grid.reserve(pts.size());
+    for (u32 k = 0; k < pts.size(); ++k) grid[key(cell(pts[k].x), cell(pts[k].r))].push_back(k);
+    size_t weighed = 0, matched = 0;
+    u32 sectors = 0;
+    for (const Point& q : pts) {
+        if (q.r < 0.05f * radius) continue;
+        ++weighed;
+        sectors |= 1u << (int(std::floor((q.a + kPi) / (kPi / 4))) & 7);
+        int others = 0;
+        const s64 cx = cell(q.x), cr = cell(q.r);
+        for (s64 dx = -1; dx <= 1 && others < 2; ++dx)
+            for (s64 dr = -1; dr <= 1 && others < 2; ++dr) {
+                const auto found = grid.find(key(cx + dx, cr + dr));
+                if (found == grid.end()) continue;
+                for (const u32 k : found->second) {
+                    const Point& o = pts[k];
+                    if (std::fabs(o.r - q.r) < tol && std::fabs(o.x - q.x) < tol && std::fabs(wrap(o.a - q.a)) > kPi / 18 && ++others >= 2) break;
+                }
+            }
+        matched += others >= 2;
+    }
+    return weighed >= 6 && sectors == 0xFF && matched >= weighed * 95 / 100;
+}
 
 namespace {
 
@@ -1268,9 +1291,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             std::array<scene::Model, kWheelLevels> unfaced, face;
             bool faced = false;
             if (fitted_rim) {
-                // A fitted picture rim (Options::picture_rim): the primitives that are a shape of revolution with a picture
-                // turning with it (rim_face_picture).
-                if (opt.picture_rim)
+                // A fitted rim: the primitives whose picture turned about its middle is the rim turned about the axle
+                // (rim_face_picture: shapes of revolution mapped round the picture's middle, not an atlas). The others,
+                // and a rim with none, keep its turning rim past 5 degrees.
                 for (int lod = 0; lod < kWheelLevels; ++lod) {
                     const scene::Model& a = wheel_of[0][size_t(lod)];
                     unfaced[size_t(lod)] = a, face[size_t(lod)] = a;
@@ -2040,8 +2063,8 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
         // of |turn| / 2, / 4, / 8, / 16); the tire, and the other cars' faces, show their turning pictures past 5 degrees.
         float turn = wheel_turn(s.wheels[w], step);
         bool smear = false;
-        if (view && view->view_proj) {
-            const float moved = gt3r::race::hub_moved_on_screen(hub_ndc_[size_t(w)], *view->view_proj, m.transform_point({0, 0, 0}));
+        if (view && view->view_proj && view->hubs) {
+            const float moved = hub_moved(*view->hubs, w, view->frame, *view->view_proj, m.transform_point({0, 0, 0}));
             if (view->focus) turn *= std::exp(-20.0f * moved * view->moved_scale), smear = faces_[size_t(w)] && wheels_unfaced_[size_t(w)][0];
         }
         const bool turning = gt3r::race::rim_spinning_image(turn, gt3r::race::kGt4SpinningImage);
@@ -2050,7 +2073,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             // The showroom wheel, its turning shown by copies of it turned back over the wheel's turn above about its axle
             // (+x; the right wheels' frame turned half a turn about y, so their turn the other way).
             // (the camera's car at any turn, as the game's smear (kind 16); the others past 5 degrees, where their turning picture shows)
-            const bool spins = view && view->view_proj && view->focus ? turn != 0 : turning;
+            const bool spins = view && view->view_proj && view->hubs && view->focus ? turn != 0 : turning;
             render::DrawItem it{near, m, 0};
             if (spins && !to_body) to_body = render::inverse(body);
             const gt3r::race::Occluder& cover = has_rim_cover_ ? rim_cover_ : occluder_;
