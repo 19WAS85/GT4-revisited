@@ -501,6 +501,10 @@ private:
     SDL_Mutex* dialog_mutex_ = nullptr;
     std::string dialog_result_;
     std::string last_error_;
+#if defined(SDL_PLATFORM_ANDROID)
+    bool picking_disc_ = false;
+    void take_disc_pick(std::string& path);
+#endif
 
     std::string browse_;                // --browse: a file the browser opens at start
     std::string start_;                 // --screen cars | courses: the hub's item opened at start

@@ -1113,6 +1113,9 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   at min + (max - min)(p + 0.5) / 64; the leaves, left to right, are the clusters, each a list
   of triangles. Checked on every course: a triangle's centre leads to a cluster that lists it.
   The bounds (+0x20, +0x2C) are the vertices' own on all 110 roads.
+  Where the tree splits by height, `Runway::height_at` checks every level in the ground cell
+  and takes the highest surface below or at the query limit. At Mid-Field Raceway, around
+  1,635 m into the lap, the sunlit approach to the tunnel crosses a shaded road about 23 m below.
 - **How the trees are made** (measured on the US disc's 110 roads; `runway_build.*` `rnw4_tree`): a node holds the
   triangles whose bounding box reaches into its box. Its axis is the one along which those triangles' bounding boxes
   reach furthest (z, then y, then x when two reach as far; y is chosen at 64 nodes, on capri, midfield, route5 and their

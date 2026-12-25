@@ -261,7 +261,10 @@ private:
         case kControls: return controls(app);
         case kViews: return views(app);
         case kDisc: return disc(app);
-        default: return mod_.empty() ? mods(app) : mod(app);
+        default:
+            // Both the list and a mod's details show counts, including for disabled mods after a rescan.
+            if (app.vfs()) app.vfs()->list_textures();
+            return mod_.empty() ? mods(app) : mod(app);
         }
     }
 
