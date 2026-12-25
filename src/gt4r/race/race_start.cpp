@@ -107,7 +107,7 @@ int first_line(const StartRace& r, const PlannedStart& p, bool pad, int grid_pla
         const F side = (F(a.pos.x) - F(b.pos.x)) * gt3r::ee::cos(h) - (-gt3r::ee::sin(h)) * (-(F(a.pos.z) - F(b.pos.z)));
         if (!(side < F()) && (line == 1 || line == 2)) line = 3 - line;
     }
-    if (r.lines && start_pos && r.road && r.road->grid.size() >= 2 && grid_place >= int(r.road->grid.size()) && program.known()) {
+    if (r.lines && start_pos && r.road && !r.road->grid.empty() && grid_place >= int(r.road->grid.size()) && program.known()) {
         const int candidates[] = {sim::ai::CourseLines::kMain, 1, 2};
         float best = 0.0f;
         bool found = false;

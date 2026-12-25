@@ -517,3 +517,40 @@ TEST(race_standing_start_ai_grid_disc) {
         CHECK(big_spins <= base_spins);
     }
 }
+
+// A course whose road grid has one place: its extension places still choose the nearest line to their start.
+TEST(race_first_line_one_place_grid_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const std::optional<Bytes> data = disc->volume().read(*disc->volume().find("crs/testcourse_200m"));
+    const course::CourseFile file = course::CourseFile::parse(*data);
+    const auto road = course::course_road(file, *data);
+    CHECK(road.has_value());
+    if (!road) return;
+    CHECK(road->grid.size() == 1);
+    if (road->grid.size() != 1) return;
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    race::StartCourse starts(*road, file.section(*data, course::kSlotRunway), race::course_start(db, "testcourse_200m").way);
+    const race::StartRace& r = starts.set_race(race::Conductor::Other, {}, -1);
+    const std::optional<course::AiData> ai = sim::ai::Field::read(*disc, "testcourse_200m");
+    CHECK(ai.has_value());
+    if (!ai) return;
+    const sim::Program program = sim::Program::load(*disc);
+    starts.add_lines(*ai, sim::ai::Tables::load(program));
+    CHECK(r.lines != nullptr);
+    if (!r.lines) return;
+    const race::PlannedStart p;
+    bool checked = false;
+    for (const sim::ai::LinePoint& point : r.lines->line(1)) {
+        float x1 = 0, y1 = 0, h1 = 0, xm = 0, ym = 0, hm = 0;
+        if (!r.lines->evaluate(1, 0, point.dist, x1, y1, h1)) continue;
+        if (!r.lines->evaluate(sim::ai::CourseLines::kMain, 0, point.dist, xm, ym, hm)) continue;
+        if (std::hypot(x1 - xm, y1 - ym) < 1.0f) continue;
+        const course::Vec3 pos{x1, 0.0f, -y1};
+        CHECK(race::first_line(r, p, false, 1, program, point.dist, &pos) == 1);
+        checked = true;
+        break;
+    }
+    CHECK(checked);
+}
