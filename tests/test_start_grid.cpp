@@ -55,6 +55,7 @@ TEST(start_grid_layout_all_courses_disc) {
             sim::GroundHit h;
             CHECK(ground.at_place(p.pos, h));
             CHECK(same_surface(h.material, start_material));
+            CHECK((h.flags & 1) == 0);
             CHECK(std::fabs(h.point.y - p.pos.y) < 0.25f);
             sim::RoadGround::WallHit wall;
             CHECK(!ground.nearest_wall(p.pos, 1.05f + sim::kGridWallMargin, wall));
@@ -99,6 +100,53 @@ TEST(start_grid_capacity_limited_course_disc) {
         {&ground, &*road, material, 0, 32, sim::kGridCapacityCarHalfWidth, sim::kGridCapacityCarLength});
     CHECK(grid.places.size() >= road->grid.size());
     CHECK(grid.places.size() < 32); // the road behind the start narrows before 32 places fit
+}
+
+// Extension headings follow the road's actual centre line, not the checkpoint gates' midpoints (Mid-Field's kink),
+// and a width step beside the start straight does not tilt them (Suzuka, Fisco Slalom).
+TEST(start_grid_extension_heading_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    for (const char* name : {"midfield", "r_midfield", "suzuka", "fisco_slalom"}) {
+        const gt3r::Volume::Entry* file = disc->volume().find(std::string("crs/") + name);
+        CHECK(file != nullptr);
+        if (!file) continue;
+        const Bytes data = disc->volume().read(*file);
+        const course::CourseFile parsed = course::CourseFile::parse(data);
+        const auto road = course::course_road(parsed, data);
+        CHECK(road.has_value());
+        if (!road) continue;
+        sim::RoadGround ground(*road);
+        sim::GroundHit start_hit;
+        int material = 0;
+        bool have = false;
+        for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
+        CHECK(have);
+        if (!have) continue;
+        const sim::StartGridResult grid = sim::build_start_grid({&ground, &*road, material, 0, 32, 1.05f, 4.80f});
+        CHECK(grid.places.size() == 32);
+        const bool straight = std::string(name) == "suzuka" || std::string(name) == "fisco_slalom";
+        for (size_t i = road->grid.size(); i < grid.places.size(); ++i) {
+            const course::Runway::Place& p = grid.places[i];
+            float tangent = road->grid[0].heading;
+            if (!straight) {
+                float v = 0;
+                CHECK(ground.distance_along(p.pos, v));
+                sim::Vec3 m0, m1;
+                float w0 = 0, w1 = 0;
+                if (!ground.road_middle(v - 3.0f, material, p.pos, m0, &w0) || !ground.road_middle(v + 3.0f, material, p.pos, m1, &w1)) {
+                    CHECK(false);
+                    continue;
+                }
+                tangent = std::atan2(m1.x - m0.x, m1.z - m0.z);
+            }
+            float diff = p.heading - tangent;
+            while (diff > 3.14159265f) diff -= 6.2831853f;
+            while (diff < -3.14159265f) diff += 6.2831853f;
+            CHECK(std::fabs(diff) < (straight ? 5.0f : 10.0f) * 3.14159265f / 180.0f);
+        }
+    }
 }
 
 TEST(start_grid_fit_keeps_player_and_drops_rear) {

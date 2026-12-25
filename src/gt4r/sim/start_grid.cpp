@@ -14,6 +14,8 @@ using course::Vec3;
 
 constexpr float kGridEpsilon = 1e-3f;
 constexpr float kGridLevelTolerance = 3.0f;
+constexpr float kGridHeadingStep = 2.0f;
+constexpr float kGridHeadingAgreement = 0.9063f; // cos 25 degrees: the two one-sided tangents agree
 constexpr int kGridWallShiftRetries = 4;
 constexpr int kGridRowRetries = 8;
 
@@ -73,15 +75,36 @@ float course_step(float ahead, float behind, float length, int way) {
     return d;
 }
 
-// The gate at distance v, the run nearest to `anchor`, and the gate's lateral unit vector.
+// The gate at distance v, the track run nearest to `anchor`, and the run's direction there.
 bool gate_at_distance(const RoadGround& ground, float v, int material, const Vec3& anchor, Gate& gate) {
-    if (!ground.road_middle(v, material, anchor, gate.middle, &gate.width)) return false;
+    if (!ground.track_middle(v, material, anchor, gate.middle, &gate.width)) return false;
     Vec3 left, right;
     ground.gate_at(v, left, right);
     const float dx = right.x - left.x, dz = right.z - left.z;
     const float len = std::hypot(dx, dz);
     if (len < 1e-4f) return false;
     gate.side = {dx / len, 0.0f, dz / len};
+    Vec3 before, ahead;
+    float before_width = 0.0f, ahead_width = 0.0f;
+    if (ground.track_middle(v - kGridHeadingStep, material, gate.middle, before, &before_width) &&
+        ground.track_middle(v + kGridHeadingStep, material, gate.middle, ahead, &ahead_width)) {
+        const float bx = gate.middle.x - before.x, bz = gate.middle.z - before.z;
+        const float ax = ahead.x - gate.middle.x, az = ahead.z - gate.middle.z;
+        const float bl = std::hypot(bx, bz), al = std::hypot(ax, az);
+        if (bl > 1e-4f && al > 1e-4f) {
+            const float ux = bx / bl, uz = bz / bl;
+            const float vx = ax / al, vz = az / al;
+            // A width or surface step makes one side jump; only trust the run's tangent when both sides agree.
+            const float width_slack = std::max(1.0f, 0.15f * gate.width);
+            if (ux * vx + uz * vz >= kGridHeadingAgreement && std::fabs(before_width - gate.width) <= width_slack &&
+                std::fabs(ahead_width - gate.width) <= width_slack) {
+                const float tx = ux + vx, tz = uz + vz;
+                const float tlen = std::hypot(tx, tz);
+                gate.direction = {tx / tlen, 0.0f, tz / tlen};
+                return true;
+            }
+        }
+    }
     Vec3 point;
     ground.middle_at(v, point, gate.direction);
     return true;
@@ -110,7 +133,7 @@ PlaceStatus place_from_gate(const RoadGround& ground, float v, int material, con
     Vec3 pos;
     for (int retry = 0; retry <= kGridWallShiftRetries; ++retry) {
         pos = {gate.middle.x + sx * lat, gate.middle.y, gate.middle.z + sz * lat};
-        if (!ground.at_place(pos, hit) || !same_surface(hit.material, material)) return PlaceStatus::Failed;
+        if (!ground.at_place(pos, hit) || !same_surface(hit.material, material) || (hit.flags & 1) != 0) return PlaceStatus::Failed;
         if (std::fabs(hit.point.y - gate.middle.y) > kGridLevelTolerance) return PlaceStatus::Failed;
         pos.y = hit.point.y;
         RoadGround::WallHit wall;

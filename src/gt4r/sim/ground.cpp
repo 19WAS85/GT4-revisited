@@ -380,13 +380,21 @@ void RoadGround::middle_at(float v, Vec3& point, Vec3& direction) const {
 }
 
 bool RoadGround::road_middle(float v, int road, const Vec3& near, Vec3& middle, float* width) const {
+    return middle_run(v, road, near, middle, width, false, 1);
+}
+
+bool RoadGround::track_middle(float v, int road, const Vec3& near, Vec3& middle, float* width) const {
+    return middle_run(v, road, near, middle, width, true, 4);
+}
+
+bool RoadGround::middle_run(float v, int road, const Vec3& near, Vec3& middle, float* width, bool avoid_pit, int density) const {
     Vec3 l, r;
     gate_at(v, l, r);
     const float dx = r.x - l.x, dz = r.z - l.z;
     const float len = std::sqrt(dx * dx + dz * dz);
     if (len < 1.0f) return false;
     auto paved = [](int m) { return m == 0 || m == 1 || (m >= 7 && m <= 12); };
-    const int steps = std::min(600, int(len) + 1);
+    const int steps = std::min(600 * density, int(len) * density + 1);
     const float top = road_->max.y + 1.0f;
     // The runs of road surface along the gate: the one nearest to `near` (in the plane, then in height).
     bool found = false, in_run = false;
@@ -410,7 +418,7 @@ bool RoadGround::road_middle(float v, int road, const Vec3& near, Vec3& middle, 
         bool on = false;
         float y = top, hit_y = 0;
         for (int level = 0; level < 4 && cast_down({l.x + dx * s / len, y, l.z + dz * s / len}, h); ++level) {
-            const bool ok = paved(road) ? paved(h.material) : int(h.material) == road;
+            const bool ok = (paved(road) ? paved(h.material) : int(h.material) == road) && !(avoid_pit && (h.flags & 1));
             if (ok && (!on || std::fabs(h.point.y - near.y) < std::fabs(hit_y - near.y))) on = true, hit_y = h.point.y;
             y = h.point.y - 0.5f;
         }
