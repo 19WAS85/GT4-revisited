@@ -161,6 +161,7 @@ public:
     bool follows_aspect() const override { return runtime_ || player_; }
     bool holds_dynamic_resolution() const override { return true; }
     void on_event(App&, const SDL_Event& e) override {
+        if (car_zoom_) car_zoom_->event(e, *runtime_, boxes_, page_x_, page_scale_);
         // The app sent to the background (a phone's system may end it there): the game saved as when the player leaves it.
         if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND && runtime_ && player_) menu::autosave(*runtime_);
         if (!typing_on_) return;
@@ -345,6 +346,7 @@ private:
             while (!config.data_dir.empty() && (config.data_dir.back() == '/' || config.data_dir.back() == '\\')) config.data_dir.pop_back();
             if (!projects_.empty()) config.language = projects_[size_t(std::clamp(project_sel_, 0, int(projects_.size()) - 1))].language;
             runtime_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
+            car_zoom_ = MenuCarZoom::for_disc(disc);
             if (card_ == "none") runtime_->game().card.connected = false;
             else if (card_ == "saved") runtime_->game().card.has_game_data = true, runtime_->game().username = "Player"; // a stand-in for a saved game
             if (credits_ >= 0) runtime_->game().money = credits_;
@@ -499,6 +501,7 @@ private:
     }
     void stop() {
         typing_stop();
+        car_zoom_.reset();
         if (app_) app_->course_ahead().drop();
         release_pictures();
         gate_on_ = false;
@@ -643,7 +646,8 @@ private:
             }
             if (keys_on && typing_on_) typing_.step(*runtime_);
             // The mouse and fingers on the shown page (app/menu_pointer.h), where it was drawn last.
-            if (keys_on && !key_page && live_drawer_) menu_pointer_frame(app, *runtime_, boxes_, drag_, page_x_, page_scale_);
+            if (keys_on && !key_page && live_drawer_) menu_pointer_actions(app.pointer(), *runtime_, boxes_, drag_, page_x_, page_scale_, car_zoom_.get());
+            else if (car_zoom_) *car_zoom_ = {};
             // The Options' Screen and Settings: the game's own question over the Options in place of their pages, OK ours.
             if (player_ && keys_on) options_tiles_.take_accept(*runtime_);
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
@@ -653,7 +657,7 @@ private:
             const Uint64 u0 = SDL_GetTicksNS();
             const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
             for (int i = 0; i < steps; ++i) {
-                runtime_->set_pad(pad), runtime_->update();
+                runtime_->set_pad(car_zoom_ ? car_zoom_->pad(*runtime_, pad) : pad), runtime_->update();
                 // A cross transition covering the page and waiting covered: the pointer stays where it was, and goes to the
                 // next page's focus once that page comes in (a recording of the original's GT mode pages; ❓ the program's
                 // mechanism is not read).
@@ -1382,6 +1386,7 @@ private:
     MenuCursor cursor_;
     std::vector<menu::DrawnBox> boxes_; // the pages' widgets as last drawn, and where (app/menu_pointer.h)
     menu::PointerDrag drag_;
+    std::unique_ptr<MenuCarZoom> car_zoom_;
     float page_x_ = 0, page_scale_ = 0;
     SDL_Texture* page_picture_ = nullptr; // the pages as a picture, while something needs it
     SDL_Texture* held_ = nullptr; // a block transition's screen

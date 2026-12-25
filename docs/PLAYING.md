@@ -85,6 +85,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    moves the focus there and a second one chooses it (a mouse's hover focuses, so one click chooses); a list or a row of
    cars or courses follows a drag or the wheel, a scroll box's arrows step it, Gran Turismo mode's map follows a drag;
    the right button goes back, and a tap on a page with nothing to choose (the opening movie) is Start.
+   In Spec II, move the right stick up or down (Page Up or Page Down on a keyboard) to zoom in or out on a showroom car.
+   You can also scroll the wheel over the car or spread and pinch two fingers there. The view stays at that zoom until
+   you move the stick or leave the page. Scrolling over the thumbnails still changes cars.
 5. The *Car database* lists every car of the disc (by maker, name, power, price or year: Square, or the *Order* button) with
    its picture and four tabs: *Specifications* (the dealer's spec sheet in the game's units for the disc's region, then the
    wheelbase, gears, tires and more), *Power & torque* (the engine's curves as the settings pages chart them), *Tune shop
@@ -341,7 +344,8 @@ the one higher in the list wins. *Move up* and *Move down* change its `priority`
 
 Each mod has a `mods/<name>/mod.ini` file with a `[mod]` section for `name`, `version`, `author`,
 `description`, `priority` and `discs`. Put new or replacement files under `files/` using the same paths
-as on the disc. Put texture replacements under `textures/` as PNG files up to 4096 pixels per side.
+as on the disc. Put texture replacements under `textures/` as PNG files. Each picture can be up to
+8192 pixels on either side and contain up to 16,777,216 pixels in total. Both 8192 × 2048 and 4096 × 4096 fit.
 *Export textures* saves car, course and character textures with the filenames the game expects.
 Use `gt4tool textures <disc> <folder> car/lod/fdeu0006` to export a smaller selection.
 Changes apply the next time the game loads a texture. Packs can replace
@@ -452,8 +456,9 @@ courses' textures, a pack's pictures replace the menus' pictures, the fonts' let
 its text and the course map), the race's pause, pit, result and race monitor menus, and the pictures before the menus
 and on the loading page; these keep the disc picture's place and size on screen. Where two mods replace the same texture the upper one
 wins, whichever kind of picture each has; within one mod, a picture named the game's way wins over a PCSX2 one, and a
-PCSX2 picture that does not fit its texture gives way to the next one down. A menu, race display or font picture
-larger than 4096 pixels a side is shown scaled down to that size.
+PCSX2 picture that does not fit its texture gives way to the next one down. The same size limits apply to PCSX2
+pictures. If a picture replaces part of a texture, the whole texture at that scale must also fit for 3D use.
+Menu, race display and font pictures larger than 4096 pixels on either side are scaled down for display.
 
 `gt4tool pcsx2-pack` also turns a PCSX2 pack into a mod of pictures named the game's way. Give it the pack's folder in PCSX2's `textures` folder (named after the disc's serial, `SCUS-97328`), or that
 `textures` folder itself. Only the pack's `replacements/` is needed: PCSX2 names a picture after the console's video
@@ -1134,7 +1139,8 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   as `doGame`); the race sequence's pages (quick-event, quick-arcade, ...) run before and after it. A custom race is
   Arcade's single race on its row `sample_entry_6` with the entry table set as `doGame` leaves it (the cars chosen, each
   through `ShiftCarCode`) and the grid's places ours (`RaceStart::grid_slots`); *Fill the grid like Arcade* runs
-  `set_enemy_cars` at the level chosen; the course's field is `MCourseData.GetMaxCarNum`. Ours (judged): the open
+  `set_enemy_cars` at the level chosen (a mod's course is given an entry in the script's `CourseData` first, its road's
+  length: a rolling start's draw reads it, `menu::draw_arcade_opponents`); the course's field is `MCourseData.GetMaxCarNum`. Ours (judged): the open
   car's two-car field is applied for model type 2 only (Arcade's open-top option page is not asked), and the tire is the
   setting page's default. Prologue's: its arcade's lists (the configuration script's `ArcadeCourseList`, `ArcadeCarList`) and
   its `setupRace` (the dirt race and the car's dirt version on a dirt course, else the car's own race; `_h` / `_p` after it at
