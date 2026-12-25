@@ -15,7 +15,6 @@ using course::Vec3;
 constexpr float kGridEpsilon = 1e-3f;
 constexpr float kGridLevelTolerance = 3.0f;
 constexpr float kGridHeadingStep = 2.0f;
-constexpr float kGridHeadingAgreement = 0.9063f; // cos 25 degrees: the two one-sided tangents agree
 constexpr int kGridWallShiftRetries = 4;
 constexpr int kGridRowRetries = 8;
 
@@ -32,7 +31,8 @@ struct Reference {
     Vec3 pos;
     float v = 0;
     float lat = 0;
-    Vec3 side; // unit gate vector from the checkpoint's left to right
+    float width = 0; // the gate run's width there
+    Vec3 side;       // unit gate vector from the checkpoint's left to right
 };
 
 struct Gate {
@@ -42,7 +42,10 @@ struct Gate {
     float width = 0;
     float lo = 0;
     float hi = 0;
+    int stable = 0; // -1: the gate-left edge keeps the track; +1: the gate-right edge; 0: neither
 };
+
+constexpr float kGridEdgeSlack = 0.10f; // sideways edge motion this much smaller is the road's own edge
 
 enum class PlaceStatus { Ok, Empty, Failed };
 
@@ -84,23 +87,27 @@ bool gate_at_distance(const RoadGround& ground, float v, int material, const Vec
     const float len = std::hypot(dx, dz);
     if (len < 1e-4f) return false;
     gate.side = {dx / len, 0.0f, dz / len};
-    Vec3 before, ahead;
+    gate.stable = 0;
+    Vec3 before, ahead, before_left, before_right, ahead_left, ahead_right;
     float before_width = 0.0f, ahead_width = 0.0f;
-    if (ground.track_middle(v - kGridHeadingStep, material, gate.middle, before, &before_width) &&
-        ground.track_middle(v + kGridHeadingStep, material, gate.middle, ahead, &ahead_width)) {
-        const float bx = gate.middle.x - before.x, bz = gate.middle.z - before.z;
-        const float ax = ahead.x - gate.middle.x, az = ahead.z - gate.middle.z;
-        const float bl = std::hypot(bx, bz), al = std::hypot(ax, az);
-        if (bl > 1e-4f && al > 1e-4f) {
-            const float ux = bx / bl, uz = bz / bl;
-            const float vx = ax / al, vz = az / al;
-            // A width or surface step makes one side jump; only trust the run's tangent when both sides agree.
-            const float width_slack = std::max(1.0f, 0.15f * gate.width);
-            if (ux * vx + uz * vz >= kGridHeadingAgreement && std::fabs(before_width - gate.width) <= width_slack &&
-                std::fabs(ahead_width - gate.width) <= width_slack) {
-                const float tx = ux + vx, tz = uz + vz;
-                const float tlen = std::hypot(tx, tz);
-                gate.direction = {tx / tlen, 0.0f, tz / tlen};
+    if (ground.track_middle(v - kGridHeadingStep, material, gate.middle, before, &before_width, &before_left, &before_right) &&
+        ground.track_middle(v + kGridHeadingStep, material, gate.middle, ahead, &ahead_width, &ahead_left, &ahead_right)) {
+        // A width step on either side (another run, a wall or a surface gap) makes the chord cross runs; the gate's own
+        // direction is safer there.
+        const float width_slack = std::max(1.0f, 0.15f * gate.width);
+        if (std::fabs(before_width - gate.width) <= width_slack && std::fabs(ahead_width - gate.width) <= width_slack) {
+            const Vec3 left_step = {ahead_left.x - before_left.x, 0.0f, ahead_left.z - before_left.z};
+            const Vec3 right_step = {ahead_right.x - before_right.x, 0.0f, ahead_right.z - before_right.z};
+            const float left_side = left_step.x * gate.side.x + left_step.z * gate.side.z;
+            const float right_side = right_step.x * gate.side.x + right_step.z * gate.side.z;
+            // A widening or narrowing on one side (a pit-entry apron, a runoff) turns the run's centre towards the side
+            // that moves; the edge that stays on its side follows the road's direction. Both edges moving alike is a curve.
+            Vec3 dir = {ahead.x - before.x, 0.0f, ahead.z - before.z};
+            if (std::fabs(left_side) + kGridEdgeSlack < std::fabs(right_side)) gate.stable = -1, dir = left_step;
+            else if (std::fabs(right_side) + kGridEdgeSlack < std::fabs(left_side)) gate.stable = 1, dir = right_step;
+            const float dlen = std::hypot(dir.x, dir.z);
+            if (dlen > 1e-4f) {
+                gate.direction = {dir.x / dlen, 0.0f, dir.z / dlen};
                 return true;
             }
         }
@@ -108,6 +115,15 @@ bool gate_at_distance(const RoadGround& ground, float v, int material, const Vec
     Vec3 point;
     ground.middle_at(v, point, gate.direction);
     return true;
+}
+
+// A lane's lateral offset at a gate: `base_lat` from the reference row's gate centre. When the run widened on one side
+// past the start grid (a pit-entry apron), the run's centre moved; the edge on the track's side keeps the lane's offset.
+float lane_lat_at(const Gate& gate, float base_lat, float ref_width) {
+    if (!(gate.width > ref_width + kGridEdgeSlack)) return base_lat;
+    if (gate.stable > 0) return gate.width * 0.5f - (ref_width * 0.5f - base_lat);
+    if (gate.stable < 0) return -gate.width * 0.5f + (ref_width * 0.5f + base_lat);
+    return base_lat;
 }
 
 bool resolve_reference(const RoadGround& ground, const course::Runway::Place& place, int material, Reference& ref) {
@@ -120,6 +136,7 @@ bool resolve_reference(const RoadGround& ground, const course::Runway::Place& pl
     ref.pos = place.pos;
     ref.v = v;
     ref.side = gate.side;
+    ref.width = gate.width;
     ref.lat = (place.pos.x - gate.middle.x) * gate.side.x + (place.pos.z - gate.middle.z) * gate.side.z;
     return true;
 }
@@ -152,17 +169,17 @@ PlaceStatus place_from_gate(const RoadGround& ground, float v, int material, con
     return PlaceStatus::Ok;
 }
 
-PlaceStatus place_at(const RoadGround& ground, float v, int material, const Vec3& anchor, float base_lat, float half_width,
-                     course::Runway::Place& place, Reference& ref) {
+PlaceStatus place_at(const RoadGround& ground, float v, int material, const Vec3& anchor, float base_lat, float ref_width,
+                     float half_width, course::Runway::Place& place, Reference& ref) {
     Gate gate;
     if (!gate_at_distance(ground, v, material, anchor, gate)) return PlaceStatus::Failed;
     gate.lo = -gate.width * 0.5f + half_width + kGridWallMargin;
     gate.hi = gate.width * 0.5f - half_width - kGridWallMargin;
-    return place_from_gate(ground, v, material, gate, base_lat, half_width, place, ref);
+    return place_from_gate(ground, v, material, gate, lane_lat_at(gate, base_lat, ref_width), half_width, place, ref);
 }
 
 PairStatus make_two_lane(const RoadGround& ground, float length, int way, int material, float half_width, float v_center,
-                         const float along[2], const float base_lat[2], const Vec3 anchor[2],
+                         const float along[2], const float base_lat[2], const float ref_width[2], const Vec3 anchor[2],
                          course::Runway::Place out_place[2], Reference out_ref[2]) {
     float col_v[2];
     for (int c = 0; c < 2; ++c) {
@@ -179,9 +196,10 @@ PairStatus make_two_lane(const RoadGround& ground, float length, int way, int ma
     }
     const float min_sep = 2.0f * half_width + kGridLaneMargin;
     const float lo[2] = {gate[0].lo, gate[1].lo}, hi[2] = {gate[0].hi, gate[1].hi};
+    const float want[2] = {lane_lat_at(gate[0], base_lat[0], ref_width[0]), lane_lat_at(gate[1], base_lat[1], ref_width[1])};
     float lat[2] = {};
-    if (!fit_grid_lanes(lo, hi, base_lat, min_sep, lat)) return PairStatus::SwitchSingle;
-    const int low = base_lat[1] < base_lat[0] ? 1 : 0;
+    if (!fit_grid_lanes(lo, hi, want, min_sep, lat)) return PairStatus::SwitchSingle;
+    const int low = want[1] < want[0] ? 1 : 0;
     const int high = 1 - low;
     for (int c = 0; c < 2; ++c) {
         const PlaceStatus st = place_from_gate(ground, col_v[c], material, gate[c], lat[c], half_width, out_place[c], out_ref[c]);
@@ -260,6 +278,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
     (void)prev_center_pos;
 
     float lane_lat[2] = {last_row[0].lat, columns == 2 ? last_row[1].lat : 0.0f};
+    float lane_ref_width[2] = {last_row[0].width, columns == 2 ? last_row[1].width : last_row[0].width};
     float lane_along[2] = {0.0f, 0.0f};
     for (int c = 0; c < columns; ++c)
         lane_along[c] = wrap_offset(wrap_distance(last_row[c].v, length, way) - prev_center_v, length, way);
@@ -293,7 +312,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
                 course::Runway::Place pair_place[2];
                 Reference pair_ref[2];
                 const PairStatus ps = make_two_lane(*ground, length, way, material, half_width, v_center, lane_along, lane_lat,
-                                                    col_anchor, pair_place, pair_ref);
+                                                    lane_ref_width, col_anchor, pair_place, pair_ref);
                 if (ps == PairStatus::Empty) return result;
                 if (ps == PairStatus::Stop) break;
                 if (ps == PairStatus::SwitchSingle) {
@@ -315,7 +334,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
             }
             course::Runway::Place place;
             Reference ref;
-            const PlaceStatus st = place_at(*ground, v_center, material, row_anchor, lane_lat[0], half_width, place, ref);
+            const PlaceStatus st = place_at(*ground, v_center, material, row_anchor, lane_lat[0], lane_ref_width[0], half_width, place, ref);
             if (st == PlaceStatus::Empty) return result;
             if (st != PlaceStatus::Ok) continue;
             if (!clear_of(place, ref, nullptr)) continue;

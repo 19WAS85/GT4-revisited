@@ -149,6 +149,46 @@ TEST(start_grid_extension_heading_disc) {
     }
 }
 
+// Apricot Hill's pit-entry apron widens the road's run on the pit side beside the straight behind the grid. A wide
+// field's rows alongside the apron must keep the straight's direction (the run's centre tilts into the apron).
+TEST(start_grid_extension_heading_pit_entry_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    for (const char* name : {"apricot", "r_apricot"}) {
+        const gt3r::Volume::Entry* file = disc->volume().find(std::string("crs/") + name);
+        CHECK(file != nullptr);
+        if (!file) continue;
+        const Bytes data = disc->volume().read(*file);
+        const course::CourseFile parsed = course::CourseFile::parse(data);
+        const auto road = course::course_road(parsed, data);
+        CHECK(road.has_value());
+        if (!road) continue;
+        sim::RoadGround ground(*road);
+        sim::GroundHit start_hit;
+        int material = 0;
+        bool have = false;
+        for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
+        CHECK(have);
+        if (!have) continue;
+        const sim::StartGridResult grid = sim::build_start_grid({&ground, &*road, material, 0, 32, 1.05f, 4.80f});
+        CHECK(grid.places.size() == 32);
+        if (grid.places.size() != 32) continue;
+        int checked = 0;
+        for (size_t i = road->grid.size(); i < grid.places.size(); ++i) {
+            float v = 0;
+            CHECK(ground.distance_along(grid.places[i].pos, v));
+            if (v < 3470.0f || v > 3580.0f) continue; // the rows alongside the pit entry
+            float diff = grid.places[i].heading - road->grid[0].heading;
+            while (diff > 3.14159265f) diff -= 6.2831853f;
+            while (diff < -3.14159265f) diff += 6.2831853f;
+            CHECK(std::fabs(diff) < 1.2f * 3.14159265f / 180.0f);
+            ++checked;
+        }
+        CHECK(checked >= 6);
+    }
+}
+
 TEST(start_grid_fit_keeps_player_and_drops_rear) {
     const int places[] = {3, 5, 0, 1, 4, 2};
     const sim::StartGridFit fit = sim::fit_start_grid(places, 4);

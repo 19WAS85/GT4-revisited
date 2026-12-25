@@ -15,6 +15,7 @@
 #include "gt4r/race/start_rule.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/run.h"
+#include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/rules_start.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 
 using namespace gt4r;
 
@@ -626,6 +628,70 @@ TEST(race_standing_start_ai_grid_disc) {
         CHECK(big_off <= base_off);
         CHECK(big_spins <= base_spins);
     }
+}
+
+// Apricot Hill's grid extends alongside the pit entry, whose apron widens the road's run on the pit side. A 32-car field's
+// rear rows must launch along the straight without hitting the pit wall or reaching the pit lane.
+TEST(race_standing_start_apricot_pit_entry_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    const sim::Program program = sim::Program::load(*disc);
+    const gt3r::Volume* vol = &disc->volume();
+    const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = vol->find(path);
+        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+    };
+    const std::string course = "apricot";
+    const std::optional<Bytes> data = read("crs/" + course);
+    CHECK(data.has_value());
+    if (!data) return;
+    const course::CourseFile file = course::CourseFile::parse(*data);
+    const std::optional<course::Runway> road = course::course_road(file, *data);
+    CHECK(road.has_value());
+    if (!road) return;
+    const race::CourseStart cs = race::course_start(db, course);
+    race::StartCourse starts(*road, file.section(*data, course::kSlotRunway), cs.way);
+    const std::vector<u8> row(151, 0);
+    starts.set_race(race::Conductor::Other, row, -1);
+    const std::optional<course::AiData> ai = sim::ai::Field::read(read, course);
+    CHECK(ai.has_value());
+    if (!ai) return;
+    starts.add_lines(*ai, sim::ai::Tables::load(program));
+    const race::StartRace& r = starts.race();
+    std::vector<sim::Entry> entries(32);
+    std::vector<race::PlannedStart> plans;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        CHECK(sim::stock_car(db, program, "ka_01", entries[i].equipment));
+        entries[i].grid_place = int(i), entries[i].control = 2, entries[i].driver = 1;
+        plans.push_back(race::plan_start(r, i, int(i)));
+        race::put_start(entries[i], r, plans.back(), false, int(i), program);
+    }
+    sim::Session::Options options;
+    options.hold_steps = 0;
+    const std::unique_ptr<sim::Session> session =
+        std::make_unique<sim::Session>(db, program, std::make_shared<const course::Runway>(*road), entries, sim::course_row(db, course), &options);
+    std::vector<size_t> computer(entries.size());
+    for (size_t i = 0; i < computer.size(); ++i) computer[i] = i;
+    const std::unique_ptr<sim::ai::Field> field = sim::ai::Field::open(*disc, course, *session, computer, sim::ai::Pace{});
+    for (size_t i = 0; i < entries.size(); ++i) {
+        field->start_line(i, race::first_line(r, plans[i], false, int(i), program, session->cars()[i].course_v, &session->cars()[i].position));
+        session->set_driver_aids(i, field->params(i).aids, field->params(i).grip);
+    }
+    field->apply_start_delays(*session);
+    std::vector<race::CarInput> inputs(entries.size());
+    for (u32 left = 120; left > 0; --left) field->step(*session, inputs, -1, left);
+    bool on_pit_lane = false;
+    for (int step = 0; step < 360; ++step) { // 6 s
+        field->step(*session, inputs);
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const int kind = field->kind(i);
+            if ((kind >= 2 && kind <= 4) || (session->record(i).x535 & 0x10)) on_pit_lane = true;
+        }
+    }
+    CHECK(!on_pit_lane);
+    for (size_t i = 0; i < entries.size(); ++i) CHECK(field->incidents(i).wall_hits == 0);
 }
 
 // A course whose road grid has one place: its extension places still choose the nearest line to their start.
