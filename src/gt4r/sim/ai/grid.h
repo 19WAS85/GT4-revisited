@@ -64,8 +64,15 @@ std::vector<size_t> scripted_entries(const menu::RaceRequest& request, int place
 // disc, the online public test's or Spec II's: the bound counts when the scripts choose the course (the Event Synthesizer).
 // Port extension: a mod event's own grid and a Quick Race custom request (max_entry above six) may hold up to kMaxRaceCars.
 // `gt_cars` (port extension): the cars a GT Mode single race fields from the Settings' GT Mode choice, the player's
-// included (0: none). The race takes the larger of it and the event's own grid, up to kMaxRaceCars.
+// included (0: none), applied as solo_grid_places describes.
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request, int gt_cars = 0);
+
+// The cars a Gran Turismo mode single event (solo_event) fields: its row's grid, a mod event's capped at kMaxRaceCars or a
+// disc event's at most the course's cars (`course_cars`, 0 unknown); then the Settings' GT Mode choice `gt_cars` (the
+// player's included, 0: none). A mod event takes the choice when larger, so the original six cars are its floor; a disc
+// event takes it only when it is above the original six cars, so the default five opponents leave every existing disc event
+// unchanged. Up to kMaxRaceCars.
+int solo_grid_places(int row_grid, bool mod_event, int course_cars, int gt_cars);
 
 // The grid of a race request, in grid order, the player's car last. The race draws every opponent place from the event's
 // pool (request.race; grid_places less one), RaceInformation::vf15's draw: per place, the generator's number x the pool's

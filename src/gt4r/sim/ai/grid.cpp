@@ -35,16 +35,21 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
     return grid_for(events, request, r, false);
 }
 
+int solo_grid_places(int row_grid, bool mod_event, int course_cars, int gt_cars) {
+    int own = row_grid;
+    if (mod_event) own = std::min(own, kMaxRaceCars);
+    else if (course_cars > 0) own = std::min(own, course_cars);
+    if (gt_cars <= 0) return own;
+    if (!mod_event && gt_cars <= 6) return own; // (the default five opponents leave a disc event's own grid)
+    return std::max(own, std::min(gt_cars, kMaxRaceCars));
+}
+
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request, int gt_cars) {
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
-        int own = e.grid;
-        if ((e.id & 0x40000000u) != 0) own = std::min(own, kMaxRaceCars); // (a mod event's own grid)
-        else {
-            const int most = events.course_cars(request.course.empty() ? e.course : request.course);
-            if (most > 0) own = std::min(own, most);
-        }
-        return gt_cars > 0 ? std::max(own, std::min(gt_cars, kMaxRaceCars)) : own;
+        const bool mod_event = (e.id & 0x40000000u) != 0;
+        const int course_cars = mod_event ? 0 : events.course_cars(request.course.empty() ? e.course : request.course);
+        return solo_grid_places(e.grid, mod_event, course_cars, gt_cars);
     }
     if (request.sequence == "single_race" || request.sequence == "practice") {
         if (request.max_entry <= 0) return e.grid;

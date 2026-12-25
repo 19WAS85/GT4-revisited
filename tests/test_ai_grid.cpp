@@ -292,3 +292,23 @@ TEST(ai_disc_gt_mode_opponents) {
     q.sequence = "single_race", q.max_entry = 6;
     CHECK(sim::ai::grid_places(events, *e, q, 8) == 6);
 }
+
+// A GT Mode single race's grid: the GT Mode choice raises a mod event (the original six cars are its floor) and a disc
+// event chosen above the original five opponents; the default leaves every existing disc event's own grid unchanged.
+TEST(ai_solo_grid_places_gt_mode) {
+    // Disc events: the default (six cars) keeps an existing smaller grid (Spec II's two-car Event Synthesizer); a choice
+    // above the original five opponents raises it, capped at 32 cars.
+    CHECK(sim::ai::solo_grid_places(2, false, 0, 0) == 2);
+    CHECK(sim::ai::solo_grid_places(2, false, 0, 6) == 2);
+    CHECK(sim::ai::solo_grid_places(2, false, 2, 6) == 2);
+    CHECK(sim::ai::solo_grid_places(6, false, 6, 6) == 6);
+    CHECK(sim::ai::solo_grid_places(6, false, 6, 8) == 8);
+    CHECK(sim::ai::solo_grid_places(6, false, 6, 99) == 32);
+    CHECK(sim::ai::solo_grid_places(8, false, 8, 6) == 8);
+    // Mod events take the choice when larger: the original five opponents (six cars) are a floor for a smaller event.
+    CHECK(sim::ai::solo_grid_places(4, true, 0, 0) == 4);
+    CHECK(sim::ai::solo_grid_places(4, true, 0, 6) == 6);
+    CHECK(sim::ai::solo_grid_places(32, true, 0, 6) == 32);
+    CHECK(sim::ai::solo_grid_places(4, true, 0, 8) == 8);
+    CHECK(sim::ai::solo_grid_places(40, true, 0, 40) == 32);
+}

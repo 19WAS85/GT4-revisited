@@ -258,8 +258,9 @@ shows which renderer the app chose.
   at race start and when you resume a paused race.
 - *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Opponents** (5 to 31,
   the original five by default), **Tire wear** and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A
-  single event fields the chosen opponents, the original five at least; a mod event with more cars keeps
-  its own grid and championships keep their field. Wear and fuel choices work as in Quick Race:
+  single event fields the chosen opponents when that raises its grid: a mod event takes them from the
+  original five (the floor), a disc event above the original five; a mod event with more cars keeps its
+  own grid and championships keep their field. Wear and fuel choices work as in Quick Race:
   `Default` keeps the event's own rule or a mod event's scale; a numeric choice forces wear or fuel use
   on (not on dirt, snow or courses without pits) and scales its rate, overriding a mod event's scale.
   Changes apply from the next race and are saved in `config.ini` `[gtmode]`. Quick Race's own choices
