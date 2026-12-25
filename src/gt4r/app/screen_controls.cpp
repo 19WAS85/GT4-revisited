@@ -322,6 +322,8 @@ private:
                 if (o) o->set_vibration(p, v != "off");
                 if (v != "off") in.set_rumble_mode(p, v);
             });
+            rows_.slider("Rumble strength", in.rumble_strength(p), 0, gt3r::InputManager::kRumbleStrengthMax, 0.05f, percent,
+                         [&in, p](float v) { in.set_rumble_strength(p, v); });
         }
         if (!wheel) {
             rows_.pick("Triggers", {{"off", "Free"}, {"on", "Brake resistance, the edge of grip"}}, ffb.triggers ? "on" : "off",
