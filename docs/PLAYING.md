@@ -256,7 +256,7 @@ shows which renderer the app chose.
 - *Views & replays* controls the available views, camera shake and custom cameras. You can select a
   replay pause mode and adjust heat haze, vignette, motion blur and depth of field. These changes apply
   at race start and when you resume a paused race.
-- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Laps multiplier**
+- *GT Mode* adjusts the races of Gran Turismo mode started from the game's menus: **Laps Multiplayer**
   (`Default`, `2x`, `4x` or `8x`), **Opponents** (5 to 31, the original five by default), **Tire wear**
   and **Fuel usage** (`Default`, `1x`, `2x` or `4x`). A single event fields the chosen opponents when
   that raises its grid: a mod event takes them from the original five (the floor), a disc event above
