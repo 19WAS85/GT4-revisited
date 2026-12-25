@@ -441,6 +441,10 @@ private:
             rt.enabled = cinema_ok && full_ls;
             if (!note.empty()) rt.tag = note;
             else if (!full_ls) rt.tag = "needs Full lighting";
+#ifdef SDL_PLATFORM_ANDROID
+            config_row(app, "Reflection test", "video", "reflection_test",
+                       {{"skip", "Skip rays"}, {"normal", "Normal"}}, "skip");
+#endif
             config_row(app, "Tire spray & dust", "video", "tire_spray",
                        {{"original", "Original"}, {"volumetric", "Volumetric"}}, "original");
             PageRow& ts = rows_.rows.back();

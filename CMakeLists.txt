@@ -56,6 +56,34 @@ endif()
 # (that file is written for the top of a tree, so it is not added as a subdirectory).
 file(GLOB_RECURSE GT3R_ENGINE_SOURCES CONFIGURE_DEPENDS ${GT3R_DIR}/src/*.cpp)
 list(FILTER GT3R_ENGINE_SOURCES EXCLUDE REGEX "/src/app/")
+# Issue 760 diagnostic only. Compile a local copy of the pass so the engine and
+# its shipped shader stay pinned to the affected nightly.
+if(ANDROID)
+  set(_pass "${GT3R_DIR}/src/render/cinema_pass.cpp")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_pass}")
+  file(READ "${_pass}" _original)
+  set(_call "fill_rt_reflect_ubo(rru, rt_w_, rt_h_, rt_use_half_in);")
+  set(_probe [=[
+                // The real depth sample yields either the sky sentinel or zero.
+                // Both paths write a miss before material reads and traversal.
+                const bool skip = SDL_GetHintBoolean("GT4R_760_SKIP_RAYS", true);
+                if (skip) {
+                    rru.horizon_color[3] = 0.0f;
+                    rru.proj.m[14] = 0.0f;
+                }
+                if (rt_frame_ == 0)
+                    LOG_INFO("RT 760 reflection dispatch: %s, %dx%d, tier %d, car tree %s",
+                             skip ? "Skip rays" : "Normal", rt_w_, rt_h_, rt_mode,
+                             rru.rt_extra[0] == ~0u ? "absent" : "present");
+]=])
+  string(REPLACE "${_call}" "${_call}\n${_probe}" _diagnostic "${_original}")
+  if(_original STREQUAL _diagnostic)
+    message(FATAL_ERROR "Issue 760 reflection dispatch not found")
+  endif()
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cinema_pass_760.cpp" CONTENT "${_diagnostic}" @ONLY)
+  list(REMOVE_ITEM GT3R_ENGINE_SOURCES "${_pass}")
+  list(APPEND GT3R_ENGINE_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/cinema_pass_760.cpp")
+endif()
 add_library(gt3r_engine STATIC ${GT3R_ENGINE_SOURCES})
 target_include_directories(gt3r_engine PUBLIC ${GT3R_DIR}/src)
 target_link_libraries(gt3r_engine PUBLIC SDL3::SDL3 ZLIB::ZLIB libzstd_static chdr-static)

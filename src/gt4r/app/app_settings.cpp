@@ -21,6 +21,7 @@
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_hints.h>
 
 #include <algorithm>
 #include <cmath>
@@ -81,6 +82,10 @@ std::string App::music_folder() const {
 bool App::music_folder_chosen() const { return !config_.get("music", "folder").value_or("").empty(); }
 
 void App::prepare_rendering_passes() {
+#ifdef SDL_PLATFORM_ANDROID
+    const bool skip = config_.get("video", "reflection_test").value_or("skip") != "normal";
+    SDL_SetHint("GT4R_760_SKIP_RAYS", skip ? "1" : "0");
+#endif
     if (gpu_ && effect_settings().use_engine_passes()) gpu_->prepare_cinema();
 }
 
