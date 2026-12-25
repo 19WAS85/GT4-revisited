@@ -502,8 +502,7 @@ private:
     std::string dialog_result_;
     std::string last_error_;
 #if defined(SDL_PLATFORM_ANDROID)
-    bool picking_disc_ = false;
-    void take_disc_pick(std::string& path);
+    gt3r::platform::AndroidDiscPicker disc_picker_;
 #endif
 
     std::string browse_;                // --browse: a file the browser opens at start

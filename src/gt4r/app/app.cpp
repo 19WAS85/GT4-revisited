@@ -25,7 +25,6 @@
 #include "formats/png_writer.h"
 #include "formats/texture_pack.h"
 #include "game/gt_save.h"
-#include "platform/android_activity.h"
 #include "platform/crash_handlers.h"
 #include "platform/file_window.h"
 #include "platform/ios_files.h"
@@ -478,7 +477,7 @@ bool App::init(int argc, char** argv) {
     if (recorder_) apply_sound(); // (no music in a recording)
 #if defined(SDL_PLATFORM_ANDROID)
     // Files may have returned to a fresh process. Its answer takes priority over the remembered disc.
-    if (disc_path.empty() && !device_test) take_disc_pick(disc_path);
+    if (disc_path.empty() && !device_test) disc_picker_.take(disc_path, last_error_);
 #endif
     if (disc_path.empty()) disc_path = config_.get("game", "disc").value_or("");
     if (!disc_path.empty()) last_error_ = open_disc(disc_path);
@@ -644,42 +643,13 @@ void App::save_config() {
     if (!config_.save(config_path_)) LOG_WARN("Could not save %s", config_path_.c_str());
 }
 
-#if defined(SDL_PLATFORM_ANDROID)
-void App::take_disc_pick(std::string& path) {
-    auto answer = gt3r::platform::with_activity_method("takeDiscPick", "()Ljava/lang/String;", [](JNIEnv* env, jobject act, jmethodID m) -> std::optional<std::string> {
-        auto result = static_cast<jstring>(env->CallObjectMethod(act, m));
-        if (!result) return std::nullopt;
-        return gt3r::platform::take_java_string(env, result);
-    });
-    if (!answer) return;
-    picking_disc_ = false;
-    if (answer->empty()) LOG_INFO("Disc picker canceled");
-    else if (answer->starts_with("content://")) {
-        LOG_INFO("Disc picker returned an image, opening it");
-        path = std::move(*answer);
-    } else {
-        last_error_ = *answer == "unavailable" ? "Cannot open the Android file picker. Check that Files is enabled."
-                                               : "The file picker did not return a file. Choose the image again in Files.";
-        LOG_WARN("%s", last_error_.c_str());
-    }
-}
-#endif
-
 void App::show_open_dialog() {
     if (scripted_ && !gt3r::platform::game_file_browser_first()) { // (no window over whoever is at the machine: GT4R_DIALOG is the answer)
         if (const char* path = SDL_getenv("GT4R_DIALOG")) request_disc(path);
         return;
     }
 #if defined(SDL_PLATFORM_ANDROID)
-    if (picking_disc_) return;
-    LOG_INFO("Opening the Android disc picker");
-    picking_disc_ = gt3r::platform::with_activity_method("pickDisc", "()Z", [](JNIEnv* env, jobject act, jmethodID m) {
-        return bool(env->CallBooleanMethod(act, m));
-    });
-    if (!picking_disc_) {
-        last_error_ = "Cannot open the Android file picker.";
-        LOG_WARN("%s", last_error_.c_str());
-    }
+    disc_picker_.start(last_error_);
 #else
 #if defined(SDL_PLATFORM_IOS)
     // iOS: the Files app's picker (SDL has no file dialog there); the image is read where it is, never copied.
@@ -880,7 +850,7 @@ SDL_AppResult App::iterate() {
     mod.swap(dropped_mod_);
     SDL_UnlockMutex(dialog_mutex_);
 #if defined(SDL_PLATFORM_ANDROID)
-    if (picking_disc_) take_disc_pick(chosen);
+    if (disc_picker_.pending()) disc_picker_.take(chosen, last_error_);
 #endif
     if (!mod.empty() && disc_) push(make_settings_screen(*this, kModsPage, mod)); // a .zip dropped: the Mods page installs it
     if (!chosen.empty()) {
