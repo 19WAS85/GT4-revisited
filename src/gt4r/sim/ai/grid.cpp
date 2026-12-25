@@ -35,12 +35,16 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
     return grid_for(events, request, r, false);
 }
 
-int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request) {
+int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request, int gt_cars) {
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
-        if ((e.id & 0x40000000u) != 0) return std::min(e.grid, kMaxRaceCars); // (a mod event's own grid)
-        const int most = events.course_cars(request.course.empty() ? e.course : request.course);
-        return most > 0 ? std::min(e.grid, most) : e.grid;
+        int own = e.grid;
+        if ((e.id & 0x40000000u) != 0) own = std::min(own, kMaxRaceCars); // (a mod event's own grid)
+        else {
+            const int most = events.course_cars(request.course.empty() ? e.course : request.course);
+            if (most > 0) own = std::min(own, most);
+        }
+        return gt_cars > 0 ? std::max(own, std::min(gt_cars, kMaxRaceCars)) : own;
     }
     if (request.sequence == "single_race" || request.sequence == "practice") {
         if (request.max_entry <= 0) return e.grid;
@@ -93,10 +97,10 @@ std::vector<GridEntry> preview_grid(const db::RaceEvents& events, const db::Race
 }
 
 std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRequest& request, RaceRandom& random, bool skip_player_car,
-                                std::vector<GridEntry>* drawn) {
+                                std::vector<GridEntry>* drawn, int gt_cars) {
     std::vector<GridEntry> out;
     const std::optional<db::RaceEvent> event = request.race.empty() ? std::nullopt : events.event(request.race);
-    const int places = event ? grid_places(events, *event, request) : 0;
+    const int places = event ? grid_places(events, *event, request, gt_cars) : 0;
     // The event's pool, drawn for every opponent place.
     if (event) out = draw_pool(events.pool(*event), places - 1, random, skip_player_car ? request.car : std::string());
     GridEntry me;

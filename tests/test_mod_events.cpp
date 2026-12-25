@@ -988,6 +988,9 @@ TEST(disc_mod_event_many_opponents) {
     if (e) {
         CHECK(sim::ai::grid_places(events, *e, q) == 32);
         CHECK(sim::ai::grid_for(events, q, 1u).size() == 32);
+        // A mod event's own larger grid survives the GT Mode setting; the setting raises it when larger.
+        CHECK(sim::ai::grid_places(events, *e, q, 6) == 32);
+        CHECK(sim::ai::grid_places(events, *e, q, 32) == 32);
     }
     // A 32-car result finishing 7th: every row is kept, no prize, the save's top-six counter is untouched.
     menu::RaceResult res;
@@ -1025,4 +1028,31 @@ TEST(disc_mod_event_many_opponents) {
     const ByteSpan cr1 = cm.row("am_x_m_champmany_0201");
     CHECK(cr1.size() > 0x3E && cr1[0x3E] == 6);
     CHECK(cm.f->clean());
+}
+
+// A mod event asking for fewer opponents than the original five takes the GT Mode setting's floor of six cars.
+TEST(disc_mod_event_gt_mode_opponents_floor) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    gt3r::data::ModEventDef d;
+    d.id = "small", d.title = "Small", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+    d.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1, r.cars = 3;
+    d.races = {r};
+    ModEventFlow m(*disc, "small", gt3r::data::format_mod_event(d));
+    CHECK(m.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    gt3r::Volume* v = &disc->volume();
+    const db::RaceEvents events(*n->db().db, [v](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = v->find(path);
+        return e ? std::optional<Bytes>(v->read(*e)) : std::nullopt;
+    });
+    const std::optional<db::RaceEvent> e = events.event("am_x_m_small_0001");
+    CHECK(e && e->grid == 4);
+    if (!e) return;
+    menu::RaceRequest q;
+    q.sequence = "solo_event", q.race = "am_x_m_small_0001", q.car = "civic_sir2_92";
+    CHECK(sim::ai::grid_places(events, *e, q) == 4);
+    CHECK(sim::ai::grid_places(events, *e, q, 6) == 6);
 }

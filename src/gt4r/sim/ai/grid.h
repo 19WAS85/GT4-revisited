@@ -63,7 +63,9 @@ std::vector<size_t> scripted_entries(const menu::RaceRequest& request, int place
 // public test's program: 0x10FD40, 0x10E100, 0x1129A0.) No event row's grid passes its own course's most cars on the US
 // disc, the online public test's or Spec II's: the bound counts when the scripts choose the course (the Event Synthesizer).
 // Port extension: a mod event's own grid and a Quick Race custom request (max_entry above six) may hold up to kMaxRaceCars.
-int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request);
+// `gt_cars` (port extension): the cars a GT Mode single race fields from the Settings' GT Mode choice, the player's
+// included (0: none). The race takes the larger of it and the event's own grid, up to kMaxRaceCars.
+int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request, int gt_cars = 0);
 
 // The grid of a race request, in grid order, the player's car last. The race draws every opponent place from the event's
 // pool (request.race; grid_places less one), RaceInformation::vf15's draw: per place, the generator's number x the pool's
@@ -74,9 +76,9 @@ int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu
 // scripts chose (scripted_entries) take the first places in their order (0x110938, 0x10D448): the places past them keep
 // the pool's cars, as when the Event Synthesizer finds fewer opponents than the course takes. Without a pool, only those.
 // `drawn`, when given, gets the grid as drawn from the pool before the scripts' opponents took their places (the player
-// last): the race's paint choice runs on that grid (grid_equipment).
+// last): the race's paint choice runs on that grid (grid_equipment). `gt_cars`: grid_places's GT Mode single-race override.
 std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRequest& request, RaceRandom& random,
-                                bool skip_player_car = false, std::vector<GridEntry>* drawn = nullptr);
+                                bool skip_player_car = false, std::vector<GridEntry>* drawn = nullptr, int gt_cars = 0);
 // The same from a generator word of `seed` (0: the program's start).
 std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRequest& request, u32 seed);
 
