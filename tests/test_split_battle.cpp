@@ -255,9 +255,18 @@ TEST(disc_split_two_pads) {
             if (boost == 2) CHECK(behind > 1.1f && behind <= 1.2001f);
             else CHECK(behind == 1.0f);
             CHECK(session.cars()[1 - leader].speed > 5);
-            // The leader's finish: its driver cruises; the other's pad goes on.
+            // Finish while steering with the handbrake held. Only the leader's driver takes over.
+            in[leader].steer = 1;
+            in[leader].handbrake = true;
+            field->step(session, in);
+            CHECK(session.record(leader).handbrake.host() > 0);
             field->finish_run(session, leader);
             CHECK(field->kind(leader) == 5 && field->kind(1 - leader) == 0);
+            in[1 - leader].handbrake = true;
+            field->step(session, in);
+            CHECK(session.record(leader).handbrake.host() == 0);
+            CHECK(session.record(leader).steer_cmd.host() == field->snapshot(leader).steer);
+            CHECK(session.record(1 - leader).handbrake.host() > 0);
             for (int step = 0; step < 1200; ++step) {
                 for (size_t i = 0; i < 2; ++i) in[i] = {};
                 in[leader].throttle = 1; // (its pad does nothing now)
