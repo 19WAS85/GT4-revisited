@@ -23,7 +23,7 @@
 //       then a full-throttle launch; a line every quarter second (gear, speed, rpm, the reverse request).
 //   gt4tool sweep <disc> wall [course=tsukuba] [car=integra_r_98] [event=<label>] [run=6] [after=10] [steer=1]
 //       a wall hit under an event's rules (the penalty and its speed cap) and the speed after it.
-//   gt4tool sweep <disc> grid [filter] [cars=6]
+//   gt4tool sweep <disc> grid [filter] [cars=6 (1..32)]
 //       where every course's grid places stand along the course (m from the line, negative behind it / the session's
 //       lap there) and how many are past the line.
 //
@@ -487,7 +487,7 @@ int sweep_wall(Disc& disc, const Args& a) {
 int sweep_grid(Disc& disc, const Args& a) {
     db::SpecDb db = sim::ai::open_specdb(disc);
     const sim::Program program = sim::Program::load(disc);
-    const int ncars = std::clamp(int(option(a, "cars", 6)), 1, 16);
+    const int ncars = std::clamp(int(option(a, "cars", 6)), 1, 32);
     const std::string wanted = filter_of(a);
     std::printf("#course\tlap_m\tcars\tpast_line\tplaces_m\n");
     for (const std::string& name : disc.volume().list_dir("crs/")) {
