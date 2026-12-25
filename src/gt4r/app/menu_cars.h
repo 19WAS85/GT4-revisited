@@ -156,6 +156,7 @@ private:
     std::map<const menu::LiveWidget*, Face> faces_;
     u64 frame_ = 0, motion_frame_ = 0;
     u64 shown_ = 0; // the pictures shown (begin_frame calls): a menu frame can be shown more than once
+    u32 mods_seen_ = 0;
     std::map<std::string, std::string> models_; // car label -> model file name
     std::map<u64, SDL_GPUTexture*> env_; // by image_key
     std::vector<gt3r::render::DrawItem> items_;

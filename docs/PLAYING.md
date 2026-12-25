@@ -511,6 +511,7 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
                              ;   of day), each falling back to the others; lower_mm = moves it down
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
+tire = models/tire.png       ; optional: the tires' own picture (PNG; below), tire_blur = the turning one
 exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
 wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
 ; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
@@ -558,6 +559,29 @@ A mod car can choose its default rim with `[model] wheel = <label>`: a wheel fro
 The menus and races use it when no other wheel is fitted; a wheel selected in GT Auto or for a race entry takes
 precedence. Without this setting the body car's wheels are kept. The wheel pack must also be installed and enabled.
 A missing rim falls back to the body car's wheels, with a warning in the log.
+
+A mod car can paint its tires with a picture of its own, `[model] tire = <png>` (grooved treads, lettered sidewalls,
+rally tires), and `tire_blur = <png>` for the tires turning fast (without it, the still picture turns). The body car's
+tire shape, size, shine and lighting stay; only the picture changes, in the menus, in races at every level of detail and
+on the showroom wheels. The picture is laid out as GT3 Revisited's (its MODDING.md, "The tires' picture"), so one picture
+serves a car in both games, whatever its body car:
+
+- **Down the picture**, across the tire: the top half is the tread, from its inner edge (the top row) to its outer edge
+  (the middle row); the next eighth is the shoulder; the bottom three eighths are the sidewall, down to the rim (the
+  bottom row). The inner side shows the same rows as the outer.
+- **Across the picture**, round the tire: as many times round as the body car's own picture goes (twice for most of the
+  disc's cars, once for others, the Formula GT among them).
+- No mipmaps, as the disc's tires (128 x 64 in races, 256 x 128 in the menus): a picture much larger than that shimmers.
+  At most 2048 x 2048, PNG only. If the still picture fails to load, the car keeps the body car's tires. If only the
+  turning picture fails, the still picture turns. The log names the file.
+
+After editing or replacing a tire picture, reopen **Settings → Mods** to scan the files again. The next time you
+view or race the car it uses the new pictures. Both pictures go with the car when another player downloads it
+in Online battle. Each PNG must be at most 4 MiB for sharing. Players who already have the car keep their local copy.
+A car whose `tire` or `tire_blur` file is missing, not a `.png` file, not a PNG picture of at most 2048 x 2048, or named
+twice in different capitals (`Tire.png` and `tire.png`, also with a dealer picture or body) still drives with the
+fallback above on your own copy, but it is not shared: the lobby says why, and the other players see a substitute car.
+Fix the file and reopen **Settings → Mods** to share it again.
 
 Custom `.glb` bodies plug into GT4's race LOD system (mid-distance LOD 1, far and rear-view mirror LOD 2, and the
 `Car detail` frame-rate budget): author your own levels under `LOD 0`, `LOD 1`, and `LOD 2` nodes in the `.glb`

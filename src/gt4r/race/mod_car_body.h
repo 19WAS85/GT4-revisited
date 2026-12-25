@@ -7,10 +7,12 @@
 #include "gt4r/base/types.h"
 #include "formats/model/car_model.h"
 #include "formats/model/gltf.h"
+#include "scene/model.h"
 
 #include <array>
 #include "race/car_lamp_list.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +43,14 @@ struct ModCarBody {
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame
     std::vector<gt3r::GlbMaterialSettings> materials; // [material.<name>]: its materials' lighting and reflections
+    // [model] tire / tire_blur: the host files of the tires' pictures, still [0] and turning [1] ([1] the still one's when
+    // tire_blur is left out; both "" without [model] tire), read with tire_reader (db::ModCars::tire_picture) when the
+    // model is built.
+    std::array<std::string, 2> tire_path;
+    std::function<std::shared_ptr<const gt3r::scene::Texture>(const std::string&)> tire_reader;
+    // The pictures in place of the body car's, still [0] and turning [1]: both null when the still one is not read (the body
+    // car's tires), the turning one the still one when it is not read. Decodes on first use (any thread).
+    std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> tire_pictures() const;
     // What tells two bodies apart (the race keeps one model of each).
     std::string key() const;
 };

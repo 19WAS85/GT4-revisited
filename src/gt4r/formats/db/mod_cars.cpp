@@ -7,6 +7,8 @@
 
 #include "base/config.h"
 #include "base/file.h"
+#include "base/log.h"
+#include "formats/png_reader.h"
 #include "game/data/mod_car_dealer.h"
 #include "vfs/mod_wheels.h"
 
@@ -14,6 +16,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <list>
+#include <mutex>
 #include <set>
 
 namespace gt4r::db {
@@ -151,8 +155,13 @@ std::string ModCarDef::model_path(bool menu, int time_of_day) const {
     if (menu) order = {&model_menu, &model_file, &model_race, &model_time[0], &model_time[1], &model_time[2]};
     else order = {&model_time[size_t(t)], &model_race, &model_file, &model_time[0], &model_time[1], &model_time[2], &model_menu};
     for (const std::string* p : order)
-        if (!p->empty()) return (*p)[0] == '/' || p->find("..") != std::string::npos ? std::string() : folder() + *p; // (inside the mod)
+        if (!p->empty()) return file_path(*p);
     return {};
+}
+
+std::string ModCarDef::file_path(const std::string& relative) const {
+    if (relative.empty() || relative[0] == '/' || relative.find("..") != std::string::npos) return {}; // (inside the mod)
+    return folder() + relative;
 }
 
 std::optional<ModCarDef::TireSize> parse_tire_size(std::string_view s) {
@@ -345,6 +354,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "eve") d.model_time[1] = v;
                 else if (key == "night") d.model_time[2] = v;
                 else if (key == "wheel") d.wheel = v;
+                else if (key == "tire") d.tire = v;
+                else if (key == "tire_blur") d.tire_blur = v;
                 else if (key == "lower_mm") {
                     if (const auto n = num()) d.model_lower_mm = float(*n);
                 } else if (key == "exhaust") {
@@ -1313,6 +1324,68 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         return fail(d.records + ": no car row");
     st.warnings.push_back("made from its records (this disc has no " + d.donor + ")");
     return true;
+}
+
+gt3r::scene::Texture decode_tire_picture(ByteSpan png) {
+    const std::optional<std::pair<u32, u32>> size = gt3r::png_size(png);
+    if (!size) throw FormatError("not a PNG");
+    if (size->first > kMaxTirePicture || size->second > kMaxTirePicture)
+        throw FormatError("larger than " + std::to_string(kMaxTirePicture) + " x " + std::to_string(kMaxTirePicture));
+    gt3r::PngImage img = gt3r::decode_png(png, kMaxTirePicture);
+    gt3r::scene::Texture t;
+    t.name = "tire_mod";
+    t.width = img.width, t.height = img.height;
+    t.rgba = std::move(img.rgba);
+    return t;
+}
+
+// Opening the database again drops both decoded pictures and failed reads (each failure is logged once). The decoded
+// pictures are kept most recently used first within kBytes; one still held elsewhere (a model being built, a body read
+// before) is found again without a second decode or a second copy, also after it has left the budget.
+struct ModCars::TirePictures {
+    static constexpr size_t kBytes = 64u << 20; // two cars' still and turning pictures at 2048 x 2048
+    std::mutex mutex;
+    std::map<std::string, std::weak_ptr<const gt3r::scene::Texture>> seen;
+    std::set<std::string> failed;
+    std::list<std::pair<std::string, std::shared_ptr<const gt3r::scene::Texture>>> kept; // most recently used first
+    size_t bytes = 0;
+
+    std::shared_ptr<const gt3r::scene::Texture> get(const std::string& path) {
+        std::lock_guard lock(mutex);
+        if (failed.count(path)) return {};
+        for (auto it = kept.begin(); it != kept.end(); ++it)
+            if (it->first == path) {
+                kept.splice(kept.begin(), kept, it);
+                return it->second;
+            }
+        std::shared_ptr<const gt3r::scene::Texture> t;
+        if (const auto at = seen.find(path); at != seen.end()) t = at->second.lock();
+        if (!t) try {
+                const std::optional<Bytes> f = gt3r::read_host_file(path);
+                if (!f) throw FormatError("cannot read it");
+                t = std::make_shared<const gt3r::scene::Texture>(decode_tire_picture(*f));
+                seen[path] = t;
+            } catch (const std::exception& e) {
+                LOG_WARN("Mod car tire picture %s: %s", path.c_str(), e.what());
+                failed.insert(path);
+                return {};
+            }
+        kept.emplace_front(path, t);
+        bytes += t->rgba.size() * sizeof(u32);
+        while (bytes > kBytes && kept.size() > 1) {
+            bytes -= kept.back().second->rgba.size() * sizeof(u32);
+            kept.pop_back();
+        }
+        return t;
+    }
+};
+
+ModCars::ModCars() : tires_(std::make_shared<TirePictures>()) {}
+
+std::shared_ptr<const gt3r::scene::Texture> ModCars::tire_picture(const std::string& path) const { return tires_->get(path); }
+
+ModCars::TireReader ModCars::tire_reader() const {
+    return [tires = tires_](const std::string& path) { return tires->get(path); };
 }
 
 // The cars of a list's files, read; `before`'s files and loaded labels passed over.
