@@ -301,7 +301,7 @@ int cmd_runway_survey(Disc& disc, const Args& a) {
             for (size_t t = 0; t < r.triangles.size(); t += 7) {
                 const course::Runway::Triangle& tri = r.triangles[t];
                 const course::Vec3 &p0 = r.vertices[tri.v[0]].pos, &p1 = r.vertices[tri.v[1]].pos, &p2 = r.vertices[tri.v[2]].pos;
-                const int c = r.cluster_at((p0.x + p1.x + p2.x) / 3, (p0.z + p1.z + p2.z) / 3);
+                const int c = r.cluster_at((p0.x + p1.x + p2.x) / 3, (p0.z + p1.z + p2.z) / 3, (p0.y + p1.y + p2.y) / 3);
                 if (c < 0) continue;
                 const auto& list = r.clusters[size_t(c)].triangles;
                 through_tree += std::find(list.begin(), list.end(), u16(t)) != list.end();
