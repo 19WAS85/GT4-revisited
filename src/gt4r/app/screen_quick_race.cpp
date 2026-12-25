@@ -606,7 +606,7 @@ private:
             const bool was = n && n->arcade_large_field;
             if (n) n->arcade_large_field = true;
             try {
-                call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(custom_.course)});
+                menu::draw_arcade_opponents(rt, custom_.course);
             } catch (...) {
                 if (n) n->arcade_large_field = was;
                 throw;
@@ -863,7 +863,7 @@ private:
         int max_entry = int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(e.course)}).as_float());
         if (call(vm, "main::menu::MCarData::GetOpenModelType", {Value::string(car_.label)}).as_float() == 2 && max_entry > 2) max_entry = 2;
         q.max_entry = std::max(1, max_entry);
-        call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(e.course)});
+        menu::draw_arcade_opponents(rt, e.course);
         // Every entry through ShiftCarCode (the dirt and snow versions).
         const Value game = vm.lookup("main::game");
         const Value shift = vm.lookup("main::menu::MCarData::ShiftCarCode");

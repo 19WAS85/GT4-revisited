@@ -216,6 +216,7 @@ struct RaceWorld::Impl {
     int gap_picture_w = 0, gap_picture_h = 0;
     std::unique_ptr<render::View3D> gap_view;
     render::DetailPlan detail; // automatic car detail, by car
+    std::vector<race::HubTrack> hub_tracks; // the wheel blur's: each car's wheels on the main view's screen, by car
     bool eyes = false;         // collect(): a headset's eyes
     std::vector<render::DrawItem> mirror_items;
     std::vector<render::DrawItem> items, env_items, wet_items;
@@ -518,6 +519,10 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                 float gain, scale;
                 std::memcpy(&gain, e0.data() + 0x4C, 4), std::memcpy(&scale, e0.data() + 0x38, 4);
                 visual->set_brake_glow_gain(scale > 0 ? gain / scale : 0.0f);
+                // The wheels' turn per step weighed by Env0 +0xEA0 (RaceCarParamSponsor::vf14), for their blur.
+                float blur_time;
+                std::memcpy(&blur_time, e0.data() + 0xEA0, 4);
+                if (std::isfinite(blur_time) && blur_time >= 0) visual->set_wheel_blur_time(blur_time);
             }
             const gt3r::race::SunParams& env = course_->env();
             if (env.has_shadow) {
@@ -2561,8 +2566,24 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     race::CarVisual::LodView near_view = lod_view;
     near_view.k *= 1.0e4f, near_view.nearest = true; // (the k: their drivers too)
     if (all_nearest()) lod_view = near_view;
+    // The wheel blur (GT4's main car pass, 0x340950: not the split screen's halves; a headset's eyes neither, ours): the
+    // wheels' movement on this view's screen, the camera's car smearing its wheels' faces.
+    const render::Mat4 view_proj = render::perspective(pose.fovy(aspect), aspect, 0.1f, 100.0f) * pose.view;
+    race::CarVisual::LodView ghost_view = lod_view; // (the ghost: the player's car again, whose wheels' place it keeps)
+    if (!split && !m.eyes && aspect > 0.0f) {
+        // (each car's own record of its wheels' places, LodView::hubs: the first frame a wheel is seen again, after a
+        // split screen, a headset, an on-board view hiding the car or the car out of the view, has no camera term)
+        if (m.hub_tracks.size() < cars.size()) m.hub_tracks.resize(cars.size());
+        lod_view.view_proj = near_view.view_proj = &view_proj;
+        // (the displayed frames' time, smoothed, as the motion blur's; a recording's frames: the physics step)
+        const float frame_dt = app_.scripted() ? setup_.rate.length() : cinema_ema_dt_;
+        lod_view.moved_scale = near_view.moved_scale = (1.0f / 60.0f) / std::clamp(frame_dt, 1.0f / 240.0f, 0.1f);
+    }
     race::CarVisual::LodView own_view = lod_view;
     own_view.limit *= 0.5f;
+    own_view.focus = true;
+    race::CarVisual::LodView near_own = near_view;
+    near_own.focus = true;
     const auto view_of = [&](size_t i) -> const race::CarVisual::LodView& { return i == focus ? own_view : lod_view; };
     // High car detail ([video] car_detail = high, ours; the shared engine's render/detail_plan.h): the room the frame rate
     // leaves goes to the cars' nearest models here, and to their showroom rims' copies once the items are made. The one view's
@@ -2591,7 +2612,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     const auto add_ghost = [&] {
         ghost_due = false;
         const size_t first = m.items.size();
-        car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &lod_view);
+        car_visuals_[0]->add_items(m.items, *ghost_state_, pose.eye, 0.0f, &ghost_view);
         set_lamp(m.items, first, m.ghost_ramp);
         set_ghost_share(m.items, first, ghost_share_, v.frame);
         light_items(m.items, first, m.ghost_light);
@@ -2600,7 +2621,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (ghost_due && render::dot(RVec{cars[i].position.x, cars[i].position.y, cars[i].position.z}, ahead) < ghost_at) add_ghost();
         if (int(i) == hidden) continue;
         const size_t first = m.items.size();
-        const race::CarVisual::LodView& lod_view_of = m.detail.nearest(i) ? near_view : view_of(i);
+        race::CarVisual::LodView lod_view_of = m.detail.nearest(i) ? (i == focus ? near_own : near_view) : view_of(i);
+        if (lod_view_of.view_proj) lod_view_of.hubs = &m.hub_tracks[i], lod_view_of.frame = v.frame;
         m.add_drivers(m.items, i, cars[i], pose.eye, &lod_view_of);
         // The pit scene runs in the race and in playback of its log. Car states alone have no crew.
         const bool pit = (m.live_cars || playing_) && i == focus && m.pit_scene && m.pit_scene->active(i);

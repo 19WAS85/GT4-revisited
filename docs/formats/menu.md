@@ -330,6 +330,8 @@ moves the pad makes, so the scripts see nothing new:
 - **The wheel** over a list or select box (else the one with the focus): a notch, a key along it. **A drag** that starts
   on a list or select box: a key along it for each row's pitch it goes, the rows following the finger. A tap on a scroll box's `dec_arrow` or
   `inc_arrow`: a key along its list. **The right button**: Cancel.
+- Over the car on [Spec II's car pages](spec_ii.md), the wheel and a two-finger pinch zoom the view. Four notches or a
+  doubling of the fingers' spread move the right stick from center to full up. The controls over the car keep their own input.
 - **A drag in a scroll window** (Gran Turismo mode's map) moves its space with the finger, kept inside the clip's
   edges, the window holding it there (`pointer_pan`, ours); let go, the candidate inside it nearest the clip's middle
   takes the focus and the window glides on to it as it follows the focus. ❓ The program's own `floating` (the space

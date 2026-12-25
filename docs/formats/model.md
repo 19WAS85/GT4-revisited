@@ -638,16 +638,37 @@ half track, y = R - q, z = -+ wheelbase / 2, no angles.
 ### The turning-wheel pictures
 
 The model keeps a spin speed per wheel: s = (the wheel's turn in one simulation step, radians)
-x the course environment's wheel-blur factor (`Env0` +0xEA0 🔎 as the shared engine's) x
-57.2958. In the views drawn with blur kind 2 or more it is also multiplied by exp(-20 x d), d
-the distance the hub moved on screen since the last draw (in units of the half screen).
+x the course environment's wheel-blur factor (`Env0` +0xEA0, as the shared engine's) x
+57.2958 (`RaceCarParamSponsor::vf14` 0x3D73A0). With blur kind 2 or more it is also multiplied
+by exp(-20 x d), d the distance the hub's centre moved on screen since the last draw
+(normalised device coordinates; 0x4522D8; the -20 is the program's own, not Env0 +0xEA4 as
+GT3's); with kind 0 it is 0.
 
 - **Tire**: texture list 1 instead of 0 when |s| > 5 (one step: still or turning).
-- **Wheel face**: the wheel set's callback gets the still set's number n from the program and
-  binds to slot 2: set n with blur kind 0; set n + 1 instead when |s| > 5 with kind 1 (the
-  prepared turning picture, one level); with kind 2 and above a picture the game makes by
-  smearing set n round the axle by s (program 0x453BB0 🔎 not read). The race passes the kind
-  per view ❓.
+- **Wheel face** (`GT4Model::CarModel::WheelCallback::vf2` 0x453E68): the wheel set's callback
+  gets the still set's number n and binds to slot 2: set n with blur kind 0; set n + 1 when
+  |s| > 5 degrees (0.0873 rad) with kind 1 (the prepared turning picture); with kind 2 and
+  above set n smeared round the axle by |s| (0x453BB0), made again only when the picture or
+  the angle changes: the picture (a square of min(width, 64) texels) is blended at 50 % with
+  itself turned about its centre by |s| / 2, then the result with itself turned by |s| / 4, and
+  so on while the step 2, 4, 8 .. stays below the kind: kind 16 is the mean of 16 copies turned
+  by every sum of a subset of |s| / 2, / 4, / 8, / 16 (GT3's rim blur, by |s| and not turned the
+  other way on the right wheels), alpha included.
+- **The kind per view** (the race's car pass, `RacePS2Base::vf112` 0x340950, through
+  `RaceCarModel::vf22`): in the main view (0x33EAB8 called with no car of its own, -1) the car
+  the camera follows draws kind 16 and the others kind 1; that pass with a car of its own, the
+  dynamic environment map's (vf109) and vf120's draw kind 0, and so do `RaceCarModel::vf23` and
+  vf24.
+
+Ours: `race::CarVisual` (`LodView::view_proj`, `focus`): the face found as the primitives whose
+picture the turning set changes, drawn with the shared engine's rim blur (`DrawItem::wheel_blur`
+2, `race/wheel_fx.h`). A mod rim's (.glb) face is its opaque, alpha-tested or alpha-blended textured primitives that are
+a shape of revolution about the axle with a picture turning with it about the picture's middle (`race::rim_face_picture`),
+the only ones the picture's turned copies show spinning; the rest of it, an atlas-mapped rim's whole, keeps its turning
+rim. Each car keeps its own wheels' places on the screen (`race::HubTrack`: cars of one model, paint and wheels share
+their models); a wheel not seen in the main view the frame before (the first frame, after an on-board view hid the car,
+out of the view, after a split screen or a headset) has no camera term that frame. The camera term is taken over 1/60 s
+(the displayed frames' time). The other views keep kind 1.
 
 ### A car in a race
 

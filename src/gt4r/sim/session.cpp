@@ -990,6 +990,8 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             c.throttle_pedal = c.throttle = gt3r::ee::F(std::clamp(in.throttle, 0.0f, 1.0f));
             if (gt4_rules_) rules::brake_pedal(c, layouts_[i], F(std::clamp(in.brake, 0.0f, 1.0f))); // (0x343D60)
             else rules::brake_pedal(c, prologue_cars_[i].layout, F(std::clamp(in.brake, 0.0f, 1.0f))); // (0x3B2338 = 0x343D60)
+            // Release the player's handbrake on takeover. Only a parked driver holds it (Prologue: 0x3DED98).
+            c.handbrake = c.driver_kind == 8 ? F::raw(0x3F800000) : F();
             c.reverse_req = gt3r::s8(in.reverse ? 1 : 0);
             if (in.shift_lock) c.shift_lockout = in.shift_lock;
             c.shift_req = 0;
@@ -1011,7 +1013,6 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             }
             const F one = gt3r::ee::F::raw(0x3F800000);
             if (prologue_) { // (0x3E8C98)
-                c.handbrake = c.driver_kind == 8 ? one : F(); // (0x3DED98)
                 if (c.p.d.kind == 3) rules::hybrid_clutch_request(c);
                 else if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) c.clutch_req = F();
                 else if (c.clutch == 0) c.clutch_req = 3 * s32(c.p.d.up_rpm) / 4 < s32(c.rpm) ? one : F();
@@ -1043,10 +1044,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             race.course_kind = course_kind_;
             rules::InputHooks hk;
             hk.computer_clutch = computer_clutch;
-            hk.computer_outputs = [&] {
-                computer_outputs();
-                if (c.driver_kind == 8) c.handbrake = F::raw(0x3F800000);
-            };
+            hk.computer_outputs = computer_outputs;
             hk.ground = [&](const F p[3]) {
                 rules::GroundAnswer a;
                 GroundHit h;

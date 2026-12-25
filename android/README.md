@@ -39,8 +39,9 @@ What the app is made of:
 - The shared engine's activity code (`engine/gt3r/android/app/src/main/java`, compiled from the
   submodule as it is): SDL's activity, read access to the chosen disc image kept across launches,
   the save folder through the Storage Access Framework, the user data folder in the Files app
-  (a documents provider), the display's cutout and corners. `GT4Activity` is the app's own
-  activity on top of it. The engine's Java reads its resources through `org.gt3revisited.gt3r.R`,
+  (a documents provider), the display's cutout and corners. The shared `GT3Activity` opens the disc picker
+  and holds its answer until the game reads it, even if Android restarted the game while Files
+  was open. The engine's Java reads its resources through `org.gt3revisited.gt3r.R`,
   so that is the Gradle `namespace`; the app's own identity is its application id,
   `org.gt4revisited.gt4r`, its name "GT4 Revisited" and its icon (`packaging/make_icon.py`). A
   debug build is a second app beside it: `org.gt4revisited.gt4r.debug`, "GT4R Debug" in the
@@ -100,6 +101,13 @@ adb shell am start -n org.gt4revisited.gt4r.debug/org.gt4revisited.gt4r.GT4Activ
 A fresh install has no `files/` folder: make it first, as above. `adb logcat -s SDL GT4R` shows
 the log (the same lines as `gt4r.log`); `adb exec-out screencap -p > shot.png` takes a picture.
 Remove `files/args.txt` afterwards.
+
+To check disc selection, open the picker, cancel, then open it again and choose an image.
+Check that the game opens it and remembers it on the next launch. To check a restart during
+selection, leave Files in front and run `adb shell am kill org.gt4revisited.gt4r.debug`.
+Check that `adb shell pidof org.gt4revisited.gt4r.debug` shows no process, then choose an image
+in Files. The new game's log should show `Disc picker returned an image` once. A file containing
+only text with an `.iso` extension should show a disc error and let you choose again.
 
 ## Release signing
 

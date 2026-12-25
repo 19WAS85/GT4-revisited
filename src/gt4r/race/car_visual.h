@@ -11,6 +11,7 @@
 #include "formats/model/gltf.h"
 #include "formats/model/wheel_model.h"
 #include "gt4r/race/car_light.h"
+#include "gt4r/race/car_pose.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/race/exhaust_flames.h"
@@ -240,6 +241,19 @@ public:
         float limit = 220;    // the size above which the body is at level 0 (the course's Env0 +0x54, half of it for the followed car)
         int forced = -1;      // the level the program gives every car in this view (2: the mirror, a wet road's reflection), or -1
         bool nearest = false; // ours: level 0 at any size
+        // The race's main view (GT4's car pass with the wheel blur on, 0x340950; null in the others): its projection x view,
+        // for the wheels' movement on screen. The camera's car (`focus`) smears each wheel's still face round the axle by
+        // the wheel's turn (blur kind 16), the others show the turning faces (kind 1). Docs/formats/model.md "The
+        // turning-wheel pictures".
+        const render::Mat4* view_proj = nullptr;
+        bool focus = false;
+        // With view_proj: where this car's wheels were on that screen (one record per car, not per CarVisual: cars of one
+        // model share it) and the main view's frame number (HubTrack, hub_moved). Null: no camera term.
+        HubTrack* hubs = nullptr;
+        int frame = 0;
+        // The game draws 60 frames a second: the movement on screen over a frame is taken as over 1/60 s, this x it
+        // ((1/60) / the displayed frames' time).
+        float moved_scale = 1;
     };
     // The body's level of detail for a state seen from `eye`: the program's rule with a view, else by
     // the distance alone (30 m); a level that does not draw the body shows the nearest that does (the 1886 Benz's).
@@ -354,6 +368,8 @@ public:
     void set_lamp_type_factor(float factor);
     // The brake discs' glow on this course: heat^2 x this (Env0 +0x4C over the picture's scale +0x38).
     void set_brake_glow_gain(float gain) { glow_gain_ = gain; }
+    // The course's wheel blur factor (Env0 +0xEA0): the wheels' turn per step is weighed by it (RaceCarParamSponsor::vf14).
+    void set_wheel_blur_time(float b) { wheel_blur_time_ = b; }
     // A wheel's glow strength for its brake heat, as the race's sponsor gives it (0x3D75F0).
     float brake_glow(float heat) const { return heat * heat * glow_gain_; }
     // A car whose driver moves (an open racer): its models and its seats' cockpits, for a figure of each
@@ -399,6 +415,15 @@ private:
     std::vector<std::unique_ptr<render::GpuModel>> link_parts_;
     float glow_gain_ = 0;
     std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> wheels_; // [wheel][turning]: tire and wheel
+    // The smeared wheels (LodView::focus): per wheel the tire [turning] with the still wheel's other parts, and the still
+    // wheel's face alone (the primitives whose picture the turning set changes), drawn as the mean of 16 copies of its
+    // picture turned about its centre (DrawItem::wheel_blur 2, from the mip level for a 64-texel square per level).
+    std::array<std::array<std::unique_ptr<render::GpuModel>, 2>, 4> wheels_unfaced_;
+    std::array<std::unique_ptr<render::GpuModel>, 4> faces_;
+    std::array<std::array<float, 2>, 4> face_blur_lod_{}; // [wheel][level < kWheelLevels]
+    float wheel_blur_time_ = 0.8f; // Env0 +0xEA0
+    // The wheel's turn this step as the game weighs it (radians; RaceCarParamSponsor::vf14 x Env0 +0xEA0).
+    float wheel_turn(const WheelState& w, float step) const { return w.spin_rate * step * wheel_blur_time_; }
     // Showroom wheels (Options::showroom_car): the nearest level's tire and wheel per wheel, and the masks of their spin
     // blur's filter (render::DrawItem::spin_mask_shape) for the face on the -x side [0] and the +x side [1].
     std::array<std::unique_ptr<render::GpuModel>, 4> showroom_wheels_;
@@ -494,5 +519,9 @@ private:
 // The ground under each wheel (course space): the road under the tire's lowest point (the highest surface at or below the
 // wheel's center), or that point where no road lies under it or `road` is null. `tire_radius`: front, rear.
 void wheel_ground(const CarState& s, const float (&tire_radius)[2], const course::Runway* road, render::Vec3 (&out)[4]);
+
+// Whether primitive `p` of a fitted (.glb) rim's `mesh` (the wheel's frame, the axle along +x) is a face the camera's car
+// smears round the axle: a shape of revolution whose picture, turned about its middle, is the rim turned (car_visual.cpp).
+bool rim_face_picture(const gt3r::scene::Mesh& mesh, const gt3r::scene::Primitive& p);
 
 } // namespace gt4r::race
