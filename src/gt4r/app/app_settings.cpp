@@ -565,6 +565,7 @@ void App::set_mod_enabled(const std::string& id, bool on) {
     config_.set(vfs_->mods_section(), id, on ? "on" : "off");
     save_config();
     vfs_->set_mod_enabled(id, on);
+    if (on) pcsx2_relister_.start(*vfs_); // Refresh a newly enabled pack loaded from its saved listing.
     apply_mod_shaders();
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)

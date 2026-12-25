@@ -444,10 +444,10 @@ only top-level folder. A ZIP of PCSX2's own `textures` folder works too: each `t
 `replacements/` becomes a mod named after the serial, as does a `<serial>/` holding `replacements/` inside the ZIP's
 only top-level folder. Only `replacements/` is unpacked; PCSX2's `dumps/` is left out. A pack's `replacements/` folder placed in a
 mod's folder (`mods/<name>/replacements/`) works too. Both PCSX2's current picture names and its older ones are
-recognized. The game lists the pack's pictures when it reads the mods folder (at start, on adding a pack, and on coming
-back to the game with the Mods page open) and reads each picture the first time its texture loads. A registered folder is
-listed in full once; its mod's folder then keeps the list, which later starts and the Mods page use straight away while
-the folder is listed again in the background, and pictures added to or removed from it are used once that is done. Besides the cars' and
+recognized. At startup the game lists pictures only for mods enabled for this disc. It lists a disabled mod's pictures
+when you enable it or open the Mods page to see the counts. The first visit can take longer with large packs.
+The game reads each picture the first time its texture loads. A registered folder's mod keeps a list of its pictures.
+When the pack is enabled, the game can use that list immediately while checking the folder for changes in the background. Besides the cars' and
 courses' textures, a pack's pictures replace the menus' pictures, the fonts' letters, the race display (its pictures,
 its text and the course map), the race's pause, pit, result and race monitor menus, and the pictures before the menus
 and on the loading page; these keep the disc picture's place and size on screen. Where two mods replace the same texture the upper one
