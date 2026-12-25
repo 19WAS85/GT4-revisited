@@ -16,6 +16,7 @@
 #include "gt4r/sim/ai/grid.h"
 #include "gt4r/sim/ai/entrant.h"
 #include "gt4r/sim/program.h"
+#include "gt4r/settings/gt_mode.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -87,6 +88,37 @@ std::optional<menu::RaceRequest> enter_sunday_cup(Flow& f, int course = 0) {
 }
 
 } // namespace
+
+// Settings > GT Mode's lap multiplier on the event page before the race: the "No. of laps" line shows the event's laps
+// times the choice (the Sunday Cup's 2 laps at 2x: 4 laps).
+TEST(disc_gt_mode_event_page_laps_multiplier) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-gt-mode-laps-page").string();
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    Flow f(*disc, "US", dir, true, {}, {}, {}, [](const std::string& race, int laps) {
+        settings::GtMode g;
+        g.laps_multiplier = settings::LapsMultiplier::Two;
+        return settings::gt_mode_laps(g, true, race, laps);
+    });
+    CHECK(f.gt_mode_with_a_car());
+    f.map_focus("BeginnerHall");
+    f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept});
+    std::printf("  event page: %s (%s)\n", f.page().c_str(), f.focus().c_str());
+    CHECK(f.page() == "EventCourseRoot");
+    std::string shown;
+    std::function<void(const std::shared_ptr<menu::LiveWidget>&)> walk = [&](const std::shared_ptr<menu::LiveWidget>& w) {
+        if (!w) return;
+        const std::string text = w->data.text("text");
+        if (text.find("laps") != std::string::npos) shown += text + " | ";
+        for (const auto& c : w->children) walk(c);
+    };
+    if (f.rt->current_page()) walk(f.rt->current_page()->self());
+    std::printf("  event page laps: %s\n", shown.c_str());
+    CHECK(shown.find("No. of laps: 4 laps") != std::string::npos);
+    CHECK(f.clean());
+}
 
 // A new game, a used car, the Sunday Cup's first race won: the prize counted into the credits on
 // the prize page, the race's record, a day gone by; back on the map the game saves itself; the

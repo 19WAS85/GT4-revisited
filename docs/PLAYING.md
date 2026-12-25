@@ -265,7 +265,8 @@ shows which renderer the app chose.
   keep their field. Starting Grid sets your place on every GT Mode event race's grid (single events and
   championships), the opponents keeping their order.
   The lap multiplier runs every GT Mode event race's laps times the choice, each championship round
-  included; endurance events and races with a time limit keep theirs. Wear and fuel choices work as in
+  included, and the event page's "No. of laps" shows that count; endurance events and races with a
+  time limit keep theirs. Wear and fuel choices work as in
   Quick Race: `Default` keeps the event's own rule or a mod event's scale; a numeric choice forces wear
   or fuel use on (not on dirt, snow or courses without pits) and scales its rate, overriding a mod
   event's scale. Changes apply from the next race and are saved in `config.ini` `[gtmode]`. Quick

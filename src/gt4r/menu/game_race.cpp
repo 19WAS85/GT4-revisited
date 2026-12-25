@@ -112,7 +112,11 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
         race->method("getLimitedWeight", byte(0x94, 10));
         race->method("getLimitedLength", byte(0x95, 100));
         race->method("getNeedCountryID", byte(0x96, 1));
-        race->method("getNumberOfLaps", byte(0x43, 1));
+        race->method("getNumberOfLaps", [np, found, row](Vm&, const Value&, Args) {
+            const int laps = r8(row(), 0x43);
+            if (np->rt.project_name() == "gtmode" && np->config.gt_mode_laps) return number(np->config.gt_mode_laps(found, laps));
+            return number(laps);
+        });
         race->method("getLimitTime", [row](Vm&, const Value&, Args) { return number(r16(row(), 0x18)); });
         // getNeedCountry(): the countries by name (0x692860).
         race->method("getNeedCountry", [row](Vm&, const Value&, Args) {

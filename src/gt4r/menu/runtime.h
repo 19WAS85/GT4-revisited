@@ -14,6 +14,7 @@
 #include "gt4r/save/codec.h"
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -161,6 +162,9 @@ struct RuntimeConfig {
     std::string new_card;        // the folder of a new game to make instead of the current one's (save/save_library.h)
     std::string gt3r_dir;        // GT3 Revisited's data folder, where the Status page's transfer looks for its saves ("": none; earlier_saves.h)
     bool choose_earlier_save = false; // the app offers the transfer's choice of a save (earlier_saves.h); else the first found is taken
+    // Settings > GT Mode's lap multiplier for a GT Mode event page's lap count: the race label and its event's own laps
+    // in, the laps shown out. Empty: the event's own laps.
+    std::function<int(const std::string& race, int laps)> gt_mode_laps;
 };
 
 class Runtime {

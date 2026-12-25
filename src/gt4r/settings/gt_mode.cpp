@@ -76,7 +76,8 @@ FuelUsageSetting gt_mode_fuel_usage(const GtMode& settings, bool gt_mode_race, F
 }
 
 int gt_mode_laps(const GtMode& settings, bool gt_mode_race, std::string_view race_code, int event_laps) {
-    if (!gt_mode_race || event_laps <= 0 || settings.laps_multiplier == LapsMultiplier::Default) return event_laps;
+    if (event_laps <= 0) return event_laps;
+    if (!gt_mode_race || settings.laps_multiplier == LapsMultiplier::Default) return event_laps;
     if (race_code.rfind("en_", 0) == 0) return event_laps; // (the Endurance hall's races, disc or mod)
     return event_laps * laps_multiplier_value(settings.laps_multiplier);
 }

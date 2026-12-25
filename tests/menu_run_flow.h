@@ -48,12 +48,13 @@ struct Flow {
     // `region`: another region's lists than the disc's own (empty: the disc's). `files`: what the menus read (a file layer with
     // mods); empty: the disc's files.
     explicit Flow(Disc& d, const std::string& language = "US", const std::string& data_dir = {}, bool console_card = true, const std::string& new_card = {},
-                  const std::string& region = {}, menu::FileReader files = {})
+                  const std::string& region = {}, menu::FileReader files = {}, std::function<int(const std::string&, int)> gt_mode_laps = {})
         : disc(d) {
         menu::Runtime::Config config;
         config.language = language;
         config.data_dir = data_dir;
         config.console_card = console_card, config.new_card = new_card;
+        config.gt_mode_laps = std::move(gt_mode_laps);
         config.list = [&d](const std::string& folder) {
             std::vector<std::string> out;
             for (const gt3r::Volume::Entry& e : d.volume().entries()) {

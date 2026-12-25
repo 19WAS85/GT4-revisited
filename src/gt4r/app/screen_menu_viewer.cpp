@@ -17,6 +17,7 @@
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
+#include "gt4r/settings/gt_mode.h"
 #include "gt4r/menu/app_button.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/keyboard_typing.h"
@@ -339,6 +340,9 @@ private:
             Disc* disc = app.disc();
             if (disc) config.program_image = [disc] { return disc->program_image(); };
             if (disc) config.region = disc->info().region, config.product = disc->info().product; // (Prologue: "jp", its units, PS and kgfm)
+            config.gt_mode_laps = [&app](const std::string& race, int laps) {
+                return settings::gt_mode_laps(settings::GtMode::load(app.config()), true, race, laps);
+            };
             config.data_dir = app.games_dir();
             config.console_card = !card_.empty(); // (GT4R_MENU card=: the original's card pages)
             config.new_card = new_card_;
