@@ -341,7 +341,8 @@ the one higher in the list wins. *Move up* and *Move down* change its `priority`
 
 Each mod has a `mods/<name>/mod.ini` file with a `[mod]` section for `name`, `version`, `author`,
 `description`, `priority` and `discs`. Put new or replacement files under `files/` using the same paths
-as on the disc. Put texture replacements under `textures/` as PNG files up to 4096 pixels per side.
+as on the disc. Put texture replacements under `textures/` as PNG files. Each picture can be up to
+8192 pixels on either side and contain up to 16,777,216 pixels in total. Both 8192 × 2048 and 4096 × 4096 fit.
 *Export textures* saves car, course and character textures with the filenames the game expects.
 Use `gt4tool textures <disc> <folder> car/lod/fdeu0006` to export a smaller selection.
 Changes apply the next time the game loads a texture. Packs can replace
@@ -452,8 +453,9 @@ courses' textures, a pack's pictures replace the menus' pictures, the fonts' let
 its text and the course map), the race's pause, pit, result and race monitor menus, and the pictures before the menus
 and on the loading page; these keep the disc picture's place and size on screen. Where two mods replace the same texture the upper one
 wins, whichever kind of picture each has; within one mod, a picture named the game's way wins over a PCSX2 one, and a
-PCSX2 picture that does not fit its texture gives way to the next one down. A menu, race display or font picture
-larger than 4096 pixels a side is shown scaled down to that size.
+PCSX2 picture that does not fit its texture gives way to the next one down. The same size limits apply to PCSX2
+pictures. If a picture replaces part of a texture, the whole texture at that scale must also fit for 3D use.
+Menu, race display and font pictures larger than 4096 pixels on either side are scaled down for display.
 
 `gt4tool pcsx2-pack` also turns a PCSX2 pack into a mod of pictures named the game's way. Give it the pack's folder in PCSX2's `textures` folder (named after the disc's serial, `SCUS-97328`), or that
 `textures` folder itself. Only the pack's `replacements/` is needed: PCSX2 names a picture after the console's video
