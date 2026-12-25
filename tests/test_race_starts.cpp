@@ -399,6 +399,31 @@ TEST(race_standing_start_adaptive_grid_disc) {
     CHECK(ran);
 }
 
+// The online public test and Spec II wrap a start place past the road's count onto its first places (0x210380); a larger
+// field extends behind the grid instead, every car on the road and no two in the same spot.
+TEST(race_standing_start_extension_online_test_disc) {
+    test::each_online_test_disc([](Disc* disc) {
+        const std::vector<std::string> names(11, "ka_01");
+        sim::Session::Options no_hold;
+        no_hold.hold_steps = 0;
+        const std::unique_ptr<sim::Session> s = sim::Session::open(*disc, "grandvalley_east", names, &no_hold);
+        CHECK(s && s->cars().size() == names.size());
+        if (!s || s->cars().size() != names.size()) return;
+        for (size_t i = 0; i < s->cars().size(); ++i) {
+            const course::Vec3 p = s->cars()[i].position;
+            for (size_t j = 0; j < i; ++j) {
+                const course::Vec3 q = s->cars()[j].position;
+                CHECK(std::hypot(p.x - q.x, p.z - q.z) > 2.0f);
+            }
+            if (i >= 6) {
+                sim::GroundHit h;
+                CHECK(s->ground().cast_down({p.x, p.y + 3.0f, p.z}, h));
+                CHECK(std::fabs(h.point.y - p.y) < 0.25f);
+            }
+        }
+    });
+}
+
 TEST(race_rolling_start_many_cars_disc) {
     Disc* disc = nullptr;
     for (Disc* d : test::reference_discs())
