@@ -53,6 +53,16 @@ TEST(scale_wear_thresholds_keeps_losses_and_pit_limit) {
     CHECK(untouched.tread_max.host() == 80000.0f);
 }
 
+TEST(tire_wear_resolution_precedence) {
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::Default) == TireWearSetting::Default);
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::OneHalf) == TireWearSetting::OneHalf);
+    CHECK(resolve_tire_wear(TireWearSetting::Four, TireWearSetting::Two) == TireWearSetting::Four);
+    CHECK(resolve_tire_wear(TireWearSetting::One, TireWearSetting::Four) == TireWearSetting::One);
+    // A later race resolves from the original choice again, not the previous race's mod scale.
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::Two) == TireWearSetting::Two);
+    CHECK(resolve_tire_wear(TireWearSetting::Default, TireWearSetting::OneHalf) == TireWearSetting::OneHalf);
+}
+
 TEST(wear_curve_validity_and_force) {
     std::vector<u8> row(0x92, 0);
     CHECK(!race::has_wear_curve(row));

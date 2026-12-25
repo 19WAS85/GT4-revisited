@@ -26,5 +26,8 @@ std::optional<TireWearSetting> tire_wear_setting_from_key(std::string_view text)
 bool tire_wear_forced(TireWearSetting s);
 // The wear-rate factor: 1 for Default and One, 1.5, 2, 4 for the others.
 float tire_wear_multiplier(TireWearSetting s);
+// Resolves a race's setting: an explicit Quick Race choice other than Default wins; otherwise the mod event race's own
+// scale applies; otherwise Default.
+TireWearSetting resolve_tire_wear(TireWearSetting requested, TireWearSetting mod_scale);
 
 } // namespace gt4r

@@ -35,4 +35,9 @@ bool tire_wear_forced(TireWearSetting s) { return s != TireWearSetting::Default;
 
 float tire_wear_multiplier(TireWearSetting s) { return kMultipliers[size_t(s)]; }
 
+TireWearSetting resolve_tire_wear(TireWearSetting requested, TireWearSetting mod_scale) {
+    if (tire_wear_forced(requested)) return requested;
+    return tire_wear_forced(mod_scale) ? mod_scale : TireWearSetting::Default;
+}
+
 } // namespace gt4r
