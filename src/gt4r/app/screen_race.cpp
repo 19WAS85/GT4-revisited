@@ -36,6 +36,7 @@
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/app/world_record.h"
 #include "gt4r/menu/no_card.h"
+#include "gt4r/race/fuel_usage.h"
 #include "gt4r/race/tire_wear.h"
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
@@ -236,6 +237,7 @@ struct Setup {
     bool photo_pause = false; // `photo=1`: Select in its replay opens the photo pause (as the Replay Theater's and the photo drive's)
     std::string race;     // `race=<label>`: the event (the car database's RACE row) the sequence runs
     TireWearSetting tire_wear = TireWearSetting::Default; // Quick Race's choice, else a mod event's scale (tire_wear.h)
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // Quick Race's choice, else a mod event's scale (fuel_usage.h)
     sim::ai::Pace pace;   // the computer drivers' (the event's)
     std::vector<u8> event_row; // the event's RACE row (its tire wear's curve); empty: none
     int limit_seconds = 0;     // `limit=<seconds>`: the race's time limit in place of its row's (checks of the time limit's finish)
@@ -926,6 +928,17 @@ TireWearSetting race_tire_wear(App& app, const Setup& setup, const std::string& 
     return resolve_tire_wear(setup.tire_wear, mod_scale);
 }
 
+// The current race's fuel usage: a Quick Race choice other than Default wins; otherwise the mod event race's own scale
+// applies. A saved replay keeps the setting its record carries.
+FuelUsageSetting race_fuel_usage(App& app, const Setup& setup, const std::string& race_code) {
+    if (setup.world_record) return setup.world_record->setup.fuel_usage;
+    FuelUsageSetting mod_scale = FuelUsageSetting::Default;
+    if (!setup.online && !race_code.empty() && app.db())
+        if (const db::ModRaceRules* r = app.db()->mod_events().rules(race_code); r && fuel_usage_forced(r->fuel_usage))
+            mod_scale = r->fuel_usage;
+    return resolve_fuel_usage(setup.fuel_usage, mod_scale);
+}
+
 // The race itself: the world (race_world.h), its flow (race_flow.h) and the cameras.
 class Race {
 public:
@@ -946,6 +959,7 @@ public:
         ws.bspec_info = setup.bspec_info;
         ws.event_row = setup.event_row;
         ws.tire_wear = setup.tire_wear;
+        ws.fuel_usage = setup.fuel_usage;
         // The race's conductor: a run alone (its virtual 6 answers 1: the time trial and free run, the license tests but the
         // three trainings, the machine test), and whose class grips the event's row gives.
         const int license_test = setup.race.size() >= 4 ? std::atoi(setup.race.c_str() + setup.race.size() - 4) : 0;
@@ -1125,12 +1139,13 @@ public:
     const WorldSetup& world_setup() const { return world_->setup(); }
     int laps() const { return setup_.laps; }
     // Keep the previous run's rules for its replay until the player starts another run.
-    void set_run_options(int laps, const Setup& next, TireWearSetting tire_wear) {
+    void set_run_options(int laps, const Setup& next, TireWearSetting tire_wear, FuelUsageSetting fuel_usage) {
         setup_.laps = laps;
         setup_.penalty_option = next.penalty_option, setup_.tire_damage = next.tire_damage;
         setup_.event_row = next.event_row;
         setup_.tire_wear = tire_wear;
-        stale_ = world_->set_run_options(laps, next.event_row, next.options, tire_wear) || stale_;
+        setup_.fuel_usage = fuel_usage;
+        stale_ = world_->set_run_options(laps, next.event_row, next.options, tire_wear, fuel_usage) || stale_;
     }
     // What the player chose for his car (the next run's).
     void set_player(const RaceWorld::PlayerChoice& c) {
@@ -5333,6 +5348,7 @@ public:
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
             setup_.tire_wear = chosen->tire_wear;
+            setup_.fuel_usage = chosen->fuel_usage;
             if (chosen->online) {
                 const Setup env = setup_from_env(); // (a scripted run: `drive`, `view`, `skip`, `hud`, `pit`)
                 setup_.auto_drive = setup_.auto_drive || env.auto_drive, setup_.view = env.view, setup_.hud = env.hud, setup_.pit = env.pit;
@@ -5794,8 +5810,10 @@ public:
         // The record's rules survive a retry or restart: the next run resolves from the record's event row, and a Quick
         // Race keeps its choice (a GT Mode sequence resolves each race's mod scale again).
         if (v.is_quick_race) setup_.tire_wear = race_->world().setup().tire_wear;
+        if (v.is_quick_race) setup_.fuel_usage = race_->world().setup().fuel_usage;
         setup_.event_row = race_->world().setup().event_row;
         run_tire_wear_ = race_->world().setup().tire_wear;
+        run_fuel_usage_ = race_->world().setup().fuel_usage;
         // The restored run was built without a start of its own (the snapshot holds where it is): the next run on this screen
         // builds the race again (rebuild_resumed). The player's settings stay the player's; without the menus, Exit leaves.
         resumed_ = true;
@@ -8187,7 +8205,7 @@ private:
             race_->set_last_race(series.race_count > 0 && series.races_run + 1 >= series.race_count);
         }
         if (setup_.spec_ii && menus_) setup_.spec_ii->laps = menus_->game().spec_ii.laps;
-        race_->set_run_options(run_laps(), setup_, run_tire_wear_);
+        race_->set_run_options(run_laps(), setup_, run_tire_wear_, run_fuel_usage_);
         race_->set_player(player_choice());
         if (menus_) {
             race_->set_ghost_option(settings_.ghost);
@@ -9391,6 +9409,7 @@ private:
             load_test(app, setup_, menus_ && !setup_.demo_run && !setup_.world_record ? menus_->game().race.race : setup_.race);
             const std::string wear_code = menus_ && sequence_ == "championship" ? championship_race() : setup_.race;
             run_tire_wear_ = race_tire_wear(app, setup_, wear_code);
+            run_fuel_usage_ = race_fuel_usage(app, setup_, wear_code);
             if (setup_.penalty_given && !setup_.event_row.empty()) race::arcade_rules(setup_.event_row, setup_.penalty_option, setup_.tire_damage);
             // An endurance race of a time limit (RACE +0x18 minutes, its laps +0x43 0): no number of laps, the time ends it.
             if (!setup_.online && race::row_time_limit_ms(setup_.event_row) > 0 && setup_.event_row.size() > 0x43 && setup_.event_row[0x43] == 0) setup_.laps = 0;
@@ -9402,6 +9421,7 @@ private:
             {
                 Setup run = setup_;
                 run.tire_wear = run_tire_wear_;
+                run.fuel_usage = run_fuel_usage_;
                 run.laps = run_laps();
                 race_ = std::make_unique<Race>(app, run, cars_);
             }
@@ -9640,6 +9660,7 @@ private:
     int exit_dialog_ = 0, exit_sel_ = 0; // 0 hidden, 1 "Exit race?", 2 "Replace your suspended race?"
     bool exit_confirmed_ = false, writing_suspend_ = false, leaving_ = false, career_linked_ = false;
     TireWearSetting run_tire_wear_ = TireWearSetting::Default; // the current race's resolved tire wear (Race::set_run_options)
+    FuelUsageSetting run_fuel_usage_ = FuelUsageSetting::Default; // the current race's resolved fuel usage (Race::set_run_options)
     bool resumed_ = false; // a resumed race's world, built without a start of its own (rebuild_resumed)
     race::suspend::BackgroundSuspendEpisode bg_episode_;
     std::string suspend_error_;

@@ -161,30 +161,48 @@ int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship
     return r.cars < 0 ? std::min(room, gt3r::data::ModEventDef::kDefaultOpponents) : std::clamp(r.cars, 0, room);
 }
 
-std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings) {
-    std::vector<TireWearSetting> out(races, TireWearSetting::Default);
+namespace {
+
+template <class Setting, size_t N>
+std::vector<Setting> parse_scales(std::string_view text, size_t races, const char* key, const Setting (&choices)[N],
+                                  std::optional<Setting> (*from_key)(std::string_view), std::vector<std::string>* warnings) {
+    std::vector<Setting> out(races, choices[0]);
     const gt3r::IniDocument ini = gt3r::IniDocument::parse(text);
     for (size_t k = 0; k < races; ++k) {
         const std::string sec = "race" + std::to_string(k + 1);
-        const std::optional<std::string> raw = ini.get(sec, "tire_wear_scale");
+        const std::optional<std::string> raw = ini.get(sec, key);
         if (!raw) continue;
         const std::string value = std::string(gt3r::trim(*raw));
         if (value.empty()) continue;
-        const std::optional<TireWearSetting> setting = tire_wear_setting_from_key(value);
-        if (setting) {
-            out[k] = *setting;
-        } else if (warnings) {
-            warnings->push_back("[" + sec + "] tire_wear_scale: default, 1x, 1.5x, 2x or 4x, not '" + value + "'");
-        }
+        const std::optional<Setting> setting = from_key(value);
+        if (setting) out[k] = *setting;
+        else if (warnings) warnings->push_back("[" + sec + "] " + key + ": default, 1x, 1.5x, 2x or 4x, not '" + value + "'");
     }
     return out;
 }
 
-std::string format_mod_event_with_wear(const gt3r::data::ModEventDef& def, const std::vector<TireWearSetting>& tire_wear) {
+template <class Setting, size_t N>
+void put_scales(gt3r::IniDocument& ini, size_t races, const char* key, const Setting (&choices)[N],
+                const std::vector<Setting>& scales, const char* (*key_of)(Setting)) {
+    for (size_t k = 0; k < races && k < scales.size(); ++k)
+        if (scales[k] != choices[0]) ini.set("race" + std::to_string(k + 1), key, key_of(scales[k]));
+}
+
+} // namespace
+
+std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings) {
+    return parse_scales(text, races, "tire_wear_scale", kTireWearChoices, tire_wear_setting_from_key, warnings);
+}
+
+std::vector<FuelUsageSetting> parse_fuel_usage_scales(std::string_view text, size_t races, std::vector<std::string>* warnings) {
+    return parse_scales(text, races, "fuel_usage_scale", kFuelUsageChoices, fuel_usage_setting_from_key, warnings);
+}
+
+std::string format_mod_event_with_scales(const gt3r::data::ModEventDef& def, const std::vector<TireWearSetting>& tire_wear,
+                                         const std::vector<FuelUsageSetting>& fuel_usage) {
     gt3r::IniDocument ini = gt3r::IniDocument::parse(gt3r::data::format_mod_event(def));
-    for (size_t k = 0; k < def.races.size() && k < tire_wear.size(); ++k)
-        if (tire_wear[k] != TireWearSetting::Default)
-            ini.set("race" + std::to_string(k + 1), "tire_wear_scale", tire_wear_key(tire_wear[k]));
+    put_scales(ini, def.races.size(), "tire_wear_scale", kTireWearChoices, tire_wear, tire_wear_key);
+    put_scales(ini, def.races.size(), "fuel_usage_scale", kFuelUsageChoices, fuel_usage, fuel_usage_key);
     return ini.serialize();
 }
 
@@ -306,6 +324,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             continue;
         }
         const std::vector<TireWearSetting> scales = parse_tire_wear_scales(raw, def->races.size(), &st.warnings);
+        const std::vector<FuelUsageSetting> fuel_scales = parse_fuel_usage_scales(raw, def->races.size(), &st.warnings);
         if (mod_event_hall(def->league) == ModEventHall::Dealer) {
             const std::string key = dealer_key(def->league);
             if (key.empty() || key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {
@@ -538,24 +557,26 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             continue;
         }
         auto add = [&](const std::string& code, const Bytes& row, const Bytes& pool, const gt3r::data::ModEventRace& r,
-                       TireWearSetting wear) {
+                       TireWearSetting wear, FuelUsageSetting fuel) {
             const u32 race_id = free_id(mod_row_id(code, "RACE", 0), taken, race_table);
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.empty()) out.pools_[race_id] = pool;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, wear};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, wear, fuel};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);
         const size_t prefix = s.championship ? count : 0;
         if (s.championship) {
             std::snprintf(code, sizeof code, "%s_%02zu00", s.series.c_str(), count);
-            add(code, built.front(), pools.front(), def->races.front(), scales.empty() ? TireWearSetting::Default : scales.front());
+            add(code, built.front(), pools.front(), def->races.front(), scales.empty() ? TireWearSetting::Default : scales.front(),
+                fuel_scales.empty() ? FuelUsageSetting::Default : fuel_scales.front());
             s.item = code;
         }
         for (size_t k = 0; k < count; ++k) {
             std::snprintf(code, sizeof code, "%s_%02zu%02zu", s.series.c_str(), prefix, k + 1);
-            add(code, built[k], pools[k], def->races[k], k < scales.size() ? scales[k] : TireWearSetting::Default);
+            add(code, built[k], pools[k], def->races[k], k < scales.size() ? scales[k] : TireWearSetting::Default,
+                k < fuel_scales.size() ? fuel_scales[k] : FuelUsageSetting::Default);
             s.races.push_back(code);
         }
         if (!s.championship) {
@@ -745,7 +766,8 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
 }
 
 Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
-                    const std::optional<Bytes>& icon, const std::vector<TireWearSetting>& tire_wear) {
+                    const std::optional<Bytes>& icon, const std::vector<TireWearSetting>& tire_wear,
+                    const std::vector<FuelUsageSetting>& fuel_usage) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
     def.id = id;
@@ -756,7 +778,7 @@ Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const st
     std::string mod = "[mod]\nname = " + (def.title.empty() ? id : def.title) + "\n";
     if (!def.description.empty()) mod += "description = " + def.description + "\n";
     files.emplace_back(id + "/mod.ini", text(mod));
-    files.emplace_back(id + "/events/" + id + ".ini", text(format_mod_event_with_wear(def, tire_wear)));
+    files.emplace_back(id + "/events/" + id + ".ini", text(format_mod_event_with_scales(def, tire_wear, fuel_usage)));
     return gt3r::write_zip(files);
 }
 
@@ -775,7 +797,8 @@ std::vector<ModEventFile> read_mod_event_folder_files(const std::string& dir, st
         std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(raw, name.substr(0, name.size() - 4), &error);
         if (def) {
             std::vector<TireWearSetting> wear = parse_tire_wear_scales(raw, def->races.size());
-            out.push_back(ModEventFile{std::move(*def), std::move(wear)});
+            std::vector<FuelUsageSetting> fuel = parse_fuel_usage_scales(raw, def->races.size());
+            out.push_back(ModEventFile{std::move(*def), std::move(wear), std::move(fuel)});
         } else if (failed) {
             failed->push_back(name + ": " + error);
         }

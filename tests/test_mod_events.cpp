@@ -773,7 +773,7 @@ TEST(mod_event_tire_wear_scale_roundtrip) {
     r.course = "tsukuba", r.laps = 1;
     d.races = {r, r, r};
     const std::vector<TireWearSetting> wear{TireWearSetting::Two, TireWearSetting::Default, TireWearSetting::OneHalf};
-    const std::string text = db::format_mod_event_with_wear(d, wear);
+    const std::string text = db::format_mod_event_with_scales(d, wear);
     CHECK(db::parse_tire_wear_scales(text, 3) == wear);
     CHECK(gt3r::data::parse_mod_event(text, "scale", nullptr, nullptr).has_value()); // engine ignores the GT4-only key
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_tire_wear_zip";
@@ -798,23 +798,55 @@ TEST(mod_event_tire_wear_scale_roundtrip) {
     CHECK(!warnings.empty());
 }
 
+TEST(mod_event_fuel_usage_scale_roundtrip) {
+    gt3r::data::ModEventDef d;
+    d.title = "Fuel Cup", d.league = "r/beginner/beginner";
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1;
+    d.races = {r, r, r};
+    const std::vector<FuelUsageSetting> fuel{FuelUsageSetting::Four, FuelUsageSetting::Default, FuelUsageSetting::OneHalf};
+    const std::string text = db::format_mod_event_with_scales(d, {}, fuel);
+    CHECK(db::parse_fuel_usage_scales(text, 3) == fuel);
+    CHECK(gt3r::data::parse_mod_event(text, "fuel", nullptr, nullptr).has_value());
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_fuel_usage_zip";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "mods");
+    const Bytes zip = db::mod_event_zip(d, "fuel_cup", std::nullopt, std::nullopt, {}, fuel);
+    CHECK(gt3r::write_host_file((dir / "fuel_cup.zip").string(), zip));
+    std::string err;
+    const std::unique_ptr<gt3r::ZipArchive> z = gt3r::ZipArchive::open((dir / "fuel_cup.zip").string(), &err);
+    CHECK(z != nullptr);
+    if (z) {
+        const std::optional<gt3r::ModArchivePlan> plan = gt3r::plan_mod_install(*z, "fuel_cup.zip", (dir / "mods").string(), &err);
+        CHECK(plan && gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
+    }
+    const std::vector<db::ModEventFile> back = db::read_mod_event_folder_files((dir / "mods" / "fuel_cup").string());
+    CHECK(back.size() == 1 && back[0].fuel_usage == fuel);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::vector<std::string> warnings;
+    const std::string bad = "[event]\ntitle = Bad\n[race1]\ncourse = tsukuba\nlaps = 1\nfuel_usage_scale = 3x\n";
+    CHECK(db::parse_fuel_usage_scales(bad, 1, &warnings) == std::vector<FuelUsageSetting>{FuelUsageSetting::Default});
+    CHECK(!warnings.empty() && warnings[0].find("fuel_usage_scale") != std::string::npos);
+}
+
 TEST(disc_mod_event_tire_wear_scale_and_legacy) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     ModEventFlow m(*disc, "wearscale",
         "[event]\ntitle = Wear Scale\nleague = r/beginner/beginner\nprizes = 1000\n"
         "[field]\nopponents = civic_sir2_92\n"
-        "[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 2x\n"
+        "[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 2x\nfuel_usage_scale = 4x\n"
         "[race2]\ncourse = tsukuba\nlaps = 1\ntire_wear = on\n"
         "[race3]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\n"
-        "[race4]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\ntire_wear_scale = 1.5x\n");
+        "[race4]\ncourse = tsukuba\nlaps = 1\ntire_wear = off\ntire_wear_scale = 1.5x\nfuel_usage_scale = 1.5x\n");
     CHECK(m.f->gt_mode_with_a_car());
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
     db::SpecDb& sdb = *n->db().db;
     const auto* r1 = sdb.mod_events().rules("am_x_m_wearscale_0001");
     const auto* r4 = sdb.mod_events().rules("am_x_m_wearscale_0004");
-    CHECK(r1 && r1->tire_wear == TireWearSetting::Two);
-    CHECK(r4 && r4->tire_wear == TireWearSetting::OneHalf);
+    CHECK(r1 && r1->tire_wear == TireWearSetting::Two && r1->fuel_usage == FuelUsageSetting::Four);
+    CHECK(r4 && r4->tire_wear == TireWearSetting::OneHalf && r4->fuel_usage == FuelUsageSetting::OneHalf);
     const ByteSpan row2 = m.row("am_x_m_wearscale_0002");
     const ByteSpan row3 = m.row("am_x_m_wearscale_0003");
     CHECK(race::has_wear_curve(row2));

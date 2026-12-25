@@ -287,6 +287,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             ci.control = e.control;
             if (options) ci.rules = options->rules;
             build_record(specs_[i], program, tables_, ci, r, &blocks_[i]);
+            if (options) rules::scale_fuel_usage(r.x.drive.fuel, options->fuel_scale);
             {
                 std::array<u32, 8> w;
                 std::memcpy(w.data(), condition.data(), condition.size()); // (into F + 0x5D8)

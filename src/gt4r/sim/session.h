@@ -104,6 +104,7 @@ public:
         int hold_steps = kHoldSteps; // the constructor's countdown (0: the caller's own hold, from the set-up's state)
         std::array<u8, 0x80> rules{}; // the race's rule block (race::event_rule_block: the proximity rule and the computer cars' axle grips)
         bool skip_module = false; // gt4r_diff runs the disc program before Spec II's module changes the tables
+        float fuel_scale = 1.0f; // the fuel usage factor (rules::scale_fuel_usage; 1: the car's own rate)
     };
 
     // `course`: the course's row; without it the kind is guessed (dirt when the first start place is on a loose surface).

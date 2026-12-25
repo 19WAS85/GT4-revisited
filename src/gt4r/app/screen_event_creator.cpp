@@ -8,7 +8,7 @@
 //
 // Pages: the player's events; an event (title, description, banner, ticket, hall, single races or a championship, its car rules,
 // prizes, opponents and races); a race (course, laps, the drivers' skill, its own opponents or the event's, how many race you,
-// the start, tire wear, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
+// the start, tire wear, fuel usage, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
 // car, its version: as sold, as one of the disc's races fields it, or tuned with parts of your choice; its color and place in
 // the list); the prizes (per place, the champion's bonus, a prize car); a championship's points; the car rules and the list of
 // the cars allowed. "Put back" on an editing page restores what the page opened on.
@@ -188,6 +188,7 @@ private:
         PageRows rows;
         std::optional<gt3r::data::ModEventDef> opened; // the event as an editing page found it (Put back)
         std::vector<TireWearSetting> opened_tire_wear; // its tire wear scales as it found them
+        std::vector<FuelUsageSetting> opened_fuel_usage; // its fuel usage scales as it found them
         explicit PageState(Page k = Page::List, int r = -1, int e = -1) : kind(k), race(r), entry(e) {}
     };
     struct Version {
@@ -246,9 +247,10 @@ private:
     void read_events() {
         std::vector<std::string> failed;
         const std::vector<db::ModEventFile> files = db::read_mod_event_folder_files(mod_dir(), &failed);
-        events_.clear(), event_tire_wear_.clear();
+        events_.clear(), event_tire_wear_.clear(), event_fuel_usage_.clear();
         for (const db::ModEventFile& f : files) {
             event_tire_wear_[f.def.id] = f.tire_wear;
+            event_fuel_usage_[f.def.id] = f.fuel_usage;
             events_.push_back(f.def);
         }
         for (const std::string& f : failed) LOG_WARN("Event creator: %s", f.c_str());
@@ -423,6 +425,7 @@ private:
                     open_now(Page::Race, int(ed_.races.size()));
                     ed_.races.push_back(race), dirty_ = true;
                     tire_wear_.resize(ed_.races.size(), TireWearSetting::Default);
+                    fuel_usage_.resize(ed_.races.size(), FuelUsageSetting::Default);
                 };
             });
         r.heading("");
@@ -500,6 +503,17 @@ private:
                 dirty_ = true;
             });
         }
+        {
+            if (size_t(k) >= fuel_usage_.size()) fuel_usage_.resize(size_t(k) + 1, FuelUsageSetting::Default);
+            const FuelUsageSetting now = fuel_usage_[size_t(k)];
+            std::vector<std::string> labels;
+            size_t index = 0;
+            for (size_t i = 0; i < 5; ++i) {
+                labels.push_back(fuel_usage_label(kFuelUsageChoices[i]));
+                if (kFuelUsageChoices[i] == now) index = i;
+            }
+            r.choice("Fuel usage", labels, index, [this, k](size_t i) { fuel_usage_[size_t(k)] = kFuelUsageChoices[i], dirty_ = true; });
+        }
         if (race.cars != 0) {
             r.choice("Grid", {"The game's", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
             r.choice("Your place", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
@@ -512,6 +526,7 @@ private:
             go_ = [this, k] {
                 ed_.races.erase(ed_.races.begin() + k), dirty_ = true;
                 if (size_t(k) < tire_wear_.size()) tire_wear_.erase(tire_wear_.begin() + k);
+                if (size_t(k) < fuel_usage_.size()) fuel_usage_.erase(fuel_usage_.begin() + k);
                 if (size_t(k) < ed_.limits.time_limits.size()) ed_.limits.time_limits.erase(ed_.limits.time_limits.begin() + k);
                 pages_.pop_back();
             };
@@ -804,6 +819,7 @@ private:
                 if (pages_.back().opened) {
                     ed_ = *pages_.back().opened;
                     tire_wear_ = pages_.back().opened_tire_wear;
+                    fuel_usage_ = pages_.back().opened_fuel_usage;
                     dirty_ = true;
                 }
                 pages_.pop_back();
@@ -856,7 +872,7 @@ private:
             const ModEventRace& r = ed_.races[size_t(p.race)];
             line(course_name(r.course), colors::kAccent);
             line("Up to " + count_of(size_t(course_room()), "opponent", "opponents") + ".", colors::kDim);
-            line("Tire wear stays off on dirt, snow and courses without pits.", colors::kDim);
+            line("Tire wear and fuel usage stay off on dirt, snow and courses without pits.", colors::kDim);
             y += 6;
             line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
             for (const ModEventCar& c : race_pool(r)) {
@@ -892,7 +908,7 @@ private:
     }
     void open_now(Page kind, int race = -1, int entry = -1) {
         PageState p(kind, race, entry);
-        if (kind != Page::Event) p.opened = ed_, p.opened_tire_wear = tire_wear_;
+        if (kind != Page::Event) p.opened = ed_, p.opened_tire_wear = tire_wear_, p.opened_fuel_usage = fuel_usage_;
         pages_.push_back(std::move(p));
         armed_ = false, note_.clear();
     }
@@ -921,6 +937,7 @@ private:
         ed_.bonus = std::min<u32>(10000, max_bonus_);
         ed_.races.push_back(first_race());
         tire_wear_.assign(ed_.races.size(), TireWearSetting::Default);
+        fuel_usage_.assign(ed_.races.size(), FuelUsageSetting::Default);
         ed_.field = hall_field_[0];
         if (ed_.field.empty()) ed_.field.push_back({cars_->cars().front().label, 0xFFFFFFFFu});
         id_.clear();
@@ -933,6 +950,8 @@ private:
         id_ = ed_.id;
         if (const auto it = event_tire_wear_.find(id_); it != event_tire_wear_.end()) tire_wear_ = it->second;
         else tire_wear_.assign(ed_.races.size(), TireWearSetting::Default);
+        if (const auto it = event_fuel_usage_.find(id_); it != event_fuel_usage_.end()) fuel_usage_ = it->second;
+        else fuel_usage_.assign(ed_.races.size(), FuelUsageSetting::Default);
         banner_.open(ed_.picture.empty() ? std::string() : mod_dir() + "/" + ed_.picture);
         ticket_.open(ed_.icon.empty() ? std::string() : mod_dir() + "/" + ed_.icon);
         // Lineups this disc cannot race (cars it lacks) drop those cars; races on courses it lacks go.
@@ -943,9 +962,11 @@ private:
             if (std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.first == ed_.races[k].course; })) {
                 ed_.races.erase(ed_.races.begin() + long(k));
                 if (k < tire_wear_.size()) tire_wear_.erase(tire_wear_.begin() + long(k));
+                if (k < fuel_usage_.size()) fuel_usage_.erase(fuel_usage_.begin() + long(k));
             }
         if (ed_.races.empty()) ed_.races.push_back(first_race());
         tire_wear_.resize(ed_.races.size(), TireWearSetting::Default);
+        fuel_usage_.resize(ed_.races.size(), FuelUsageSetting::Default);
         dirty_ = false;
         open_now(Page::Event);
     }
@@ -980,11 +1001,13 @@ private:
         // Single races of more than one race give one car: the prize page shows only the first, and only it is kept.
         if (ed_.prize_cars.size() > ed_.prize_room()) ed_.prize_cars.resize(ed_.prize_room());
         tire_wear_.resize(ed_.races.size(), TireWearSetting::Default);
+        fuel_usage_.resize(ed_.races.size(), FuelUsageSetting::Default);
         for (size_t k = 0; k < ed_.races.size(); ++k)
             if (tire_wear_[k] != TireWearSetting::Default) ed_.races[k].wear = -1;
         event_tire_wear_[id_] = tire_wear_;
+        event_fuel_usage_[id_] = fuel_usage_;
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
-        const std::string text = db::format_mod_event_with_wear(ed_, tire_wear_);
+        const std::string text = db::format_mod_event_with_scales(ed_, tire_wear_, fuel_usage_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))
             return void(note_ = "Could not save the event.");
         saved_ = true;
@@ -1024,7 +1047,8 @@ private:
             if (!error.empty()) note_ = error;
             if (path.empty()) return;
             tire_wear_.resize(ed_.races.size(), TireWearSetting::Default);
-            const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes(), tire_wear_);
+            fuel_usage_.resize(ed_.races.size(), FuelUsageSetting::Default);
+            const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes(), tire_wear_, fuel_usage_);
             note_ = gt3r::write_host_file(path, zip) ? "Exported: others install it from the Mods page." : "Could not save the .zip.";
         }
         (void)app;
@@ -1075,6 +1099,8 @@ private:
     gt3r::data::ModEventDef ed_;
     std::vector<TireWearSetting> tire_wear_; // the event being edited, per race
     std::map<std::string, std::vector<TireWearSetting>> event_tire_wear_; // every event read, by id
+    std::vector<FuelUsageSetting> fuel_usage_; // the event being edited, per race
+    std::map<std::string, std::vector<FuelUsageSetting>> event_fuel_usage_; // every event read, by id
     std::string id_; // its file's name ("" not saved yet)
     bool dirty_ = false, saved_ = false, armed_ = false;
     std::string note_;

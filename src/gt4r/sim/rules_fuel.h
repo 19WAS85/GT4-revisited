@@ -43,6 +43,9 @@ template <class X, class V> void fuel_fields(X& x, V&& v) {
 // `fuel_rule`, the rule block's byte +0x4C, is set, less the program's byte 0x620E24, at least 0); the nitrous's stock when
 // the car has a share of it. Then the masses (masses()).
 void fuel_start(ex::Car& c, FuelState& f, u8 fuel_rule, u8 less, F& mass, F& sprung_mass);
+// Multiplies the fuel rate (f.rate) by a usage factor, so the engine burns that many times as much fuel. No-op for a
+// factor of 1 or less.
+void scale_fuel_usage(FuelState& f, float factor);
 // 0x354AC0 (phase 4, and the start): the masses the step reads, F + 0x4D4 / + 0x4D8: the block's mass and sprung mass plus
 // 0.74 x the fuel.
 void masses(const ex::Car& c, const FuelState& f, F& mass, F& sprung_mass);

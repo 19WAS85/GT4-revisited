@@ -19,6 +19,7 @@
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/course_ahead.h"
 #include "gt4r/race/replay_effects.h"
+#include "gt4r/race/fuel_usage.h"
 #include "gt4r/race/tire_wear.h"
 #include "gt4r/settings/run_mode.h"
 #include "gt4r/settings/video.h"
@@ -638,6 +639,8 @@ struct RaceStart {
     std::vector<int> grid_slots;
     // The Quick Race tire wear choice (Default: the race's own rule, or a mod event's scale).
     TireWearSetting tire_wear = TireWearSetting::Default;
+    // The Quick Race fuel usage choice (Default: the race's own rule, or a mod event's scale).
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default;
     // Launched from Quick race: nothing goes into the saved game (GLCH.is_quick_race = 1, never career_linked).
     bool quick_race = false;
 };

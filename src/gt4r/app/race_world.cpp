@@ -699,6 +699,8 @@ void RaceWorld::build_simulation() {
                 soft_[m] = program.prologue_values() ? (m < sim::kPrologueSoftCount ? program.w(sim::kPrologueSoft + 4 * m) : 0)
                                                      : program.w(sim::Program::kSoft + 4 * m);
             std::vector<sim::Entry> entries(setup_.entries.size());
+            const bool fuel_allowed = race::course_start(*app_.db(), setup_.course).fuel;
+            const bool fuel_forced = fuel_usage_forced(setup_.fuel_usage) && fuel_allowed;
             for (size_t i = 0; i < entries.size(); ++i) {
                 const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
                 if (we.equipment) entries[i].equipment = *we.equipment; // a garage car's own
@@ -713,9 +715,9 @@ void RaceWorld::build_simulation() {
                 // whose row's +0x14 is 0, a loose course and in a run alone, 0x3F7058 a training's and a mission's); a run
                 // without laps (practice, a free run) runs on the free-run conductor, whose rule block holds 0 there (the
                 // original's Practice state); an endurance race of a time limit has no laps and counts it.
-                entries[i].fuel = setup_.event_row.size() > 0x43 && (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0) &&
-                                  setup_.conductor == race::Conductor::Other &&
-                                  !setup_.pace.solo && race::course_start(*app_.db(), setup_.course).fuel;
+                const bool row_fuel = setup_.event_row.size() > 0x43 &&
+                                      (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0);
+                entries[i].fuel = (row_fuel || fuel_forced) && setup_.conductor == race::Conductor::Other && !setup_.pace.solo && fuel_allowed;
             }
             counts_fuel_ = !entries.empty() && entries[0].fuel;
             plan_starts(program, entries);
@@ -731,6 +733,7 @@ void RaceWorld::build_simulation() {
             sim::Session::Options options;
             if (setup_.own_hold) options.hold_steps = 0;
             options.rules = race::event_rule_block(setup_.event_row);
+            if (fuel_forced && counts_fuel_) options.fuel_scale = fuel_usage_multiplier(setup_.fuel_usage);
             if (!setup_.event_row.empty()) options.rules[0x40] = u8(entries.size() - 1); // (the cars on the grid less one: 5 of six, 1 of two in the original's states)
             session_ = std::make_unique<sim::Session>(*app_.db(), program, std::make_shared<const course::Runway>(course_->road()), entries,
                                                       sim::course_row(*app_.db(), setup_.course), &options);

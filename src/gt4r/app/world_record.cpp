@@ -115,6 +115,7 @@ void put_setup(ByteWriter& w, const WorldSetup& s, u32 version) {
     }
     w.u8v(s.your_music), w.u8v(s.remember_song);
     if (version >= WorldRecord::kVersionTireWear) w.u8v(u8(s.tire_wear));
+    if (version >= WorldRecord::kVersionFuelUsage) w.u8v(u8(s.fuel_usage));
 }
 WorldSetup get_setup(ByteReader& r, u32 version) {
     WorldSetup s;
@@ -159,6 +160,11 @@ WorldSetup get_setup(ByteReader& r, u32 version) {
         if (setting > u8(TireWearSetting::Four)) throw FormatError("race record: a tire wear setting not known");
         s.tire_wear = TireWearSetting(setting);
     }
+    if (version >= WorldRecord::kVersionFuelUsage) {
+        const u8 setting = r.u8v();
+        if (setting > u8(FuelUsageSetting::Four)) throw FormatError("race record: a fuel usage setting not known");
+        s.fuel_usage = FuelUsageSetting(setting);
+    }
     return s;
 }
 
@@ -167,7 +173,9 @@ constexpr char kMagic[] = "GT4RWREC";
 } // namespace
 
 Bytes WorldRecord::encode() const {
-    const u32 version = setup.tire_wear == TireWearSetting::Default ? kVersion : kVersionTireWear;
+    const u32 version = setup.fuel_usage != FuelUsageSetting::Default ? kVersionFuelUsage
+                        : setup.tire_wear != TireWearSetting::Default ? kVersionTireWear
+                                                                    : kVersion;
     ByteWriter w;
     put_setup(w, setup, version);
     w.u32v(u32(overrides.size()));
@@ -201,7 +209,7 @@ Bytes WorldRecord::encode() const {
 WorldRecord WorldRecord::decode(ByteSpan b) {
     if (b.size() < 20 || std::memcmp(b.data(), kMagic, 8) != 0) throw FormatError("race record: not one");
     const u32 version = rd32(b, 8);
-    if (version != kVersion && version != kVersionTireWear) throw race::ReplayTooOld(race::kReplayTooOld);
+    if (version != kVersion && version != kVersionTireWear && version != kVersionFuelUsage) throw race::ReplayTooOld(race::kReplayTooOld);
     const u32 size = rd32(b, 12), packed = rd32(b, 16);
     if (size > (1u << 30) || 20 + u64(packed) > b.size() || packed < 6) throw FormatError("race record: bad sizes");
     // (zlib: a two-byte header, the raw stream, the checksum.)
