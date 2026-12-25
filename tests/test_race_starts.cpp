@@ -439,3 +439,81 @@ TEST(race_rolling_start_many_cars_disc) {
         CHECK(std::min(d0, road->length - d0) < 2.0f);
     }
 }
+
+TEST(race_first_line_extension_nearest_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const std::vector<std::string> names(32, "ka_01");
+    std::unique_ptr<sim::Session> s = sim::Session::open(*disc, "highspeedring", names);
+    CHECK(s && s->cars().size() == 32);
+    if (!s || s->cars().size() != 32) return;
+    const std::optional<Bytes> data = disc->volume().read(*disc->volume().find("crs/highspeedring"));
+    const course::CourseFile file = course::CourseFile::parse(*data);
+    const auto road = course::course_road(file, *data);
+    CHECK(road.has_value());
+    if (!road) return;
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    race::StartCourse starts(*road, file.section(*data, course::kSlotRunway), race::course_start(db, "highspeedring").way);
+    const race::StartRace& r = starts.set_race(race::Conductor::Other, {}, -1);
+    const std::optional<course::AiData> ai = sim::ai::Field::read(*disc, "highspeedring");
+    CHECK(ai.has_value());
+    if (!ai) return;
+    const sim::Program program = sim::Program::load(*disc);
+    starts.add_lines(*ai, sim::ai::Tables::load(program));
+    CHECK(r.lines != nullptr);
+    for (size_t i = 0; i < s->cars().size(); ++i) {
+        const std::string& label = names[i];
+        const int place = int(i);
+        const course::Vec3 pos = s->cars()[i].position;
+        const float v = s->cars()[i].course_v;
+        const race::PlannedStart p;
+        const int line = race::first_line(r, p, false, place, program, v, &pos);
+        if (i < road->grid.size()) {
+            CHECK(line == race::first_line(r, p, false, place, program)); // original places unchanged
+        } else {
+            CHECK(r.lines->has(line)); // extension starts on an existing line
+            CHECK(race::first_line(r, p, true, place, program, v, &pos) == 7); // pad car unchanged
+        }
+        (void)label;
+    }
+}
+
+TEST(race_standing_start_ai_grid_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    for (const char* course : {"highspeedring", "akasaka", "r_akasaka", "yosemite_dirt", "nursnow", "icerace", "apricot", "r_grandcanyon", "smtsouth"}) {
+        if (!disc->volume().find(std::string("crs/") + course + ".ad")) continue;
+        const std::vector<std::string> six(6, "ka_01");
+        // Use the same conservative capacity query as the race when a listed course cannot hold 32 cars.
+        const gt3r::Volume::Entry* file = disc->volume().find(std::string("crs/") + course);
+        const Bytes data = disc->volume().read(*file);
+        const course::CourseFile parsed = course::CourseFile::parse(data);
+        const auto road = course::course_road(parsed, data);
+        if (!road || road->grid.empty()) continue;
+        sim::RoadGround ground(*road);
+        sim::GroundHit start_hit;
+        int material = 0;
+        bool have = false;
+        for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
+        if (!have) continue;
+        db::SpecDb db = sim::ai::open_specdb(*disc);
+        const sim::StartGridResult capacity = sim::build_start_grid(
+            {&ground, &*road, material, race::course_start(db, course).way, 32,
+             sim::kGridCapacityCarHalfWidth, sim::kGridCapacityCarLength});
+        const int wide_count = std::min(32, int(capacity.places.size()));
+        if (wide_count <= 6) continue;
+        const std::vector<std::string> wide(size_t(wide_count), "ka_01");
+        const sim::ai::FieldRun base = sim::ai::run_field(*disc, course, six, 1, {}, 3.0);
+        const sim::ai::FieldRun big = sim::ai::run_field(*disc, course, wide, 1, {}, 3.0);
+        CHECK(big.cars.size() == size_t(wide_count));
+        if (big.cars.size() != size_t(wide_count)) continue;
+        int base_walls = 0, base_off = 0, base_spins = 0, big_walls = 0, big_off = 0, big_spins = 0;
+        for (const auto& c : base.cars) base_walls += c.incidents.wall_hits, base_off += c.incidents.off_road, base_spins += c.incidents.spins;
+        for (const auto& c : big.cars) big_walls += c.incidents.wall_hits, big_off += c.incidents.off_road, big_spins += c.incidents.spins;
+        CHECK(big_walls <= base_walls);
+        CHECK(big_off <= base_off);
+        CHECK(big_spins <= base_spins);
+    }
+}

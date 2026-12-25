@@ -886,7 +886,10 @@ void RaceWorld::plan_starts(const sim::Program& program, std::vector<sim::Entry>
     bool on_line = start_course_->may_need_lines(entries.size());
     for (size_t i = 0; i < entries.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
+        const int grid_place = we.grid_place >= 0 ? we.grid_place : int(i);
         on_line = on_line || we.start_speed > 0 || !std::isnan(we.start_distance) || we.start_kind == 6; // (a pit start: the stop line's box)
+        // (standing fields wider than the road's grid need the course's driver file for their extension places' lines)
+        if (program.known() && !road.gtrw && grid_place >= int(road.grid.size())) on_line = true;
     }
     if (on_line && !start_course_->has_lines() && app_.disc())
         if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program));
@@ -934,7 +937,8 @@ void RaceWorld::first_lines(const sim::Program& program) {
     if (!program.known()) return;
     for (size_t i = 0; i < starts_.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
-        field_->start_line(i, race::first_line(start_course_->race(), starts_[i], players_car(i), we.grid_place >= 0 ? we.grid_place : int(i), program));
+        field_->start_line(i, race::first_line(start_course_->race(), starts_[i], players_car(i), we.grid_place >= 0 ? we.grid_place : int(i), program,
+                                               session_->cars()[i].course_v, &session_->cars()[i].position));
         if (session_->cars()[i].rolling) field_->hold_rolling(i);
         // (a pit start, kinds 6 and 7: its driver onto the stop line, 0x345400, the computer driving it out of its box)
         if (starts_[i].start.kind == 6 || starts_[i].start.kind == 7) field_->pit_stop(i);
