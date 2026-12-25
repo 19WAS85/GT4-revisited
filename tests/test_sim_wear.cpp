@@ -173,7 +173,7 @@ TEST(disc_forced_wear_curve_and_scale) {
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const db::RaceEvents ev(sdb, wear_reader(*disc));
-    const std::optional<db::RaceEvent> e = ev.event("am_sunday_0001");
+    const std::optional<db::RaceEvent> e = ev.event("s_sunday_b_0001");
     CHECK(e.has_value());
     if (!e) return;
     CHECK(!race::has_wear_curve(e->bytes));
