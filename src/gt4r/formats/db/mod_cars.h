@@ -17,6 +17,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -81,6 +82,9 @@ struct ModCarDef {
     std::string model_file, model_menu, model_race;
     std::array<std::string, 3> model_time; // day, eve, night
     std::string wheel;
+    // [model] tire / tire_blur: the tires' pictures (PNG, relative to the mod folder) in place of the body car's, still and
+    // turning (the turning one: the still one when left out).
+    std::string tire, tire_blur;
     float model_lower_mm = 0;
     struct ExhaustSpec {
         std::array<float, 3> pos{0, 0, 0};  // glTF frame (m, origin on ground, front +z)
@@ -100,6 +104,8 @@ struct ModCarDef {
     std::string folder() const;
     // The body of its own for the menus (`menu`) or a race at a time of day (0 day, 1 evening, 2 night): its host path, "" none.
     std::string model_path(bool menu, int time_of_day) const;
+    // A file the car names (relative to the mod folder): its host path, "" for none or one outside the mod.
+    std::string file_path(const std::string& relative) const;
 
     // [dealer]
     std::string description, picture, thumb, logo;
@@ -137,10 +143,16 @@ struct ModCarStatus {
     bool loaded() const { return error.empty(); }
 };
 
+// The largest tire picture a mod car may give (each side).
+constexpr u32 kMaxTirePicture = 2048;
+// A tire picture from a PNG file's bytes; throws FormatError when it is no PNG or larger than kMaxTirePicture.
+gt3r::scene::Texture decode_tire_picture(ByteSpan png);
+
 // The rows the mods' cars add to a database, worked out once from the disc's tables (ModCars::build) and added to each table,
 // label list and string pool as the database reads it (SpecDb).
 class ModCars {
 public:
+    ModCars();
     // The cars of the files `list` names ("<mod id>\t<host path>" lines, gt3r::Vfs::kModCarsList; makers' and events' files
     // are passed over), in that order: a later file's car replaces an earlier one of the same label. `makers` are the program's
     // names by number (menu::ProgramTables::makers: "toyota"); without them a car keeps its donor's maker.
@@ -189,6 +201,11 @@ public:
         std::string disc, png;
     };
     std::optional<Picture> picture(std::string_view path) const;
+    // A still or turning tire picture, shared by host path until the next scan. Null for a failed read. Safe on any thread.
+    std::shared_ptr<const gt3r::scene::Texture> tire_picture(const std::string& path) const;
+    // tire_picture for a model built on another thread: it keeps this database's pictures alive after the database is gone.
+    using TireReader = std::function<std::shared_ptr<const gt3r::scene::Texture>(const std::string& path)>;
+    TireReader tire_reader() const;
 
 private:
     static ModCars build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::map<int, std::string>& makers, const ModCars* before);
@@ -204,6 +221,8 @@ private:
         u32 car_id = 0;
         std::string name;
     };
+    struct TirePictures;
+    std::shared_ptr<TirePictures> tires_;
     std::vector<ModCarStatus> statuses_;
     std::map<std::string, ModCarDef> defs_;
     std::map<std::string, std::vector<std::pair<u32, Bytes>>> rows_;               // by table

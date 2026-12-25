@@ -79,7 +79,7 @@ std::pair<Vec3, Vec3> roulette_camera(const gt3r::game::CarGetRoulette& w) {
 
 } // namespace
 
-MenuCars::MenuCars(App& app) : app_(app) {
+MenuCars::MenuCars(App& app) : app_(app), mods_seen_(app.mods_generation()) {
     if (app.gpu()) view_ = std::make_unique<render::View3D>(*app.gpu());
     // The car list and the database tables a car's model needs, read while the menus load: on
     // the first car page they would hold up its first picture (about 16 ms).
@@ -158,6 +158,12 @@ void MenuCars::release_pictures() {
 }
 
 void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
+    if (mods_seen_ != app_.mods_generation()) {
+        // The same car and paint can have new tire pictures after a rescan.
+        mods_seen_ = app_.mods_generation();
+        cars_.clear();
+        models_.clear();
+    }
     frame_ = frame, motion_frame_ = motion_frame, ++shown_;
     fading_now_ = false;
     for (auto& [w, f] : faces_) f.seen = false;

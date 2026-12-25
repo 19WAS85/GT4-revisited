@@ -122,13 +122,13 @@ void App::device_test_ready(std::function<void()> rewind) {
     if (const char* t = SDL_getenv("GT4R_DEVICE_TEST_TARGET"); t && std::atof(t) > 0) plan.target_ms = std::atof(t);
     dt::Search search(std::move(plan), unsafe);
     device_runner_ = std::make_unique<dt::Runner>(std::move(search), device_test_file_, device_text_, GT4R_VERSION, unsafe,
-                                                  [this, start, dynamic, ceiling](const dt::Values& values, bool as_game, bool low_floor) {
+                                                  [this, dynamic, ceiling](const dt::Values& values, float scale, bool as_game, bool low_floor) {
                                                       device_trying_ = values;
                                                       gpu_->set_msaa(msaa());
-                                                      gpu_->set_render_scale(start);
+                                                      gpu_->set_render_scale(scale);
                                                       if (!as_game) return;
                                                       if (dynamic)
-                                                          dynamic_.reset(ceiling, 0, start, low_floor ? gt3r::platform::kMinRenderScale : gt3r::render::DynamicScale::kMin);
+                                                          dynamic_.reset(ceiling, 0, scale, low_floor ? gt3r::platform::kMinRenderScale : gt3r::render::DynamicScale::kMin);
                                                   });
     device_runner_->set_rewind(std::move(rewind));
     if (dynamic) device_runner_->set_dynamic_scale([this] { return gpu_->render_scale(); });

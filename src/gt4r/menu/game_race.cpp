@@ -3,6 +3,8 @@
 // specdb/<set>/RACES/<the race's code>).
 
 #include "gt4r/menu/game_bspec.h"
+#include "gt4r/formats/course/course_file.h"
+#include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/menu/game_internal.h"
@@ -316,6 +318,46 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     out.overwrite_enemy_num = s32(out.entries.size() - 1);
     q = std::move(out);
     return true;
+}
+
+namespace {
+
+// The length of a course's road, metres; 0 without one.
+float road_length(Runtime& rt, const std::string& label) {
+    try {
+        const std::optional<Bytes> data = rt.reader()("crs/" + label);
+        if (!data || !course::CourseFile::looks_like_course(*data)) return 0;
+        const ByteSpan road = course::CourseFile::parse(*data).section(*data, course::kSlotRunway);
+        return course::Runway::is_runway(road) ? course::Runway::parse(road).length : 0;
+    } catch (const std::exception& e) {
+        rt.note("course " + label + ": no road length: " + e.what());
+        return 0;
+    }
+}
+
+// A mod course's entry in the scripts' CourseData, an object of their own class. A label "r_..." is looked up without it
+// (a disc's reverse course has its forward course's entry).
+void add_course_info(Runtime& rt, const std::string& label) {
+    script::Vm& vm = rt.vm();
+    const std::shared_ptr<script::Module> courses = vm.lookup("ArcadeProject::CourseData").as<script::Module>();
+    const std::shared_ptr<script::Module> kind = vm.lookup("ArcadeProject::CourseData::ArcadeCourse").as<script::Module>();
+    const std::string key = label.starts_with("r_") ? label.substr(2) : label;
+    if (!courses || !kind || courses->find(key)) return;
+    const script::Value info = kind->make_object();
+    const auto set = [&](const char* name, const script::Value& v) {
+        if (const std::shared_ptr<script::Reference> m = vm.member(info, name)) m->set(vm, v);
+    };
+    set("code", script::Value::string(key)), set("length", script::Value::number(road_length(rt, label))), set("height", script::Value::number(0));
+    for (const char* flag : {"has_reverse", "can_splitbattle", "can_arcade"}) set(flag, script::Value::integer(0));
+    courses->define(key, info);
+}
+
+} // namespace
+
+void draw_arcade_opponents(Runtime& rt, const std::string& course) {
+    add_course_info(rt, course);
+    const script::Value name = script::Value::string(course);
+    rt.vm().call(rt.vm().lookup("ArcadeProject::GameRoot::set_enemy_cars"), {&name, 1});
 }
 
 void start_quick_work(Runtime& rt, const RaceRequest& q, QuickStart start) {

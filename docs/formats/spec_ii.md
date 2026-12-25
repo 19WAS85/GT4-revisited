@@ -258,6 +258,10 @@ comes first (✔ the original's B-1 Ranking page).
 - **Event window and car page keys.** Select opens and shuts the window's list of cars that may enter. On a dealer's car page Start hides
   the list and the page's lines (the car alone; the list moved to y 900, so the pointer goes out of sight below the screen) and
   shows them again; L1 and R1 move the list ten cars, held at its ends.
+- **Car zoom.** In `BuyCarRoot`, `CarViewRoot`, `CarPaintRoot` and `EventCourseRoot`, the page's `onTick` watcher reads the
+  vertical right stick (pad 0, channel 1) and eases the car face's `view_angle` toward the chosen zoom. Up brings the car closer,
+  down moves it away, and centering the stick restores the starting view. The page's `zoom_range` sets the travel.
+  The wheel and a pinch over the car hold that same input until the player moves the stick or leaves the page.
 - **Button codes.** Five pages have a key sequence of their own (`craft_command`; a wrong key starts it again, the calendar must have
   begun): the map's (fourteen keys, the arrows then L1 R1; the arrows also move the map's focus) gives 10,000,000 Cr; the License
   Center's (eight) gold on all sixteen tests of the focused license, a day each; a license's page of tests (eight) gold on the

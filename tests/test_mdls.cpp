@@ -534,6 +534,32 @@ TEST(runway_reads_and_finds_the_road) {
     CHECK(course::make_road_mesh(r).indices.size() == 12);
 }
 
+TEST(runway_light_at_crossing) {
+    // A sunlit road above a tunnel. The tree splits just above the middle of the road's height range.
+    course::Runway r;
+    r.min = {0, 0, 0};
+    r.max = {8, 20, 8};
+    r.vertices = {
+        {{0, 0, 0}, -1, 0, 0}, {{0, 0, 8}, -1, 0, 0}, {{8, 0, 0}, -1, 0, 0},
+        {{0, 20, 0}, -1, 255, 127}, {{0, 20, 8}, -1, 255, 127}, {{8, 20, 0}, -1, 255, 127},
+    };
+    r.triangles = {{{0, 1, 2}}, {{3, 4, 5}}};
+    r.tree_depth = 1;
+    r.tree = {1 << 6 | 32};
+    r.clusters = {{{0}}, {{1}}};
+    r.index_triangles();
+
+    CHECK(r.cluster_at(2, 2) == -1);
+    CHECK(r.cluster_at(2, 2, 0) == 0 && r.cluster_at(2, 2, 20) == 1);
+    float y, sun, sky;
+    int tri = -1;
+    CHECK(r.height_at(2, 2, 21, y, &tri) && y == 20 && tri == 1);
+    CHECK(r.light_at(2, 2, 21, sun, sky) && sun == 1 && sky == 1);
+    CHECK(r.height_at(2, 2, 1, y, &tri) && y == 0 && tri == 0);
+    CHECK(r.light_at(2, 2, 1, sun, sky) && sun == 0 && sky == 0);
+    CHECK(!r.height_at(2, 2, -1, y));
+}
+
 TEST(disc_roads_read) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     for (const auto& disc : test::discs()) {
