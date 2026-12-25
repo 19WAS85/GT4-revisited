@@ -87,6 +87,7 @@
 #include "gt4r/sim/quick_tune.h"
 #include "gt4r/sim/race_rules.h"
 #include "gt4r/sim/race_tires.h"
+#include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/ground.h"
 #include "gt4r/sim/start_grid.h"
 #include "gt4r/race/start_camera.h"
@@ -958,7 +959,8 @@ void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws) {
         if (e.start_kind != 0 || e.start_speed != 0 || !std::isnan(e.start_distance) || e.place) return;
     gt3r::Vfs* vfs = app.vfs();
     db::SpecDb* sdb = app.db();
-    if (!vfs || !sdb) return;
+    Disc* disc = app.disc();
+    if (!vfs || !sdb || !disc) return;
     const std::optional<Bytes> data = vfs->read("crs/" + ws.course);
     if (!data || !course::CourseFile::looks_like_course(*data)) return;
     const course::CourseFile file = course::CourseFile::parse(*data);
@@ -975,10 +977,19 @@ void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws) {
             break;
         }
     if (!have_material) return;
+    const sim::Program program = sim::Program::load(*disc);
+    std::vector<sim::Equipment> equipment;
+    equipment.reserve(ws.entries.size());
+    for (const WorldEntry& e : ws.entries) {
+        sim::Equipment eq;
+        if (e.equipment) eq = *e.equipment;
+        else if (!sim::stock_car(*sdb, program, e.label, eq)) return;
+        equipment.push_back(eq);
+    }
+    const sim::GridCarSize car_size = sim::grid_car_size(*sdb, program, equipment);
     const std::optional<sim::CourseRow> row = sim::course_row(*sdb, ws.course);
     const sim::StartGridResult grid = sim::build_start_grid(
-        {&ground, &*road, material, row ? row->way : 0, int(ws.entries.size()), sim::kGridCapacityCarHalfWidth,
-         sim::kGridCapacityCarLength});
+        {&ground, &*road, material, row ? row->way : 0, int(ws.entries.size()), car_size.half_width, car_size.length});
     const int capacity = int(grid.places.size());
     if (capacity >= int(ws.entries.size())) return;
     std::vector<int> places;

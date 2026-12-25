@@ -7,8 +7,10 @@
 #include "gt4r/race/start_rule.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/ground.h"
+#include "gt4r/sim/session.h"
 #include "gt4r/sim/start_grid.h"
 #include <cmath>
+#include <memory>
 using namespace gt4r;
 
 namespace {
@@ -115,4 +117,81 @@ TEST(start_grid_fit_keeps_player_and_drops_rear) {
     const sim::StartGridFit same = sim::fit_start_grid(simple, 3);
     CHECK((same.entries == std::vector<size_t>{0, 1, 2}));
     CHECK((same.places == std::vector<int>{2, 0, 1}));
+}
+
+TEST(start_grid_lanes_do_not_clamp_inverted_interval) {
+    // The runs are shifted apart enough that the pair misses fitting by 0.5 mm: the lanes cannot be placed side by side.
+    const float lo[] = {0.0f, -10.0f}, hi[] = {10.0f, 2.4495f}, base[] = {-1.23f, 1.23f};
+    float lat[] = {0.0f, 0.0f};
+    CHECK(!sim::fit_grid_lanes(lo, hi, base, 2.45f, lat));
+    // A pair that fits inside symmetric runs is shifted apart to the minimum separation.
+    const float lo2[] = {-2.0f, -2.0f}, hi2[] = {2.0f, 2.0f}, base2[] = {0.0f, 0.0f};
+    float lat2[] = {0.0f, 0.0f};
+    CHECK(sim::fit_grid_lanes(lo2, hi2, base2, 2.45f, lat2));
+    CHECK(std::fabs(lat2[1] - lat2[0]) >= 2.45f - 1e-4f);
+}
+
+TEST(start_grid_capacity_uses_car_size_disc) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs()) if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const gt3r::Volume::Entry* file = disc->volume().find("crs/paris_tarmac");
+    CHECK(file != nullptr);
+    if (!file) return;
+    const Bytes data = disc->volume().read(*file);
+    const course::CourseFile parsed = course::CourseFile::parse(data);
+    const auto road = course::course_road(parsed, data);
+    CHECK(road.has_value());
+    if (!road) return;
+    sim::RoadGround ground(*road);
+    sim::GroundHit hit;
+    int material = 0;
+    bool have = false;
+    for (const auto& p : road->grid)
+        if (ground.at_place(p.pos, hit)) {
+            material = hit.material;
+            have = true;
+            break;
+        }
+    CHECK(have);
+    if (!have) return;
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    const sim::Program program = sim::Program::load(*disc);
+    sim::Equipment tank;
+    CHECK(sim::stock_car(db, program, "tank_car_03", tank));
+    const sim::Equipment eqs[] = {tank};
+    const sim::GridCarSize size = sim::grid_car_size(db, program, eqs);
+    CHECK(size.half_width > sim::kGridCapacityCarHalfWidth);
+    CHECK(size.length > sim::kGridCapacityCarLength);
+    const sim::CourseRow row = sim::course_row(db, "paris_tarmac").value_or(sim::CourseRow{});
+    const sim::StartGridResult actual =
+        sim::build_start_grid({&ground, &*road, material, row.way, 32, size.half_width, size.length});
+    const sim::StartGridResult conservative =
+        sim::build_start_grid({&ground, &*road, material, row.way, 32, sim::kGridCapacityCarHalfWidth, sim::kGridCapacityCarLength});
+    const int capacity = int(actual.places.size());
+    CHECK(capacity > int(road->grid.size()));
+    CHECK(capacity < int(conservative.places.size()));
+    const std::shared_ptr<const course::Runway> shared = std::make_shared<const course::Runway>(*road);
+    sim::Session::Options no_hold;
+    no_hold.hold_steps = 0;
+    std::vector<sim::Entry> entries(static_cast<size_t>(capacity));
+    for (size_t i = 0; i < entries.size(); ++i) {
+        CHECK(sim::stock_car(db, program, "tank_car_03", entries[i].equipment));
+        entries[i].grid_place = int(i);
+    }
+    const std::unique_ptr<sim::Session> session =
+        std::make_unique<sim::Session>(db, program, shared, entries, std::optional<sim::CourseRow>(row), &no_hold);
+    CHECK(session && session->cars().size() == size_t(capacity));
+    std::vector<sim::Entry> too_many(static_cast<size_t>(conservative.places.size()));
+    for (size_t i = 0; i < too_many.size(); ++i) {
+        CHECK(sim::stock_car(db, program, "tank_car_03", too_many[i].equipment));
+        too_many[i].grid_place = int(i);
+    }
+    bool threw = false;
+    try {
+        sim::Session over(db, program, shared, too_many, std::optional<sim::CourseRow>(row), &no_hold);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
 }

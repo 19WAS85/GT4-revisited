@@ -1,5 +1,6 @@
 #include "gt4r/sim/start_grid.h"
 
+#include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/ground.h"
 
 #include <algorithm>
@@ -154,20 +155,11 @@ PairStatus make_two_lane(const RoadGround& ground, float length, int way, int ma
         if (gate[c].lo > gate[c].hi) return PairStatus::Empty;
     }
     const float min_sep = 2.0f * half_width + kGridLaneMargin;
-    float lat[2] = {std::clamp(base_lat[0], gate[0].lo, gate[0].hi), std::clamp(base_lat[1], gate[1].lo, gate[1].hi)};
+    const float lo[2] = {gate[0].lo, gate[1].lo}, hi[2] = {gate[0].hi, gate[1].hi};
+    float lat[2] = {};
+    if (!fit_grid_lanes(lo, hi, base_lat, min_sep, lat)) return PairStatus::SwitchSingle;
     const int low = base_lat[1] < base_lat[0] ? 1 : 0;
     const int high = 1 - low;
-    if (lat[high] - lat[low] < min_sep - kGridEpsilon) {
-        // Shift the two lanes apart inside their runs; if the runs cannot hold the pair, fall back to single file.
-        const float feasible_lo = gate[low].lo;
-        const float feasible_hi = std::min(gate[low].hi, gate[high].hi - min_sep);
-        if (feasible_lo > feasible_hi + kGridEpsilon) return PairStatus::SwitchSingle;
-        const float middle = 0.5f * (lat[0] + lat[1]);
-        const float low_lat = std::clamp(middle - min_sep * 0.5f, feasible_lo, feasible_hi);
-        const float high_lat = std::clamp(low_lat + min_sep, gate[high].lo, gate[high].hi);
-        lat[low] = low_lat;
-        lat[high] = high_lat;
-    }
     for (int c = 0; c < 2; ++c) {
         const PlaceStatus st = place_from_gate(ground, col_v[c], material, gate[c], lat[c], half_width, out_place[c], out_ref[c]);
         if (st == PlaceStatus::Empty) return PairStatus::Empty;
@@ -355,6 +347,39 @@ StartGridFit fit_start_grid(std::span<const int> grid_places, int capacity) {
         fit.places.push_back(k.place);
     }
     return fit;
+}
+
+GridCarSize grid_car_size(db::SpecDb& db, const Program& program, std::span<const Equipment> equipment) {
+    GridCarSize size;
+    constexpr float kMilli = 0.001f;
+    constexpr float kSlack = 1e-4f;
+    for (const Equipment& eq : equipment) {
+        Spec spec;
+        build_spec(db, program, eq, 0, spec);
+        const float half_width = float(spec.sh(0x16)) * kMilli * 0.5f + kSlack;
+        const float length = float(int(spec.sh(0x12)) + int(spec.sh(0x14))) * kMilli + kSlack;
+        size.half_width = std::max(size.half_width, half_width);
+        size.length = std::max(size.length, length);
+    }
+    return size;
+}
+
+bool fit_grid_lanes(const float lo[2], const float hi[2], const float base_lat[2], float min_sep, float lat[2]) {
+    if (lo[0] > hi[0] || lo[1] > hi[1]) return false;
+    lat[0] = std::clamp(base_lat[0], lo[0], hi[0]);
+    lat[1] = std::clamp(base_lat[1], lo[1], hi[1]);
+    const int low = base_lat[1] < base_lat[0] ? 1 : 0;
+    const int high = 1 - low;
+    if (lat[high] - lat[low] >= min_sep - kGridEpsilon) return true;
+    const float feasible_lo = lo[low];
+    const float feasible_hi = std::min(hi[low], hi[high] - min_sep);
+    if (feasible_lo > feasible_hi) return false;
+    const float middle = 0.5f * (lat[0] + lat[1]);
+    const float low_lat = std::clamp(middle - min_sep * 0.5f, feasible_lo, feasible_hi);
+    const float high_lat = std::clamp(low_lat + min_sep, lo[high], hi[high]);
+    lat[low] = low_lat;
+    lat[high] = high_lat;
+    return high_lat - low_lat >= min_sep - kGridEpsilon;
 }
 
 } // namespace gt4r::sim
