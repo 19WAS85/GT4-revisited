@@ -199,6 +199,8 @@ comes first (✔ the original's B-1 Ranking page).
 - **Other options.** Sound has the transmission's volume. Screen tries 480p or 1080i for 15 s and asks to keep it. Monitor holds zoom
   (0 .. 5), distance (200 .. 1200), width and height (100 .. 2500), aspect and scale (0 .. 5) and borders (0 .. 300). Secret holds the car, course and
   opponent limits and the special tuner. Language shows only with more than one language and not during an event.
+  Here Screen opens Display Settings. Monitor keeps Zoom and Distance, the two controls for the race camera.
+  The other monitor values stay in the save. The app sets the picture's shape and size.
 - **quick-challenge.** The program's sequence "challenge" shows this project. Nothing on the disc starts it.
 - **Two handlers for one button.** The Screen page's file also gives Arcade Options' Cancel an `onActivate`, the same as the Arcade
   page's own; coming later, it is the one that runs. Options has no Network tile, so the Network page's handlers never run.

@@ -65,6 +65,7 @@ struct Setup {
     std::array<int, kPlayers> view{race::DriveCamera::kInCar, race::DriveCamera::kInCar};
     std::array<bool, kPlayers> auto_drive{};
     race::SplitRules rules;
+    race::MonitorLens monitor;
     std::optional<race::SpecIISwitches> spec_ii; // (as the race screen's)
     bool side_by_side = false, replay_split = true, hud = true, scripted = false;
     int skip = 0, replay = 0;
@@ -587,7 +588,7 @@ private:
         bool posed = h.start_camera.active() && h.start_camera.pose(pose, &body);
         if (!posed && replaying_ && h.tv_valid) pose = h.tv, posed = true;
         if (posed) {
-            pose.fov = race::shown_angle(pose.fov);
+            pose.fov = setup_.monitor.angle(pose.fov);
             return pose;
         }
         if (const gt3r::race::CustomCamera* own = replaying_ ? nullptr : custom(i)) {
@@ -598,7 +599,7 @@ private:
         }
         const int mount = replaying_ || race::DriveCamera::custom(h.mount) ? race::DriveCamera::kChase : h.mount;
         pose = h.camera.pose(c, body, world_->visual(i).mounts(), mount, h.look_back);
-        if (!race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount)) pose.fov = race::shown_angle(pose.fov);
+        pose.fov = setup_.monitor.angle(pose.fov, !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount));
         return pose;
     }
     race::ViewPose half_pose(size_t i, bool blend) {
@@ -704,6 +705,7 @@ public:
         }
         if (!setup_.playlist) setup_.playlist = new_game_playlist(app);
         if (app.disc() && app.disc()->info().mod == DiscMod::SpecII) {
+            if (menus_) setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app.disc()), menus_->game().monitor_params);
             setup_.spec_ii = menus_ ? menus_->game().spec_ii : race::SpecIISwitches{};
             setup_.rules.laps = setup_.spec_ii->race_laps(setup_.rules.laps);
             for (int& v : setup_.view) v = setup_.spec_ii->start_view(v);

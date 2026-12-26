@@ -171,6 +171,7 @@ struct Setup {
     std::string car;
     int cars = 6;
     int view = race::DriveCamera::kChase;
+    race::MonitorLens monitor;
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches as its scripts left them (none on another disc)
     bool look_back = false;
     // `eye=x:y:z:tx:ty:tz[:ux:uy:uz]`: the view's eye, the point it looks at and its up (level when left out), the view's own lens
@@ -3283,6 +3284,7 @@ public:
     // run's START (vf79 0x3BA740, free_run_start); Circle goes round the music and the narration (vf129 0x3BA7F8); while the clip plays the
     // race's sound is down to 0.2 (vf7 0x3BA6A0).
     void set_narration_option(bool on) { narration_option_ = on; }
+    void set_monitor(race::MonitorLens lens) { setup_.monitor = lens; }
     // The game's sound options as they are now (the volumes and the output: the Options page can be reached from the pre-race
     // page, after the race was built), for the run or the replay about to start.
     void set_sound_options(const std::map<std::string, menu::OptionValue>& options) {
@@ -4485,7 +4487,7 @@ public:
         // Gran Turismo 4's lenses are the program's angles; a camera other than a car's places moves its near plane by its angle.
         if (posed && !gt3_road_) {
             if (!pose.on_board) pose.near = race::lens_near(pose.fov);
-            pose.fov = race::shown_angle(pose.fov);
+            pose.fov = setup_.monitor.angle(pose.fov);
         }
         // Ours: the player's own camera, its lens as the player set it.
         const gt3r::race::CustomCamera* own = !posed && view == mount_ ? custom() : nullptr;
@@ -4503,7 +4505,7 @@ public:
             const bool high = mount == race::DriveCamera::kHighChase; // (at no place of the car's)
             if (own && mount != race::DriveCamera::kChase && !high && (size_t(mount) >= mounts.size() || mounts[size_t(mount)].flags == 0)) mount = race::DriveCamera::kInCar; // (a place the car does not have)
             pose = camera_.pose(me, body, mounts, mount, own ? view_.look_back() : leaving < 0 && (look_back || setup_.look_back));
-            if (!gt3_road_ && !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount)) pose.fov = race::shown_angle(pose.fov);
+            if (!gt3_road_) pose.fov = setup_.monitor.angle(pose.fov, !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount));
         }
         if (setup_.eye) {
             const std::array<float, 9>& e = *setup_.eye;
@@ -5389,6 +5391,7 @@ public:
                 if (const menu::GameState* game = chosen->online_game) {
                     setup_.options = game->options;
                     setup_.spec_ii = game->spec_ii;
+                    if (app.disc()) setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app.disc()), game->monitor_params);
                     if (!setup_.options.empty()) pictures_from_options(setup_.options);
                 }
             }
@@ -8179,6 +8182,10 @@ private:
     // The race stays loaded behind the pre-race page. Options can change both the game's settings and the app's
     // custom cameras and steering wheel settings before the next run.
     void options_back() {
+        if (setup_.spec_ii && app_.disc()) {
+            setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app_.disc()), menus_->game().monitor_params);
+            if (race_) race_->set_monitor(setup_.monitor);
+        }
         setup_.options = menus_->game().options;
         menu::GameSettings next = menu::settings_from(setup_.options);
         // Only changed options replace choices already made for this race, including Quick Tune and a custom lap count.
@@ -9408,8 +9415,10 @@ private:
     // Spec II's switches as the menus' scripts have them now, or as the lobby or GT4R_RACE supplied them.
     void read_spec_ii(App& app) {
         if (!app.disc() || app.disc()->info().mod != DiscMod::SpecII) setup_.spec_ii.reset();
-        else if (menus_) setup_.spec_ii = menus_->game().spec_ii;
-        else if (!setup_.spec_ii) setup_.spec_ii.emplace();
+        else if (menus_) {
+            setup_.spec_ii = menus_->game().spec_ii;
+            setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app.disc()), menus_->game().monitor_params);
+        } else if (!setup_.spec_ii) setup_.spec_ii.emplace();
     }
 
     // The laps of the next run: the race's own (setup_.laps), or Spec II's overrideLaps (the conductor's virtual 38), for every race but those
