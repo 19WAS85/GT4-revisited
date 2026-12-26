@@ -171,6 +171,7 @@ struct Setup {
     std::string car;
     int cars = 6;
     int view = race::DriveCamera::kChase;
+    race::MonitorLens monitor;
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches as its scripts left them (none on another disc)
     bool look_back = false;
     // `eye=x:y:z:tx:ty:tz[:ux:uy:uz]`: the view's eye, the point it looks at and its up (level when left out), the view's own lens
@@ -3283,6 +3284,7 @@ public:
     // run's START (vf79 0x3BA740, free_run_start); Circle goes round the music and the narration (vf129 0x3BA7F8); while the clip plays the
     // race's sound is down to 0.2 (vf7 0x3BA6A0).
     void set_narration_option(bool on) { narration_option_ = on; }
+    void set_monitor(race::MonitorLens lens) { setup_.monitor = lens; }
     // The game's sound options as they are now (the volumes and the output: the Options page can be reached from the pre-race
     // page, after the race was built), for the run or the replay about to start.
     void set_sound_options(const std::map<std::string, menu::OptionValue>& options) {
@@ -4485,7 +4487,7 @@ public:
         // Gran Turismo 4's lenses are the program's angles; a camera other than a car's places moves its near plane by its angle.
         if (posed && !gt3_road_) {
             if (!pose.on_board) pose.near = race::lens_near(pose.fov);
-            pose.fov = race::shown_angle(pose.fov);
+            pose.fov = setup_.monitor.angle(pose.fov);
         }
         // Ours: the player's own camera, its lens as the player set it.
         const gt3r::race::CustomCamera* own = !posed && view == mount_ ? custom() : nullptr;
@@ -4503,7 +4505,7 @@ public:
             const bool high = mount == race::DriveCamera::kHighChase; // (at no place of the car's)
             if (own && mount != race::DriveCamera::kChase && !high && (size_t(mount) >= mounts.size() || mounts[size_t(mount)].flags == 0)) mount = race::DriveCamera::kInCar; // (a place the car does not have)
             pose = camera_.pose(me, body, mounts, mount, own ? view_.look_back() : leaving < 0 && (look_back || setup_.look_back));
-            if (!gt3_road_ && !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount)) pose.fov = race::shown_angle(pose.fov);
+            if (!gt3_road_) pose.fov = setup_.monitor.angle(pose.fov, !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount));
         }
         if (setup_.eye) {
             const std::array<float, 9>& e = *setup_.eye;
@@ -5389,6 +5391,7 @@ public:
                 if (const menu::GameState* game = chosen->online_game) {
                     setup_.options = game->options;
                     setup_.spec_ii = game->spec_ii;
+                    if (app.disc()) setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app.disc()), game->monitor_params);
                     if (!setup_.options.empty()) pictures_from_options(setup_.options);
                 }
             }
@@ -5924,6 +5927,9 @@ public:
 
     bool follows_aspect() const override { return race_ != nullptr; } // (Drive's lists are the app's own page)
     bool view_fills_narrow() const override { return race_ != nullptr && !quick_; } // (the race's menus: at 4:3 at least)
+    bool active_race() const override {
+        return race_ && !quick_ && !paused_ && !replay_paused_ && !editor_ && !free_photo_ && !export_ && !results_shown();
+    }
     // The driving controls while the player drives, the pad over the race's menus and pauses, none over Drive's lists (tapped).
     gt3r::TouchLayout touch_layout() const override {
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
@@ -6136,7 +6142,10 @@ public:
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
             if (!result_ && !result_tried_) open_results(app);
             bool leave = false;
-            if (result_) {
+            if (points_exit_.active()) {
+                if (!points_exit_.advance(dt)) return;
+                leave = true;
+            } else if (result_) {
                 race_->board().follow(race_->flow());
                 if (m.vertical()) result_->key(m.vertical() < 0 ? 0x26 : 0x28);
                 if (prologue_license_ && license_page()) { // (its RETRY and EXIT side by side; a letter of the name taken back)
@@ -6148,6 +6157,8 @@ public:
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
                 leave = result_exit_;
+                // Drivers Point clears the rows only. Point Ranking and ordinary results already fade the whole picture.
+                if (leave && points_phase_ == 1) return points_exit_.begin();
             } else if (m.pressed(PadButton::Cross) && !online_) {
                 const size_t rows = race_->board().rows().size();
                 if (race::results_page_range(rows, results_page_ + 1).first != race::results_page_range(rows, results_page_).first)
@@ -6586,7 +6597,7 @@ public:
         if (!paused_ && !export_setup_) draw_scrub(ui);
         if (!editor_ && !benchmark_ && !replay_paused_ && !scrubber_.picture_held()) {
             // Online the simulation waits for the other players. The frame clock runs from entry even while waiting.
-            const float cover = online_ ? race::start_cover(float(clock_)) : std::max(race_->picture_cover(), replay_exit_.cover());
+            const float cover = online_ ? race::start_cover(float(clock_)) : std::max({race_->picture_cover(), replay_exit_.replay_cover(), points_exit_.points_cover()});
             if (cover > 0) ui.fill(0, 0, ui.width(), ui.height(), Color{0, 0, 0, u8(std::lround(255 * cover))});
         }
         if (online_) {
@@ -8174,6 +8185,10 @@ private:
     // The race stays loaded behind the pre-race page. Options can change both the game's settings and the app's
     // custom cameras and steering wheel settings before the next run.
     void options_back() {
+        if (setup_.spec_ii && app_.disc()) {
+            setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app_.disc()), menus_->game().monitor_params);
+            if (race_) race_->set_monitor(setup_.monitor);
+        }
         setup_.options = menus_->game().options;
         menu::GameSettings next = menu::settings_from(setup_.options);
         // Only changed options replace choices already made for this race, including Quick Tune and a custom lap count.
@@ -9229,7 +9244,8 @@ private:
                     return order;
                 };
                 if (n == "ISCHAMPIONSHIP") return V::boolean(true);
-                if (n == "ISSTAGE1") return V::boolean(g.series.races_run == 0);
+                // ResultChampionship::vf17 (0x40C940): no entrant brought points into this race.
+                if (n == "ISSTAGE1") return V::boolean(std::all_of(g.series.entrants.begin(), g.series.entrants.end(), [](const auto& e) { return e.points == 0; }));
                 if (n == "TOPOINTDISP") points_phase_ = 1;
                 if (n == "TOPOINTADDPHASE") points_phase_ = 2, board.touch(); // (the rows read again for this part)
                 if (n == "TOPOINTRANKINGPHASE") points_phase_ = 3, board.touch();
@@ -9402,8 +9418,10 @@ private:
     // Spec II's switches as the menus' scripts have them now, or as the lobby or GT4R_RACE supplied them.
     void read_spec_ii(App& app) {
         if (!app.disc() || app.disc()->info().mod != DiscMod::SpecII) setup_.spec_ii.reset();
-        else if (menus_) setup_.spec_ii = menus_->game().spec_ii;
-        else if (!setup_.spec_ii) setup_.spec_ii.emplace();
+        else if (menus_) {
+            setup_.spec_ii = menus_->game().spec_ii;
+            setup_.monitor = race::MonitorLens::from_options(sim::Program::load(*app.disc()), menus_->game().monitor_params);
+        } else if (!setup_.spec_ii) setup_.spec_ii.emplace();
     }
 
     // The laps of the next run: the race's own (setup_.laps), or Spec II's overrideLaps (the conductor's virtual 38), for every race but those
@@ -9690,7 +9708,7 @@ private:
     // from its recording as a demonstration is: our photo mode and the video export as a replay's (not a disc's
     // demonstrations).
     bool card_replay_ = false;
-    race::ReplayExit replay_exit_;
+    race::ExitFade replay_exit_, points_exit_;
     bool replay_quit_ = false;  // the player ended it (Start)
     std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them

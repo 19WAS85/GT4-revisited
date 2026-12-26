@@ -1,6 +1,6 @@
 #pragma once
 
-// The race's first picture and the end of a replay (docs/formats/race_flow.md).
+// The race's first picture, Drivers Point and the end of a replay (docs/formats/race_flow.md).
 
 #include <algorithm>
 
@@ -19,11 +19,18 @@ inline float replay_end_cover(float seconds_left) {
     return 1 - level * level * level;
 }
 
-class ReplayExit {
+class ExitFade {
 public:
     void begin() { left_ = kSeconds; }
     bool active() const { return left_ >= 0; }
-    float cover() const { return active() ? replay_end_cover(float(left_ / kSeconds)) : 0; }
+    float replay_cover() const { return active() ? replay_end_cover(float(left_ / kSeconds)) : 0; }
+
+    // The track stands still after Drivers Point. Ease into the fade, about 30% of the picture left halfway through.
+    float points_cover() const {
+        if (!active()) return 0;
+        const float left = float(left_ / kSeconds);
+        return 1 - left * left * left * (4 - 3 * left);
+    }
 
     // Leave on the update after showing black, even when the last frame took a long time.
     bool advance(double dt) {

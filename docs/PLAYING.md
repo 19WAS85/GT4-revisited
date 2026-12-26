@@ -23,8 +23,16 @@ If you encounter a bug while playing Spec II in GT4 Revisited, please report it 
 [matt-pulsipher/GT4-Revisited](https://github.com/matt-pulsipher/GT4-revisited/issues) on GitHub.
 Please do not send these reports to TheAdmiester or the Spec II maintainers.
 
+GT4 Revisited intentionally restores the driver in the Jay Leno Tank Car '03 using
+[the driver on your Spec II disc](formats/spec_ii.md#assets). The steering wheel turns with the driver's
+hands, and the gear lever moves between forward and reverse.
+
 Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II data under
 `spec-ii/` in your save folder so the two games have separate saves, options, replays and photos.
+
+In *Options → Monitor*, adjust *Zoom* or *Distance* to change the field of view. Higher values narrow
+the view, most noticeably in the bumper and chase cameras. *Distance* measures how far you sit from the
+screen in millimeters. For the display's aspect ratio and resolution, use *Options → Screen*.
 
 Press Start on the Gran Turismo Mode map to open *Spec II Settings*. In *Online battle*, each
 player keeps their own camera views, *Loose Chase Camera* setting, gauge mode and transmission volume.

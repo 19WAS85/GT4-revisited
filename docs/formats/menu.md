@@ -708,7 +708,8 @@ program's tables of names (0x437758; the accessors 0x436810 on): `unit_velocity`
 `replay_play_mode` +0x114C (`STRAIGHT`, `SHUFFLE`) (Option offsets); a new game's are the
 constructors' (`MILD`, `STEREO`, `NONE`, `SUBJECTIVE`, `STANDARD` / `SUPER_FINE`, `4x3`, `typeA`,
 `AMATEUR`, `NORMAL`, `STRAIGHT`). They are also kept as text lines in
-`<data folder>/gt4r-options.txt`.
+`<data folder>/gt4r-options.txt`. The `physical_monitor_size` line holds the flag and ten numbers
+from the monitor block (save.md), so Spec II's Zoom and Distance also persist without a career save.
 
 **The program's start** ends with the configuration's `last_strap()` (0x108BF8 -> 0x10B268):
 the zone, the credits a new game has (10,000), the music play lists. A loaded game's credits

@@ -2,7 +2,7 @@
 // The Options' top page (the project option's OptionRoot) as GT4 Revisited has it, wherever it runs: the menus
 // (app/screen_menu_viewer.cpp) and a race's own menus before and after it (app/screen_race.cpp).
 //   - Screen asks with the game's own question (Cancel and OK) over the page in place of opening the Screen page: OK opens
-//     Settings > Display, which decides the picture's shape and size. Spec II's Monitor (the screen's measures) asks the same.
+//     Settings > Display, which decides the picture's shape and size. Spec II's Monitor keeps the camera controls.
 //   - The ten controller tiles are one, Settings (the Vibration tile), which asks the same way: OK opens Controller Settings.
 //     The other nine (each port's DUALSHOCK 2 and wheels, Steering) are hidden, and the tiles under them move up.
 //   - Both have help lines of their own under the page.
@@ -27,6 +27,7 @@ public:
     // Each picture, before the keys reach the page and before it is drawn: the tiles as ours.
     void tidy(menu::Runtime& rt) {
         menu::LiveWidget* page = options_page(rt);
+        if (page && page->name == "MonitorRoot") return tidy_monitor(rt, *page);
         const std::shared_ptr<menu::LiveWidget> scroll = page ? page->child("ScrollWindow") : nullptr;
         const std::shared_ptr<menu::LiveWidget> clip = scroll ? scroll->child("clip") : nullptr;
         const std::shared_ptr<menu::LiveWidget> space = clip ? clip->child("space") : nullptr;
@@ -69,7 +70,6 @@ public:
         const Tile focused = focused_tile(rt);
         const std::shared_ptr<menu::LiveWidget> tips = focused != Tile::None ? page->child("ToolTip") : nullptr;
         if (const std::shared_ptr<menu::LiveWidget> tip = tips ? tips->child("tip") : nullptr) {
-            if (focused == Tile::Screen && picture_of(*rt.focused()) != "image/option/Screen.png") return; // (Monitor keeps its own)
             const std::string help = focused == Tile::Screen ? "Screen Settings: Configure the display's aspect ratio and various options"
                                                              : "Controller Settings: Set up controllers, wheels and vibration";
             if (tip->data.text("value") != help) tip->set_property("value", script::Value::string(help));
@@ -143,7 +143,25 @@ private:
     static menu::LiveWidget* options_page(menu::Runtime& rt) {
         if (rt.finished() || !rt.project() || rt.project()->name() != "option") return nullptr;
         menu::LiveWidget* page = rt.current_page();
-        return page && page->name == "OptionRoot" ? page : nullptr;
+        return page && (page->name == "OptionRoot" || page->name == "MonitorRoot") ? page : nullptr;
+    }
+    // Keep the other rows in the page for its scripts. The VBox packs only the visible rows.
+    static void tidy_monitor(menu::Runtime& rt, menu::LiveWidget& page) {
+        const auto pane = page.child("Pane");
+        const auto zoom = pane ? pane->child("Zoom") : nullptr;
+        if (!zoom || !pane->child("Distance")) return;
+        float removed = 0;
+        for (const auto& row : pane->children) {
+            if (!row->is("Composite") || row == zoom || row->name == "Title" || row->name == "Distance" || row->name == "Buttons") continue;
+            if (rt.focused() && rt.focused()->parent_widget() == row.get()) rt.set_focus(page, zoom->child("slider"));
+            if (!row->visible()) continue;
+            removed += row->get("h").as_float();
+            row->set_property("visible", script::Value::integer(0));
+        }
+        if (removed > 0) {
+            pane->set("h", script::Value::number(pane->get("h").as_float() - removed));
+            pane->set("y", script::Value::number(pane->get("y").as_float() + removed / 2));
+        }
     }
     // A tile's picture ("image/option/Screen.png"); "" for a section's header.
     static std::string picture_of(const menu::LiveWidget& tile) {
@@ -151,7 +169,7 @@ private:
         return picture ? picture->data.text("image_path") : std::string();
     }
     static Tile tile_of(std::string_view picture) {
-        if (picture == "image/option/Screen.png" || picture == "image/option/Monitor.png") return Tile::Screen;
+        if (picture == "image/option/Screen.png") return Tile::Screen;
         constexpr std::string_view kController = "/Controller.png"; // (image/option/JP/Controller.png)
         if (picture.size() >= kController.size() && picture.substr(picture.size() - kController.size()) == kController) return Tile::Controller;
         return Tile::None;
