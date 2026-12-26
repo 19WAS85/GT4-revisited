@@ -482,7 +482,7 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    Verify an individual download with
    `gh attestation verify <file> --repo <owner>/<repository> --source-ref refs/tags/vX.Y.Z`.
 3. Once `release` succeeds, review the draft and its eight packages (seven if the Mac is pending), checksums and notes, then publish. The workflow
-   `.github/workflows/discord.yml` then posts the release on the project's Discord, with the notes' opening
+   `.github/workflows/discord.yml` then mentions `@everyone` on the project's Discord with the notes' opening
    paragraphs (secret `DISCORD_WEBHOOK_URL`). **Actions → discord → Run workflow** previews a published release's
    message without posting it.
 
