@@ -7683,6 +7683,7 @@ private:
     void open_pause(App& app) {
         paused_ = true;
         pause_result_.clear();
+        suspend_target_ = {};
         pause_song_hold_ = {}; // (L1 / R1 repeat only after a press on this pause)
         online_ui_.close_list();
         if (!online_) race_->pause_sound(true); // (an online race goes on under the window, and is heard)
@@ -7701,10 +7702,14 @@ private:
         // Ours: SUSPEND above EXIT and its question, where the race can be suspended.
         pause_shown_ = pause_movie_;
         if (suspend_offered()) {
-            const bool other = suspend_saves_of(app).manual_holds_other(race_->run_id_u64());
+            suspend_target_ = suspend_saves_of(app).manual_target(race_->run_id_u64());
+            const bool other = suspend_target_.replacing_run.has_value();
             std::shared_ptr<const race::StrobeMovie>& movie = pause_suspend_movies_[other ? 1 : 0];
             if (!movie) {
-                if (auto made = race::with_suspend_row(*pause_movie_, other ? race::kReplaceQuestion : race::kSuspendQuestion))
+                std::string language = app.disc()->info().language;
+                if (const auto l = setup_.options.find("language"); l != setup_.options.end())
+                    if (const auto* code = std::get_if<std::string>(&l->second); code && !code->empty()) language = *code;
+                if (auto made = race::with_suspend_row(*pause_movie_, other ? race::kReplaceQuestion : race::kSuspendQuestion, language))
                     movie = std::make_shared<const race::StrobeMovie>(std::move(*made));
                 else LOG_WARN("Pause: no place for SUSPEND in this disc's pause menu");
             }
@@ -7761,12 +7766,7 @@ private:
             // No movie: Start goes on, Triangle leaves.
             if (m.pressed(PadButton::Start)) close_pause("continue");
             else if (m.pressed(PadButton::Triangle)) close_pause("exit");
-            else if (m.pressed(PadButton::Square) && suspend_offered()) {
-                // (another race's suspension is replaced on a second press)
-                if (suspend_error_.empty() && suspend_saves_of(app).manual_holds_other(race_->run_id_u64()))
-                    suspend_error_ = "This replaces your suspended race. Press again to go on.";
-                else perform_manual_suspend(app);
-            }
+            else if (m.pressed(PadButton::Square) && suspend_offered()) perform_manual_suspend(app);
         } else {
             // Cancel goes on at once, whatever page is shown.
             if (m.pressed(PadButton::Triangle)) pause_result_ = "continue";
@@ -7777,7 +7777,7 @@ private:
                 RaceHud::point_movie(app, *pause_); // (a tap or a click: GT3R's pause takes them too)
                 pause_->advance(float(dt));
             }
-            if (pause_result_ == "suspend") perform_manual_suspend(app);
+            if (pause_result_ == "suspend" && pause_shown_ != pause_movie_) perform_manual_suspend(app);
             else if (!pause_result_.empty()) close_pause(pause_result_);
         }
         if (!paused_ && pause_retry_) {
@@ -7861,11 +7861,26 @@ private:
     }
 
     void perform_manual_suspend(App& app) {
-        if (!race_ || writing_suspend_) return;
-        writing_suspend_ = true;
+        if (!suspend_offered() || writing_suspend_) return;
         suspend_error_.clear();
         const race::suspend::SuspendSaves saves = suspend_saves_of(app);
-        const std::optional<u64> gen = saves.store(race::suspend::SaveKind::Manual).next_generation();
+        const auto target = saves.manual_target(race_->run_id_u64());
+        if (target.needs_confirmation(suspend_target_)) {
+            if (!pause_) {
+                suspend_target_ = target;
+                suspend_error_ = "This replaces your suspended race. Press again to go on.";
+            } else {
+                // Another save appeared while paused. Show the current question before writing.
+                open_pause(app);
+                if (pause_ && pause_shown_ != pause_movie_) {
+                    pause_->go_to(pause_shown_->sprites[0].label(race::kSuspendPage));
+                    pause_->play();
+                }
+            }
+            return;
+        }
+        writing_suspend_ = true;
+        const std::optional<u64> gen = target.next_generation;
         bool ok = false;
         std::string err;
         if (gen) {
@@ -9536,6 +9551,7 @@ private:
     std::shared_ptr<const race::StrobeMovie> pause_movie_, monitor_movie_, pit_movie_;
     std::shared_ptr<const race::StrobeMovie> pause_shown_;             // the pause's: the disc's, or one of
     std::shared_ptr<const race::StrobeMovie> pause_suspend_movies_[2]; // with SUSPEND: nothing to replace, another race to replace
+    race::suspend::ManualSaveTarget suspend_target_;
     std::unique_ptr<race::StrobePlayer> panel_; // B-spec's commands over the live race
     std::unique_ptr<race::StrobePlayer> pit_; // the PIT STOP menu
     PitChoice pit_choice_;

@@ -263,6 +263,26 @@ TEST(suspend_saves_manual_background_and_run_id) {
     CHECK(saves.remove_run(22) && saves.runs().empty());
 }
 
+TEST(suspend_saves_confirm_current_manual_target) {
+    const SuspendSaves saves(fresh_dir("gt4r-suspend-confirm"), "us200");
+    const auto empty = saves.manual_target(11);
+    CHECK(!empty.needs_confirmation({}));
+    CHECK(write_next(saves, SaveKind::Manual, 22, 1000));
+    const auto other = saves.manual_target(11);
+    CHECK(other.needs_confirmation(empty));
+    CHECK(!saves.manual_target(11).needs_confirmation(other));
+    CHECK(!saves.manual_target(22).needs_confirmation(empty));
+
+    // The slot changed while the replacement question was open.
+    CHECK(write_next(saves, SaveKind::Manual, 22, 2000));
+    CHECK(saves.manual_target(11).needs_confirmation(other));
+    CHECK(saves.remove_run(22));
+    CHECK(write_next(saves, SaveKind::Manual, 33, 3000));
+    const auto different = saves.manual_target(11);
+    CHECK(different.next_generation == other.next_generation);
+    CHECK(different.needs_confirmation(other));
+}
+
 TEST(suspend_saves_rotation_and_generation_monotonicity) {
     const std::string root = fresh_dir("gt4r-suspend-rotate");
     const SlotPaths paths = race::suspend::suspend_slot_paths(root, "us200", SaveKind::Manual);

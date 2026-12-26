@@ -56,7 +56,7 @@ int row_action(const Movie& m, size_t sprite, std::string_view result) {
 bool has_text(const Movie& m, size_t sprite, int deep = 0) {
     if (sprite >= m.sprites.size() || deep > 8) return false;
     for (const Movie::Track& t : m.sprites[sprite].tracks) {
-        if (t.kind == Movie::kText) return true;
+        if (t.kind == Movie::kText && t.index < m.texts.size()) return true;
         if (t.kind == Movie::kSprite && has_text(m, t.index, deep + 1)) return true;
         if (t.kind == Movie::kButton && t.index < m.buttons.size())
             for (u16 s : m.buttons[t.index].states)
@@ -67,7 +67,7 @@ bool has_text(const Movie& m, size_t sprite, int deep = 0) {
 
 // A sprite again with other words: what holds no text is shared with the first.
 u16 reworded(Movie& m, u16 sprite, const std::string& words, int deep = 0) {
-    if (!has_text(m, sprite) || deep > 8) return sprite;
+    if (!has_text(m, sprite, deep)) return sprite;
     Movie::Sprite copy = m.sprites[sprite];
     for (Movie::Track& t : copy.tracks) {
         if (t.kind == Movie::kText && t.index < m.texts.size()) {
@@ -87,8 +87,10 @@ u16 reworded(Movie& m, u16 sprite, const std::string& words, int deep = 0) {
     m.sprites.push_back(std::move(copy));
     return u16(m.sprites.size() - 1);
 }
-u16 new_row(Movie& m, u16 sprite, int action, const std::string& words, Bytes script) {
+std::optional<u16> new_row(Movie& m, u16 sprite, int action, const std::string& words, Bytes script) {
     const u16 row = reworded(m, sprite, words);
+    // A graphical label cannot be reworded. Never redirect the original button's action.
+    if (row == sprite) return std::nullopt;
     m.actions.push_back(std::move(script));
     m.sprites[row].frame_actions[size_t(action)].second = int(m.actions.size() - 1);
     return row;
@@ -118,15 +120,18 @@ const char* suspend_word(std::string_view language, std::string_view key) {
     return nullptr;
 }
 
-std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std::string& question) {
+std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std::string& question, std::string_view language) {
+    const auto label_text = [language](const std::string& key) -> std::string {
+        if (const char* translated = suspend_word(language, key)) return translated;
+        return key;
+    };
     Movie m = pause;
     if (m.sprites.empty()) return std::nullopt;
     const int confirm = m.sprites[0].label("CONFIRM");
     if (confirm < 0) return std::nullopt;
 
     // The menus: the row in EXIT's place, EXIT and what is under it a row down, the panel and its corners with them.
-    u16 suspend = 0;
-    int menus = 0;
+    std::optional<u16> suspend;
     for (const char* label : {"MENU_NORMAL", "MENU_RETRY", "MENU_NO_SCREEN", "MENU_NO_SCREEN_NO_RETRY"}) {
         const int from = m.sprites[0].label(label);
         if (from < 0) return std::nullopt;
@@ -143,11 +148,14 @@ std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std:
             if (t.kind == 0 && t.first == from && t.end == end && t.index < m.shapes.size()) panel = int(i);
         }
         if (panel < 0) return std::nullopt;
-        if (!menus++) suspend = new_row(m, m.sprites[0].tracks[size_t(exit)].index, action, "SUSPEND", go_to(kSuspendPage));
+        if (!suspend) {
+            suspend = new_row(m, m.sprites[0].tracks[size_t(exit)].index, action, label_text("SUSPEND"), go_to(kSuspendPage));
+            if (!suspend) return std::nullopt;
+        }
 
         std::vector<Movie::Track>& tracks = m.sprites[0].tracks;
         Movie::Track row = tracks[size_t(exit)];
-        row.index = suspend, ++row.depth;
+        row.index = *suspend, ++row.depth;
         const float top = row.keys.back().y - 1;
         Movie::Shape tall = m.shapes[tracks[size_t(panel)].index];
         const float bottom = tall.y1;
@@ -188,14 +196,17 @@ std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std:
     }
     if (asked < 0 || ok < 0 || cancel < 0) return std::nullopt;
     Movie::TextField text = m.texts[page[size_t(asked)].index];
-    text.text = question;
+    text.text = label_text(question);
     text.x0 -= 30, text.x1 += 30; // (the panel's width)
     m.texts.push_back(std::move(text));
     page[size_t(asked)].index = u16(m.texts.size() - 1);
     // OK first, with the focus; CANCEL under it.
     Movie::Track &yes = page[size_t(ok)], &no = page[size_t(cancel)];
-    yes.index = new_row(m, yes.index, ok_action, "OK", exit_menu("suspend"));
-    no.index = new_row(m, no.index, cancel_action, "CANCEL", go_to(""));
+    const auto accept = new_row(m, yes.index, ok_action, "OK", exit_menu("suspend"));
+    const auto back = new_row(m, no.index, cancel_action, label_text("CANCEL"), go_to(""));
+    if (!accept || !back) return std::nullopt;
+    yes.index = *accept;
+    no.index = *back;
     std::swap(yes.keys, no.keys), std::swap(yes.name, no.name);
     root.tracks.insert(root.tracks.end(), page.begin(), page.end());
     for (size_t i = 0, n = root.frame_actions.size(); i < n; ++i)

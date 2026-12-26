@@ -10,6 +10,7 @@
 #include "race/suspend_saves.h"
 #include "race/suspend_store.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,16 @@ struct SuspendedRun {
     bool older_format() const { return probe.state == gt3r::race::suspend::CheckpointFileState::Invalid; }
 };
 
+// The replacement question and the write generation come from the same scan.
+struct ManualSaveTarget {
+    std::optional<u64> next_generation;
+    std::optional<u64> replacing_run;
+
+    bool needs_confirmation(const ManualSaveTarget& shown) const {
+        return replacing_run && (replacing_run != shown.replacing_run || next_generation != shown.next_generation);
+    }
+};
+
 class SuspendSaves {
 public:
     SuspendSaves(const std::string& user_data_dir, const std::string& disc_key,
@@ -48,7 +59,8 @@ public:
     // Newest first, manual wins ties. If requested, list older formats last and only in slots with no usable file.
     std::vector<SuspendedRun> runs(RunList list = RunList::Current) const;
     // Whether the manual slot holds another race than `run_id` (0: any race), which a new manual save would replace.
-    bool manual_holds_other(u64 run_id) const;
+    ManualSaveTarget manual_target(u64 run_id) const;
+    bool manual_holds_other(u64 run_id) const { return manual_target(run_id).replacing_run.has_value(); }
     // Removes a run's saves (and each slot's backup/temp files). Saves of other runs stay. True when none stayed.
     bool remove_run(u64 run_id, RunList list = RunList::Current) const;
     // After a manual save of the run: its older background save goes.

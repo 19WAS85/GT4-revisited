@@ -13,7 +13,7 @@ namespace gt4r::race {
 
 // The pause movie with the row and its page, whose OK calls EXIT_MENU("suspend") and whose CANCEL goes back to the menu.
 // `question` is the page's text. Nothing when the movie is not laid out as the discs' are.
-std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std::string& question);
+std::optional<StrobeMovie> with_suspend_row(const StrobeMovie& pause, const std::string& question, std::string_view language = {});
 
 // The page's questions: an empty place, and another race's suspension in it.
 inline constexpr const char* kSuspendQuestion = "Suspend and Exit?";

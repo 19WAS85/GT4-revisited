@@ -1,5 +1,4 @@
 #include "gt4r/app/picture_shape.h"
-#include "gt4r/race/pause_suspend.h"
 #include "gt4r/app/race_hud.h"
 #include "gt4r/app/race_hybrid_monitor.h"
 #include "formats/pcsx2_textures.h"
@@ -148,7 +147,6 @@ struct RaceHud::Impl {
     race::CourseMap map;
     SDL_Texture* map_texture = nullptr;
     std::optional<menu::TextTable> words;
-    std::string words_language; // the table's ("JP")
     std::string language; // the pack's
     // The region's double-byte font (0x108D80's race choice: Korea's kr_race.kf) and its cells; none on US and European discs.
     std::optional<menu::KanjiFont> kanji;
@@ -448,7 +446,6 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         for (const std::string& region : regions)
             if (const std::optional<Bytes> file = app.vfs()->read("rtext/race" + region + ".rt2"); file && menu::TextTable::is_table(*file)) {
                 m.words.emplace(menu::TextTable::parse(*file));
-                m.words_language = region;
                 break;
             }
         // The elements' places and the dials' faces are tables of the game's program.
@@ -491,8 +488,7 @@ void RaceHud::set_language(App& app, const std::string& language) {
     m.pack_file = std::move(*file);
     m.pack.emplace(menu::ImagePack::parse(m.pack_file));
     m.language = language;
-    if (const std::optional<Bytes> t = app.vfs()->read("rtext/race" + language + ".rt2"); t && menu::TextTable::is_table(*t))
-        m.words.emplace(menu::TextTable::parse(*t)), m.words_language = language;
+    if (const std::optional<Bytes> t = app.vfs()->read("rtext/race" + language + ".rt2"); t && menu::TextTable::is_table(*t)) m.words.emplace(menu::TextTable::parse(*t));
 }
 
 RaceHud::~RaceHud() {
@@ -838,7 +834,6 @@ std::string RaceHud::word(const std::string& key) const {
         if (const std::string* s = impl_->words->find("RaceDisplay", key)) return *s;
         for (const std::string& page : impl_->words->pages())
             if (const std::string* s = impl_->words->find(page, key)) return *s;
-        if (const char* s = race::suspend_word(impl_->words_language, key)) return s; // (ours: the pause's SUSPEND)
     }
     return key;
 }
