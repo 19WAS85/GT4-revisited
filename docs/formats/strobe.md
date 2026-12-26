@@ -180,6 +180,16 @@ no fade). The rows appear one frame after the panel.
 - A key-down clip event on the `BRIGHTNESS` instance: `s = _root.getSel()` (the slider named by `sel`,
   0 for none); key code 37 (left) calls `s.dec()`, 39 (right) `s.inc()`.
 
+### Ours: SUSPEND
+
+`race/pause_suspend.*` adds a row to the parsed movie where the race can be suspended ([suspend.md](suspend.md)); the file
+is not changed. The row is EXIT's sprite and button again with the word SUSPEND, in EXIT's place in each of the four
+menus; EXIT and what is under it move down 30, and the panel and its lower corners with them. Its press goes to
+`SUSPEND_CONFIRM`, frames added after the last: `CONFIRM`'s page with our question, OK (the focus;
+`EXIT_MENU("suspend")`) and CANCEL (back to `topMenu`). A movie not laid out this way is left as it is.
+Only the new fields get translated when the movie is made. The Japanese and the two Chinese releases get our words
+(`suspend_word`: JP 中断セーブ, TW 存檔點, CN 存档点 and their questions), other languages the English.
+
 ## The pause as the program drives it
 
 - `RacePause::vf2` (0x3C2FC0, "open/reset"): makes a player (0x19C bytes, 0x474F38) on the loaded

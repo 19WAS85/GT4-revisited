@@ -7,6 +7,7 @@
 #include "base/sha256.h"
 #include "disc/chd_image.h"
 #include "disc/disc.h"
+#include "disc/timed_disc.h"
 #include "gt4r/disc/archive_index.h"
 #include "gt4r/disc/program_cipher.h"
 #include "gt4r/disc/release_layout.h"
@@ -124,6 +125,7 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
         // By content: a picked file's path often has no extension.
         if (gt3r::ChdImage::is_chd(*file)) disc->file_ = gt3r::ChdImage::open(std::move(file));
         else disc->file_ = std::move(file);
+        disc->file_ = std::make_unique<gt3r::TimedDisc>(std::move(disc->file_));
         disc->layers_ = gt3r::iso_layers(*disc->file_); // one file system, or one per layer
     } catch (const std::exception& e) {
         LOG_WARN("%s: %s", path.c_str(), e.what());

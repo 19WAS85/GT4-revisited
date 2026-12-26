@@ -165,9 +165,11 @@ checkpoint is written only of a log that sweeps back to the state its writer is 
   - Launching a career-advancing race while a resumable suspended race exists opens `SuspendPrompt` (**Resume** /
     **Start new race** / **Cancel**), reading only `GLCH`
     (`read_launch_shell()`) so checking never inflates large chunks.
-- **Pause & lifecycle:** Pause **Exit** opens **Exit race?** (**SUSPEND & EXIT** / **EXIT** / **CANCEL**) in place of the
-  game's own Exit confirmation (`CONFIRMEXIT` answers 0 for a race that can be suspended), so Exit asks once, with a
-  **Replace your suspended race?** confirmation when `manual_holds_other()` is true. Manual saves write `zstd` level 3 to
+- **Pause & lifecycle:** The game's own pause menu has a **SUSPEND** row above **EXIT** where the race can be suspended
+  ([strobe.md](strobe.md) "Ours: SUSPEND"). It asks **Suspend and Exit?** (**OK** / **CANCEL**) on a page like the game's
+  "Exit Sure?", or **Replace saved race?** when the manual slot holds another race. If a different race or a newer
+  save of that race appears while paused, the game asks again before replacing it. **EXIT** is the game's own (it asks in
+  Gran Turismo mode's races). Manual saves write `zstd` level 3 to
   the manual slot, clear the run's older background save, and exit without posting a result (staying paused on failure
   without touching any prior save). Backgrounding (`SDL_EVENT_WILL_ENTER_BACKGROUND` /
   `SDL_EVENT_DID_ENTER_BACKGROUND`) and desktop close (`SDL_EVENT_QUIT`) perform one quiet best-effort `zlib` level 1

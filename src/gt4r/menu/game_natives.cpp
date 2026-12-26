@@ -2109,7 +2109,13 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
             const ByteSpan r = row(a);
             return number(r.size() > 0x11 && r[0x11] >= 100);
         });
-        static_fn(*cls, "GetOpenModelType", byte_at(0x14));
+        // (Ours: a mod's car takes its type from its donor, and type 2 only keeps the driver and the open body in a full field here:
+        // the menus' limits for those cars, no event halls and a grid of two, are the disc's cars' alone.)
+        static_fn(*cls, "GetOpenModelType", [row, d](Vm&, const Value&, Args a) {
+            const ByteSpan r = row(a);
+            const int type = r.size() > 0x14 ? r[0x14] : 0;
+            return number(type == 2 && !a.empty() && d->db && d->db->mod_cars().def(a[0].to_string()) ? 0 : type);
+        });
         static_fn(*cls, "NotForSell", flag(0));
         static_fn(*cls, "RaceForbidden", flag(2));
         static_fn(*cls, "IsTestCar", flag(5));

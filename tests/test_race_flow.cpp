@@ -325,6 +325,7 @@ TEST(race_start_motion_disc) {
 
 // --- The race's movies (STRB): the pause menu played with its scripts ---
 
+#include "gt4r/race/pause_suspend.h"
 #include "gt4r/race/strobe.h"
 
 TEST(strobe_numeric_arguments) {
@@ -474,6 +475,107 @@ TEST(strobe_pause_movie_taps_disc) {
         CHECK(p.point(ex, ey, true)); // on the focused row: chosen
         for (int i = 0; i < 20 && exit.empty(); ++i) p.advance(1.0f / 30);
         CHECK(exit == "exit");
+    }
+    if (!movies) SKIP("no Gran Turismo 4 disc");
+}
+
+TEST(pause_suspend_words) {
+    CHECK(std::string(race::suspend_word("JP", "SUSPEND")) == "中断セーブ");
+    CHECK(std::string(race::suspend_word("TW", "SUSPEND")) == "存檔點");
+    CHECK(std::string(race::suspend_word("CN", "SUSPEND")) == "存档点");
+    for (const char* language : {"JP", "TW", "CN"})
+        for (const char* key : {race::kSuspendQuestion, race::kReplaceQuestion, "CANCEL"}) CHECK(race::suspend_word(language, key) != nullptr);
+    CHECK(!race::suspend_word("US", "SUSPEND") && !race::suspend_word("JP", "EXIT"));
+}
+
+// Ours: SUSPEND above EXIT in the pause menu, its question's OK and CANCEL; the other rows as they were.
+TEST(strobe_pause_suspend_row_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    size_t movies = 0;
+    for (const auto& disc : test::discs()) {
+        const gt3r::Volume::Entry* e = disc->volume().find("menu/common/pause.strb");
+        if (!e) continue;
+        ++movies;
+        const race::StrobeMovie plain = race::StrobeMovie::parse(disc->volume().read(*e));
+        auto made = race::with_suspend_row(plain, "Suspend and Exit?");
+        CHECK(made.has_value());
+        if (!made) continue;
+        // A label drawn as a picture has no text to replace. The original
+        // confirmation buttons must never acquire a suspension action.
+        const int confirm = plain.sprites[0].label("CONFIRM");
+        int buttons = 0;
+        for (const auto& t : plain.sprites[0].tracks) {
+            if (t.first < confirm || t.kind != race::StrobeMovie::kSprite) continue;
+            auto graphical = plain;
+            graphical.sprites.at(t.index).tracks.clear();
+            CHECK(!race::with_suspend_row(graphical, race::kSuspendQuestion));
+            ++buttons;
+        }
+        CHECK(buttons == 2);
+        const auto japanese = race::with_suspend_row(plain, race::kReplaceQuestion, "JP");
+        CHECK(japanese.has_value());
+        if (japanese) {
+            for (const char* key : {"SUSPEND", race::kReplaceQuestion, "CANCEL"})
+                CHECK(std::any_of(japanese->texts.begin(), japanese->texts.end(), [&](const auto& field) {
+                    return field.text == race::suspend_word("JP", key);
+                }));
+        }
+        auto movie = std::make_shared<const race::StrobeMovie>(std::move(*made));
+        for (int menu = 0; menu < 4; ++menu) { // (retry, screen settings)
+            const bool retry = menu & 1, settings = menu & 2;
+            std::string result;
+            race::StrobePlayer* self = nullptr;
+            auto host = [&](const std::string& name, const std::vector<race::StrobePlayer::Value>& args) {
+                using V = race::StrobePlayer::Value;
+                std::string n = name;
+                for (char& c : n) c = char(std::toupper(static_cast<unsigned char>(c)));
+                if (n == "RETRYENABLE") return V::number(retry);
+                if (n == "SCREENSETTINGENABLE") return V::number(settings);
+                if (n == "CONFIRMEXIT") return V::number(1);
+                if (n == "EXIT_MENU" && !args.empty()) result = args[0].to_string();
+                if (n == "NAVIGATEALL" && self) self->navigate(true, true);
+                return V{};
+            };
+            race::StrobePlayer p(movie, host);
+            self = &p;
+            const auto wait = [&](int frames) { for (int i = 0; i < frames; ++i) p.advance(1.0f / 30); };
+            const auto down = [&](int n) { for (int i = 0; i < n; ++i) p.key(0x28); };
+            const auto shows = [&](const char* words) {
+                for (const auto& d : p.draw_list())
+                    if (d.text && d.words == words) return true;
+                return false;
+            };
+            const auto y = [&] { float b[4] = {}; CHECK(p.button_box("", b)); return (b[1] + b[3]) / 2; };
+            p.restart();
+            wait(10);
+            const std::string first = p.state();
+            CHECK(first == (retry ? settings ? "MENU_RETRY" : "MENU_NO_SCREEN" : settings ? "MENU_NORMAL" : "MENU_NO_SCREEN_NO_RETRY"));
+            CHECK(shows("SUSPEND") && shows("EXIT") && p.focus() == "DEFAULT");
+            // The rows 30 apart, and round to the first.
+            const int rows = 3 + retry + settings;
+            const float top = y();
+            for (int i = 1; i < rows; ++i) {
+                down(1);
+                CHECK(std::fabs(y() - top - 30 * float(i)) < 1);
+            }
+            down(1);
+            CHECK(p.focus() == "DEFAULT");
+            // SUSPEND asks; CANCEL is back in the same menu, OK suspends.
+            down(1 + retry), p.key(0x20), wait(30);
+            CHECK(p.state() == race::kSuspendPage && shows("Suspend and Exit?") && shows("OK") && shows("CANCEL"));
+            CHECK(result.empty() && p.focus() == "DEFAULT");
+            down(1), p.key(0x20), wait(30);
+            CHECK(p.state() == first && result.empty() && p.focus() == "DEFAULT");
+            down(1 + retry), p.key(0x20), wait(30);
+            p.key(0x20), wait(20);
+            CHECK(result == "suspend");
+            // EXIT, a row lower, still asks its own question.
+            result.clear(), p.restart(), wait(10);
+            down(2 + retry), p.key(0x20), wait(30);
+            CHECK(p.state() == "CONFIRM" && shows("EXIT") && !shows("CANCEL") && result.empty());
+            down(1), p.key(0x20), wait(20);
+            CHECK(result == "exit");
+        }
     }
     if (!movies) SKIP("no Gran Turismo 4 disc");
 }

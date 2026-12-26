@@ -67,7 +67,9 @@ public:
         } else if (!run.older_format()) resume_selected(app, run);
     }
 
-    void render(App&, Ui& ui) override { menu_.render(ui, error_); }
+    void render(App&, Ui& ui) override {
+        menu_.render(ui, error_, "No suspended races. Pause a race and choose SUSPEND.");
+    }
 
 private:
     bool refresh(App& app, bool force) {

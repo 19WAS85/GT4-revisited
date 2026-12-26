@@ -35,6 +35,10 @@ if(IOS)
   endif()
 endif()
 
+# Enable the shared Metal memory probe's language before SDL configures its Apple backends.
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
 include(${GT3R_DIR}/cmake/Dependencies.cmake)
 # Speex's decoder (before the warning flags below: its own sources build without them).
@@ -63,6 +67,8 @@ if(TARGET gt3r_shader_mods)
   target_link_libraries(gt3r_engine PUBLIC gt3r_shader_mods) # shader mods (the engine's cmake/Dependencies.cmake)
 endif()
 if(APPLE)
+  target_sources(gt3r_engine PRIVATE ${GT3R_DIR}/src/platform/memory_metal.mm)
+  target_link_libraries(gt3r_engine PRIVATE "-framework Metal" "-framework Foundation")
   target_link_libraries(gt3r_engine PUBLIC objc)
 endif()
 # The engine's formats/mp4_writer.cpp, a replay's video export: AVAssetWriter on macOS, MediaCodec and MediaMuxer on Android,
@@ -78,7 +84,7 @@ if(IOS)
   set_target_properties(gt3r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()
 if(WIN32)
-  target_link_libraries(gt3r_engine PUBLIC ws2_32 mfplat mfreadwrite mfuuid ole32 advapi32)
+  target_link_libraries(gt3r_engine PUBLIC ws2_32 mfplat mfreadwrite mfuuid ole32 advapi32 dxgi psapi)
 endif()
 if(WIN32 OR (UNIX AND NOT APPLE AND NOT ANDROID))
   set(_gt3r_gles_default ON)
