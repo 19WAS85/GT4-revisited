@@ -16,6 +16,7 @@
 #include "app/button_prompts.h"
 #include "app/online_lobby.h"
 #include "net/join_link.h"
+#include "base/hitch.h"
 #include "base/file.h"
 #include "base/flight_recorder.h"
 #include "base/log.h"
@@ -803,6 +804,7 @@ SDL_AppResult App::iterate() {
     if (const std::optional<SDL_AppResult> r = xr_begin_frame()) return *r; // (the headset's frame: app_xr.cpp)
 #endif
     const Uint64 now = SDL_GetTicksNS();
+    gt3r::hitch::work = {};
     double wall_ms = double(now - last_ticks_) / 1e6; // since the last frame (since its wait, where the frames are held to a pace)
     double dt = std::min(wall_ms / 1e3, 0.1);
     last_ticks_ = now;
@@ -865,6 +867,7 @@ SDL_AppResult App::iterate() {
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
     updates().frame(*this, !screens_.empty() && screens_.back()->update_prompts());
     const bool modal = updates().modal(); // the update dialog takes the menu input
+    const Uint64 input_start = SDL_GetTicksNS();
     if (touch_ui_) { // (player 1's pad from the on-screen controls, under what a script presses)
         const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
         const TouchTop buttons = top && !modal ? top->touch_top(touch_.controls()) : TouchTop{};
@@ -1109,7 +1112,8 @@ SDL_AppResult App::iterate() {
         if (benchmark_->check_timeout(end_ticks_)) quit_ = true;
     }
     if (double(end_ticks_ - before_present) / 1e6 > 250) LOG_WARN("Frame %d: presenting took %.0f ms", frame_, double(end_ticks_ - before_present) / 1e6);
-    if (double(before_present - now) / 1e6 > 250) LOG_WARN("Frame %d: its work took %.0f ms", frame_, double(before_present - now) / 1e6);
+    const gt3r::hitch::Phases phases{now, input_start, update_start, update_end, render_start, before_present};
+    if (phases.slow()) LOG_WARN("%s", phases.warning(frame_, gt3r::hitch::work).c_str());
     if (quit_ && benchmark_ && !benchmark_->valid()) return SDL_APP_FAILURE; // (the result is still written: shutdown)
     return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
 }

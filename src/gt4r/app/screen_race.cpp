@@ -47,6 +47,7 @@
 #include "gt4r/audio/race_sound.h"
 #include "gt4r/audio/sound_library.h"
 
+#include "base/hitch.h"
 #include "base/flight_recorder.h"
 #include "base/log.h"
 #include "gt4r/formats/db/mod_events.h"
@@ -6338,8 +6339,11 @@ public:
                 if (n + 1 == due && due < 8 && export_->want_step()) ++due; // (a step with no renders: the next at once)
             }
         }
+        const Uint64 feedback_start = SDL_GetTicksNS();
+        gt3r::hitch::work.steps_ms += double(feedback_start - t0) / 1e6;
         if (playing()) feedback_.frame(app.input(), 0, input::FeedbackOptions::from(controllers_.port[0], wheel_.wheel), dt);
         else feedback_.stop(app.input(), 0);
+        gt3r::hitch::work.feedback_ms += double(SDL_GetTicksNS() - feedback_start) / 1e6;
         float blend = filmed ? 1.0f : online_ ? online_->alpha() : float(clock_ / length);
         if (scrub_speed_applies() && scrubber_.transport().speed() < 1)
             blend = std::min(1.0f, float(scrub_steps_ + clock_ / length * scrubber_.transport().speed()));
