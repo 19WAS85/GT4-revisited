@@ -1,3 +1,24 @@
+# GT4 Revisited 0.4.0
+
+The new Revisited menus use the full landscape screen. Browse cars by maker, preview colors and courses, and set up a Quick race with up to 32 cars. The original game menus are still there.
+
+**Playing online?** Everyone in the lobby needs 0.4. Finish suspended races in the build that saved them before updating. Your career save carries over separately.
+
+## Racing
+
+- Quick race custom grids and single races in mod events can have up to 31 opponents. The grid adapts to the course and the cars that fit. Online races stay at six cars. Thanks to @19WAS85 (#818).
+- Choose **SUSPEND** directly in the game's pause menu, then **Resume race** on the Revisited home screen. Thanks to @gtpdz (#824).
+- Choose **30 fps**, **60 fps** or **Unlimited** under **Settings → Display → Frame rate target**. At 30 fps input still targets 60 Hz. VR follows the headset.
+- This update restores wheel blur in motion, fixes pit crew animation and brings back the Monitor zoom and distance controls in Spec II.
+
+## Online and mods
+
+- The lobby shows each driver's car, paint, power and weight below their name. Thanks to @STLcomet322 for the two-line layout.
+- Guests can download a required mod course before the race. The lobby checks that everyone has the same course and keeps conflicting local copies intact.
+- Mod cars can use different wheels and tire images on each axle. Missing wheels are offered together when joining a race.
+- Mod cars based on open-top donors can enter event halls. Thanks to @MrGarapablo (#827).
+- Custom shaders can use scene depth. The game log now includes memory use and a breakdown of slow frames.
+
 # GT4 Revisited 0.3.0
 
 GT4 Revisited now supports the US Online Public Test and **Gran Turismo 4 Spec II 1.10**, created by TheAdmiester and the Spec II Mod contributors. You can also suspend a race, try custom shaders and fill an online grid with CPU drivers.

@@ -129,8 +129,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
-   no opponents (you race alone) or up to 31 opponents (32 cars, the player included) on any course, independent of the
-   course's field, each any car in any color. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
+   no opponents (you race alone) or up to 31 opponents (32 cars including you). The starting grid adapts to the
+   available space on the course. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
@@ -251,7 +251,7 @@ shows which renderer the app chose.
   replays fill it whatever its shape, and the game's pages stay 4:3 in the middle; or 16:9 or 4:3 throughout); *Stretch images to 16:9*
   (Automatic, the default: on while an enabled mod has pictures drawn narrow for a TV that stretches the console's picture;
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
-  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; the frame rate (the display's, or about 60 on a faster one); a frame
+  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; *Frame rate target* (30 fps, 60 fps or Unlimited); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
   whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
@@ -275,7 +275,7 @@ shows which renderer the app chose.
   On Android phones and tablets, *Thermal control* defaults to *Automatic*. The game leaves the starting refresh
   rate to Android. If the device warms up or a race or replay consistently misses frames, the game can lower its
   frame rate in steps. It tries a faster rate again once the device cools and has had time to recover. Your
-  *Frame rate* setting stays the same. Choose *Off* to leave temperature management entirely to Android.
+  *Frame rate target* setting stays the same. Choose *Off* to leave temperature management entirely to Android.
 
 - *Audio* lets you select an output device, adjust music and effects separately, and choose how the app
   sends rear channels to a surround decoder. Both volume sliders default to 100%, which preserves the
