@@ -2974,6 +2974,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 g.model = car_visuals_[i]->body_matrix(cars[i]);
                 g.k = m.brake_ramp(i, cars[i]);
                 g.brake_now = cars[i].brake_lamps;
+                g.slot = int(i); // (the cars of one model share its lamps, not what hides them)
                 m.glow_cars.push_back(g);
             }
             glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
