@@ -25,7 +25,8 @@ git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.g
 ```
 
 In an existing checkout, run `git submodule sync --recursive` followed by
-`git submodule update --init --recursive` after switching branches.
+`git submodule update --init --recursive` after switching branches. GT4 0.4 needs the
+pinned engine for protocol 8, including course downloads and wheel offers.
 
 ## Build information
 

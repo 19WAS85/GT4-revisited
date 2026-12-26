@@ -1,10 +1,10 @@
 // The online lobby (online.h): the shared engine's lobby (app/online_lobby.h) and its car, course, rules, tires, settings and CPU
-// cars pages with Gran Turismo 4's side on our lobby records (net/lobby.h, docs/specs/net.md "The lobby"). The courses are every
-// course of the disc's lists that has a course file; the cars the saved game's garage, the disc's and the mods' (app/lobby_cars.h),
+// cars pages with Gran Turismo 4's side on our lobby records (net/lobby.h, docs/specs/net.md "The lobby"). The course list has
+// the disc's courses and the mods' own. Cars come from the saved game's garage, the disc and the mods (app/lobby_cars.h),
 // on the tires and settings the player gives them for online races; the rules are the host's, as are the CPU cars.
 //
 // A machine's readiness is its record's sequence (8: ready, with its car); the host's Start is its own record at 8 and the
-// course wanted (Lobby::want_race): the race loads once every player is ready and every car races on every machine.
+// course wanted (Lobby::want_race). Every player must be ready, have the course and be able to race every car.
 
 #include "gt4r/app/car_icon.h"
 #include "gt4r/app/car_picker.h"
@@ -152,18 +152,7 @@ private:
         read_cars();
         side_.facts = [this](const gt3r::PickerCar& c) { return car_facts(c); };
         side_.is_favorite = [this](const gt3r::PickerCar& c) { return cars_.favorite(c.label); };
-        // Every course of the disc's lists that has a course file (Quick race's Arcade list), whatever the saved game has open.
-        std::vector<gt3r::LobbyCourse> courses;
-        std::set<std::string> seen;
-        try {
-            gt3r::Vfs* vfs = app.vfs();
-            for (const menu::SaveEditor::Course& c : tuning_.editor().courses())
-                if (seen.insert(c.label).second && !c.photo && vfs->exists("crs/" + c.label))
-                    courses.push_back({c.label, can_show(c.name) && !c.name.empty() ? c.name : c.label});
-        } catch (const std::exception& e) {
-            LOG_WARN("Online: the courses: %s", e.what());
-        }
-        set_courses(std::move(courses));
+        read_courses();
         // What the CPU cars' skills give their drivers, and the cars of an event for a first lineup.
         try {
             gt3r::Vfs* vfs = app.vfs();
@@ -180,6 +169,24 @@ private:
         } catch (const std::exception& e) {
             LOG_WARN("Online: the events: %s", e.what());
         }
+    }
+
+    void read_courses() {
+        // Every course of the disc's lists that has a course file (Quick race's Arcade list), whatever the saved game has open.
+        std::vector<gt3r::LobbyCourse> courses;
+        std::set<std::string> seen;
+        try {
+            gt3r::Vfs* vfs = app_.vfs();
+            for (const menu::SaveEditor::Course& c : tuning_.editor().courses())
+                if (seen.insert(c.label).second && !c.photo && vfs->exists("crs/" + c.label))
+                    courses.push_back({c.label, can_show(c.name) && !c.name.empty() ? c.name : c.label});
+            for (const auto& c : app_.db()->mod_courses())
+                if (c.id && seen.insert(c.label).second && vfs->exists("crs/" + c.label))
+                    courses.push_back({c.label, (can_show(c.name) && !c.name.empty() ? c.name : c.label) + " (mod)"});
+        } catch (const std::exception& e) {
+            LOG_WARN("Online: the courses: %s", e.what());
+        }
+        set_courses(std::move(courses));
     }
 
     // The cars, at first and again once a mod came.
@@ -246,12 +253,35 @@ private:
             if (net::lobby().session().host(u16(port + i), name_, "", 0, error)) return true;
         return false;
     }
+    std::optional<gt3r::game::CourseLibrary> course_library() override {
+        auto library = online_courses(app_);
+        library.rescan = [this, rescan = library.rescan] {
+            if (length_of_.second.valid()) length_of_.second.wait();
+            tuning_.clear();
+            rescan();
+            read_courses();
+            refresh_cars();
+        };
+        return library;
+    }
+    // Guests need the course offer as soon as the host chooses it, before anyone presses Ready.
+    void publish_course() {
+        auto& session = net::lobby().session();
+        if (!session.is_host()) return;
+        auto settings = session.settings();
+        prepare_course(settings);
+        if (settings.course != session.course() || settings.course_mod != session.settings().course_mod) {
+            starting_ = false;
+            session.set_settings(settings);
+        }
+    }
     void session_opened(bool) override {
         net::Lobby& l = net::lobby();
         l.begin(name_);
         ready_ = starting_ = false;
         prompts_.clear(), players_seen_ = 0;
         l.enter_sync();
+        publish_course();
         announce();
     }
 
@@ -306,6 +336,7 @@ private:
     }
     void settings_changed() override {
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
+        publish_course();
         announce();
         push_cpu();
         if (page_ == Page::Cars) car_pages_.refresh();
@@ -554,7 +585,7 @@ private:
     }
     bool everyone_ready() const override {
         net::Lobby& l = net::lobby();
-        if (l.count() < 2) return false;
+        if (l.count() < 2 || !l.session().course_ready()) return false;
         for (int i = 1; i < l.count(); ++i)
             if (const rv::Player* p = l.session().player(l.id_of(i)); !p || !player_ready(*p)) return false;
         return true;
@@ -1081,7 +1112,7 @@ private:
         }
     }
 
-    // ---- Other players' mod cars and liveries.
+    // ---- Other players' mod cars, wheels and liveries.
 
     bool modal_open() const override { return page_ != Page::Cars && page_ != Page::Courses && !prompts_.empty(); }
     void modal_update(MenuInput& m) override {
@@ -1089,8 +1120,8 @@ private:
         if (!yes) return;
         const net::Lobby::Offer p = std::move(prompts_.front());
         prompts_.pop_front();
-        if (!p.extra.wheels.empty()) {
-            for (const auto& w : p.extra.wheels) {
+        if (!p.wheels.empty()) {
+            for (const auto& w : p.wheels) {
                 if (*yes) net::lobby().accept(w.hash);
                 else net::lobby().decline(w.hash);
             }
@@ -1105,7 +1136,7 @@ private:
     }
     void modal_render(Ui& ui) override {
         const net::Lobby::Offer& p = prompts_.front();
-        if (!p.extra.wheels.empty()) render_wheel_question(ui, p.from, p.extra);
+        if (!p.wheels.empty()) render_wheel_question(ui, p.from, p.wheels);
         else if (p.livery) render_download_question(ui, {DownloadKind::Livery, p.from, name_of(p.car.label), p.car.livery_size});
         else render_download_question(ui, {DownloadKind::Car, p.from, p.car.label, p.car.package_size});
     }
@@ -1114,22 +1145,22 @@ private:
         for (const net::Lobby::Fetching& f : net::lobby().fetching())
             if (f.total) return render_download_progress(ui, f.label, f.received, f.total);
     }
-    void downloaded(const net::Lobby::Fetched& f) {
-        if (!f.why.empty()) return status(f.label + " - " + f.why, true);
-        if (f.livery) { // (the cars again: the lists' paints with it)
-            const std::string car = cars_.key(car_sel_);
-            read_cars();
-            car_sel_ = std::max(0, cars_.find(car));
-            announce();
-            return status("Installed " + f.label, false);
-        }
-        // The cars again, ours kept.
+    // A mod rescan replaces the database and builder. Restore our selection by key.
+    void refresh_cars() {
         const std::string car = cars_.key(car_sel_);
-        tuning_.clear();
         read_cars();
         car_sel_ = std::max(0, cars_.find(car));
         sync_lineup();
         announce();
+    }
+    void downloaded(const net::Lobby::Fetched& f) {
+        // A wheel can fail after a rescan and rollback. Refresh references in that case too.
+        if (f.why.empty() || f.wheel) {
+            if (!f.livery) tuning_.clear();
+            refresh_cars();
+        }
+        if (!f.why.empty()) return status(f.label + " - " + f.why, true);
+        if (f.livery) return status("Installed " + f.label, false);
         status("Installed " + (f.wheel ? f.label : name_of(f.label)) + " (from " + f.from + ")", false);
     }
 
@@ -1239,7 +1270,7 @@ private:
         l.change([&](net::Member& m) {
             m.sequence = sequence;
             if (car) m.choice = c;
-            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label();
+            if (host) m.rules = rules_, m.limits = limits_, m.course = l.session().course();
         });
         online_offer_livery(l, c);
         if (const std::string why = online_unshared(c.label); !why.empty() && unshared_told_.insert(c.label).second)

@@ -797,21 +797,14 @@ gt3r::PadState App::scripted_keys() {
 }
 
 SDL_AppResult App::iterate() {
+#if defined(SDL_PLATFORM_IOS)
+    if (!display_link_.due(SDL_GetTicksNS(), rates_.update)) return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+#endif
 #if GT3R_XR
     if (const std::optional<SDL_AppResult> r = xr_begin_frame()) return *r; // (the headset's frame: app_xr.cpp)
 #endif
-    // The last frame's work on this thread, against three quarters of a frame at the rate the frames are shown: the rest is the
-    // GPU's, the driver's threads' and the display's. (Not with a headset, which paces the frames, nor with no display.)
-    {
-        bool hinted = !run_.windowless;
-#if GT3R_XR
-        hinted = hinted && !xr_;
-#endif
-        const double rate = frame_limit_ > 0 ? frame_limit_ : refresh_rate();
-        performance_hint_.frame(hinted && rate > 0 ? int64_t(0.75e9 / rate) : 0);
-    }
     const Uint64 now = SDL_GetTicksNS();
-    const double wall_ms = double(now - last_ticks_) / 1e6; // since the last frame (since its wait, where the frames are held to a pace)
+    double wall_ms = double(now - last_ticks_) / 1e6; // since the last frame (since its wait, where the frames are held to a pace)
     double dt = std::min(wall_ms / 1e3, 0.1);
     last_ticks_ = now;
     if (run_.pace != 0) { // no display holds the frames: this does
@@ -824,9 +817,6 @@ SDL_AppResult App::iterate() {
 #endif
     idle_cursor(now);
     poll_device_test();
-    if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
-    fps_last_ = now;
-    if (fps_time_ >= 0.5) fps_shown_ = fps_frames_ / fps_time_, fps_frames_ = 0, fps_time_ = 0;
     if (!sweep_.empty()) dt = 1.0 / 60.0; // (a sweep's frames: a 60th of a second each, as fast as they come)
     if (!shot_path_.empty() || recorder_) {
         // Pictures do not depend on the machine's speed: a frame is a 60th of a second, and the
@@ -973,6 +963,26 @@ SDL_AppResult App::iterate() {
     const Uint64 update_end = SDL_GetTicksNS();
     apply_screen_changes();
     if (screens_.empty()) quit_ = true;
+
+    const auto elapsed = draw_clock_.advance(now, wall_ms / 1000.0, rates_);
+    if (!elapsed) {
+        gt3r::global_profiler().end_frame();
+        return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+    }
+    wall_ms = *elapsed * 1000.0;
+    if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
+    fps_last_ = now;
+    if (fps_time_ >= 0.5) fps_shown_ = fps_frames_ / fps_time_, fps_frames_ = 0, fps_time_ = 0;
+    // The last frame's work on this thread, against three quarters of a frame at the rate the frames are shown: the rest is the
+    // GPU's, the driver's threads' and the display's. (Not with a headset, which paces the frames, nor with no display.)
+    {
+        bool hinted = !run_.windowless;
+#if GT3R_XR
+        hinted = hinted && !xr_;
+#endif
+        const double rate = rates_.draw > 0 ? rates_.draw : refresh_rate();
+        performance_hint_.frame(hinted && rate > 0 ? int64_t(0.75e9 / rate) : 0);
+    }
 
     // Phones: the display's cutout and corners (asked again until the window has them, and when the safe area changes).
     if (gt3r::platform::is_mobile() && !display_insets_ && --insets_retry_ <= 0) {
