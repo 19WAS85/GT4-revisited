@@ -344,6 +344,7 @@ struct CachedCinemaEnv {
 RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setup), computer_player_(setup.computer_player), impl_(std::make_unique<Impl>()) {
     Impl& m = *impl_;
     render::GpuContext& gpu = *app.gpu();
+    app.begin_race_load(setup.course);
     // Ray tracing chosen: the race's models keep the triangles its trees are built from (before any is loaded).
     gpu.set_ray_tracing(app.effect_settings().rt_mode() > 0 || app.device_test_ray_tracing()); // (the device test's copy: its trial)
     // The course the menus had read and built ahead, or still are; else read and built here.

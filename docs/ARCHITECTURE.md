@@ -28,6 +28,14 @@ name, version and log file stem (the engine's `base/app_identity.h`), which the 
 the log (`gt4r.log`, `gt4r.prev.log`, the build information it starts with), the text a host sends a player whose copy
 is too old, and the disc's volume in the log.
 
+The game logs memory at startup, on entering a course, after the load frame, every 15 seconds
+and when it detects a lost graphics device. Game RAM is the process's resident memory. On Windows,
+compare the game's local GPU usage with its current DXGI budget. The dedicated VRAM figure is
+the adapter's capacity. Windows also reports non-local usage where supported, the peak working
+set and how much more memory the process can commit. Metal reports allocated resources and the
+recommended working set. Linux reports resident VRAM where the driver exposes it through DRM.
+GPU memory can overlap game RAM, especially on unified memory systems. Don't add them together.
+
 ## Principles (the shared engine's, kept here)
 
 - **No game data in the repository, none written to disk.** Files are read from the user's
