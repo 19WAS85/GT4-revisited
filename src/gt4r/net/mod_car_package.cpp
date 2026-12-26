@@ -3,7 +3,6 @@
 #include "gt4r/formats/db/mod_cars.h"
 
 #include "base/config.h"
-#include "base/file.h"
 #include "formats/model/gltf.h"
 #include "formats/png_reader.h"
 #include "net/protocol.h"
@@ -66,9 +65,7 @@ bool package_file(const std::string& path, size_t size, const std::string& label
         if (size > (64u << 10)) return fail(error, "definition too large");
     } else if (ext == "png") {
         if (size > (4u << 20)) return fail(error, path + " is larger than 4 MB");
-    } else if (ext == "glb") {
-        if (size > (16u << 20)) return fail(error, path + " is larger than 16 MB");
-    } else return fail(error, "file type not allowed: " + path);
+    } else if (ext != "glb") return fail(error, "file type not allowed: " + path);
     return true;
 }
 
@@ -114,42 +111,25 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
     const std::string root = d->folder();
     gt3r::game::ModPackage p;
     p.label = label;
-    const std::optional<Bytes> ini = gt3r::read_host_file(d->file);
-    if (!ini) {
-        fail(error, "its car file is not read");
-        return std::nullopt;
-    }
     const std::string car = "cars/" + label + ".ini";
-    if (!package_file(car, ini->size(), label, error)) return std::nullopt;
-    p.files.push_back({car, *ini});
+    if (!p.add_file(car, d->file, error) || !package_file(car, p.files.back().data.size(), label, error)) return std::nullopt;
     for (const std::string& f : named_files(*d)) {
         if (!gt3r::game::safe_package_path(f)) {
             fail(error, "the file '" + f + "' is not one a package can hold");
             return std::nullopt;
         }
-        std::optional<Bytes> data = gt3r::read_host_file(root + f);
-        if (!data) {
-            fail(error, "the file '" + f + "' is not read");
-            return std::nullopt;
-        }
-        if (!package_file(f, data->size(), label, error)) return std::nullopt;
+        if (!p.add_file(f, root + f, error) || !package_file(f, p.files.back().data.size(), label, error)) return std::nullopt;
         const std::array<const std::string*, 6> tires = tire_files(*d);
         if (std::any_of(tires.begin(), tires.end(), [&](const std::string* t) { return *t == f; })) {
             try {
-                db::decode_tire_picture(*data);
+                db::decode_tire_picture(p.files.back().data);
             } catch (const std::exception& e) {
                 fail(error, f + ": " + e.what());
                 return std::nullopt;
             }
         }
-        p.files.push_back({f, std::move(*data)});
     }
-    Bytes blob = gt3r::game::serialize_mod_package(p);
-    if (blob.size() > gt3r::game::kMaxPackageBytes) {
-        fail(error, "the car's files are more than 32 MB");
-        return std::nullopt;
-    }
-    return blob;
+    return gt3r::game::serialize_mod_package(std::move(p));
 }
 
 std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* error) {
