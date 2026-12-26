@@ -5,7 +5,9 @@
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/settings/wheel_choice.h"
 #include "gt4r/app/screen_saves.h"
-#include "gt4r/app/page.h"
+#include "app/launcher.h"
+#include "gt4r/app/updates.h"
+#include "gt4r/save/save_library.h"
 #include "gt4r/race/suspend_ux.h"
 
 #include "base/log.h"
@@ -64,9 +66,9 @@ std::unique_ptr<Screen> make_courses_screen(App& app) {
     });
 }
 
-// The home screen, GT4 Revisited's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
-// save editor, the disc library, Quit; Developer tools (developer_ true): the disc's cars, courses and
-// menu pages, the asset browser and a race set up by hand.
+using gt3r::Launcher;
+using gt3r::MenuIcon;
+
 class HubScreen : public Screen {
 public:
     explicit HubScreen(bool developer) : developer_(developer) {}
@@ -74,133 +76,116 @@ public:
     bool menu_input_any_device() const override { return true; } // (a way to Settings whatever the controllers are set to)
     bool update_prompts() const override { return true; }      // (the update dialog at startup: app/updates.h)
 
-    void update(App& app, double) override {
-        const MenuInput& m = app.menu();
+    bool landscape_ui() const override { return true; }
+    void cancel_contact() override { home_.cancel(); }
+
+    void update(App& app, double dt) override {
         const std::string stamp = !developer_ && app.disc() ? suspend_saves_of(app).stamp() : std::string();
-        if (items_.empty() || disc_ != app.disc() || stamp != suspend_stamp_) {
+        if (home_.items.empty() || disc_ != app.disc() || stamp != suspend_stamp_) {
             suspend_stamp_ = stamp;
             build(app);
         }
-        sel_ = std::clamp(sel_ + m.vertical(), 0, int(items_.size()) - 1);
-        bool press = m.pressed(PadButton::Cross);
-        for (const RowPointer::Hit& h : mouse_.read(app)) sel_ = h.row, press = press || h.click;
-        if (developer_ && m.pressed(PadButton::Triangle)) return app.pop();
-        if (press) {
-            try {
-                switch (items_[size_t(sel_)].action) {
-                case 0: app.push(make_cars_screen(app)); break;
-                case 1: app.push(make_courses_screen(app)); break;
-                case 2: app.push(make_browser_screen()); break;
-                case 29: app.push(make_wheel_choice_screen()); break;
-                case 31: { // Resolution beside the frame rate: on / off
-                    settings::Video v = app.video();
-                    v.fps_resolution = !v.fps_resolution;
-                    app.set_video(v);
-                    break;
-                }
-                case 3: app.show_open_dialog(); break;
-                case 5: app.push(make_menu_viewer(app)); break;
-                case 6: app.push(make_race_screen(app)); break;
-                case 7: app.push(make_game_screen(app)); break;
-                case 32: app.push(make_suspended_screen(app)); break;
-                case 26: app.push(make_quick_race_screen(app)); break;
-                case 30: app.push(make_event_creator_screen(app)); break;
-                case 28: app.push(make_online_game_screen(app)); break;
-                case 8: app.push(make_controls_screen(app)); break;
-                case 9: app.push(make_saves_screen(app)); break;
-                case 22: app.push(make_save_editor(app)); break;
-                case 27: app.push(make_database_screen(app)); break;
-                case 20: app.push(make_settings_screen(app)); break;
-                case 21: app.push(make_settings_screen(app, kModsPage)); break;
-                case 23: app.push(make_hub_screen(true)); break;
-                case 25: app.push(make_settings_screen(app, kDiscPage)); break;
-                case 24: app.pop(); return;
-                default: app.quit(); break;
-                }
-                error_.clear();
-                items_.clear(); // (the notes as they are when this page is back)
-            } catch (const std::exception& e) {
-                error_ = e.what();
-                LOG_WARN("Home screen: %s", e.what());
+        home_.badge = developer_ ? "" : updates().badge_text();
+        const int action = home_.update(app.menu(), app.pointer(), dt);
+        if (action == Launcher::kNone) return;
+        try {
+            switch (action) {
+            case 0: app.push(make_cars_screen(app)); break;
+            case 1: app.push(make_courses_screen(app)); break;
+            case 2: app.push(make_browser_screen()); break;
+            case 29: app.push(make_wheel_choice_screen()); break;
+            case 31: { // Resolution beside the frame rate: on / off
+                settings::Video v = app.video();
+                v.fps_resolution = !v.fps_resolution;
+                app.set_video(v);
+                break;
             }
+            case 3: app.show_open_dialog(); break;
+            case 5: app.push(make_menu_viewer(app)); break;
+            case 6: app.push(make_race_screen(app)); break;
+            case 7: app.push(make_game_screen(app)); break;
+            case 32: app.push(make_suspended_screen(app)); break;
+            case 26: app.push(make_quick_race_screen(app)); break;
+            case 30: app.push(make_event_creator_screen(app)); break;
+            case 28: app.push(make_online_game_screen(app)); break;
+            case 8: app.push(make_controls_screen(app)); break;
+            case 9: app.push(make_saves_screen(app)); break;
+            case 22: app.push(make_save_editor(app)); break;
+            case 27: app.push(make_database_screen(app)); break;
+            case 20: app.push(make_settings_screen(app)); break;
+            case 21: app.push(make_settings_screen(app, kModsPage)); break;
+            case 23: app.push(make_hub_screen(true)); break;
+            case Launcher::kDisc: app.push(make_settings_screen(app, kDiscPage)); break;
+            case Launcher::kBack: app.pop(); return;
+            case Launcher::kQuit: app.quit(); return;
+            case Launcher::kUpdates: updates().open_dialog(); return;
+            default: return;
+            }
+            error_.clear();
+            disc_ = nullptr; // refresh notes on return without losing the focused action
+        } catch (const std::exception& e) {
+            error_ = e.what();
+            LOG_WARN("Home screen: %s", e.what());
         }
     }
 
     void render(App& app, Ui& ui) override {
-        if (developer_) page_header(app, ui, "DEVELOPER TOOLS", GT4R_VERSION);
-        else ui.header("GT4 REVISITED", GT4R_VERSION); // (the bottom of the app: nothing to go back to)
+        if (home_.items.empty()) build(app);
         const DiscInfo& d = app.disc()->info();
-        ui.text(24, 34, d.description, colors::kAccent);
-        ui.text(24, 46, (d.serial.empty() ? std::string() : gt3r::short_serial(d.serial) + "  v" + d.version) + (d.verified ? "" : d.modified ? "  (modified release)" : "  (unknown release, compatibility may vary)"), colors::kDim);
-        const float row = items_.size() > 11 ? 20.0f : 22.0f;
-        mouse_.begin();
-        for (size_t i = 0; i < items_.size(); ++i) {
-            const float y = 78 + float(i) * row;
-            const bool on = int(i) == sel_;
-            ui.fill_round(20, y - 4, 300, row - 3, 4, on ? colors::kHighlight : colors::kPanel);
-            ui.text(30, y + 1, items_[i].label, on ? colors::kText : colors::kDim);
-            ui.text_right(312, y + 1, Ui::elide(items_[i].note, 190), colors::kDim);
-        }
-        mouse_.rows(0, 0, int(items_.size()), 20, 74, 300, row);
-        float y = 82;
-        if (!items_.empty())
-            for (const std::string& line : Ui::wrap(items_[size_t(std::clamp(sel_, 0, int(items_.size()) - 1))].help, 280)) ui.text(340, y, line, colors::kText), y += 12;
-        y += 10;
-        if (!developer_)
-            for (const std::string& line : Ui::wrap(d.game == Game::Prologue
-                                                        ? (app.touch_ui() ? "Tap GT4R menu on the title screen to return here."
-                                                                          : "On the title screen, press {Select} or click GT4R menu to return here.")
-                                                        : (app.touch_ui() ? "Tap GT4R menu on the title screen or the GT Mode map to return here."
-                                                                          : d.mod == DiscMod::SpecII // Select opens the Quick Menu on the map.
-                                                                              ? "To return here, press {Select} on the title screen. You can also click GT4R menu there or on the GT Mode map."
-                                                                              : "To return here, press {Select} or click GT4R menu on the title screen or GT Mode map."),
-                                                    280))
-                ui.text(340, y, line, colors::kDim), y += 12;
-        y += 8;
-        if (!d.problem.empty())
-            for (const std::string& line : Ui::wrap(d.problem, 280)) ui.text(340, y, line, colors::kBad), y += 12;
-        const std::string error = error_.empty() ? app.last_error() : error_; // (or the disc image that could not be opened)
-        for (const std::string& line : Ui::wrap(error, 280)) ui.text(340, y + 8, line, colors::kBad), y += 12;
-        ui.footer(developer_ ? "{Up/Down}: select  {Cross}: open  {Triangle}: back" : "{Up/Down}: select  {Cross}: open");
+        home_.notice = error_.empty() ? app.last_error() : error_;
+        if (!d.problem.empty()) home_.notice = d.problem + "  " + home_.notice;
+        else if (!d.verified) home_.notice += d.modified ? "  Modified release" : "  Unknown release. Compatibility may vary.";
+        for (auto& item : home_.items)
+            if (item.key == 8) item.note = ui.touch() ? "Touch screen" : app.input().device_name(0);
+        home_.render(ui);
     }
 
 private:
-    struct Item {
-        std::string label, note, help;
-        int action;
-    };
     void build(App& app) {
-        items_.clear();
         disc_ = app.disc();
+        const DiscInfo& d = disc_->info();
+        home_.items.clear();
+        home_.developer = developer_;
+        home_.disc = d.description.empty() ? gt3r::short_serial(d.serial) : d.description;
+        home_.release = gt3r::short_serial(d.serial) + "  v" + d.version;
+        home_.version = "v" GT4R_VERSION;
+        auto add = [this](int key, const char* name, MenuIcon icon, int col = 0, std::string note = {}) {
+            home_.items.push_back({key, name, std::move(note), icon, col});
+        };
         if (!developer_) {
-            const bool prologue = app.disc()->info().game == Game::Prologue;
-            // GT3 Revisited's main menu's order and words for what this app has; Saved games and Controls are this app's own.
-            items_.push_back({"Play", "", prologue ? "Start Gran Turismo 4 Prologue from the opening movie." : "Start Gran Turismo 4 from the opening movie.", 7});
+#if !defined(SDL_PLATFORM_IOS)
+            home_.quit = true;
+#endif
+            add(7, "Play", MenuIcon::Play);
+            const bool prologue = d.game == Game::Prologue;
             if (!prologue) {
                 const auto runs = suspend_saves_of(app).runs(race::suspend::RunList::IncludeOlder);
-                if (!runs.empty()) {
-                    const bool older = runs.front().older_format();
-                    items_.push_back({older ? "Suspended race" : "Resume race", race::suspend::run_title(runs.front()),
-                                      older ? "Use the version that saved this race to continue it." : "Continue a suspended race.", 32});
-                }
+                if (!runs.empty())
+                    add(32, runs.front().older_format() ? "Suspended race" : "Resume race", MenuIcon::Resume,
+                        0, race::suspend::run_title(runs.front()));
             }
-            if (prologue) items_.push_back({"Quick race", "", "Race any car on any Arcade course without affecting your save.", 26});
-            else items_.push_back({"Quick race", "", "Drive any car in a GT Mode event, license test, mission or Arcade race. Results do not affect your save or unlock rewards.", 26});
-            if (!prologue) items_.push_back({"Event creator", "", "Create GT Mode events. Choose the tracks, opponents, prizes and event artwork.", 30});
-            // Arcade's Multi-LAN Race at once (Prologue has none).
-            if (net::online_disc(app.disc()->info()))
-                items_.push_back({"Online battle", "", "Host a race, join with a lobby code or find a game on your local network.", 28});
-            items_.push_back({"Saved games", "", "Create, load or delete saves. Import or export a save using a PS2 memory card image.", 9});
-            items_.push_back({"Settings", "", "Adjust the display, audio, controls and cameras. Manage discs and saves.", 20});
-            items_.push_back({"Controls", app.touch_ui() && app.input().device_name(0) == "Keyboard" ? std::string("Touch screen") : app.input().device_name(0), "Choose a controller, remap buttons and adjust steering, vibration and force feedback.", 8});
-            items_.push_back({"Mods", app.vfs()->mods().empty() ? std::string() : std::to_string(app.vfs()->mods().size()), "Install and manage mods and texture packs.", 21});
-            items_.push_back({"Car database", "", "Browse car specifications, power and torque curves, tuning parts and eligible events.", 27});
-            items_.push_back({"Save editor", "", "Edit credits, cars, licenses and event progress. The editor keeps a backup of your save.", 22});
-            items_.push_back({"Discs...", "", "Open a new disc image or switch to a disc in your library.", 25});
-            items_.push_back({"Developer tools", "", "Inspect cars, courses, menu pages and files, or set up a test race.", 23});
-#if !defined(SDL_PLATFORM_IOS) // (iOS apps do not quit themselves: the app switcher closes them)
-            items_.push_back({"Quit", "", "Leave GT4 Revisited.", 4});
-#endif
+            add(26, "Quick race", MenuIcon::Flag);
+            if (net::online_disc(d)) add(28, "Online battle", MenuIcon::Network);
+            if (!prologue) add(30, "Event creator", MenuIcon::Edit);
+            add(27, "Car database", MenuIcon::Car);
+            std::string player;
+            try {
+                const save::SaveLibrary saves(app.games_dir(), d.product);
+                if (saves.holds_game(saves.current()))
+                    if (db::SpecDb* db = app.db())
+                        for (const auto& game : saves.games(save::database_codes(*db)))
+                            if (game.current && game.readable) player = game.name;
+            } catch (const std::exception& e) {
+                LOG_WARN("Current save: %s", e.what());
+            }
+            const auto& mods = app.vfs()->mods();
+            const auto active = std::count_if(mods.begin(), mods.end(), [](const auto& mod) { return mod.active(); });
+            add(20, "Settings", MenuIcon::Settings, 1);
+            add(8, "Controls", MenuIcon::Controls, 1);
+            add(21, "Mods", MenuIcon::Mods, 1, std::to_string(active) + " active");
+            add(9, "Saved games", MenuIcon::Save, 1, player);
+            add(22, "Save editor", MenuIcon::Edit, 1);
+            add(23, "Developer tools", MenuIcon::Tools, 1);
             return;
         }
         size_t cars = 0, courses = 0;
@@ -212,27 +197,22 @@ private:
         } catch (const std::exception& e) {
             error_ = e.what();
         }
-        if (cars) items_.push_back({"Cars", std::to_string(cars), "View car models and paint colors in 3D.", 0});
-        if (courses) items_.push_back({"Courses", std::to_string(courses), "Explore course models in 3D.", 1});
-        if (cars && courses && app.gpu()) items_.push_back({"Drive", "", "Choose a course, car, opponents and camera for a test race.", 6});
-        if (const size_t menus = menu::list_projects([&app](const std::string& f) { return app.vfs()->list_dir(f); }).size())
-            items_.push_back({"Menu pages", std::to_string(menus) + " projects", "Inspect menu layouts and run their scripts.", 5});
-        items_.push_back({"Asset browser", std::to_string(app.disc()->files().size()) + " files", "Browse images, models, sounds and data tables.", 2});
+        if (cars) add(0, "Cars", MenuIcon::Car, 0, std::to_string(cars));
+        const size_t menus = menu::list_projects([&app](const std::string& f) { return app.vfs()->list_dir(f); }).size();
+        if (menus) add(5, "Menu pages", MenuIcon::Files, 0, std::to_string(menus) + " projects");
         if (cars) {
             const size_t own = settings::load_wheel_choice(app.save_dir()).size();
-            items_.push_back({"Car wheel texture choice", own ? std::to_string(own) + " kept" : std::string(),
-                              "Choose which cars keep their showroom wheel textures in races. Other cars use the race wheel colors.", 29});
+            add(29, "Wheel textures", MenuIcon::Settings, 1, own ? std::to_string(own) + " kept" : "");
         }
-        items_.push_back({"Show resolution with FPS", app.video().fps_resolution ? "On" : "Off",
-                          "Add the current 3D resolution to the frame rate counter. Enable the counter in Settings > Display.", 31});
-        items_.push_back({"Back", "", "Back to the home screen.", 24});
+        if (courses) add(1, "Courses", MenuIcon::Flag, 0, std::to_string(courses));
+        if (cars && courses && app.gpu()) add(6, "Test race", MenuIcon::Timer, 1);
+        add(2, "Asset browser", MenuIcon::Files, 1, std::to_string(disc_->files().size()) + " files");
+        add(31, "Show resolution with FPS", MenuIcon::Settings, 1, app.video().fps_resolution ? "On" : "Off");
     }
     bool developer_ = false;
-    std::vector<Item> items_;
+    Launcher home_;
     const Disc* disc_ = nullptr;
     std::string suspend_stamp_;
-    RowPointer mouse_;
-    int sel_ = 0;
     std::string error_;
 };
 

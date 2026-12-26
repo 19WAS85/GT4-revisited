@@ -79,6 +79,7 @@ inline void menu_pointer_actions(const std::vector<gt3r::PointerInput::Action>& 
             continue;
         }
         switch (a.kind) {
+        case Kind::Press: break;
         case Kind::Hover: menu::pointer_hover(rt, boxes, px(a.x), py(a.y)); break;
         case Kind::Click: menu::pointer_tap(rt, boxes, px(a.x), py(a.y)); break;
         case Kind::Wheel:

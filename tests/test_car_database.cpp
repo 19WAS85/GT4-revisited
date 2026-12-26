@@ -94,7 +94,11 @@ TEST(disc_car_database_spec_sheet) {
     // The curve: the showroom car's, its peak the catalog's power (within the unit's rounding).
     const auto cv = cdb.curve(move->label);
     CHECK(cv && cv->rpm.size() >= 6);
-    if (cv) CHECK(cv->peak_power > 55 && cv->peak_power < 70 && cv->rev_limit > 6400);
+    if (cv) {
+        CHECK(cv->peak_power > 55 && cv->peak_power < 70 && cv->rev_limit > 6400);
+        CHECK(cv->power_rpm > 0 && cv->power_rpm <= cv->rev_limit);
+        CHECK(cv->torque_rpm > 0 && cv->torque_rpm <= cv->rev_limit);
+    }
 }
 
 // The tune shop's parts and the events, by the game's scripts.
@@ -194,7 +198,16 @@ TEST(disc_car_database_prologue) {
     for (const menu::CarDatabase::Car& c : cdb.cars()) {
         CHECK(menu::CarDatabase::drawable(c.name));
         CHECK(row(cdb.specs(c.label), "Power") != "(none)");
-        curves += cdb.curve(c.label).has_value();
+        if (const auto cv = cdb.curve(c.label)) {
+            ++curves;
+            // Prologue uses the engine table's own points. A dealer's
+            // printed rpm can differ or be absent.
+            const auto at_peak = [&](const std::vector<float>& values) {
+                return cv->rpm.at(size_t(std::max_element(values.begin(), values.end()) - values.begin()));
+            };
+            if (cv->peak_power > 0) CHECK(cv->power_rpm == at_peak(cv->power));
+            if (cv->peak_torque > 0) CHECK(cv->torque_rpm == at_peak(cv->torque));
+        }
     }
     CHECK(curves >= cdb.cars().size() / 2);
     CHECK(cdb.upgrades(cdb.cars()[0].label).empty() && cdb.events(cdb.cars()[0].label).empty());
