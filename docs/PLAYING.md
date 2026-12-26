@@ -23,6 +23,10 @@ If you encounter a bug while playing Spec II in GT4 Revisited, please report it 
 [matt-pulsipher/GT4-Revisited](https://github.com/matt-pulsipher/GT4-revisited/issues) on GitHub.
 Please do not send these reports to TheAdmiester or the Spec II maintainers.
 
+GT4 Revisited intentionally restores the driver in the Jay Leno Tank Car '03 using
+[the driver on your Spec II disc](formats/spec_ii.md#assets). The steering wheel turns with the driver's
+hands, and the gear lever moves between forward and reverse.
+
 Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II data under
 `spec-ii/` in your save folder so the two games have separate saves, options, replays and photos.
 

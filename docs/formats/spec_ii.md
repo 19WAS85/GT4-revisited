@@ -313,6 +313,14 @@ comes first (✔ the original's B-1 Ranking page).
 - **Cars.** 744 cars. New bodies: `fpv_0003`, `hydi0008`..`hydi0010`, `lxus0011`, `mazd0093` (with an open one), `peug0013`, `vxhl0001`,
   `vxhl0002`; `hydi0007` is on the disc without a car. `ttho0005` has paint rows without a car. Most other bodies differ from the base
   game's in their camera mounts only.
+- **Jay Leno Tank Car '03 (intentional difference).** Spec II's open race file (`car/open/jay_0001`) is identical to
+  `car/lod/jay_0001`, with cockpit kind 0 and no driver. This holds from 1.0 through 1.10. GT4 Revisited restores the
+  online public test's open cockpit kind 6 in the race's in-memory copy. The driver from `character/classic2.mdl`
+  uses the car's existing seat, steering wheel and gear lever positions. The wheel turns with the driver's hands.
+  The stock gearbox uses a selector (kind 4) with one position for all forward gears and another for reverse.
+  A mod's replacement file takes precedence. See `disc_spec_ii_tank_car_driver`.
+- **Auto Union V16 Type C Streamline '37.** The seat stays empty in races, as on the online public test.
+  Its [embedded driver set](model.md#the-driver-in-the-car-0x34) is incomplete even though its showroom file has a complete one.
 - **Bodies without their driver or swapped.** `ford0013` and `nike0001` have no driver. `chry0001` and `toyt0030` have another race body
   but the old paint file, whose changes are put on the whole car file wherever they fall.
 - **Paints.** More paints than the base game: `bmw_0010 bmw_0014 dodg0002 fdeu0007 lnca0005 mbnz0018 nism0002 niss0033 re__0001 re__0006
