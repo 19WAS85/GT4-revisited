@@ -52,7 +52,8 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
   Quick race lets you try any car or event without affecting your save.
 - **[Online battle](docs/PLAYING.md#racing-others-online-battle)** — Up to six players can race
   over LAN or by session code using retail GT4 discs. Set entry rules, add CPU drivers
-  and tune garage cars in the lobby.
+  and tune garage cars in the lobby. Players can download mod cars, custom wheels
+  and the host's selected mod course there.
 - **Saves** — Suspend and resume single-player GT4 races or edit a career with the
   [save editor](docs/SAVE_EDITOR.md). Finish suspended races before updating.
 - **[Mods](docs/PLAYING.md#mods)** — Add cars, wheels, liveries, courses, events, texture packs,

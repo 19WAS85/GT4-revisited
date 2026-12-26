@@ -109,7 +109,7 @@ public:
         mouse_.begin();
         if (runs_.empty()) {
             ui.text_center(140, "No suspended races.", colors::kText);
-            ui.text_center(160, "Pause a race and choose Exit, then SUSPEND & EXIT.", colors::kDim);
+            ui.text_center(160, "Pause a race and choose SUSPEND.", colors::kDim);
             ui.footer("{Triangle}: back");
             return;
         }

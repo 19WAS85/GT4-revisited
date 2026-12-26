@@ -9,6 +9,7 @@
 #include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/program.h"
 
+#include "game/wheel_offer.h"
 #include "net/protocol.h"
 
 #include <array>
@@ -40,6 +41,10 @@ struct CarChoice {
     // A machine that lacks the car and has the donor fetches the package from its owner (net/mod_car_package.h).
     std::string package, donor;
     u32 package_size = 0;
+    // A fitted mod rim can fall back to stock even when it cannot be shared.
+    // With no fitted rim, the definition can offer different wheels per axle.
+    std::string wheel;
+    gt3r::game::WheelOffers wheels;
     // The livery it wears (race/car_liveries.h): its package's SHA-256 (lower-case hex) and size (the engine's
     // game/livery_package.h); `paint` is then the livery's paint, what a machine without the livery shows. It travels in the
     // lobby's record (net/lobby.h), not in write_choice's.
@@ -54,7 +59,7 @@ struct CarChoice {
 };
 // The condition block of a car that has none of its own (a disc car's): no wear at all.
 std::array<u8, 0x20> new_condition();
-void write_choice(gt3r::net::Writer& w, const CarChoice& c);
+bool write_choice(gt3r::net::Writer& w, const CarChoice& c);
 // `next`: a byte after the record that is no section of it, read past (the tag of the next section; 0: none).
 bool read_choice(gt3r::net::Reader& r, CarChoice& c, u8* next = nullptr);
 

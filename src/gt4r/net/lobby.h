@@ -12,7 +12,6 @@
 
 #include "gt4r/net/car_choice.h"
 
-#include "game/car_extra.h"
 #include "net/session.h"
 
 #include <array>
@@ -171,11 +170,11 @@ public:
     // car, who sent it) and returns "" when it is installed, else why not.
     std::function<void(CarChoice&)> describe_car;
     std::function<bool(const CarChoice&)> wants_package;
-    std::function<std::string(const std::string& hash, Bytes blob, const CarChoice&, const std::string& from)> on_package;
-    // The engine's optional CarExtra offers. Both missing rims share one decision.
-    std::function<gt3r::game::OnlineCarExtra(const CarChoice&)> describe_wheels;
+    std::function<std::string(const std::string& hash, const Bytes& blob, const CarChoice&, const std::string& from)> on_package;
+    // Optional wheel offers in the car record. Both missing rims share one decision.
+    std::function<void(CarChoice&)> describe_wheels;
     std::function<bool(const std::string&)> wants_wheel;
-    std::function<std::string(const gt3r::game::WheelOffer&, Bytes, const std::string& from)> on_wheel;
+    std::function<std::string(const gt3r::game::WheelOffer&, const Bytes&, const std::string& from)> on_wheel;
     // Liveries (race/car_liveries.h, the engine's game/livery_package.h), set by whoever has the disc: `wants_livery` says
     // whether another player's car wears one to fetch (this machine has the car and not the livery, and takes others'
     // liveries); `on_livery` takes a livery's package fetched as on_package does; `local_paint` is a car's paint choice on
@@ -183,7 +182,7 @@ public:
     // offered first (offers()) while `ask_downloads` holds, else fetched at once. A car whose livery is not here shows the
     // livery's paint.
     std::function<bool(const CarChoice&)> wants_livery;
-    std::function<std::string(const std::string& hash, Bytes blob, const CarChoice&, const std::string& from)> on_livery;
+    std::function<std::string(const std::string& hash, const Bytes& blob, const CarChoice&, const std::string& from)> on_livery;
     std::function<u8(const CarChoice&)> local_paint;
     bool ask_liveries = true;
     u8 paint_here(const CarChoice& c) const { return local_paint ? local_paint(c) : c.paint; }
@@ -197,9 +196,9 @@ public:
         std::string hash, from;
         CarChoice car;
         bool livery = false; // the livery the car wears, not the car
-        gt3r::game::OnlineCarExtra extra{};
+        gt3r::game::WheelOffers wheels{};
     };
-    std::vector<Offer> offers();
+    std::vector<Offer> offers(bool request_wheels = false);
     void accept(const std::string& hash);
     void decline(const std::string& hash);
     struct Fetching {
@@ -214,7 +213,7 @@ public:
         bool livery = false, wheel = false;
     };
     std::vector<Fetched> take_fetched() { return std::exchange(fetched_, {}); }
-    bool stand_in(const CarChoice& c) const; // a mod car not here, its donor is
+    bool stand_in(u8 owner, const CarChoice& c) const; // a mod car not here, its donor is
     // Each event of the session the lobby read, after the lobby dealt with it (the app's lobby page shows them).
     std::function<void(const gt3r::net::Event&)> observe;
     // The race the host loaded, once: every machine's car by its record. The race owns the session from here; end_race
@@ -261,7 +260,7 @@ private:
     u64 version_ = 0, version_seen_ = 0;
     u32 sessions_ = 0;
     u16 next_round_ = 0; // after a race: the round it leads to (the host's word of it may still be on its way)
-    bool closed_ = false, alone_ = false, racing_ = false, begun_ = false, loading_ = false;
+    bool closed_ = false, alone_ = false, racing_ = false, begun_ = false;
 };
 
 // The lobby the menus, the pages and the race share (its session: gt3r::net::online()).

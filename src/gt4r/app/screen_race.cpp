@@ -36,6 +36,7 @@
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/app/world_record.h"
 #include "gt4r/menu/no_card.h"
+#include "gt4r/race/pause_suspend.h"
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
@@ -6617,18 +6618,19 @@ public:
         if (paused_) {
             if (online_ && online_ui_.list_open()) {
                 online_ui_.draw_list(ui, race_->view_name(), race_->automatic());
-            } else if (exit_dialog_ > 0) {
-                draw_exit_dialog(ui);
             } else if (pause_ && hud_) {
-                hud_->draw_movie(*pause_movie_, *pause_);
+                hud_->draw_movie(*pause_shown_, *pause_);
             } else {
                 ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 120});
                 ui.text_center(Ui::kHeight / 2 - 10, "PAUSED", colors::kText);
-                ui.text_center(Ui::kHeight / 2 + 6, Ui::expand_prompts("{Start}: go on   {Triangle}: leave the race"), colors::kDim);
+                ui.text_center(Ui::kHeight / 2 + 6, Ui::expand_prompts(suspend_offered() ? "{Start}: go on   {Square}: suspend and exit   {Triangle}: leave the race"
+                                                                                    : "{Start}: go on   {Triangle}: leave the race"),
+                               colors::kDim);
             }
             if (online_ && !online_ui_.list_open()) online_ui_.draw_pause_note(ui);
-            if (exit_dialog_ == 0) draw_song(app, ui, true);
-            if (exit_dialog_ == 0 && free_photo_allowed()) draw_free_photo_hint(app, ui);
+            draw_song(app, ui, true);
+            if (free_photo_allowed()) draw_free_photo_hint(app, ui);
+            draw_suspend_error(ui);
         }
         if (export_setup_) render_export_setup(app, ui); // (over the held replay)
         else if (!paused_ && replay_paused_ && free_photo_allowed()) draw_free_photo_hint(app, ui); // (a replay held still)
@@ -7501,7 +7503,7 @@ private:
         // When paused over the B-spec commands, leave them visible. The shortcut
         // fits between the pause menu and the song title.
         const bool commands = paused_ && !free_photo_ && (panel_ || monitor_);
-        float y = commands ? 222.f : 6.f;
+        float y = !commands ? 6.f : pause_ && pause_shown_ != pause_movie_ ? 242.f : 222.f; // (SUSPEND's row is one more)
         for (bool moved = touch; moved;) {
             moved = false;
             for (const SDL_FRect& c : app.touch_control_bounds())
@@ -7768,6 +7770,7 @@ private:
     void open_pause(App& app) {
         paused_ = true;
         pause_result_.clear();
+        suspend_target_ = {};
         pause_song_hold_ = {}; // (L1 / R1 repeat only after a press on this pause)
         online_ui_.close_list();
         if (!online_) race_->pause_sound(true); // (an online race goes on under the window, and is heard)
@@ -7783,6 +7786,22 @@ private:
             }
         }
         if (!pause_movie_) return;
+        // Ours: SUSPEND above EXIT and its question, where the race can be suspended.
+        pause_shown_ = pause_movie_;
+        if (suspend_offered()) {
+            suspend_target_ = suspend_saves_of(app).manual_target(race_->run_id_u64());
+            const bool other = suspend_target_.replacing_run.has_value();
+            std::shared_ptr<const race::StrobeMovie>& movie = pause_suspend_movies_[other ? 1 : 0];
+            if (!movie) {
+                std::string language = app.disc()->info().language;
+                if (const auto l = setup_.options.find("language"); l != setup_.options.end())
+                    if (const auto* code = std::get_if<std::string>(&l->second); code && !code->empty()) language = *code;
+                if (auto made = race::with_suspend_row(*pause_movie_, other ? race::kReplaceQuestion : race::kSuspendQuestion, language))
+                    movie = std::make_shared<const race::StrobeMovie>(std::move(*made));
+                else LOG_WARN("Pause: no place for SUSPEND in this disc's pause menu");
+            }
+            if (movie) pause_shown_ = movie;
+        }
         // The entries by the race's class (docs/formats/strobe.md "Entries per mode"): a retry in the
         // license tests, missions and machine tests; Exit asks first in Gran Turismo mode's races (RaceGTmode: the events' 0x113B48
         // and the photo drive's 0x11ABE0; the championship's).
@@ -7795,8 +7814,7 @@ private:
             auto text = [&](size_t i) { return i < args.size() ? args[i].to_string() : std::string(); };
             if (n == "RETRYENABLE") return V::number(retry ? 1 : 0);
             if (n == "SCREENSETTINGENABLE") return V::number(1);
-            // (a race that can be suspended: our Exit race? asks instead, once)
-            if (n == "CONFIRMEXIT") return V::number(confirm && !suspend_offered() ? 1 : 0);
+            if (n == "CONFIRMEXIT") return V::number(confirm ? 1 : 0);
             if (n == "EXIT_MENU") pause_result_ = text(0);
             else if (n == "PLAY_SOUND") {
                 if (audio::AppSound* sound = app.sound()) sound->menu().play(text(0));
@@ -7806,7 +7824,7 @@ private:
             else if (n == "SETVAL" && args.size() >= 2) picture_settings(spectator_).v[text(0) == "BRIGHTNESS" ? 0 : 1] = std::clamp(args[1].to_int(), -5, 5);
             return V{};
         };
-        pause_ = std::make_unique<race::StrobePlayer>(pause_movie_, host);
+        pause_ = std::make_unique<race::StrobePlayer>(pause_shown_, host);
     }
 
     void update_pause(App& app, const MenuInput& m, double dt) {
@@ -7823,33 +7841,31 @@ private:
         }
         if (online_ && m.pressed(PadButton::Select)) return online_ui_.open_list();
         if (online_ && m.pressed(PadButton::Start)) return close_pause("continue");
-        if (exit_dialog_ > 0) {
-            update_exit_dialog(app, m);
+        // Ours: R3 (or its hint tapped) the free photo mode over the race held still; it comes back to this pause.
+        if ((m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
+        // Ours: L1 / R1 skip the race song shown under the entries (the paused music stays silent until the race goes on).
+        if (app.show_song()) {
+            const int pressed = m.pressed(PadButton::R1) ? 1 : m.pressed(PadButton::L1) ? -1 : 0;
+            const int held = pressed ? pressed : m.held(PadButton::R1) ? 1 : m.held(PadButton::L1) ? -1 : 0;
+            if (const int dir = pause_song_hold_.update(pressed, held, dt)) skip_song(dir);
+        }
+        if (!pause_) {
+            // No movie: Start goes on, Triangle leaves.
+            if (m.pressed(PadButton::Start)) close_pause("continue");
+            else if (m.pressed(PadButton::Triangle)) close_pause("exit");
+            else if (m.pressed(PadButton::Square) && suspend_offered()) perform_manual_suspend(app);
         } else {
-            // Ours: R3 (or its hint tapped) the free photo mode over the race held still; it comes back to this pause.
-            if ((m.pressed(PadButton::R3) || free_photo_hint_tapped(app)) && free_photo_allowed()) return open_free_photo(app);
-            // Ours: L1 / R1 skip the race song shown under the entries (the paused music stays silent until the race goes on).
-            if (app.show_song()) {
-                const int pressed = m.pressed(PadButton::R1) ? 1 : m.pressed(PadButton::L1) ? -1 : 0;
-                const int held = pressed ? pressed : m.held(PadButton::R1) ? 1 : m.held(PadButton::L1) ? -1 : 0;
-                if (const int dir = pause_song_hold_.update(pressed, held, dt)) skip_song(dir);
+            // Cancel goes on at once, whatever page is shown.
+            if (m.pressed(PadButton::Triangle)) pause_result_ = "continue";
+            else {
+                if (m.vertical()) pause_->key(m.vertical() < 0 ? 0x26 : 0x28);
+                if (m.horizontal()) pause_->key(m.horizontal() < 0 ? 0x25 : 0x27);
+                if (m.pressed(PadButton::Cross)) pause_->key(0x20);
+                RaceHud::point_movie(app, *pause_); // (a tap or a click: GT3R's pause takes them too)
+                pause_->advance(float(dt));
             }
-            if (!pause_) {
-                // No movie: Start goes on, Triangle leaves.
-                if (m.pressed(PadButton::Start)) close_pause("continue");
-                else if (m.pressed(PadButton::Triangle)) close_pause("exit");
-            } else {
-                // Cancel goes on at once, whatever page is shown.
-                if (m.pressed(PadButton::Triangle)) pause_result_ = "continue";
-                else {
-                    if (m.vertical()) pause_->key(m.vertical() < 0 ? 0x26 : 0x28);
-                    if (m.horizontal()) pause_->key(m.horizontal() < 0 ? 0x25 : 0x27);
-                    if (m.pressed(PadButton::Cross)) pause_->key(0x20);
-                    RaceHud::point_movie(app, *pause_); // (a tap or a click: GT3R's pause takes them too)
-                    pause_->advance(float(dt));
-                }
-                if (!pause_result_.empty()) close_pause(pause_result_);
-            }
+            if (pause_result_ == "suspend" && pause_shown_ != pause_movie_) perform_manual_suspend(app);
+            else if (!pause_result_.empty()) close_pause(pause_result_);
         }
         if (!paused_ && pause_retry_) {
             // Retry (end code 4): the run again at once, without the menus.
@@ -7885,15 +7901,6 @@ private:
         app.pop();
     }
     void close_pause(std::string result) { // (by value: the result given is often pause_result_ itself)
-        if (result == "exit" && suspend_offered() && !exit_confirmed_) {
-            pause_result_.clear();
-            exit_dialog_ = 1;
-            exit_sel_ = 0;
-            suspend_error_.clear();
-            return;
-        }
-        exit_confirmed_ = false;
-        exit_dialog_ = 0;
         suspend_error_.clear();
         paused_ = false;
         pause_.reset();
@@ -7920,73 +7927,19 @@ private:
         return race_ != nullptr;
     }
 
-    // Exit offers SUSPEND & EXIT: an offline race the capture can hold.
+    // The pause offers SUSPEND: an offline race the capture can hold.
     bool suspend_offered() const { return !online_ && race_ && race_->suspend_capture_eligible(); }
 
-    void update_exit_dialog(App& app, const MenuInput& m) {
-        if (m.pressed(PadButton::Triangle)) {
-            if (exit_dialog_ == 2) exit_dialog_ = 1, exit_sel_ = 0;
-            else exit_dialog_ = 0, suspend_error_.clear(), open_pause(app);
-            return;
-        }
-        const int count = exit_dialog_ == 2 ? 2 : 3;
-        exit_sel_ = std::clamp(exit_sel_ + m.vertical(), 0, count - 1);
-        bool press = m.pressed(PadButton::Cross);
-        const float pw = 300.0f, px = (ui_w_ - pw) * 0.5f, py = 112.0f;
-        for (const gt3r::PointerInput::Action& a : app.pointer()) {
-            if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
-            for (int i = 0; i < count; ++i) {
-                const gt3r::UiRect r{px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f};
-                if (r.contains(a.x, a.y)) exit_sel_ = i, press = true;
-            }
-        }
-        if (!press) return;
-        if (exit_dialog_ == 2) {
-            if (exit_sel_ == 0) perform_manual_suspend(app);
-            else exit_dialog_ = 1, exit_sel_ = 0;
-            return;
-        }
-        if (exit_sel_ == 0) {
-            const race::suspend::SuspendSaves saves = suspend_saves_of(app);
-            if (saves.manual_holds_other(race_->run_id_u64())) {
-                exit_dialog_ = 2, exit_sel_ = 0;
-                return;
-            }
-            perform_manual_suspend(app);
-        } else if (exit_sel_ == 1) {
-            exit_confirmed_ = true;
-            close_pause("exit");
-        } else {
-            exit_dialog_ = 0, suspend_error_.clear();
-            open_pause(app);
-        }
-    }
-
-    void draw_exit_dialog(Ui& ui) const {
-        ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 175});
-        const float pw = 300.0f, ph = exit_dialog_ == 2 ? 112.0f : 138.0f;
-        const float px = (ui.width() - pw) * 0.5f, py = 112.0f;
-        ui.fill_round(px, py, pw, ph, 6, colors::kPanel);
-        ui.frame_round(px, py, pw, ph, 6, 1, Color{255, 255, 255, 60});
-        if (exit_dialog_ == 2) {
-            ui.text_center_in(px, pw, py + 12, "Replace your suspended race?", colors::kAccent);
-            const char* labels[2] = {"REPLACE", "CANCEL"};
-            for (int i = 0; i < 2; ++i)
-                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
-                          exit_sel_ == i);
-        } else {
-            ui.text_center_in(px, pw, py + 12, "Exit race?", colors::kAccent);
-            const char* labels[3] = {race::suspend::manual_capture_menu_item(), "EXIT", "CANCEL"};
-            for (int i = 0; i < 3; ++i)
-                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
-                          exit_sel_ == i);
-        }
-        if (!suspend_error_.empty()) {
-            float ey = py + ph + 8.0f;
-            for (const std::string& line : Ui::wrap(suspend_error_, pw)) {
-                ui.text_center_in(px, pw, ey, line, colors::kBad);
-                ey += 12.0f;
-            }
+    // Why the race was not suspended, over the pause it stays on.
+    void draw_suspend_error(Ui& ui) const {
+        if (suspend_error_.empty()) return;
+        const float w = 300.0f, x = (ui.width() - w) * 0.5f;
+        const std::vector<std::string> lines = Ui::wrap(suspend_error_, w - 16);
+        float y = 108.0f - 12.0f * float(lines.size());
+        ui.fill(x, y - 6, w, 12.0f * float(lines.size()) + 8, Color{0, 0, 0, 190});
+        for (const std::string& line : lines) {
+            ui.text_center_in(x, w, y, line, colors::kBad);
+            y += 12.0f;
         }
     }
 
@@ -7995,11 +7948,26 @@ private:
     }
 
     void perform_manual_suspend(App& app) {
-        if (!race_ || writing_suspend_) return;
-        writing_suspend_ = true;
+        if (!suspend_offered() || writing_suspend_) return;
         suspend_error_.clear();
         const race::suspend::SuspendSaves saves = suspend_saves_of(app);
-        const std::optional<u64> gen = saves.store(race::suspend::SaveKind::Manual).next_generation();
+        const auto target = saves.manual_target(race_->run_id_u64());
+        if (target.needs_confirmation(suspend_target_)) {
+            if (!pause_) {
+                suspend_target_ = target;
+                suspend_error_ = "This replaces your suspended race. Press again to go on.";
+            } else {
+                // Another save appeared while paused. Show the current question before writing.
+                open_pause(app);
+                if (pause_ && pause_shown_ != pause_movie_) {
+                    pause_->go_to(pause_shown_->sprites[0].label(race::kSuspendPage));
+                    pause_->play();
+                }
+            }
+            return;
+        }
+        writing_suspend_ = true;
+        const std::optional<u64> gen = target.next_generation;
         bool ok = false;
         std::string err;
         if (gen) {
@@ -8016,12 +7984,12 @@ private:
             LOG_WARN("Suspend: manual save failed: %s", err.c_str());
             suspend_error_ = race::suspend::failure_message(is_disk_full_error(err) ? race::suspend::FailureKind::SaveDiskFull
                                                                                      : race::suspend::FailureKind::SaveWriteFailed);
-            exit_dialog_ = 1;
+            open_pause(app); // (the menu from its start again)
             return;
         }
         saves.remove_background_of(race_->run_id_u64());
         leaving_ = true;
-        exit_dialog_ = 0;
+        pause_result_.clear();
         paused_ = false;
         pause_.reset();
         race_->pause_sound(false);
@@ -9683,6 +9651,9 @@ private:
     bool photo_drive_replayed_ = false;     // the photo drive's run has gone on into its replay
     std::optional<photo::film::Film> film_; // a film being developed (the sequence photo_develop)
     std::shared_ptr<const race::StrobeMovie> pause_movie_, monitor_movie_, pit_movie_;
+    std::shared_ptr<const race::StrobeMovie> pause_shown_;             // the pause's: the disc's, or one of
+    std::shared_ptr<const race::StrobeMovie> pause_suspend_movies_[2]; // with SUSPEND: nothing to replace, another race to replace
+    race::suspend::ManualSaveTarget suspend_target_;
     std::unique_ptr<race::StrobePlayer> panel_; // B-spec's commands over the live race
     std::unique_ptr<race::StrobePlayer> pit_; // the PIT STOP menu
     PitChoice pit_choice_;
@@ -9699,8 +9670,7 @@ private:
     std::unique_ptr<race::StrobePlayer> pause_;
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
-    int exit_dialog_ = 0, exit_sel_ = 0; // 0 hidden, 1 "Exit race?", 2 "Replace your suspended race?"
-    bool exit_confirmed_ = false, writing_suspend_ = false, leaving_ = false, career_linked_ = false;
+    bool writing_suspend_ = false, leaving_ = false, career_linked_ = false;
     bool resumed_ = false; // a resumed race's world, built without a start of its own (rebuild_resumed)
     race::suspend::BackgroundSuspendEpisode bg_episode_;
     std::string suspend_error_;
