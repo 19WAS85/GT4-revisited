@@ -292,7 +292,7 @@ fullscreen = off         ; on | off
 aspect = fill            ; fill | 16:9 | 4:3
 stretch_images_to_16_9 = auto ; auto (on with a mod drawn for a 16:9 TV) | on | off
 vsync = on               ; on | off
-limit_60fps = off        ; on: about 60 frames a second on a faster display
+frame_rate_target = unlimited ; 30, 60 or unlimited. At 30 fps input still targets 60 Hz.
 thermal = auto           ; auto | off (Android phones and tablets)
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
@@ -575,6 +575,8 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
 ```
 
 Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
+A car with an always-open donor (`caterham_7_fb_02`, `prowler_02`) keeps its driver in a full field, and enters the event halls,
+which the donor itself may not.
 `[car] allow_wing = no` blocks replacement (for example, a spoiler baked into the body) and `yes` permits it, in any
 category. For a road car with a removable spoiler, put the original spoiler only in the default body and model the
 stays from the boot surface to the `wing` mount in `wing_body`.
@@ -758,6 +760,10 @@ A disc rim has a turning face, its picture blurred, which the races draw once th
 rim turning unless `race_blur = models/<rim>_blur.glb` names one for that (the mod folder's path, made as the race rim; a
 `[shape]` does not reshape it).
 
+Online battle can share wheels made with disc rim labels or `.glb` files. The package includes the wheel's
+pictures and optional turning rim. A native MDLS file stays local. If you skip a
+wheel or the owner can't share it, the car races on its stock wheels.
+
 The Car database's *Export wheels to shop* button (Select), beside *Export car*, puts the shown car's stock wheels (its rim,
 `wheel/lod/<the car's model>`) into this disc's wheel shop, under the car's maker (Acura's button, after the disc's makers),
 named as the car: the mod `mods/wheels_<disc>/`, one file per car, `<rim>_stock`.
@@ -767,7 +773,9 @@ The button then reads *Remove wheels from shop* and takes them out again (a car 
 the label: a-z, 0-9 and _, not a course of the disc). Each is a recipe: the course it starts from, parts of other courses
 put in, and the road's conditions; the game makes the course's files (`crs/<label>` and its drivers' file
 `crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
-Single Race.
+Single Race. Online battle lists them too. For a shareable course, keep its files in one mod and use labels for
+parts on the disc. The host converts `.glb` sources to course files for the download. Keep the finished package
+within 128 MiB for a direct download or 32 MiB for guests using the relay.
 
 ```ini
 [course]
@@ -856,9 +864,11 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    before that. *Host by address* opens a lobby on the local network (UDP port 47634, or one of the next three); *Join by
    address* takes the host's address. Lobbies found on the local network are listed below the relay server: Cross joins one.
 2. The lobby: the grid of players with their cars, whether they are ready and their round trip; the race rules; your car;
-   and the session. The host chooses the course (every course of the disc, whatever your saved game has open), the laps,
+   and the session. The host chooses the course (the disc's courses and installed mod courses), the laps,
    above which round trip two cars drive through each other, tire wear and the boost for the cars behind. Everyone else sees
-   them.
+   them. If you need the host's **mod course**, choose **Download** or **Leave lobby**. Everyone needs the same
+   course before the race can start. The game checks the download and keeps it for next time. If your own course
+   has the same label but different contents, disable it before rejoining. The mod car rule only applies to cars.
 3. *Car rules* opens a page with what may race: mod cars, tuned garage cars, changed settings, any car or each player's
    favorites (the game's own list, from Arcade's car pages; garage cars always), a type, a drivetrain, an aspiration and a power limit. *Allowed tires* opens the list of
    tire kinds. The host changes them; everyone sees them and how many of their own cars are allowed.
@@ -873,14 +883,19 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    settings separately and choose how each assist follows your save.
 6. Each guest readies up; the host's *Start race* begins once everyone is ready and every car races on every copy (a car
    another copy's disc builds differently is named). *Remove a player* is the host's. When a player races a mod car you do not
-   have, the game asks before it downloads it; say no and another car stands in for it. A livery you do not have is asked
-   about too (Settings' *Other players' liveries*); say no and the car shows the livery's paint.
-   When mods are allowed, one more prompt lists any missing mod rims and their total size. You can
-   skip them. Older versions may show only the first rim or use the car's original wheels.
+   have, the game asks before it downloads it. Choose *Skip* to see the donor car. When mods are
+   allowed, a single prompt lists any missing rims and their total size. Choose *Skip* to see stock
+   wheels. A livery you do not have is offered according to Settings' *Other players' liveries*.
+   Skip it to see the livery's paint. All three choices let you stay in the lobby.
 7. The race goes on for nobody's pause: Start opens the pause window over it, and Select there a list with the view, the
    gearbox and *Retire*. The names stand over the cars, the map has the players' letters, the list at the right the order. A
    player whose connection goes leaves the race; the others race on.
 8. Cross on the results goes back to the lobby for another race. When the host goes back, everyone does.
+
+Each course, car, wheel or livery package can be up to **128 MiB on a direct connection** or **32 MiB
+through the relay**. Joining by code can still give you a direct connection. If the required course is too large
+for the relay, install the matching mod before joining or connect directly. Optional downloads over the limit
+are skipped.
 
 A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web page) joins that session as *Join with a
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
@@ -1208,7 +1223,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   through `ShiftCarCode`) and the grid's places ours (`RaceStart::grid_slots`); *Fill the grid like Arcade* runs
   `set_enemy_cars` at the level chosen (a mod's course is given an entry in the script's `CourseData` first, its road's
   length: a rolling start's draw reads it, `menu::draw_arcade_opponents`); the course's field is `MCourseData.GetMaxCarNum`. Ours (judged): the open
-  car's two-car field is applied for model type 2 only (Arcade's open-top option page is not asked), and the tire is the
+  car's two-car field is applied for model type 2 only, not to a mod's car (Arcade's open-top option page is not asked), and the tire is the
   setting page's default. Prologue's: its arcade's lists (the configuration script's `ArcadeCourseList`, `ArcadeCarList`) and
   its `setupRace` (the dirt race and the car's dirt version on a dirt course, else the car's own race; `_h` / `_p` after it at
   the second and third difficulty). Names the app's pages cannot show are the database's American names or labels.

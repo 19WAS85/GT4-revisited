@@ -25,7 +25,8 @@ git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.g
 ```
 
 In an existing checkout, run `git submodule sync --recursive` followed by
-`git submodule update --init --recursive` after switching branches.
+`git submodule update --init --recursive` after switching branches. GT4 0.4 needs the
+pinned engine for protocol 8, including course downloads and wheel offers.
 
 ## Build information
 
@@ -58,6 +59,17 @@ line in `LICENSE`, here and in the engine; a change to it, or to `GT4R_UPSTREAM`
 Without git (a source archive) the fields are Unknown unless the packager gives them, as CMake variables or in the
 environment: `GT4R_SOURCE_REPOSITORY`, `GT4R_SOURCE_REVISION`, `GT4R_SOURCE_BRANCH` and `GT4R_SOURCE_TAG` for this tree,
 `GT3R_SOURCE_REPOSITORY` and `GT3R_SOURCE_REVISION` for the engine.
+
+### Reading slow-frame warnings
+
+When a frame spends over 250 ms before presentation, `gt4r.log` breaks that time down by phase.
+The race timings give more detail within those phases. Race steps include sound
+updates, and feedback measures sending commands to the controller. Scene setup and drawing measure
+time on the game thread, including any waits for the graphics driver.
+
+The disc read count and time cover calls from that thread to the ISO or CHD reader. They include
+waiting for another reader and decoding CHD hunks. Background reads and unpacking volume files are excluded.
+Presentation and long gaps between frames have their own warnings.
 
 ### Verifying attribution
 

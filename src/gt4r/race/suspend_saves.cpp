@@ -69,10 +69,13 @@ std::vector<SuspendedRun> SuspendSaves::runs(RunList list) const {
     return out;
 }
 
-bool SuspendSaves::manual_holds_other(u64 run_id) const {
+ManualSaveTarget SuspendSaves::manual_target(u64 run_id) const {
     const SlotScan scan = manual_.scan();
+    ManualSaveTarget target{CheckpointStore::next_generation(scan), std::nullopt};
     const CheckpointProbe* p = best_probe(scan, RunList::IncludeOlder);
-    return p && (p->state == gt3r::race::suspend::CheckpointFileState::Invalid || run_id == 0 || run_of(*p) != run_id);
+    if (p && (p->state == gt3r::race::suspend::CheckpointFileState::Invalid || run_id == 0 || run_of(*p) != run_id))
+        target.replacing_run = run_of(*p);
+    return target;
 }
 
 bool SuspendSaves::remove_run(u64 run_id, RunList list) const {
