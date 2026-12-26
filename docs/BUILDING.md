@@ -470,14 +470,17 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
 2. The tag's run (Actions, workflow `build`): job `draft` creates a draft release `v0.1.0`
    (title "GT4 Revisited v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
    pointing at the tag; GitHub's generated notes, with a warning, when the file has no section for
-   it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's run doesn't
-   run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master
-   to pass them. If that run failed or was cancelled, `checked` fails and names it; re-run its failed
+   it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's `checked` job waits
+   for desktop and Android checks on the same commit. The unsigned iOS build is advisory and can
+   finish after publication. If a required check fails or is cancelled, re-run the failed
    jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
    and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-linux-x86_64.AppImage`, `gt4r-windows-x64.zip`, the PC VR
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
+   On public tags, each package job attests its files before upload, including Android and Quest.
+   Verify an individual download with
+   `gh attestation verify <file> --repo <owner>/<repository> --source-ref refs/tags/vX.Y.Z`.
 3. Once `release` succeeds, review the draft and its eight packages (seven if the Mac is pending), checksums and notes, then publish. The workflow
    `.github/workflows/discord.yml` then posts the release on the project's Discord, with the notes' opening
    paragraphs (secret `DISCORD_WEBHOOK_URL`). **Actions → discord → Run workflow** previews a published release's
@@ -495,7 +498,7 @@ the tag again for a draft that already exists adds to that draft; a tag whose re
 published is left alone (job `draft` stops the run).
 
 **When GitHub has no Mac runners.** A public version tag can finish without its Mac ZIP
-or defer macOS and iOS checks only if GitHub explicitly reports both a macOS capacity shortage
+or defer the macOS check only if GitHub explicitly reports both a macOS capacity shortage
 and a failure to assign the job. No runner or step may have started. Queued jobs wait.
 Other failures still block finalization. Check the warnings on `checked` and `release`, even
 if the cancelled package leaves the overall run red. Don't publish an unfinished draft.
