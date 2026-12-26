@@ -32,6 +32,7 @@
 #include "render/dynamic_scale.h"
 #include "render/gamma_pass.h"
 #include "render/gpu_context.h"
+#include "render/race_timing.h"
 #include "render/thermal_governor.h"
 #include "scene/model.h"
 #include "vfs/pcsx2_relister.h"
@@ -74,6 +75,8 @@ public:
     // narrower than 4:3, down to 1:1, the view keeping 4:3's width of the scene and the display's parts at the screen's corners.
     // Else the game's picture is never narrower than 4:3 (the menus' pages: bars above and below).
     virtual bool view_fills_narrow() const { return false; }
+    // Active driving or replay frames, excluding a paused or still picture.
+    virtual bool active_race() const { return false; }
     // Position the menu pad's shoulder buttons, Select and Start around this screen's display.
     virtual TouchTop touch_top(const gt3r::TouchControls&) const { return {}; }
     // Read from every controller and the keyboard, whatever player 1's are: pages that choose the controllers.
@@ -436,6 +439,8 @@ private:
     gt3r::platform::ThermalMonitor thermal_monitor_;
     gt3r::render::ThermalGovernor thermal_;
     bool thermal_on_ = false;
+    bool race_logging_ = false;
+    gt3r::render::RaceDiagnostics race_diagnostics_;
     float thermal_top_hz_ = 0;    // the fastest refresh Android has chosen for this display without a request
     float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
     void* thermal_surface_ = nullptr; // the window surface it was asked for on

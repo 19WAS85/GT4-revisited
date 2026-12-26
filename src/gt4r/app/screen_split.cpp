@@ -732,6 +732,7 @@ public:
 
     bool follows_aspect() const override { return race_ != nullptr; }
     bool view_fills_narrow() const override { return race_ != nullptr; }
+    bool active_race() const override { return race_ && !paused_ && (race_->replaying() || !race_->any_finished()); }
 
     void update(App& app, double dt) override {
         const MenuInput& m = app.menu();

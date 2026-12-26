@@ -1032,6 +1032,8 @@ SDL_AppResult App::iterate() {
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 render_end = SDL_GetTicksNS();
     render_scope.reset();
+    const bool trace_race = race_logging_ && !held && !unpaced_ && !unjudged_frames_ &&
+                            !screens_.empty() && screens_.back()->active_race();
     const Uint64 before_present = SDL_GetTicksNS();
     // (The device test's copy: its frames overlap as the game's, their GPU times from fences (GpuContext::time_frames); without
     // them (OpenGL ES) it reads each frame back before showing it, a phone's too, the wait the GPU's time.)
@@ -1051,10 +1053,13 @@ SDL_AppResult App::iterate() {
         }
         if (!run_.windowless) SDL_RenderPresent(renderer_);
         else if (gpu_) free_unpresented_memory(*gpu_);
-        if (gpu_) gpu_->frame_presented();
+        if (gpu_) gpu_->frame_presented(!race_logging_ || (trace_race && gpu_->timing_frames() && race_diagnostics_.sample(now)));
     }
     gt3r::global_profiler().end_frame();
     const double present_ms = double(SDL_GetTicksNS() - before_present) / 1e6;
+    if (trace_race)
+        race_diagnostics_.frame(gpu_.get(), wall_ms, double(before_present - now) / 1e6, present_ms,
+                                thermal_monitor_, thermal_on_ ? &thermal_ : nullptr);
     if (device_testing()) {
         device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
         device_test_scale(wall_ms, double(SDL_GetTicksNS() - before_present) / 1e6);
