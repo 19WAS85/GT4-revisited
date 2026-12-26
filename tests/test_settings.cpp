@@ -271,7 +271,7 @@ TEST(settings_video_round_trip) {
     v.save(ini);
     CHECK(ini.serialize().find("video") == std::string::npos);
     // Every field changed comes back, and only the changed ones are written.
-    v.fullscreen = true, v.vsync = false, v.limit_60fps = true, v.show_fps = true, v.dynamic_resolution = true, v.sharp_menu_models = false, v.texture_packs = false, v.texture_compression = true, v.quick_loading = false;
+    v.fullscreen = true, v.vsync = false, v.frame_rate_target = gt3r::render::FrameRateTarget::Fps60, v.show_fps = true, v.dynamic_resolution = true, v.sharp_menu_models = false, v.texture_packs = false, v.texture_compression = true, v.quick_loading = false;
     v.showroom_wheels = !v.showroom_wheels, v.stretch_16_9 = Stretch::Off;
     v.car_detail = CarDetail::High;
     v.generate_mod_lods = true;
@@ -287,7 +287,7 @@ TEST(settings_video_round_trip) {
     CHECK(Video::load(ini) == v);
     CHECK(Video::load(gt3r::IniDocument::parse(ini.serialize())) == v);
     // The log's words for it: config.ini's.
-    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, limit_60fps on, thermal off, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, weather_effects auto, dynamic_resolution on, "
+    CHECK_EQ(describe(v), std::string("fullscreen on, vsync off, frame_rate_target 60, thermal off, msaa 8, anisotropy 16, texture_compression on, render_scale 1.25, smoke_picture smaller, car_reflection_method triangle, scenery_sort off, menu_car_stage full, weather_effects auto, dynamic_resolution on, "
                                       "menu_models console, texture_packs off, car_detail high, generate_mod_lods on, draw_distance unlimited, showroom_wheels " + std::string(v.showroom_wheels ? "on" : "off") +
                                       ", aspect 4:3, stretch_images_to_16_9 off, split_screen side_by_side, gamma 1.15, gpu gles"));
     // Back to the defaults: the same again (gamma's line goes).
@@ -342,29 +342,32 @@ TEST(settings_video_round_trip) {
     {
         gt3r::IniDocument c;
         Video v;
-        v.limit_60fps = true;
+        v.frame_rate_target = gt3r::render::FrameRateTarget::Fps60;
         v.save(c);
         CHECK(!c.get("video", "thermal"));
         v.thermal = false;
         v.save(c);
-        CHECK(!Video::load(c).thermal && Video::load(c).limit_60fps);
+        CHECK(!Video::load(c).thermal && Video::load(c).frame_rate_target == gt3r::render::FrameRateTarget::Fps60);
         v.thermal = true;
         v.save(c);
-        CHECK(Video::load(c).thermal && Video::load(c).limit_60fps);
+        CHECK(Video::load(c).thermal && Video::load(c).frame_rate_target == gt3r::render::FrameRateTarget::Fps60);
     }
     CHECK(std::fabs(odd.gamma - 2.0f) < 1e-6f);
 }
 
-TEST(settings_frame_limit) {
-    CHECK_EQ(limited_rate(120, false), 0.0);
-    CHECK_EQ(limited_rate(60, true), 0.0);
-    CHECK_EQ(limited_rate(59.94, true), 0.0);
-    CHECK_EQ(limited_rate(90, true), 0.0);
-    CHECK_EQ(limited_rate(120, true), 60.0);
-    CHECK_EQ(limited_rate(144, true), 72.0);
-    CHECK_EQ(limited_rate(240, true), 60.0);
-    CHECK(std::fabs(limited_rate(119.88, true) - 59.94) < 1e-9);
-    CHECK_EQ(limited_rate(0, true), 0.0);
+TEST(settings_frame_rate_target) {
+    using enum gt3r::render::FrameRateTarget;
+    gt3r::IniDocument c;
+    CHECK(Video::load(c).frame_rate_target == Unlimited);
+    c.set("video", "limit_60fps", "yes");
+    CHECK(Video::load(c).frame_rate_target == Fps60);
+    for (const auto target : {Fps30, Fps60, Unlimited}) {
+        Video v = Video::load(c);
+        v.frame_rate_target = target;
+        v.save(c);
+        CHECK(!c.get("video", "limit_60fps"));
+        CHECK(Video::load(gt3r::IniDocument::parse(c.serialize())).frame_rate_target == target);
+    }
 }
 
 TEST(settings_resolutions) {

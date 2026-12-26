@@ -138,8 +138,6 @@ public:
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
-    // Keep Frame rate selectable while thermal control temporarily lowers the display's refresh.
-    double frame_rate_setting_hz() const { return thermal_on_ && thermal_top_hz_ > 1 ? thermal_top_hz_ : refresh_rate(); }
     // "Display: ..." in the log (the window, the display's rate and the [video] settings) when it differs from the last one written:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
@@ -379,7 +377,7 @@ private:
     void load_settings();
     void apply_frame_limit();
     // (app_thermal.cpp) The thermal governor ([video] thermal; the engine's render/thermal_governor.h), Android only: started
-    // again when Limit to 60 fps or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
+    // again when the frame rate target or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
     void thermal_start();
     void thermal_frame(double wall_ms, bool judged);
     double thermal_apply(float hz); // request a refresh if needed and return SDL's limit for the current mode
@@ -429,7 +427,11 @@ private:
     Sound sound_settings_;
     settings::RunMode run_;
     bool scripted_ = false; // run_'s
-    double frame_limit_ = 0;
+    gt3r::render::FrameRates rates_;
+    gt3r::render::DrawClock draw_clock_;
+#if defined(SDL_PLATFORM_IOS)
+    gt3r::render::FrameDeadline display_link_;
+#endif
     int unjudged_frames_ = 0; // frames after a video export the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
     std::string display_logged_; // (log_display's last)

@@ -300,13 +300,8 @@ private:
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
-        {
-            const double hz = app.frame_rate_setting_hz(), rate = settings::limited_rate(hz, true);
-            const std::string all = hz > 0 ? "Match display (" + std::to_string(int(std::lround(hz))) + " fps)" : "Match display";
-            const std::string less = rate > 0 ? std::to_string(int(std::lround(rate))) + " fps" : hz > 0 ? all : "60 fps";
-            PageRow& r = rows_.choice("Frame rate", {all, less}, v.limit_60fps, [set](size_t i) { set([&](auto& n) { n.limit_60fps = i == 1; }); });
-            if (hz > 0 && rate <= 0) r.enabled = false, r.value = all;
-        }
+        rows_.choice("Frame rate target", {"30 fps", "60 fps", "Unlimited"}, size_t(v.frame_rate_target),
+                     [set](size_t i) { set([&](auto& n) { n.frame_rate_target = gt3r::render::FrameRateTarget(i); }); });
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
         // ([video] thermal: the frame rate stepped down as the device warms and back up as it cools; app/app_thermal.cpp)
         rows_.choice("Thermal control", {"Automatic", "Off"}, !v.thermal, [set](size_t i) { set([&](auto& n) { n.thermal = i == 0; }); });
