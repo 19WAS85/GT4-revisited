@@ -873,12 +873,19 @@ void RaceHud::Impl::draw_top(const HudState& s) {
     if (const DisplayPlace* p = cur->find(element::kPosition); p && s.show_position && !s.license) {
         const DisplayRect at = draw_at("position_base", *p, kNeutral, place_o);
         const std::string text = race::place_text(s.place);
+        const FontSpec f = font("FC_26");
+        // Two digits are squeezed into the base's width less a 5-unit margin a side, as the lap count is into its element.
+        float squeeze = 1;
+        if (text.size() > 1) {
+            const float width = text_width(f, text), room = at.w - 10;
+            if (width > room && room > 0) squeeze = room / width;
+        }
         if (text.size() <= 1) {
             const int digit = std::clamp(s.place, 0, 9);
-            draw_text(font("FC_26"), at.x + at.w / 2 - 1 + (digit == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
+            draw_text(f, at.x + at.w / 2 - 1 + (digit == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
                       std::string(1, char('0' + digit)));
         } else {
-            draw_text(font("FC_26"), at.x + at.w / 2, at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o, text);
+            draw_text(f, at.x + at.w / 2, at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o, text, squeeze);
         }
     }
     // A license test that counts cones (RaceLicenseDisplay: set up 0x3BD974 .. 0x3BD9D8, shown by vf2 0x3BCE70 while the test's

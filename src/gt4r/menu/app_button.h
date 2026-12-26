@@ -6,7 +6,7 @@
 //   - Controller Settings, in place of the Options' controller pages' tables (option KeyconfigRoot, ControllerRoot,
 //     SteeringRoot): the app's own controls over the game;
 //   - Display Settings, in place of the Options' Screen page's table (option ScreenRoot: 16:9, the picture's vertical and
-//     horizontal place, 480p / 1080i) and of Spec II's Monitor page's (option MonitorRoot: the screen's measures): the app's own
+//     horizontal place, 480p / 1080i): the app's own
 //     Settings > Display, which decides the picture's shape and size;
 //   - Online Battle, in place of the Options' Network page's table (option NetRoot, which the online public test offers: the
 //     console's connection, its proxy and its ports): the app's own online page, with the player's name and the relay server.
@@ -21,7 +21,7 @@ inline AppButton app_button(std::string_view project, std::string_view page) {
     if ((project == "arcade" && page == "TopRoot") || (project == "prologue" && page == "SchoolRoot") || (project == "gtmode" && page == "TopRoot"))
         return AppButton::Menu;
     if (project == "option" && (page == "KeyconfigRoot" || page == "ControllerRoot" || page == "SteeringRoot")) return AppButton::Keys;
-    if (project == "option" && (page == "ScreenRoot" || page == "MonitorRoot")) return AppButton::Display;
+    if (project == "option" && page == "ScreenRoot") return AppButton::Display;
     if (project == "option" && page == "NetRoot") return AppButton::Online;
     return AppButton::None;
 }

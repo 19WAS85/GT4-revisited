@@ -8,6 +8,7 @@
 #include "gt4r/net/race_messages.h"
 
 #include "app/online_race_ui.h"
+#include "app/menu_table.h"
 
 #include <string>
 #include <vector>
@@ -31,7 +32,8 @@ public:
 
     // Select's list over the race.
     enum class Choice { None, Resume, Camera, Gearbox, Retire };
-    void open_list() { list_ = true, row_ = 0; }
+    bool options_tapped(const App& app) const;
+    void open_list() { list_ = true, row_ = 0; retire_ = {}; hits_.clear(); }
     void close_list() { list_ = false; }
     bool list_open() const { return list_; }
     Choice update_list(App& app, const MenuInput& m);
@@ -41,7 +43,9 @@ private:
     net::RaceMessages messages_;
     bool list_ = false;
     int row_ = 0;
-    float width_ = 640; // the picture's, as last drawn
+    gt3r::UiRect options_{};
+    gt3r::HitList hits_;
+    gt3r::MenuConfirm retire_;
 };
 
 } // namespace gt4r

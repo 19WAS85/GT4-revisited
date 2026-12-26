@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iomanip>
 #include <sstream>
 
 namespace gt4r::menu {
@@ -68,6 +69,7 @@ std::string dealer_lists_file(const std::string& region) {
 
 void GameState::option_defaults(const std::string& region) {
     options.clear();
+    monitor_params.clear();
     for (const Default& d : kDefaults) options[d.name] = d.value;
     // MOption::setGameZoneDefault (0x435D48): the zone by the program's region, by its name
     // (0 UNDEF, 1 JP, 2 US, 3 UK, 4 EU, 5 KR; table 0x622DA8; the Simplified Chinese program
@@ -170,7 +172,13 @@ std::string GameState::options_text() const {
     std::string out;
     for (const auto& [name, value] : options) {
         out += name + " = ";
-        if (const std::string* s = std::get_if<std::string>(&value)) {
+        if (name == "physical_monitor_size" && monitor_params.size() == 0x2C) {
+            // The Monitor page's flag and ten floats, including the fractions its sliders don't display.
+            std::ostringstream values;
+            values << rd32(monitor_params, 0) << std::setprecision(9);
+            for (size_t i = 4; i < monitor_params.size(); i += 4) values << ' ' << std::bit_cast<float>(rd32(monitor_params, i));
+            out += values.str();
+        } else if (const std::string* s = std::get_if<std::string>(&value)) {
             out += '"';
             for (char c : *s) {
                 if (c == '"' || c == '\\') out += '\\';
@@ -201,7 +209,20 @@ void GameState::options_from_text(const std::string& text) {
         };
         const std::string name = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         if (name.empty() || value.empty()) continue;
-        if (value[0] == '"') {
+        if (name == "physical_monitor_size") {
+            // A single 0 in older files leaves the program's preset in effect.
+            std::istringstream values(value);
+            u32 flag;
+            if (!(values >> flag)) continue;
+            Bytes params(0x2C);
+            gt3r::wr32(params, 0, flag);
+            for (size_t i = 4; i < params.size(); i += 4) {
+                float v;
+                if (!(values >> v)) break;
+                gt3r::wr32(params, i, std::bit_cast<u32>(v));
+            }
+            if (values) monitor_params = std::move(params);
+        } else if (value[0] == '"') {
             std::string s;
             for (size_t i = 1; i < value.size() && value[i] != '"'; ++i) {
                 if (value[i] == '\\' && i + 1 < value.size()) ++i;

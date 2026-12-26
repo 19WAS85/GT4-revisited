@@ -105,8 +105,10 @@ std::vector<int> grid_places(size_t entries, size_t player);
 
 // The HUD's decimal place (clamped to 1 .. kMaxRaceCars).
 std::string place_text(int place);
+// Leave room for the title and the button prompt on the 360-unit race screen.
+constexpr size_t kResultsPerPage = 16;
 // A page of the plain results list: half-open row range, clamped to the last page.
-std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page = 20);
+std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page = kResultsPerPage);
 
 // The hold's length in steps for a start type (0 for none).
 int start_hold_steps(StartType type, int given_seconds, int steps_a_second = 60);

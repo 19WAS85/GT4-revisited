@@ -13,7 +13,7 @@ import zlib
 
 
 # Start a short run and choose Exit on the pause page to return to the same grid.
-FIRST_RUN = "cross,wait115,start,wait90,down,wait25,cross,wait66,down,cross,wait150"
+FIRST_RUN = "cross,wait115,start,wait90,down,wait25,down,wait25,cross,wait150"
 # Wrap around from A-spec to Options and back, with or without the replay buttons.
 OPTIONS = "left,left,cross,wait75"
 DRIVE = "triangle,wait45,cross,wait110,right,right,cross,wait210"
