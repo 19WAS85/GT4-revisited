@@ -471,8 +471,10 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    (title "GT4 Revisited v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
    pointing at the tag; GitHub's generated notes, with a warning, when the file has no section for
    it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's `checked` job waits
-   for desktop and Android checks on the same commit. The unsigned iOS build is advisory and can
-   finish after publication. If a required check fails or is cancelled, re-run the failed
+   for Linux, Windows and Android on the same commit. The unsigned iOS build is advisory.
+   Once the tag's Mac package job succeeds, a queued or running macOS test can finish separately.
+   Before publishing, confirm local Mac tests passed on the tagged revision and check for any
+   late failures. If a required check fails or is cancelled, re-run the failed
    jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
    and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-linux-x86_64.AppImage`, `gt4r-windows-x64.zip`, the PC VR
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
@@ -499,7 +501,8 @@ published is left alone (job `draft` stops the run).
 
 **When GitHub has no Mac runners.** A public version tag can finish without its Mac ZIP
 or defer the macOS check only if GitHub explicitly reports both a macOS capacity shortage
-and a failure to assign the job. No runner or step may have started. Queued jobs wait.
+and a failure to assign the job. No runner or step may have started. Queued packages wait.
+The pending test rule above requires a successful Mac package and does not defer the ZIP.
 Other failures still block finalization. Check the warnings on `checked` and `release`, even
 if the cancelled package leaves the overall run red. Don't publish an unfinished draft.
 
