@@ -837,7 +837,7 @@ public:
                 race_->world().draw_icons(ui, RaceHud::canvas(), icons);
             });
         }
-        const float cover = std::max(race_->picture_cover(), replay_exit_.cover());
+        const float cover = std::max(race_->picture_cover(), replay_exit_.replay_cover());
         if (cover > 0) ui.fill(0, 0, whole.w, whole.h, Color{0, 0, 0, u8(std::lround(255 * cover))});
         if (paused_) {
             if (pause_ && hud_) hud_->draw_movie(*pause_movie_, *pause_);
@@ -1049,7 +1049,7 @@ private:
     std::shared_ptr<const race::StrobeMovie> pause_movie_, result_movie_;
     std::unique_ptr<race::StrobePlayer> pause_, result_;
     std::string pause_result_;
-    race::ReplayExit replay_exit_;
+    race::ExitFade replay_exit_;
     bool paused_ = false, result_tried_ = false, result_exit_ = false, left_ = false;
     double clock_ = 0;
     gt3r::race::FramePacer pacer_;

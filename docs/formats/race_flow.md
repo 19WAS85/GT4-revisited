@@ -194,6 +194,23 @@ it shows; times are written `%d'%02d.%03d` (`fn_003E0198`). Leaving it (`CB_RACE
 run at once. The movie and its callbacks: [strobe.md](strobe.md). The pause menu is a movie too
 (`menu/common/pause.strb`, same file).
 
+**The first championship race** leaves Drivers Point at frame 66 of `menu/common/result.strb`.
+The movie asks `isStage1` there. The original (ResultChampionship::vf17, 0x40C940) checks that
+every entry's points before this race (+0x3460, set at 0x119A18 from 0x3EF1C8) are zero.
+Only the rows and heading fade away. Later races go on to Point Ranking and leave at frame 141,
+with the movie's own black over the whole picture. In the original's first race the track stands
+still after the rows disappear and fades to black in half a second (B-spec, Tuning Car Grand Prix,
+`30-championship/walk_to_tcgp_race1_bspec_x3_results_prize_session.mp4` at 301.47–302.00 s and
+`26-endurance/tcgp_race1_bspec_3_laps_no_pit.mp4` at 348.48–349.02 s).
+
+A-spec and B-spec both set the race's dissolve to 0.5 s (0x1190C4 and 0x11920C call 0x11A4C0,
+which writes +0xCF44 at 0x11A4D0). Both use the same ResultChampionship (0x3EF8CC) and record
+the result through 0x119CB8. With two or more crossings A-spec starts the replay (mode 2,
+0x1191A4 .. 0x1191CC). B-spec returns to the championship menus (0x1192E8 to 0x1196AC,
+then 0x119068, mode 4 at 0x1198B4). Both take the first picture's dissolve described above.
+Here both hold the last race view through the fade before starting the next screen. Its
+brightness curve is fitted to the B-spec captures.
+
 ## The single race's sequence (`fn_00111498`)
 
 1. The race's menus first (`fn_001119A0`): the race in mode 4 (the simulation held: the cars

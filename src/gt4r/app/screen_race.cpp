@@ -6136,7 +6136,10 @@ public:
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
             if (!result_ && !result_tried_) open_results(app);
             bool leave = false;
-            if (result_) {
+            if (points_exit_.active()) {
+                if (!points_exit_.advance(dt)) return;
+                leave = true;
+            } else if (result_) {
                 race_->board().follow(race_->flow());
                 if (m.vertical()) result_->key(m.vertical() < 0 ? 0x26 : 0x28);
                 if (prologue_license_ && license_page()) { // (its RETRY and EXIT side by side; a letter of the name taken back)
@@ -6148,6 +6151,8 @@ public:
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
                 leave = result_exit_;
+                // Drivers Point clears the rows only. Point Ranking and ordinary results already fade the whole picture.
+                if (leave && points_phase_ == 1) return points_exit_.begin();
             } else if (m.pressed(PadButton::Cross) && !online_) {
                 const size_t rows = race_->board().rows().size();
                 if (race::results_page_range(rows, results_page_ + 1).first != race::results_page_range(rows, results_page_).first)
@@ -6586,7 +6591,7 @@ public:
         if (!paused_ && !export_setup_) draw_scrub(ui);
         if (!editor_ && !benchmark_ && !replay_paused_ && !scrubber_.picture_held()) {
             // Online the simulation waits for the other players. The frame clock runs from entry even while waiting.
-            const float cover = online_ ? race::start_cover(float(clock_)) : std::max(race_->picture_cover(), replay_exit_.cover());
+            const float cover = online_ ? race::start_cover(float(clock_)) : std::max({race_->picture_cover(), replay_exit_.replay_cover(), points_exit_.points_cover()});
             if (cover > 0) ui.fill(0, 0, ui.width(), ui.height(), Color{0, 0, 0, u8(std::lround(255 * cover))});
         }
         if (online_) {
@@ -9229,7 +9234,8 @@ private:
                     return order;
                 };
                 if (n == "ISCHAMPIONSHIP") return V::boolean(true);
-                if (n == "ISSTAGE1") return V::boolean(g.series.races_run == 0);
+                // ResultChampionship::vf17 (0x40C940): no entrant brought points into this race.
+                if (n == "ISSTAGE1") return V::boolean(std::all_of(g.series.entrants.begin(), g.series.entrants.end(), [](const auto& e) { return e.points == 0; }));
                 if (n == "TOPOINTDISP") points_phase_ = 1;
                 if (n == "TOPOINTADDPHASE") points_phase_ = 2, board.touch(); // (the rows read again for this part)
                 if (n == "TOPOINTRANKINGPHASE") points_phase_ = 3, board.touch();
@@ -9690,7 +9696,7 @@ private:
     // from its recording as a demonstration is: our photo mode and the video export as a replay's (not a disc's
     // demonstrations).
     bool card_replay_ = false;
-    race::ReplayExit replay_exit_;
+    race::ExitFade replay_exit_, points_exit_;
     bool replay_quit_ = false;  // the player ended it (Start)
     std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them
