@@ -15,6 +15,7 @@
 #include "gt4r/menu/transform.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -1187,11 +1188,10 @@ namespace {
 void set_chip_words(LiveWidget& w, const Value& words) {
     const std::vector<Value>* list = words.items();
     if (!list) return;
-    bool any = false;
-    for (size_t i = 0; i < 4 && i < list->size(); ++i) any |= (*list)[i].kind == Kind::Int && (u32((*list)[i].i) & 0x1000000u);
-    if (!any) return;
-    for (size_t i = 0; i < 4; ++i)
-        w.set_property("chip_" + std::to_string(i), Value::integer(i < list->size() && (*list)[i].kind == Kind::Int ? s32((*list)[i].i) : 0));
+    std::array<u32, 4> chip{};
+    for (size_t i = 0; i < chip.size() && i < list->size(); ++i)
+        if ((*list)[i].kind == Kind::Int) chip[i] = u32((*list)[i].i);
+    if (std::any_of(chip.begin(), chip.end(), [](u32 word) { return word & 0x01000000u; })) w.data.chip = chip;
 }
 
 // How a scrolling list stands in its box, as fractions of its whole length: where the shown part

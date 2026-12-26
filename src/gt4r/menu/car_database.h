@@ -63,7 +63,7 @@ public:
         std::vector<int> rpm;
         std::vector<float> power, torque;  // in power_unit / torque_unit
         float peak_power = 0, peak_torque = 0;
-        int power_rpm = 0, torque_rpm = 0; // the catalog's speeds of the peaks (0: none)
+        int power_rpm = 0, torque_rpm = 0; // rpm at the chart's peaks, zero if unavailable
         int rev_limit = 0;
         std::string power_unit, torque_unit;
     };

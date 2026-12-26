@@ -347,9 +347,16 @@ TEST(menu_game_state) {
     g.options["race_laps"] = 5;
     g.options["netconf"] = std::string("a \"b\"");
     g.options["some_ratio"] = 0.25f;
+    g.options_from_text("physical_monitor_size = 0\n");
+    CHECK(g.monitor_params.empty());
+    g.options_from_text("physical_monitor_size = 1 1.25 238.15672 275 205 0.97 1 0 1 2 3\n");
+    CHECK(g.monitor_params.size() == 0x2C);
     menu::GameState h;
     h.option_defaults("jp");
     h.options_from_text(g.options_text());
+    CHECK(h.monitor_params == g.monitor_params);
+    h.options_from_text("physical_monitor_size = 0 2 300\n");
+    CHECK(h.monitor_params == g.monitor_params);
     CHECK(h.option_int("race_laps") == 5 && h.option_text("netconf") == "a \"b\"" && std::get<float>(h.options["some_ratio"]) == 0.25f);
     CHECK(h.option_text("game_zone") == "US"); // the zone by its name (0 UNDEF, 1 JP, 2 US, ...)
 

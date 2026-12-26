@@ -10,7 +10,7 @@
 //                            ; drawn narrow for a TV that stretches the console's picture to 16:9, each drawn 4/3 wider
 //   split_screen = stacked   ; stacked | side_by_side: a two-player race's halves (side by side needs a picture of 16:9 or wider)
 //   vsync = on               ; on | off
-//   limit_60fps = off        ; on: displays faster than 60 Hz get about 60 frames a second
+//   frame_rate_target = unlimited ; 30, 60 or unlimited
 //   thermal = auto           ; auto | off: phones and tablets, the frame rate stepped down as the device warms and back up as
 //                            ; it cools (Android's thermal headroom; app/app_thermal.cpp), never over what the line above gives
 //   show_fps = off           ; on: the frames drawn a second in the top left corner
@@ -95,7 +95,8 @@ using WeatherEffects = gt3r::render::WeatherEffects;
 enum class DrawDistance { Original, Unlimited };
 
 struct Video {
-    bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
+    bool fullscreen = false, vsync = true, show_fps = false;
+    gt3r::render::FrameRateTarget frame_rate_target = gt3r::render::FrameRateTarget::Unlimited;
     bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
     bool thermal = true; // [video] thermal = auto (phones and tablets: the thermal governor) | off
     bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true, texture_compression = false;
@@ -139,10 +140,6 @@ std::string describe(const Video& v);
 // display fill a screen squarer than 4:3); else (the menus' pages) never narrower than 4:3, with bars above and below.
 int picture_width(gt3r::platform::Aspect a, int pw, int ph, bool view);
 constexpr int kNarrowestView = 360; // 1:1
-
-// The frames a second to draw on a display of `hz` with the limit: every second, third ... refresh, as near 60 as that comes from
-// above (144 Hz: 72, 120: 60, 90: 90). 0: every refresh.
-double limited_rate(double hz, bool limit);
 
 // The 3D resolution's choices on a screen: 50% to what it allows (`limit`, platform::supersample_limit), the automatic one at its
 // own place among them. `auto_top`: how far up dynamic resolution may take the automatic one.

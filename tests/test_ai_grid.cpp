@@ -244,3 +244,24 @@ TEST(ai_scripted_entries) {
     CHECK((sim::ai::scripted_entries(q, 4) == std::vector<size_t>{1, 3}));
     CHECK((sim::ai::scripted_entries(q, 0) == std::vector<size_t>{1, 3, 5}));
 }
+
+TEST(ai_disc_single_race_max_entry_over_six) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    db::SpecDb db = sim::ai::open_specdb(*disc);
+    const db::RaceEvents events(db, [disc](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = disc->volume().find(path);
+        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+    });
+    const std::optional<db::RaceEvent> e = events.event("sample_entry_6");
+    CHECK(e.has_value());
+    if (!e) return;
+    menu::RaceRequest q;
+    q.sequence = "single_race", q.race = "sample_entry_6", q.car = "panda_super_ie_90", q.max_entry = 32;
+    CHECK(sim::ai::grid_places(events, *e, q) == 32);
+    CHECK(sim::ai::grid_for(events, q, 1u).size() == 32);
+    q.max_entry = 6;
+    CHECK(sim::ai::grid_places(events, *e, q) == 6);
+    q.max_entry = 2;
+    CHECK(sim::ai::grid_places(events, *e, q) == 2);
+}

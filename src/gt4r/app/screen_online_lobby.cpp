@@ -1,13 +1,14 @@
 // The online lobby (online.h): the shared engine's lobby (app/online_lobby.h) and its car, course, rules, tires, settings and CPU
-// cars pages with Gran Turismo 4's side on our lobby records (net/lobby.h, docs/specs/net.md "The lobby"). The courses are every
-// course of the disc's lists that has a course file; the cars the saved game's garage, the disc's and the mods' (app/lobby_cars.h),
+// cars pages with Gran Turismo 4's side on our lobby records (net/lobby.h, docs/specs/net.md "The lobby"). The course list has
+// the disc's courses and the mods' own. Cars come from the saved game's garage, the disc and the mods (app/lobby_cars.h),
 // on the tires and settings the player gives them for online races; the rules are the host's, as are the CPU cars.
 //
 // A machine's readiness is its record's sequence (8: ready, with its car); the host's Start is its own record at 8 and the
-// course wanted (Lobby::want_race): the race loads once every player is ready and every car races on every machine.
+// course wanted (Lobby::want_race). Every player must be ready, have the course and be able to race every car.
 
 #include "gt4r/app/car_icon.h"
 #include "gt4r/app/car_picker.h"
+#include "gt4r/app/course_picker.h"
 #include "gt4r/app/lobby_cars.h"
 #include "gt4r/app/lobby_side.h"
 #include "gt4r/app/online.h"
@@ -22,7 +23,6 @@
 #include "base/config.h"
 #include "base/log.h"
 #include "gt4r/audio/app_sound.h"
-#include "gt4r/formats/course/course_file.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_network.h"
 #include "gt4r/menu/runtime.h"
@@ -37,12 +37,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <bit>
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
-#include <future>
 #include <map>
 #include <set>
 
@@ -71,7 +68,7 @@ u32 rgb_of(const CarCatalog::Paint& p) { return u32(p.rgb[0]) | u32(p.rgb[1]) <<
 
 class OnlineLobbyScreen : public Screen, public gt3r::OnlineLobby {
 public:
-    OnlineLobbyScreen(App& app, menu::Runtime& rt) : app_(app), rt_(rt), side_(app, nullptr), tuning_(app) {
+    OnlineLobbyScreen(App& app, menu::Runtime& rt) : app_(app), rt_(rt), side_(app, nullptr), tuning_(app), course_pages_(app) {
         available_ = online_setup(app);
         net::Lobby& l = net::lobby();
         l.observe = [this](const rv::Event& e) { session_event(e); };
@@ -97,7 +94,10 @@ public:
 
     void update(App& app, double) override {
         if (!available_) {
-            if (app.menu().pressed(PadButton::Triangle) || app.menu().pressed(PadButton::Circle) || app.menu().pressed(PadButton::Cross))
+            bool back = false;
+            for (const auto& a : pointer_.take())
+                back |= a.kind == gt3r::MenuAction::Kind::Back || (a.kind == gt3r::MenuAction::Kind::Click && unavailable_back_.contains(a.x, a.y));
+            if (back || app.menu().pressed(PadButton::Triangle) || app.menu().pressed(PadButton::Circle) || app.menu().pressed(PadButton::Cross))
                 app.pop();
             return;
         }
@@ -105,7 +105,13 @@ public:
         cars_.warm(2);
         lobby_update(app.menu());
     }
-    void render(App&, Ui& ui) override { lobby_render(ui); }
+    void render(App&, Ui& ui) override {
+        if (available_) return lobby_render(ui);
+        ui.clear();
+        gt3r::menu_header(ui, "Online battle", {}, &unavailable_back_);
+        gt3r::menu_message(ui, gt3r::menu_body(ui), "This disc has no online races", true);
+        gt3r::menu_footer(ui, "{Triangle} Back");
+    }
     void on_event(App& app, const SDL_Event& e) override { lobby_event(app.menu(), e); }
     // The Discord status (app/presence.h): the lobby and its players.
     bool presence(App&, net::PresenceText& t) override {
@@ -118,11 +124,8 @@ public:
         t.party_size = int(s.players().size()), t.party_max = net::kMaxLobbyPlayers;
         return true;
     }
-    // The pages are tapped directly; the car and course pages keep the pad. (The game's keyboard is tapped directly too.)
-    gt3r::TouchLayout touch_layout() const override {
-        if (keyboard_open()) return gt3r::TouchLayout::None;
-        return page_ == Page::Cars || page_ == Page::Courses ? gt3r::TouchLayout::Menu : gt3r::TouchLayout::None;
-    }
+    bool landscape_ui() const override { return true; }
+
     // Joining from Discord (app/presence.h).
     std::optional<std::string> take_discord_join() override { return discord_status().take_join(); }
 
@@ -149,18 +152,7 @@ private:
         read_cars();
         side_.facts = [this](const gt3r::PickerCar& c) { return car_facts(c); };
         side_.is_favorite = [this](const gt3r::PickerCar& c) { return cars_.favorite(c.label); };
-        // Every course of the disc's lists that has a course file (Quick race's Arcade list), whatever the saved game has open.
-        std::vector<gt3r::LobbyCourse> courses;
-        std::set<std::string> seen;
-        try {
-            gt3r::Vfs* vfs = app.vfs();
-            for (const menu::SaveEditor::Course& c : tuning_.editor().courses())
-                if (seen.insert(c.label).second && !c.photo && vfs->exists("crs/" + c.label))
-                    courses.push_back({c.label, can_show(c.name) && !c.name.empty() ? c.name : c.label});
-        } catch (const std::exception& e) {
-            LOG_WARN("Online: the courses: %s", e.what());
-        }
-        set_courses(std::move(courses));
+        read_courses();
         // What the CPU cars' skills give their drivers, and the cars of an event for a first lineup.
         try {
             gt3r::Vfs* vfs = app.vfs();
@@ -179,6 +171,24 @@ private:
         }
     }
 
+    void read_courses() {
+        // Every course of the disc's lists that has a course file (Quick race's Arcade list), whatever the saved game has open.
+        std::vector<gt3r::LobbyCourse> courses;
+        std::set<std::string> seen;
+        try {
+            gt3r::Vfs* vfs = app_.vfs();
+            for (const menu::SaveEditor::Course& c : tuning_.editor().courses())
+                if (seen.insert(c.label).second && !c.photo && vfs->exists("crs/" + c.label))
+                    courses.push_back({c.label, can_show(c.name) && !c.name.empty() ? c.name : c.label});
+            for (const auto& c : app_.db()->mod_courses())
+                if (c.id && seen.insert(c.label).second && vfs->exists("crs/" + c.label))
+                    courses.push_back({c.label, (can_show(c.name) && !c.name.empty() ? c.name : c.label) + " (mod)"});
+        } catch (const std::exception& e) {
+            LOG_WARN("Online: the courses: %s", e.what());
+        }
+        set_courses(std::move(courses));
+    }
+
     // The cars, at first and again once a mod came.
     void read_cars() {
         try {
@@ -190,6 +200,7 @@ private:
         side_.set_cars(catalog_);
         for (OpponentGrid* g : {&cpu_grid_, &cpu_view_}) g->attach(cars_.list(), side_, [this](const std::string& label) { return cpu_car(label); });
         ours_key_.clear(), cpu_digests_.clear();
+        roster_stats_ = {};
     }
 
     // ---- The lobby's side (app/online_lobby.h).
@@ -197,7 +208,7 @@ private:
     gt3r::IniDocument& config() override { return app_.config(); }
     void save_config() override { app_.save_config(); }
     SDL_Window* window() const override { return SDL_GetRenderWindow(app_.renderer()); }
-    bool game_keyboard() const override { return !Ui::prompts_keyboard() || app_.touch_ui(); }
+    bool game_keyboard() const override { return app_.touch_ui(); }
     void leave_screen() override { app_.pop(); }
     bool update_required() const override { return updates().required(); }
     // "Update required to play online: version 0.2.0" (the update check, or a relay's refusal).
@@ -207,7 +218,7 @@ private:
     }
     void open_update_dialog() override { updates().open_dialog(); }
     void note_update_required(const rv::UpdateRequired& u) override { updates().note_required(app_, u); }
-    std::string start_hint() const override { return "LAN Battle over the internet or a LAN"; }
+    std::string start_hint() const override { return "Internet & LAN"; }
     u16 default_port() const override { return net::kLanPort; }
     std::string default_server() const override { return online_server(app_.config()); }
     std::string suggested_server() const override { return kOfferedServer; }
@@ -243,12 +254,35 @@ private:
             if (net::lobby().session().host(u16(port + i), name_, "", 0, error)) return true;
         return false;
     }
+    std::optional<gt3r::game::CourseLibrary> course_library() override {
+        auto library = online_courses(app_);
+        library.rescan = [this, rescan = library.rescan] {
+            course_pages_.reset_pictures();
+            tuning_.clear();
+            rescan();
+            read_courses();
+            refresh_cars();
+        };
+        return library;
+    }
+    // Guests need the course offer as soon as the host chooses it, before anyone presses Ready.
+    void publish_course() {
+        auto& session = net::lobby().session();
+        if (!session.is_host()) return;
+        auto settings = session.settings();
+        prepare_course(settings);
+        if (settings.course != session.course() || settings.course_mod != session.settings().course_mod) {
+            starting_ = false;
+            session.set_settings(settings);
+        }
+    }
     void session_opened(bool) override {
         net::Lobby& l = net::lobby();
         l.begin(name_);
         ready_ = starting_ = false;
         prompts_.clear(), players_seen_ = 0;
         l.enter_sync();
+        publish_course();
         announce();
     }
 
@@ -290,13 +324,20 @@ private:
         announce();
     }
 
+    void draw_course_preview(const std::string& course, const SDL_FRect& area) override {
+        course_pages_.draw_preview(course, area);
+    }
+    void draw_vehicle_preview(Ui&, const SDL_FRect& area) override {
+        if (cars_.has(car_sel_)) side_.draw_card(area, cars_[car_sel_], paint_);
+    }
     void open_course_page() override {
-        course_pages_.open(side_, courses_, course_sel_, [this](const std::string& c) { return course_length(c); });
+        course_pages_.open(courses_, course_sel_);
         open_page(Page::Courses);
         page_sound(app_, "ok");
     }
     void settings_changed() override {
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
+        publish_course();
         announce();
         push_cpu();
         if (page_ == Page::Cars) car_pages_.refresh();
@@ -323,8 +364,9 @@ private:
         LobbyRow r;
         switch (id) {
         case kCpu:
-            r = lobby_row_of(kCpu, host ? "Manage CPU cars" : "View CPU cars", cpu_summary(), true, host && cpu_limit() > 0,
+            r = lobby_row_of(kCpu, "CPU cars", cpu_summary(), true, host && cpu_limit() > 0,
                              host ? "{Cross}: edit lineup   {Left/Right}: remove / add CPU cars" : "{Cross}: view lineup");
+            r.opens = true;
             break;
         case kWear:
             r = lobby_row_of(kWear, "Tire wear", race.tire_wear ? "On" : "Off", host, host, race.tire_wear ? "Pit for fresh tires" : "");
@@ -345,19 +387,11 @@ private:
             const std::string problem = ready_problem();
             r = lobby_row_of(kCar, "Change car", cars_[car_sel_].name, !ready, !ready,
                              problem.empty() ? (ready ? "Unready to change your car" : "{Cross}: choose a car") : problem);
+            r.opens = !ready;
             r.hint_color = problem.empty() ? colors::kDim : colors::kBad;
             break;
         }
-        case kColor: {
-            const std::vector<gt3r::PaintInfo> paints = our_paints();
-            const std::string name = paints.empty() ? "" : paints[paint_at(paints)].name;
-            if (garage_selected()) r = lobby_row_of(kColor, "Color", name.empty() ? "Garage car's paint" : name, false, false);
-            else
-                r = lobby_row_of(kColor, "Color", (name.empty() ? "" : name + "  ") + std::to_string(paint_ + 1) + " of " + std::to_string(std::max<size_t>(1, paints.size())),
-                                 !ready, !ready);
-            r.indent = 26;
-            break;
-        }
+        case kColor: return gt3r::lobby_paint_row(kColor, our_paints(), paint_, garage_selected(), ready);
         case kTires: {
             if (!cars_.count()) return lobby_row_of(kTires, "My tires", "-", false, false);
             const std::array<int, 2> t = ours().facts.tires;
@@ -423,8 +457,8 @@ private:
             settings_changed();
             break;
         case kBoost:
-            if (!host || !h) break;
-            rules_.boost = std::clamp(rules_.boost + (h > 0 ? 1 : -1), 0, 2);
+            if (!host || (!h && !cross)) break;
+            rules_.boost = cross ? (rules_.boost + 1) % 3 : std::clamp(rules_.boost + (h > 0 ? 1 : -1), 0, 2);
             settings_changed();
             break;
         case kRules: // the rules page (everyone sees it; the host changes it)
@@ -447,8 +481,9 @@ private:
             take_car(((car_sel_ + h) % cars_.count() + cars_.count()) % cars_.count(), 0);
             break;
         case kColor: {
-            if (!h || ready || garage_selected() || !cars_.count()) break; // (a garage car keeps its own paint)
-            const int n = std::max(1, int(our_paints().size()));
+            if ((!h && !cross) || ready || garage_selected() || !cars_.count()) break; // (a garage car keeps its own paint)
+            const int n = int(our_paints().size());
+            if (n < 2) break;
             paint_ = (paint_ + (h > 0 ? 1 : -1) + n) % n;
             announce();
             break;
@@ -475,7 +510,6 @@ private:
             }
             open_page(Page::Tuning);
             tune_sel_ = tune_top_ = 0;
-            drag_scroll_ = -1;
             page_sound(app_, "ok");
             break;
         case kGearbox:
@@ -506,12 +540,20 @@ private:
             gt3r::draw_paint_chip(ui, value_x + (arrows ? 12 : 0), y - 1, 18, 9, paints[paint_at(paints)].rgb, false);
     }
     std::string car_warning() override { return net::lobby().session().joined() ? ready_problem() : ""; }
-    void draw_course_card(Ui&, const std::string& label, const SDL_FRect& still) override { side_.course_still(label, still, true); }
-    std::string car_card_name() const override { return cars_.count() ? cars_[car_sel_].name : std::string(); }
-    void draw_car_card(Ui&, const SDL_FRect& view) override {
-        if (cars_.count()) side_.draw_card(view, cars_[car_sel_], garage_selected() ? cars_[car_sel_].paint : paint_);
-    }
+    bool roster_two_lines() const override { return true; }
 
+    // The digest covers race equipment and condition. Rebuild only the seat whose setup changed.
+    std::string roster_figures(int seat, const net::CarChoice& car) {
+        net::CarBuilder* builder = online_builder();
+        if (!builder || !car.digest || seat < 0 || seat >= net::kMaxLobbyPlayers) return {};
+        auto& stats = roster_stats_[size_t(seat)];
+        if (stats.digest != car.digest) {
+            stats.digest = car.digest;
+            const int ps = builder->power(car), kg = builder->weight(car);
+            stats.text = ps > 0 && kg > 0 ? power_text(ps) + "  /  " + std::to_string(kg) + " kg" : "";
+        }
+        return stats.text;
+    }
     gt3r::RosterCar roster_car(const rv::Player& p) override {
         net::Lobby& l = net::lobby();
         gt3r::RosterCar out;
@@ -527,6 +569,7 @@ private:
         if (!c.package.empty() || !c.donor.empty()) out.text += cars_.find_disc(c.label) >= 0 ? " (mod)" : " (mod, not installed)";
         out.rgb = paint_of(c.label, l.paint_here(c));
         out.blocked = i != l.my_index() && !l.car_problem(i).empty();
+        if (!out.blocked) out.figures = roster_figures(i, c);
         return out;
     }
     // The host's CPU cars after the players.
@@ -539,7 +582,12 @@ private:
             const net::CpuCar& c = l.cpu()[size_t(k)];
             gt3r::RosterExtra r;
             r.name = "CPU " + std::to_string(k + 1), r.status = net::cpu_skill_name(c.skill);
-            if (c.known) r.car = name_of(c.choice.label), r.rgb = paint_of(c.choice.label, c.choice.paint), r.blocked = !l.host() && !l.cpu_problem(k).empty();
+            if (c.known) {
+                r.car = name_of(c.choice.label);
+                r.rgb = paint_of(c.choice.label, c.choice.paint);
+                r.blocked = !l.host() && !l.cpu_problem(k).empty();
+                if (!r.blocked) r.figures = roster_figures(l.count() + k, c.choice);
+            }
             out.push_back(std::move(r));
         }
         return out;
@@ -558,7 +606,7 @@ private:
     }
     bool everyone_ready() const override {
         net::Lobby& l = net::lobby();
-        if (l.count() < 2) return false;
+        if (l.count() < 2 || !l.session().course_ready()) return false;
         for (int i = 1; i < l.count(); ++i)
             if (const rv::Player* p = l.session().player(l.id_of(i)); !p || !player_ready(*p)) return false;
         return true;
@@ -657,7 +705,11 @@ private:
         else return false;
         return true;
     }
-    void close_side_page() override { picking_cpu_ = -1; }
+    void close_side_page() override {
+        car_pages_.close();
+        course_pages_.close();
+        picking_cpu_ = -1;
+    }
 
     // ---- The car and course pages.
 
@@ -667,7 +719,7 @@ private:
                             const std::string why = net::lobby().session().joined() ? car_problem(i) : std::string();
                             return why.empty() ? std::string() : "Not allowed here: " + why;
                         },
-                        [this](int i) { return car_problem(i).empty(); });
+                        [this](int i) { return car_problem(i).empty(); }, CarPages::Entry::Makers);
         open_page(Page::Cars);
     }
     void update_car_page() {
@@ -708,25 +760,6 @@ private:
         if (const int ps = cars_.power(i)) out.emplace_back("Power", power_text(ps));
         if (const int kg = cars_.weight(i)) out.emplace_back("Weight", std::to_string(kg) + " kg");
         return out;
-    }
-    // A course's lap in metres, read from its file beside the page (0: not known yet).
-    u32 course_length(const std::string& label) {
-        if (length_of_.second.valid() && length_of_.second.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-            lengths_[length_of_.first] = length_of_.second.get();
-        if (const auto it = lengths_.find(label); it != lengths_.end()) return it->second;
-        if (!length_of_.second.valid())
-            length_of_ = {label, std::async(std::launch::async, [vfs = app_.vfs(), label]() -> u32 {
-                              try {
-                                  const std::optional<Bytes> file = vfs->read("crs/" + label);
-                                  if (!file) return 0;
-                                  const ByteSpan road = course::CourseFile::parse(*file).section(*file, course::kSlotRunway);
-                                  const float m = road.size() >= 0x18 ? std::bit_cast<float>(rd32(road, 0x14)) : 0.0f; // (its lap length)
-                                  return m > 0 && m < 1e6f ? u32(m + 0.5f) : 0;
-                              } catch (const std::exception&) {
-                                  return 0;
-                              }
-                          })};
-        return 0;
     }
 
     // ---- The car rules.
@@ -781,7 +814,7 @@ private:
         const net::LobbyLimits r = rules_now();
         auto only = [](const std::string& name, int rule) { return capitalized(name + (rule ? " only" : "")); };
         RowsPage p;
-        p.title = "CAR RULES", p.hint = host ? "Which cars may race in your lobby" : "The host sets them";
+        p.title = "Car rules", p.hint = host ? "" : "Set by host";
         p.text = host ? "Every car must meet these rules before its player can ready up." : "Your car must meet these rules before you can ready up.";
         // (a rule: its arrows the host's)
         auto rule = [&](const char* label, std::string value, const char* help) { p.rows.push_back({label, std::move(value), help, "", host, host}); };
@@ -851,7 +884,7 @@ private:
         const u16 mask = host ? limits_.tires : net::lobby().host_member().limits.tires;
         const std::string loose = loose_tires();
         RowsPage p;
-        p.title = "ALLOWED TIRES", p.hint = host ? "Which tires players may choose" : "The host sets them", p.value_x = 250;
+        p.title = "Allowed tires", p.hint = host ? "" : "Set by host", p.value_x = 250;
         p.text = loose.empty() ? "Every car must be on allowed tires before its player can ready up."
                                : capitalized(loose) + " course: every car races on " + loose + " tires, whatever is allowed here.";
         const std::vector<int> mine = cars_.tires(car_sel_, net::kAllTires);
@@ -960,7 +993,7 @@ private:
     void render_tuning(Ui& ui) {
         const bool ready = my_ready();
         ListPage p;
-        p.title = "CAR SETTINGS", p.hint = cars_.count() ? cars_[car_sel_].name : std::string();
+        p.title = "Car settings", p.hint = cars_.count() ? cars_[car_sel_].name : std::string();
         p.text = ready               ? "Unready to change your settings."
                  : garage_selected() ? "Changes apply to online races only. Your garage car is not changed."
                                      : "Changes apply to online races only.";
@@ -1072,7 +1105,7 @@ private:
     std::string cpu_summary() const {
         net::Lobby& l = net::lobby();
         const std::vector<net::CpuCar>& cpu = l.cpu();
-        if (cpu.empty()) return l.host() && cpu_limit() == 0 ? "None: the grid is full" : "None";
+        if (cpu.empty()) return l.host() && cpu_limit() == 0 ? "Grid full" : "None";
         const bool same = std::all_of(cpu.begin(), cpu.end(), [&](const net::CpuCar& c) { return c.skill == cpu[0].skill; });
         return std::to_string(cpu.size()) + " - " + (same ? net::cpu_skill_name(cpu[0].skill) : "Mixed skills");
     }
@@ -1089,18 +1122,18 @@ private:
         } else if (a.pick >= 0) { // its car page
             picking_cpu_ = a.pick;
             const OpponentGrid::Car& c = cpu_grid_.car(a.pick);
-            car_pages_.open(side_, cars_.list(), std::max(0, c.car), c.paint,
+            car_pages_.open(side_, cars_.list(), c.car, c.paint,
                             [this](int i, int) {
                                 const std::string why = cpu_car_problem(i);
                                 return why.empty() ? std::string() : "Not for CPU cars here: " + why;
                             },
-                            [this](int i) { return cpu_car_problem(i).empty(); });
+                            [this](int i) { return cpu_car_problem(i).empty(); }, CarPages::Entry::Makers);
             open_page(Page::Cars);
             page_sound(app_, "ok");
         }
     }
 
-    // ---- Other players' mod cars and liveries.
+    // ---- Other players' mod cars, wheels and liveries.
 
     bool modal_open() const override { return page_ != Page::Cars && page_ != Page::Courses && !prompts_.empty(); }
     void modal_update(MenuInput& m) override {
@@ -1108,8 +1141,8 @@ private:
         if (!yes) return;
         const net::Lobby::Offer p = std::move(prompts_.front());
         prompts_.pop_front();
-        if (!p.extra.wheels.empty()) {
-            for (const auto& w : p.extra.wheels) {
+        if (!p.wheels.empty()) {
+            for (const auto& w : p.wheels) {
                 if (*yes) net::lobby().accept(w.hash);
                 else net::lobby().decline(w.hash);
             }
@@ -1124,7 +1157,7 @@ private:
     }
     void modal_render(Ui& ui) override {
         const net::Lobby::Offer& p = prompts_.front();
-        if (!p.extra.wheels.empty()) render_wheel_question(ui, p.from, p.extra);
+        if (!p.wheels.empty()) render_wheel_question(ui, p.from, p.wheels);
         else if (p.livery) render_download_question(ui, {DownloadKind::Livery, p.from, name_of(p.car.label), p.car.livery_size});
         else render_download_question(ui, {DownloadKind::Car, p.from, p.car.label, p.car.package_size});
     }
@@ -1133,22 +1166,22 @@ private:
         for (const net::Lobby::Fetching& f : net::lobby().fetching())
             if (f.total) return render_download_progress(ui, f.label, f.received, f.total);
     }
-    void downloaded(const net::Lobby::Fetched& f) {
-        if (!f.why.empty()) return status(f.label + " - " + f.why, true);
-        if (f.livery) { // (the cars again: the lists' paints with it)
-            const std::string car = cars_.key(car_sel_);
-            read_cars();
-            car_sel_ = std::max(0, cars_.find(car));
-            announce();
-            return status("Installed " + f.label, false);
-        }
-        // The cars again, ours kept.
+    // A mod rescan replaces the database and builder. Restore our selection by key.
+    void refresh_cars() {
         const std::string car = cars_.key(car_sel_);
-        tuning_.clear();
         read_cars();
         car_sel_ = std::max(0, cars_.find(car));
         sync_lineup();
         announce();
+    }
+    void downloaded(const net::Lobby::Fetched& f) {
+        // A wheel can fail after a rescan and rollback. Refresh references in that case too.
+        if (f.why.empty() || f.wheel) {
+            if (!f.livery) tuning_.clear();
+            refresh_cars();
+        }
+        if (!f.why.empty()) return status(f.label + " - " + f.why, true);
+        if (f.livery) return status("Installed " + f.label, false);
         status("Installed " + (f.wheel ? f.label : name_of(f.label)) + " (from " + f.from + ")", false);
     }
 
@@ -1258,7 +1291,7 @@ private:
         l.change([&](net::Member& m) {
             m.sequence = sequence;
             if (car) m.choice = c;
-            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label();
+            if (host) m.rules = rules_, m.limits = limits_, m.course = l.session().course();
         });
         online_offer_livery(l, c);
         if (const std::string why = online_unshared(c.label); !why.empty() && unshared_told_.insert(c.label).second)
@@ -1409,12 +1442,13 @@ private:
     App& app_;
     menu::Runtime& rt_;
     bool available_ = false;
+    gt3r::UiRect unavailable_back_{};
     std::shared_ptr<CarCatalog> catalog_;
     LobbyCars cars_;
     LobbySide side_;
     LobbyTuning tuning_;
     CarPages car_pages_;
-    CoursePages course_pages_;
+    CoursePicker course_pages_;
     std::optional<menu::TextTable> words_;
     // The host's rules, as set here.
     net::RaceRules rules_;
@@ -1435,9 +1469,12 @@ private:
     std::array<net::CpuDriver, net::kCpuSkills> drivers_{};
     std::vector<std::string> first_lineup_;
     std::map<std::string, u64> cpu_digests_;
+    struct RosterStats {
+        u64 digest = 0;
+        std::string text;
+    };
+    std::array<RosterStats, net::kMaxLobbyPlayers> roster_stats_{};
     std::deque<net::Lobby::Offer> prompts_; // other players' mod cars to ask about
-    std::map<std::string, u32> lengths_;    // the courses' laps
-    std::pair<std::string, std::future<u32>> length_of_;
     std::optional<std::pair<net::LobbyLimits, std::string>> rules_seen_;
     int players_seen_ = 0;
     std::shared_ptr<audio::RacePlaylist> playlist_; // the last race's music

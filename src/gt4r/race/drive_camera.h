@@ -16,6 +16,8 @@
 #include <string_view>
 #include <vector>
 
+namespace gt4r::sim { class Program; }
+
 namespace gt4r::race {
 
 // One of a car's 25 camera places (CAR4 info +0x40, stored with x to the car's left), turned into the model's frame: x right,
@@ -33,6 +35,15 @@ std::vector<CameraMount> read_camera_mounts(ByteSpan car_file);
 // kept at 0x8465E4) of the original's states is 293.1175 / tan(A / 2) for every camera whose lens the disc gives (the replay shots, the
 // scenic ones, the start clips, the roof view), and a picture's half width is 426.667 / K (docs/formats/camera.md).
 inline float shown_angle(float lens) { return 2 * std::atan(std::tan(lens * 0.5f) * (426.6667f / 293.1175f)); }
+
+// Spec II's Monitor page changes the lens, leaving the camera in the same place. The two
+// factors multiply the tangent of the half angle (docs/formats/camera.md "Spec II's Monitor settings").
+struct MonitorLens {
+    float driving = 1, scaled = 1;
+    static MonitorLens from_options(const sim::Program& program, ByteSpan params);
+    // The bumper and chase views already have their displayed angle. Other views use the screen scale.
+    float angle(float lens, bool use_scale = true) const;
+};
 
 // The in-car view's rear-view mirror: the view's own lens zoomed 1.3 times (race + 0xE2F0, set at 0x33EFBC; RacePS2Base::vf120
 // 0x341E50 scales the camera's projection by it, square in the mirror's picture).

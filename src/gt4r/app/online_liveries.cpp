@@ -95,7 +95,7 @@ void online_offer_livery(net::Lobby& l, const net::CarChoice& c) {
     if (c.livery.empty()) return;
     for (auto& [id, o] : own_liveries())
         if (o.hash == c.livery && o.blob && o.offered != l.sessions()) // (each session: one closed forgets its offers)
-            l.session().offer_package(o.hash, *o.blob), o.offered = l.sessions();
+            l.session().offer_package(o.hash, o.blob), o.offered = l.sessions();
 }
 
 void online_liveries(App& app, net::Lobby& l) {
@@ -119,7 +119,7 @@ void online_liveries(App& app, net::Lobby& l) {
             return livery_here(c) < 0;
         };
     if (!l.on_livery)
-        l.on_livery = [a](const std::string& hash, Bytes blob, const net::CarChoice& c, const std::string& from) -> std::string {
+        l.on_livery = [a](const std::string& hash, const Bytes& blob, const net::CarChoice& c, const std::string& from) -> std::string {
             std::string why;
             const std::optional<gt3r::game::LiveryPackage> p = gt3r::game::parse_livery_package(blob, &why);
             if (!p || !gt3r::game::validate_livery_package(*p, textures_of(*a), gt3r::to_lower(c.label), &why)) {

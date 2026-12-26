@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(GT4Revisited VERSION 0.3.0 LANGUAGES C CXX)
+project(GT4Revisited VERSION 0.4.0 LANGUAGES C CXX)
 
 # GT4 Revisited: a reimplementation of the Gran Turismo 4 engine on GT3 Revisited's engine.
 # No game data is part of this project; everything is read at runtime from the user's own
@@ -35,6 +35,10 @@ if(IOS)
   endif()
 endif()
 
+# Enable the shared Metal memory probe's language before SDL configures its Apple backends.
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
 include(${GT3R_DIR}/cmake/Dependencies.cmake)
 # Speex's decoder (before the warning flags below: its own sources build without them).
@@ -63,6 +67,8 @@ if(TARGET gt3r_shader_mods)
   target_link_libraries(gt3r_engine PUBLIC gt3r_shader_mods) # shader mods (the engine's cmake/Dependencies.cmake)
 endif()
 if(APPLE)
+  target_sources(gt3r_engine PRIVATE ${GT3R_DIR}/src/platform/memory_metal.mm)
+  target_link_libraries(gt3r_engine PRIVATE "-framework Metal" "-framework Foundation")
   target_link_libraries(gt3r_engine PUBLIC objc)
 endif()
 # The engine's formats/mp4_writer.cpp, a replay's video export: AVAssetWriter on macOS, MediaCodec and MediaMuxer on Android,
@@ -78,7 +84,7 @@ if(IOS)
   set_target_properties(gt3r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()
 if(WIN32)
-  target_link_libraries(gt3r_engine PUBLIC ws2_32 mfplat mfreadwrite mfuuid ole32 advapi32)
+  target_link_libraries(gt3r_engine PUBLIC ws2_32 mfplat mfreadwrite mfuuid ole32 advapi32 dxgi psapi)
 endif()
 if(WIN32 OR (UNIX AND NOT APPLE AND NOT ANDROID))
   set(_gt3r_gles_default ON)
@@ -148,10 +154,14 @@ add_custom_command(OUTPUT ${GT4R_APP_ICON_SRC}
 add_library(gt4r_app_icon STATIC ${GT4R_APP_ICON_SRC})
 # Its UI toolkit (src/app there is the GT3 game's executable; these files are the
 # game-independent part), and the online lobby without a game (its side is app/screen_online.cpp).
-set(GT3R_UI_SOURCES ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp ${GT3R_DIR}/src/app/button_prompts.cpp ${GT3R_DIR}/src/app/text_keyboard.cpp
+set(GT3R_MENU_SOURCES
+    ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp ${GT3R_DIR}/src/app/button_prompts.cpp
+    ${GT3R_DIR}/src/app/landscape.cpp ${GT3R_DIR}/src/app/text_keyboard.cpp)
+set(GT3R_UI_SOURCES ${GT3R_MENU_SOURCES}
+    ${GT3R_DIR}/src/app/launcher.cpp ${GT3R_DIR}/src/app/vehicle_catalog.cpp
     ${GT3R_DIR}/src/app/screen_touch_overlay.cpp # (and the on-screen controls of phones and tablets)
     ${GT3R_DIR}/src/app/menu_widgets.cpp ${GT3R_DIR}/src/app/online_lobby.cpp ${GT3R_DIR}/src/app/online_lobby_pages.cpp
-    ${GT3R_DIR}/src/app/lobby_pickers.cpp ${GT3R_DIR}/src/app/opponent_grid.cpp # (its car, course and CPU car pages)
+    ${GT3R_DIR}/src/app/course_pages.cpp ${GT3R_DIR}/src/app/lobby_pickers.cpp ${GT3R_DIR}/src/app/opponent_grid.cpp # (its car, course and CPU car pages)
     ${GT3R_DIR}/src/app/online_race_ui.cpp # (and the players' names and list over an online race)
     ${GT3R_DIR}/src/app/camera_editor.cpp # (and the camera editor, Settings -> Cameras)
     ${GT3R_DIR}/src/app/replay_timeline.cpp ${GT3R_DIR}/src/app/replay_scrubber.cpp # (and the replays' timeline and scrubbing)
@@ -228,9 +238,8 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
       ${GT3R_DIR}/tools/diffharness/ee_vu0.cpp)
   file(GLOB GT4DIFF_CHECKS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/gt4diff/*.cpp)
   list(FILTER GT4DIFF_CHECKS EXCLUDE REGEX "/main\\.cpp$")
-  # (with the engine's on-screen keyboard and what draws it: tests/test_text_field.cpp)
-  set(GT4R_TEST_UI_SOURCES ${GT3R_DIR}/src/app/text_keyboard.cpp ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp
-      ${GT3R_DIR}/src/app/button_prompts.cpp)
+  # The app's value rows and on-screen keyboard run on an in-memory renderer.
+  set(GT4R_TEST_UI_SOURCES ${GT3R_MENU_SOURCES} src/gt4r/app/page.cpp)
   set_source_files_properties(${GT3R_DIR}/src/app/ui_font.cpp PROPERTIES INCLUDE_DIRECTORIES ${GT3R_DIR}/third_party/stb)
   # (with the race record's encoding, which the app holds, for its version tests)
   add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${CMAKE_SOURCE_DIR}/src/gt4r/app/world_record.cpp ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES} ${GT4R_TEST_UI_SOURCES})

@@ -365,6 +365,19 @@ TEST(mod_car_at_its_dealer) {
     CHECK(clean);
 }
 
+// A mod's car of an always-open donor (type 2): not one of those the menus keep out of the event halls, as the donor is.
+TEST(mod_car_open_top_menus) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string list = write_car("gt4r_test_open_02.ini", "[car]\nlabel = gt4r_test_open_02\nname = Open Test `02\nmaker = Caterham\nprice = 23456\ndonor = caterham_7_fb_02\n");
+    std::unique_ptr<menu::Runtime> rt = menus_with(*disc, list);
+    rt->boot();
+    const auto type = [&](const char* car) {
+        return rt->vm().call(rt->vm().lookup("main::menu::MCarData::GetOpenModelType"), std::vector<script::Value>{script::Value::string(car)}).as_float();
+    };
+    CHECK(type("caterham_7_fb_02") == 2 && type("gt4r_test_open_02") == 0 && type("cobra_67") == 1);
+}
+
 // A mod installed while the game runs (an online download): its car added to the database read already, the cars in before kept.
 TEST(mod_car_added_later) {
     Disc* disc = gt4_disc();

@@ -90,10 +90,10 @@ other cars in our race, without a socket, `net_race.*` the race on a session, `l
 
 ### The car's state
 
-GT4 0.3 uses the shared engine's protocol 7. The extra precision changes the wire format.
-The relay matches this game by its own major and minor versions, keeping 0.2 clients on their
-protocol 6 line. A direct connection also checks the protocol and the full numeric game version.
-The GT3 engine with this change is on its own 0.10 line.
+GT4 0.4 uses the shared engine's protocol 8. It requires course confirmation, carries wheel offers
+in the car record and keeps the race state from protocol 7. The relay matches this game by its own major and minor versions,
+keeping 0.3 clients on protocol 7. A direct connection also checks the protocol and the full
+numeric game version. The GT3 engine with this change is on its own 0.11 line.
 
 `net::CarSnapshot` of the shared engine, as it is (136 bytes on the wire while steering, 60 a
 second; a race datagram about 152 bytes):
@@ -426,19 +426,23 @@ The existing car record carries the levels and switches to every peer. The sheet
 On Spec II the stock settings rule excludes exactly the five TCS and ASM bytes. The fitted parts' limits still apply,
 and a change to any other setting still fails the rule.
 
-The lobby is the shared engine's (`engine/gt3r/src/app/online_lobby.*`: the start page, the grid, RACE RULES, YOUR CAR,
-SESSION, the pages of rows and lists), with its car, course and CPU car pages (`app/lobby_pickers.*`, `app/opponent_grid.*`) and
-this game's side on our lobby records (`net/lobby.*`): each player's record is one block (at most 1 KB) in
+The shared engine draws the connection page and lobby (`engine/gt3r/src/app/online_lobby.*`). The session header
+holds the code or address and the main action. A fixed grid viewport sits above course and car shortcuts and the host's
+grid controls. Each grid entry shows the driver, status and link above the car and its paint, power and weight.
+The lobby derives power and weight from the race setup in the existing player or CPU record. Scroll the grid
+by dragging it or using L2 and R2. Rules and personal settings share a column on desktop and controller and use tabs on touch.
+The GT4 side supplies course pictures and car previews from the disc and uses the engine's `lobby_pickers.*`,
+`course_pages.*` and `opponent_grid.*` pages. Each player's record (`net/lobby.*`) is one block of at most 1 KB in
 the session's car info (`Session::set_car_info`, which the host passes on, to players who join later too). In a race the
 block carries the car's service after the record ("Service" above). The host's CPU cars travel in the session's settings
 (paint, skill, driver bytes) and in a block each (the car, as a player's record has it).
 
 - **Readiness and the start.** A record's sequence is 8 when its player is ready (with its car), else 2. The host's
   *Start race* puts its own record at 8 and wants the race on the course chosen (`Lobby::want_race`): it loads once every
-  player is ready in this round and every car races on every machine (`Lobby::waiting_for`, `car_problem`). After a race
+  player is ready in this round, everyone has the course and every car races on every machine (`Lobby::waiting_for`, `car_problem`). After a race
   everyone is back in the lobby, nobody ready (`Lobby::end_race`, `enter_sync`: the round the records belong to).
 - **The host's settings** in its record: the course (every race course of the disc's lists that has a course file, not photo travel's places, Quick race's
-  Arcade list, whatever the saved game has open), the laps, the round trip above which two cars do not touch, tire wear, the
+  Arcade list and the mods' courses, whatever the saved game has open), the laps, the round trip above which two cars do not touch, tire wear, the
   boost for the cars behind (`net::RaceRules`), and which cars may race (`net::LobbyLimits`): mod cars or not, garage cars
   with parts the car as sold does not have or not, settings changed or stock, the tire kinds allowed (both axles' kinds as
   the car races on a paved course, a mask of the kinds 0 .. 12 named by the race's words `Tire_00` .. `Tire_12`), every car or
@@ -511,14 +515,38 @@ fit any car), or which the disc lacks, is named on the panel with the reason, an
 A garage car's settings are not checked against the ranges the settings page gives: a setting no page gives would race
 as sent (on every machine alike).
 
+### Download limits
+
+The shared engine accepts packages of up to 128 MiB including their headers. The lobby checks
+`Session::package_limit` for each course, car, wheel and livery before offering or fetching it.
+The limit is 32 MiB if the guest or the owner connects to the host through the relay. A direct
+connection established by joining with a code still gets the full 128 MiB. An optional package
+over the limit uses the usual Skip behavior. A guest who already has the matching course can
+confirm it without downloading, even over the relay.
+
+### Mod courses
+
+The host publishes the course in the shared session's Settings as soon as it is selected, alongside the
+course label in its lobby record. Settings always carries a mod course flag. When set, the package
+hash, size and name follow. The shared lobby
+(`game/course_package.*` in the engine) checks for a matching installation, asks before downloading a
+missing course and leaves on refusal or failure. A player with a conflicting local course keeps that copy.
+
+`net/course_package.cpp` supplies GT4's course format. Disc sources remain labels. The package includes the
+mod's own inputs, with its separate `.ad` data for a file supplying the road. The receiver builds the recipe
+and checks the scenery header, runway, grid and driver data before installation. The runway and driver data
+must match the host's digests. After reloading the database the guest confirms the mounted course by its
+package hash. Even a ready lobby record (sequence 8) cannot start the race without this confirmation.
+The confirmation lasts until the mod course changes. Every protocol 8 guest must send it.
+
 ### Mod cars
 
 `net/mod_car_package.*`, `app/online_mod_cars.cpp`. A mod car (docs/formats/database.md "Mod cars") travels as any car,
 with its package's SHA-256, size and donor after the rest of the record (`u8 'P'`, the hash, u32 the size, the donor; a
 record without them ends before). The package uses the shared engine's `GT3PKG1` layout. GT4's reader allows up to 16
 files, counting each path once across the car file, three dealer pictures, six tire pictures (`[model] tire`,
-`tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front`, `tire_blur_rear`), and six body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The limits are 32 MiB total, 64 KiB for the definition,
-4 MiB per PNG and 16 MiB per GLB. Two files the car file names may not differ only in case (a package holds each path
+`tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front`, `tire_blur_rear`), and six body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The connection limit above applies to the complete package, including GLBs.
+The definition is limited to 64 KiB and each PNG to 4 MiB. Two files the car file names may not differ only in case (a package holds each path
 once, ignoring case): such a car is not shared, and a package naming them is refused. A tire picture that is not read
 leaves the car unshared too (its own copy falls back as docs/PLAYING.md says). Older builds reject packages with more
 than 12 files. Even in a smaller package, they reject a picture named only by a per-axle key because they cannot match
@@ -534,17 +562,17 @@ progress or the reason a download failed. Players who skip the download see the 
 
 ### Mod wheels
 
-The lobby uses the engine's optional `CarExtra` message. Neither the lobby record nor the protocol
-version changes. A fitted wheel takes precedence over both default rims. Otherwise each distinct
-mod rim is offered, front first. The version 1 offer carries one label, hash and size. An optional
-`W` and a second offer follow. Older readers stop after the first or ignore the message. A host
-that knows `CarExtra` can relay it without decoding it. At the next incompatible protocol change,
-move the offers into the car record as a counted list alongside GT3.
+`net/wheel_package.*`, `app/online_mod_cars.cpp`. In version 2 of the lobby record, bit 6 of the
+car flags marks a custom wheel fitted in the garage. Its label follows the equipment and condition.
+Every car then carries a one-byte count and up to two distinct offers, each with a label, SHA-256
+and byte size (u32). A fitted wheel takes precedence over both default rims. Otherwise a mod car
+can offer one or both rims, front first.
 
 With mods allowed, the lobby asks once for the missing rims and shows the combined size. Each
 package is checked and installed separately. Only glTF models, PNGs and references to disc rims
-can travel. MDLS models stay local. The car definition or fitted WHEEL part still selects each
-rim. Garage equipment must still pass the normal part checks.
+can travel. MDLS models stay local. Skipping a wheel, an unavailable download or a failed check
+leaves the car on stock wheels. A fitted wheel can use this fallback only if its part ID matches
+the advertised label. The other parts and the car's parameter digest still have to match.
 
 ### Liveries
 
@@ -669,7 +697,8 @@ that forwards to the game's link.
 ### Scripted races
 
 `--screen online` with `GT4R_ONLINE` (the top of `app/screen_online.cpp`): two copies race without the menus, direct or
-through a local relay server; `GT4R_NET_LOOPBACK=1` keeps them on this machine (no addresses told, no broadcast). Through the menus
+through a local relay server. A guest script uses `accept=1` to download a missing mod course and leaves otherwise.
+`GT4R_NET_LOOPBACK=1` keeps them on this machine (no addresses told, no broadcast). Through the menus
 (videos): `GT4R_LOBBY_CODEFILE=<file>` makes a host's copy write its lobby's code there, which a second copy's
 `typefile:<file>` key types on the connection page's *Join with a code*.
 
@@ -677,7 +706,7 @@ through a local relay server; `GT4R_NET_LOOPBACK=1` keeps them on this machine (
 
 | Part | Where | Whose |
 |---|---|---|
-| The lobby's pages (start page, grid, rules, your car, session; the car, course and CPU car pages), the names and the list in the race | `engine/gt3r/src/app/online_lobby.*`, `lobby_pickers.*`, `opponent_grid.*`, `online_race_ui.*` | the shared engine's |
+| The lobby's pages (connection page, session header, grid, rules, car, course and CPU cars), the names and the list in the race | `engine/gt3r/src/app/online_lobby.*`, `lobby_pickers.*`, `opponent_grid.*`, `online_race_ui.*` | the shared engine's |
 | This game's side: courses, cars, pictures, rules, CPU skills, readiness, the race | `app/screen_online_lobby.cpp`, `app/lobby_cars.*`, `app/lobby_side.*`, `net/lobby.*`, `net/cpu_skill.*`, `app/race_online_ui.*` | ours |
 | The network's natives (no session library), the garage's cars, the home screen's *Online battle* | `menu/game_network.*`, `app/screen_online.cpp` `OnlineMenus`, `app/screen_menu_viewer.cpp`, `app/screen_hub.cpp` | ours |
 | The transport, the codes, the relay | `engine/gt3r/src/net` | the shared engine's |
