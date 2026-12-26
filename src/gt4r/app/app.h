@@ -66,10 +66,12 @@ public:
     virtual void update(App& app, double dt) = 0;
     virtual void render(App& app, Ui& ui) = 0;
     virtual void on_event(App&, const SDL_Event&) {} // pointer coordinates in UI units
+    virtual void cancel_contact() {} // an update notice interrupts a press or drag
     // Desktop window close / SDL_EVENT_QUIT: best-effort quiet save hook before the app exits.
     virtual void on_quit(App&) {}
     // The game's own pictures (its menus, its races): laid out over the picture of Settings > Display > Aspect ratio (Ui::width() is
-    // 640 at 16:9, 480 at 4:3, the window's shape with fill; 360 tall). The app's own pages keep 640 x 360.
+    // 640 at 16:9, 480 at 4:3, the window's shape with fill; 360 tall). Revisited pages use the window's full landscape width.
+    virtual bool landscape_ui() const { return false; } // Revisited pages with device-specific density
     virtual bool follows_aspect() const { return false; }
     // A race's or replay's picture now (the 3D view with the race display, no page of the menus over it): with fill it may be
     // narrower than 4:3, down to 1:1, the view keeping 4:3's width of the scene and the display's parts at the screen's corners.
@@ -235,6 +237,8 @@ public:
     const std::vector<gt3r::PointerInput::Action>& pointer() const { return pointer_actions_; }
     bool mouse_at(float& x, float& y) const { return !cursor_hidden_ && pointer_.hover_pos(x, y); }
     SDL_Window* window() { return window_; }
+    double menu_dt() const { return menu_dt_; }
+    const Ui& ui() const { return *ui_; }
     bool touch_ui() const { return touch_ui_; } // phones and tablets: a touch screen, the on-screen controls
     // The on-screen controls' settings ([touch], input/touch_controls.h), applied at once and kept in config.ini.
     gt3r::TouchConfig touch_config() const { return gt3r::TouchConfig::load(config_); }
@@ -255,6 +259,7 @@ public:
     // Whether a point is on that "< Back" (the header's height, a little past its sides: a finger's reach).
     bool on_back_button(float x, float y) const {
         const gt3r::UiRect& b = back_button_;
+        if (ui_ && ui_->landscape()) return b.contains(x, y);
         return b.w > 0 && x >= b.x - 4 && x < b.right() + 4 && y >= 0 && y < 22;
     }
     // The on-screen controls' overlay: a screen's own button moved clear of them (clear_above) or drawn in the window's bars
@@ -375,7 +380,7 @@ private:
     gt3r::PadState scripted_keys(); // this frame's --keys press, none when the script is done
     void write_stats(double frame_ms);
     // (app_settings.cpp)
-    void layout_ui(bool game, bool view = false);
+    void layout_ui(bool game, bool view = false, bool landscape = false);
     void load_settings();
     void apply_frame_limit();
     // (app_thermal.cpp) The thermal governor ([video] thermal; the engine's render/thermal_governor.h), Android only: started
@@ -456,7 +461,7 @@ private:
     bool cursor_hidden_ = false, screenshot_wanted_ = false;
     bool driving_ = false, mouse_grabbed_ = false; // note_driving's frame; the window holds the mouse (mouse steering)
     gt3r::PointerInput pointer_;
-    std::vector<gt3r::PointerInput::Action> pointer_actions_, scripted_pointer_;
+    std::vector<gt3r::PointerInput::Action> pointer_actions_;
     std::string dropped_mod_;
     // Phones and tablets (and GT4R_TOUCH=1 on a computer, for pictures): the on-screen controls, the display's cutout.
     bool touch_ui_ = false;
@@ -474,6 +479,8 @@ private:
     SDL_Renderer* renderer_ = nullptr; // the 3D device's when there is one
     std::unique_ptr<gt3r::render::GpuContext> gpu_;
     std::unique_ptr<Ui> ui_;
+    gt3r::MenuDevices menu_devices_;
+    double menu_dt_ = 0;
     std::unique_ptr<gt3r::InputManager> input_;
     std::unique_ptr<gt3r::AudioEngine> audio_;
     std::unique_ptr<Disc> disc_;
@@ -601,7 +608,7 @@ std::unique_ptr<Screen> make_game_screen(App& app, const std::string& new_card =
 std::unique_ptr<Screen> make_online_game_screen(App& app);
 // A list of models and a 3D view of the selected one; `load` builds the model of an item.
 using ModelLoader = std::function<gt3r::scene::Model(App& app, size_t index)>;
-std::unique_ptr<Screen> make_model_viewer(std::string title, std::vector<std::string> items, ModelLoader load);
+std::unique_ptr<Screen> make_model_viewer(std::string title, std::vector<std::string> items, ModelLoader load, int initial = 0);
 // Drive: a car on a course (screen_race.cpp). Throws FormatError when the disc's lists are not read.
 std::unique_ptr<Screen> make_race_screen(App& app);
 namespace audio {

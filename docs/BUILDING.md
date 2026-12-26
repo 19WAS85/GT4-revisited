@@ -94,6 +94,14 @@ takes about 18 minutes in one process on the development Mac and about 3½ with 
 every N-th of the chosen tests from the K-th, to split a run between machines. Each process works in a folder of its
 own under the system's temporary folder, so runs can go at once. `ctest --test-dir build` runs `gt4r_tests -j auto`.
 
+Spec II and the US online public test share a serial. Check each image with `build/gt4tool info <iso>` and
+include both in `GT4R_DISC` to cover the differences between them. To check the first-use notice on desktop
+and in the touch layout, run the app test with three disc images. It uses temporary settings.
+
+```bash
+python3 tests/spec_ii_notice.py "<Spec II 1.10 iso>" "<US online public test iso>" "<US retail iso>"
+```
+
 ## Linux
 
 ### What runs where

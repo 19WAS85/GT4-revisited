@@ -27,6 +27,7 @@
 #include "gt4r/app/logger_face.h"
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/menu_pointer.h"
+#include "app/menu_tools.h"
 #include "gt4r/app/menu_slides.h"
 #include "gt4r/app/online.h"
 #include "gt4r/app/options_tiles.h"
@@ -159,6 +160,8 @@ public:
     }
 
     bool follows_aspect() const override { return runtime_ || player_; }
+    bool landscape_ui() const override { return !follows_aspect(); }
+    bool menu_input_any_device() const override { return landscape_ui(); }
     bool holds_dynamic_resolution() const override { return true; }
     void on_event(App&, const SDL_Event& e) override {
         if (car_zoom_) car_zoom_->event(e, *runtime_, boxes_, page_x_, page_scale_);
@@ -176,13 +179,14 @@ public:
             if (back) typing_.type("\b");
         }
     }
-    gt3r::TouchLayout touch_layout() const override { return follows_aspect() ? gt3r::TouchLayout::Menu : gt3r::TouchLayout::None; } // (the game's menus: the pad)
+    gt3r::TouchLayout touch_layout() const override { return follows_aspect() && !suspend_prompt_.active ? gt3r::TouchLayout::Menu : gt3r::TouchLayout::None; } // (the game's menus: the pad)
 
     // The game's title (Arcade's top page): the update dialog may open over it; the Discord status says which menus run.
     std::pair<std::string, std::string> where() const {
         if (!runtime_ || !runtime_->project() || runtime_->open_pages().empty()) return {};
         return {runtime_->project()->name(), runtime_->open_pages().front()->data.name()};
     }
+    void cancel_contact() override { drag_ = {}; }
     bool update_prompts() const override { return player_ && title_frames_ >= 180; } // (the title shown a moment: faded in)
     bool presence(App&, net::PresenceText& t) override {
         if (!player_) return false;
@@ -222,6 +226,8 @@ public:
             open(app);
             for (size_t i = 0; i < pages_.size(); ++i)
                 if (pages_[i]->name == start_page_) page_sel_ = int(i);
+            projects_list_.focus(project_sel_);
+            pages_list_.focus(page_sel_);
             if (start_run_ && project_) run(app, false);
         }
         if (runtime_) return update_running(app, m);
@@ -229,27 +235,40 @@ public:
             if (error_.empty() || m.pressed(PadButton::Cross) || m.pressed(PadButton::Triangle)) app.pop();
             return;
         }
-        if (m.pressed(PadButton::Triangle)) {
-            if (full_) full_ = false;
+        // The inspection tools own the pointer only until a script begins.
+        const auto& actions = app.pointer();
+        const int tool = tools_.clicked(actions, Back);
+        if (tool == Back || m.pressed(PadButton::Triangle) || m.pressed(PadButton::Circle)) {
+            if (full_) full_ = false, pages_list_.focus(page_sel_);
             else if (project_) close();
             else app.pop();
             return;
         }
-        if (m.pressed(PadButton::Square)) state_ = state_ == 0 ? kFocusBits : state_ == kFocusBits ? kActive : state_ == kActive ? kInsensitive : 0;
+        if (m.pressed(PadButton::Square) || tool == State)
+            state_ = state_ == 0 ? kFocusBits : state_ == kFocusBits ? kActive : state_ == kActive ? kInsensitive : 0;
         if (!project_) {
             if (projects_.empty()) return;
-            const bool clicked = mouse_.pick(app, 0, project_sel_, int(projects_.size()));
-            const int page = m.pressed(PadButton::L1) ? -kRows : m.pressed(PadButton::R1) ? kRows : 0;
-            project_sel_ = std::clamp(project_sel_ + m.vertical() + page, 0, int(projects_.size()) - 1);
-            if (m.pressed(PadButton::Cross) || clicked) return open(app);
-            if (m.pressed(PadButton::Start)) run(app, true);
+            const int hit = projects_list_.update(m, actions, dt, int(projects_.size()), 25);
+            project_sel_ = projects_list_.selected;
+            if (hit >= 0) return open(app);
+            if (m.pressed(PadButton::Start) || tool == Boot) run(app, true);
             return;
         }
-        const int pages = int(pages_.size());
-        if (pages && !full_) mouse_.pick(app, 0, page_sel_, pages);
-        if (pages) page_sel_ = std::clamp(page_sel_ + m.vertical() + (m.pressed(PadButton::L1) ? -kRows : 0), 0, pages - 1);
-        if (m.pressed(PadButton::Cross)) full_ = !full_;
-        if (m.pressed(PadButton::R1)) run(app, false);
+        const int count = int(pages_.size());
+        if (count) {
+            if (!full_) {
+                pages_list_.update(MenuInput{}, actions, dt, count);
+                page_sel_ = pages_list_.selected;
+            }
+            const int delta = m.vertical() - (m.pressed(PadButton::L1) ? 25 : 0);
+            if (delta) pages_list_.focus(page_sel_ = std::clamp(page_sel_ + delta, 0, count - 1));
+            if (tool == Expand || m.pressed(PadButton::Cross)) {
+                if (full_) pages_list_.focus(page_sel_);
+                full_ = !full_;
+                pages_list_.cancel();
+            }
+        }
+        if (tool == Run || m.pressed(PadButton::R1)) run(app, false);
     }
 
     void render(App& app, Ui& ui) override {
@@ -264,46 +283,56 @@ public:
             ui.footer("{Cross}: back");
             return;
         }
-        const char* states = state_ == kFocusBits ? "focused" : state_ == kActive ? "active" : state_ == kInsensitive ? "unavailable" : "at rest";
+        const auto& palette = ui.palette();
+        gt3r::UiRect body = gt3r::menu_body(ui);
         if (project_ && full_ && page_sel_ < int(pages_.size())) {
-            // The page over the whole height (4:3).
-            const float scale = float(Ui::kHeight) / 480.0f;
-            ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
-            drawer_->draw(*project_, *pages_[size_t(page_sel_)], (ui.width() - 640 * scale) / 2, 0, scale, state_);
+            // A clean, full-height 4:3 page. Tap the image to return to the list.
+            tools_.clear();
+            tools_.add({0, 0, ui.width(), ui.height()}, Expand);
+            const float scale = std::min(ui.width() / 640, ui.height() / 480);
+            ui.fill(0, 0, ui.width(), ui.height(), {0, 0, 0});
+            drawer_->draw(*project_, *pages_[size_t(page_sel_)], (ui.width() - 640 * scale) / 2,
+                          (ui.height() - 480 * scale) / 2, scale, state_);
             return;
         }
-        ui.header("MENU PAGES", project_ ? project_->name() + "  (" + project_->module_name() + ", " + project_->language() + ")" : std::string());
-        const int n = project_ ? int(pages_.size()) : int(projects_.size());
-        const int sel = project_ ? page_sel_ : project_sel_;
-        const int first = ui.list_window(n, sel, kRows), over = mouse_.over(app, 0);
-        mouse_.begin(), mouse_.rows(0, first, std::min(kRows, n - first), 4, 24, 200, 12);
-        for (int i = 0; i < kRows && first + i < n; ++i) {
-            const int idx = first + i;
-            const float y = 26 + float(i) * 12;
-            if (idx == sel || idx == over) ui.fill(4, y - 2, 200, 12, idx == sel ? colors::kHighlight : colors::kPanel);
-            ui.text(8, y, Ui::clip(project_ ? pages_[size_t(idx)]->name : projects_[size_t(idx)].name, 190), colors::kText);
+        if (!project_) {
+            tools_.header(ui, "Menu projects", std::to_string(projects_.size()) + " projects", Back, {{Boot, "Run from boot"}});
+            if (!error_.empty()) body = gt3r::menu_message(ui, body, error_, true);
+            projects_list_.draw(ui, body, int(projects_.size()), [&](int i, gt3r::UiRect box, bool current, bool held) {
+                const auto& entry = projects_[size_t(i)];
+                gt3r::menu_row(ui, box, entry.name, entry.language + "   >", current, false, true, held);
+            });
+            if (projects_.empty()) gt3r::menu_note(ui, body, "No menu projects found");
+            gt3r::menu_footer(ui, "{Cross} Open   {L1}/{R1} Page   {Start} Run from boot   {Triangle} Back");
+            return;
         }
-        if (n > kRows) ui.text_right(200, Ui::kHeight - 30, std::to_string(sel + 1) + "/" + std::to_string(n), colors::kDim);
-        const float px = 212, py = 26, pw = Ui::kWidth - px - 6, ph = Ui::kHeight - 50 - py;
-        ui.fill(px, py, pw, ph, colors::kPanel);
-        if (!error_.empty()) ui.text(px + 6, py + 6, Ui::clip(error_, pw - 12), colors::kBad);
-        if (project_ && page_sel_ < n) {
-            const LiveWidget& page = *pages_[size_t(page_sel_)];
-            const float scale = std::min(pw / 640.0f, (ph - 14) / 480.0f);
-            const float x = px + (pw - 640 * scale) / 2, y = py;
+        const char* state = state_ == kFocusBits ? "Focused" : state_ == kActive ? "Active" : state_ == kInsensitive ? "Unavailable" : "At rest";
+        tools_.header(ui, project_->name(), project_->module_name() + "   /   " + project_->language(), Back,
+                      {{State, state, state_ != 0, 106}, {Expand, "Full screen"}, {Run, "Run script"}});
+        if (!error_.empty()) body = gt3r::menu_message(ui, body, error_, true);
+        const float list = std::floor(body.w * 0.38f);
+        const int n = int(pages_.size());
+        pages_list_.draw(ui, {body.x, body.y, list, body.h}, n, [&](int i, gt3r::UiRect box, bool current, bool held) {
+            gt3r::menu_row(ui, box, pages_[size_t(i)]->name, "", current, false, true, held);
+        });
+        const gt3r::UiRect preview{body.x + list + 4, body.y, body.w - list - 4, body.h};
+        if (page_sel_ < n) {
+            const auto& page = *pages_[size_t(page_sel_)];
+            const float scale = std::min(preview.w / 640, (preview.h - 24) / 480);
+            const float x = preview.x + (preview.w - 640 * scale) / 2, y = preview.y + (preview.h - 24 - 480 * scale) / 2;
             ui.fill(x, y, 640 * scale, 480 * scale, {0, 0, 0});
             drawer_->draw(*project_, page, x, y, scale, state_);
-            ui.text(px + 6, py + ph - 12, std::to_string(drawer_->widgets_drawn) + " widgets drawn " + states, colors::kDim);
-        } else if (!project_) {
-            ui.text(px + 6, py + 6, "The game's menus, a project each: its pages drawn from the", colors::kDim);
-            ui.text(px + 6, py + 18, "disc's layout, pictures, text and fonts.", colors::kDim);
-        }
-        ui.footer(project_ ? "{Up/Down}: page  {Cross}: whole screen  {Square}: state  {R1}: run its script  {Triangle}: back"
-                           : "{Up/Down}: select  {Cross}: open  {Start}: run the menus from boot  {Triangle}: back");
+            tools_.add(preview, Expand);
+            ui.label({preview.x, preview.bottom() - 24, preview.w, 24},
+                     std::to_string(drawer_->widgets_drawn) + " widgets", 14, palette.muted, 0.5f);
+        } else gt3r::menu_note(ui, preview, "No pages");
+        gt3r::menu_footer(ui, "{Up/Down} Page   {Cross} Full screen   {Square} State   {R1} Run script   {Triangle} Back");
     }
 
 private:
-    static constexpr int kRows = 25;
+    enum { Back = 1, Boot, Expand, State, Run };
+    gt3r::MenuTools tools_;
+    gt3r::MenuList projects_list_, pages_list_;
     struct Entry {
         std::string name, language;
     };
@@ -317,6 +346,7 @@ private:
             pages_.clear();
             for (const Widget& page : project_->pages()) pages_.push_back(LiveWidget::build(page, nullptr));
             page_sel_ = 0;
+            pages_list_.reset();
             error_.clear();
         } catch (const std::exception& ex) {
             close();
@@ -1043,7 +1073,7 @@ private:
     // `whole`: outside the game area, drawn across the whole window; `moved`: moved clear of the on-screen controls;
     // `over`: over the page, no bar having room for it.
     gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& moved, bool& over) const {
-        constexpr float kMinBar = 60, kH = Ui::kHeight;
+        const float kMinBar = ui.touch() ? 84 : 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
         int ww = 0, wh = 0;
@@ -1051,20 +1081,21 @@ private:
             float y0 = 0, x1 = 0;
             if (!SDL_RenderCoordinatesFromWindow(app.renderer(), 0, 0, &wx0, &y0) || !SDL_RenderCoordinatesFromWindow(app.renderer(), float(ww), float(wh), &x1, &wy1))
                 wx0 = 0, wy1 = kH;
-            if (gt3r::platform::is_mobile()) {
+            if (app.touch_ui()) {
                 const SDL_FRect sa = app.safe_area_window();
                 float sx = 0, sy = 0;
                 if (SDL_RenderCoordinatesFromWindow(app.renderer(), sa.x, sa.y, &sx, &sy)) safe_x0 = sx;
             }
         }
         wx0 = std::min(wx0, 0.0f), wy1 = std::max(wy1, kH);
-        const float left = std::max(x >= kMinBar ? 0.0f : wx0, safe_x0); // the bar's left edge
+        const float left = std::max(ui.touch() || x < kMinBar ? wx0 : 0.0f, safe_x0); // the bar's left edge
         gt3r::UiRect b;
-        if (x - left >= kMinBar) b = {left + 6, kH - 46, std::min(x - left - 12, 90.0f), 22};
-        else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
+        const float bh = ui.touch() ? 44 : 22;
+        if (x - left >= kMinBar) b = {left + 6, kH - 24 - bh, std::min(x - left - 12, 96.0f), bh};
+        else if (wy1 - kH >= bh + 12) b = {x + 6, kH + 6, 90, bh};
         else {
             const menu::OverPage at = menu::app_button_over_page(page_id().first);
-            b = {x + std::round(at.x * kH / 480), std::round(at.y * kH / 480), 74, 22}, over = true;
+            b = {std::max(left, x) + std::round(at.x * kH / 480), std::round(at.y * kH / 480), ui.touch() ? 92.0f : 74.0f, bh}, over = true;
         }
         const float y = b.y;
         if (over) {
@@ -1089,7 +1120,9 @@ private:
         if (const std::shared_ptr<LiveWidget> p = runtime_->current_page()->child("Pane"))
             if (const std::optional<menu::Rect> g = p->data.rect("geometry")) pane = *g;
         const float cx = pane.x + pane.w / 2, cy = pane.y + std::max(pane.h, 120.0f) / 2;
-        const gt3r::UiRect b = menu_button_ = {x + (cx - 110) * scale, (cy - 22) * scale, 220 * scale, 44 * scale};
+        const float bh = ui.touch() ? std::max(44.0f, 44 * scale) : 44 * scale;
+        const gt3r::UiRect b = menu_button_ = {x + (cx - 110) * scale, cy * scale - bh / 2, 220 * scale, bh};
+        ui.touch_first(b);
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         ui.button(b, way() == Way::Display ? "Display Settings" : way() == Way::Online ? "Online Battle" : "Controller Settings", true, hover, true);
@@ -1110,16 +1143,18 @@ private:
         // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it; on a touch
         // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
         // the page, in the button itself, clear of what the page shows there.
-        const bool prompt = selects && !moved && (!app_->touch_ui() || SDL_HasGamepad());
+        const bool prompt = selects && !moved && !ui.touch();
         const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
         to.w += inside;
         const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
+        ui.touch_first(b);
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         fade_menu_button(hover);
         const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {
             const gt3r::UiRect d{b.x + dx, b.y + dy, b.w, b.h};
+            if (ui.touch()) return gt3r::menu_button(ui, d, "GT4R menu", hover);
             const bool game = draw_game_button(d, inside);
             if (!game) ui.button(d, inside > 0 ? "GT4R menu {Select}" : "GT4R menu", hover, false);
             if (!prompt || (over && !game)) return;
@@ -1343,7 +1378,6 @@ private:
     std::unique_ptr<menu::Project> project_;
     std::unique_ptr<PageDrawer> drawer_;
     std::vector<std::shared_ptr<LiveWidget>> pages_;
-    RowPointer mouse_; // the lists'
     std::unique_ptr<menu::Runtime> runtime_;
     u32 mods_seen_ = 0; // App::mods_generation when the menus last looked
     // The GT4R menu button: where it is drawn now (slide_menu_button) and how lit (fade_menu_button), and when they last moved.
@@ -1425,7 +1459,7 @@ private:
         if (!player_ || suspend_runs_.empty() || (loading_ && loading_->active()) || suspend_prompt_.active) return;
         if (where() != std::pair<std::string, std::string>{"arcade", "TopRoot"}) return;
         if (!app_ || !app_->disc() || app_->disc()->info().game == Game::Prologue) return;
-        const float bw = 96.0f, bh = 22.0f;
+        const float bw = 96.0f, bh = ui.touch() ? 44.0f : 28.0f;
         float bx = menu_button_.w > 0 ? menu_button_.x : std::max(8.0f, x > bw + 12.0f ? 6.0f : 12.0f);
         bx = std::clamp(bx, 4.0f, std::max(4.0f, ui.width() - bw - 4.0f));
         float by = menu_button_.w > 0 ? std::max(8.0f, menu_button_.y - bh - 6.0f) : Ui::kHeight - 74.0f;
@@ -1433,7 +1467,8 @@ private:
         resume_button_ = {bx, by, bw, bh};
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && resume_button_.contains(mx, my);
-        ui.button(resume_button_, "Resume race", hover, hover, false);
+        ui.touch_first(resume_button_);
+        gt3r::menu_button(ui, resume_button_, "Resume race", hover);
     }
 
     gt3r::UiRect menu_button_{};            // the button beside the page as last drawn (UI units), empty when not shown (way())

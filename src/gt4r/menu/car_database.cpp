@@ -332,8 +332,6 @@ std::optional<CarDatabase::Curve> CarDatabase::curve(const std::string& label) {
     if (!d.db) return std::nullopt;
     Curve c;
     c.power_unit = power_unit_, c.torque_unit = torque_unit_;
-    const Database::Spec& sp = d.spec(label);
-    c.power_rpm = std::atoi(sp.power_rpm.c_str()), c.torque_rpm = std::atoi(sp.torque_rpm.c_str());
     // The settings pages' chart (buildEngineCurveData's figures: sim::Showroom::charts, a new engine).
     if (const sim::Showroom* sr = d.showroom()) {
         sim::Equipment eq;
@@ -347,6 +345,8 @@ std::optional<CarDatabase::Curve> CarDatabase::curve(const std::string& label) {
             c.torque.push_back(gt3r::ee::to_host((i < e.point_kgfm.size() ? e.point_kgfm[i] : sim::F::raw(0)).bits) * torque_factor_);
         }
         c.peak_power = gt3r::ee::to_host(e.ps.bits) * power_factor_, c.peak_torque = gt3r::ee::to_host(e.kgfm.bits) * torque_factor_;
+        c.power_rpm = e.power_rpm;
+        c.torque_rpm = e.torque_rpm;
         c.rev_limit = e.rev_limit;
         return c;
     }
@@ -360,7 +360,8 @@ std::optional<CarDatabase::Curve> CarDatabase::curve(const std::string& label) {
         c.rpm.push_back(rpm);
         c.torque.push_back(kgfm * torque_factor_);
         c.power.push_back(kgfm * float(rpm) / 716.2f * power_factor_);
-        c.peak_power = std::max(c.peak_power, c.power.back()), c.peak_torque = std::max(c.peak_torque, c.torque.back());
+        if (c.peak_power < c.power.back()) c.peak_power = c.power.back(), c.power_rpm = rpm;
+        if (c.peak_torque < c.torque.back()) c.peak_torque = c.torque.back(), c.torque_rpm = rpm;
     }
     c.rev_limit = e->rev_limit * 100;
     return c;

@@ -24,24 +24,30 @@ namespace gt4r {
 
 class DiscPicture {
 public:
-    DiscPicture() = default;
+    // Many course maps and logos use only a corner of a transparent canvas.
+    explicit DiscPicture(bool trim = false) : trim_(trim) {}
     DiscPicture(const DiscPicture&) = delete;
     DiscPicture& operator=(const DiscPicture&) = delete;
     ~DiscPicture() {
         if (texture_) SDL_DestroyTexture(texture_);
     }
     // Drawn as large as `box` holds in its own shape, in the box's middle; false when there is no such picture.
-    bool draw_in(App& app, const std::string& path, const SDL_FRect& box) {
+    bool draw_in(App& app, const std::string& path, const SDL_FRect& box, float alpha = 1) {
         load(app, path);
         if (!texture_) return false;
-        const float k = std::min(box.w / float(width_), box.h / float(height_));
-        const float w = k * float(width_), h = k * float(height_);
+        const float lw = float(width_) * source_.w / float(texture_->w);
+        const float lh = float(height_) * source_.h / float(texture_->h);
+        const float k = std::min(box.w / lw, box.h / lh);
+        const float w = k * lw, h = k * lh;
         const SDL_FRect at{box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h};
-        SDL_RenderTexture(app.renderer(), texture_, nullptr, &at);
+        SDL_SetTextureAlphaModFloat(texture_, alpha);
+        SDL_RenderTexture(app.renderer(), texture_, &source_, &at);
         return true;
     }
 
 protected:
+    const bool trim_;
+    SDL_FRect source_{};
     std::string path_;
     SDL_Texture* texture_ = nullptr;
     u32 width_ = 0, height_ = 0;
@@ -68,6 +74,21 @@ protected:
         std::optional<gt3r::Tex1::Image> img = decode(path);
         if (!img) img = mod_car_picture(app, path, decode); // a mod car's: its thumbnail, else its body car's icon
         if (!img || !img->width || !img->height) return;
+        source_ = {0, 0, float(img->width), float(img->height)};
+        if (trim_) {
+            u32 x0 = img->width, y0 = img->height, x1 = 0, y1 = 0;
+            for (u32 y = 0; y < img->height; ++y) {
+                for (u32 x = 0; x < img->width; ++x) {
+                    if ((img->rgba[size_t(y) * img->width + x] >> 24) < 10) continue;
+                    x0 = std::min(x0, x);
+                    y0 = std::min(y0, y);
+                    x1 = std::max(x1, x + 1);
+                    y1 = std::max(y1, y + 1);
+                }
+            }
+            if (x1 <= x0 || y1 <= y0) return;
+            source_ = {float(x0), float(y0), float(x1 - x0), float(y1 - y0)};
+        }
         texture_ = SDL_CreateTexture(app.renderer(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(img->width), int(img->height));
         if (!texture_) return;
         SDL_UpdateTexture(texture_, nullptr, img->rgba.data(), int(img->width) * 4);

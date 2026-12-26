@@ -260,20 +260,36 @@ void App::reset_dynamic_scale() {
 }
 
 // The picture of the frame being drawn: the game's (Screen::follows_aspect) as wide as the aspect ratio makes it (a race's picture,
-// Screen::view_fills_narrow, with fill down to 1:1), the app's pages 640 x 360, both as large as the window holds.
-void App::layout_ui(bool game, bool view) {
+// Screen::view_fills_narrow, with fill down to 1:1). Revisited pages use the full window and adapt to the input device.
+void App::layout_ui(bool game, bool view, bool landscape) {
     int pw = 0, ph = 0;
     SDL_GetRenderOutputSize(renderer_, &pw, &ph);
 #if GT3R_XR
     if (xr_) SDL_GetCurrentRenderOutputSize(renderer_, &pw, &ph); // (the canvas stands in for the window)
 #endif
+    if (landscape && ui_ && pw > 0 && ph > 0) {
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(window_, &ww, &wh);
+#if GT3R_XR
+        if (xr_) ww = pw, wh = ph;
+#endif
+        const float scale = touch_ui_ && !gt3r::platform::is_mobile() ? float(ph) / 360 : SDL_GetWindowDisplayScale(window_);
+        const gt3r::MenuDevice device = menu_devices_.current(touch_ui_, input_->kind(0) != gt3r::DeviceKind::Keyboard);
+        const SDL_FRect safe = touch_ui_ ? safe_area_window() : SDL_FRect{0, 0, float(ww), float(wh)};
+        ui_->landscape_layout(pw, ph, ww, wh, safe, device, scale);
+        return;
+    }
     const int w = game ? settings::picture_width(video_.aspect, pw, ph, view) : Ui::kWidth;
     int cur_w = 0, cur_h = 0;
     SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
     SDL_GetRenderLogicalPresentation(renderer_, &cur_w, &cur_h, &mode);
     if (cur_w != w || cur_h != Ui::kHeight || mode != SDL_LOGICAL_PRESENTATION_LETTERBOX)
         SDL_SetRenderLogicalPresentation(renderer_, w, Ui::kHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    if (ui_) ui_->set_layout(float(w), float(Ui::kHeight), {0, 0, float(w), float(Ui::kHeight)}, false);
+    // The disc's aspect stays fixed. Its Revisited controls (replays,
+    // camera editor and capture) still need to know about finger input.
+    const bool touch = touch_ui_ && menu_devices_.current(true, input_ && input_->kind(0) != gt3r::DeviceKind::Keyboard)
+                                       == gt3r::MenuDevice::Touch;
+    if (ui_) ui_->set_layout(float(w), float(Ui::kHeight), {0, 0, float(w), float(Ui::kHeight)}, touch);
     if (touch_ui_) touch_.controls().set_game_area(float(w), float(Ui::kHeight)); // (the on-screen controls lay out beside it)
     game_area::set_width(float(w));
     shape::g_widen = stretches_16_9(); // (mods' pictures drawn narrow for a 16:9 TV drawn wider)
@@ -391,20 +407,43 @@ void App::mouse_event(const SDL_Event& e) {
 // The mouse in a script (--keys): "move:<x>:<y>", "click:<x>:<y>", "back:<x>:<y>" (the right button), "wheel:<turns>:<x>:<y>",
 // "drag:<x0>:<y0>:<x1>:<y1>", in UI units.
 bool App::pointer_token(const std::string& token) {
-    using Action = gt3r::PointerInput::Action;
     const std::vector<std::string_view> part = gt3r::split(token, ':');
-    const auto num = [&part](size_t i) { return i < part.size() ? float(std::atof(std::string(part[i]).c_str())) : 0.0f; };
+    const auto num = [&part](size_t i) { return float(std::atof(std::string(part[i]).c_str())); };
     const std::string_view what = part.empty() ? std::string_view() : part[0];
-    Action a;
-    if (what == "move" && part.size() == 3) a = {Action::Kind::Hover, num(1), num(2)};
-    else if (what == "click" && part.size() == 3) a = {Action::Kind::Click, num(1), num(2)};
-    else if (what == "back" && part.size() == 3) a = {Action::Kind::Back, num(1), num(2)};
-    else if (what == "wheel" && part.size() == 4) a = {Action::Kind::Wheel, num(2), num(3)}, a.wheel = num(1);
-    else if (what == "drag" && part.size() == 5) {
-        scripted_pointer_.push_back({Action::Kind::Drag, num(3), num(4), num(1), num(2)});
-        a = {Action::Kind::DragEnd, num(3), num(4), num(1), num(2)};
+    // Deliver the same sequence to both input paths. The lobby and the camera tools
+    // read SDL events directly, while most screens use the app's gestures.
+    auto send = [&](const SDL_Event& e) {
+        pointer_.event(e, ui_ && ui_->landscape());
+        screen_event(e);
+    };
+    auto button = [&](bool down, Uint8 which, float x, float y) {
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        e.button.down = down, e.button.button = which, e.button.x = x, e.button.y = y;
+        send(e);
+    };
+    if ((what == "click" || what == "back") && part.size() == 3) {
+        const Uint8 which = what == "back" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+        button(true, which, num(1), num(2));
+        button(false, which, num(1), num(2));
+    } else if (what == "wheel" && part.size() == 4) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_WHEEL;
+        e.wheel.y = num(1), e.wheel.mouse_x = num(2), e.wheel.mouse_y = num(3);
+        send(e);
+    } else if ((what == "move" && part.size() == 3) || (what == "drag" && part.size() == 5)) {
+        const bool drag = what == "drag";
+        if (drag) button(true, SDL_BUTTON_LEFT, num(1), num(2));
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_MOTION;
+        e.motion.x = num(drag ? 3 : 1), e.motion.y = num(drag ? 4 : 2);
+        if (drag) {
+            e.motion.state = SDL_BUTTON_LMASK;
+            e.motion.xrel = num(3) - num(1), e.motion.yrel = num(4) - num(2);
+        }
+        send(e);
+        if (drag) button(false, SDL_BUTTON_LEFT, num(3), num(4));
     } else return false;
-    scripted_pointer_.push_back(a);
     return true;
 }
 
