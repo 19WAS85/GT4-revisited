@@ -9,6 +9,7 @@
 #include "gt4r/sim/rules_wheels.h"
 #include "gt4r/sim/rules_build.h"
 #include "gt4r/sim/rules_start.h"
+#include "gt4r/sim/start_grid.h"
 
 #include "base/ee_math.h"
 #include "gt4r/disc/disc.h"
@@ -114,7 +115,7 @@ std::optional<CourseRow> course_row(db::SpecDb& db, const std::string& course) {
     if (row.size() < 0x11) return std::nullopt;
     CourseRow r;
     r.kind = row[0x10] == 0xFF ? 0 : row[0x10];
-    if (row.size() > 0x12) r.road = row[0x12];
+    if (row.size() > 0x12) r.way = row[0x12];
     return r;
 }
 
@@ -145,7 +146,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     }
     if (places.empty()) throw std::runtime_error("session: no start place is on the road");
     course_kind_ = course ? course->kind : loose_surface(surface_index(start.material, start.flags)) ? 2 : 0;
-    course_road_ = course ? course->road : 0;
+    course_road_ = course ? course->way : 0;
     loose_ = u8(course_kind_ - 2) < 2;
     const u8 category = loose_ ? 2 : 0;
     const ex::RaceConfig config{};
@@ -194,6 +195,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     specs_.resize(entries.size());
     equipment_.resize(entries.size()), blocks_.resize(entries.size());
     states_.resize(entries.size());
+    // Build every car's records first: the extension's car size is the largest among the entries.
     for (size_t i = 0; i < entries.size(); ++i) {
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
@@ -247,6 +249,38 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             speed_tables_[i] = prologue::speed_tables(program, block[0x33]); // (feel_prologue.h)
         }
         c.pedal_style = e.pedal_style >= 0 ? u8(e.pedal_style) : e.automatic ? 0 : 1;
+    }
+    float max_half_width = 0.0f, max_length = 0.0f;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        const ex::Params& p = cars_[i].p;
+        max_half_width = std::max(max_half_width, p.body_width.host() * 0.5f);
+        max_length = std::max(max_length, p.body_front.host() + p.body_rear.host());
+    }
+    // Larger fields continue behind the road's grid; the first places stay as the road has them.
+    std::vector<course::Runway::Place> extended;
+    if (gt4_rules_) {
+        int needed = 0;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const Entry& e = entries[i];
+            if (e.place || e.line_start || (!std::isnan(e.start_distance) && road_->length > 0)) continue; // (placed without the grid)
+            const int want = e.grid_place >= 0 ? e.grid_place : int(i);
+            if (want + 1 > needed) needed = want + 1;
+        }
+        if (needed > int(road_->grid.size())) {
+            StartGridRequest req;
+            req.ground = ground_.get();
+            req.road = road_.get();
+            req.material = start.material;
+            req.way = course ? course->way : 0;
+            req.needed = needed;
+            req.car_half_width = max_half_width;
+            req.car_length = max_length;
+            extended = build_start_grid(req).places;
+        }
+    }
+    // Place each car: its own place first, then the road's grid, then the validated extension.
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const Entry& e = entries[i];
         // The start place: the entry's, or one further back along the first place's line when the grid is shorter;
         // a rolling start's on the road's middle at its distance along the course (❓ the program's on the course's
         // driving line there, 0x34C5E0 through the line object 0x46ADE8: the session has no line). The start's kind
@@ -268,12 +302,19 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos = point, at.heading = std::atan2(dir.x, dir.z);
             GroundHit h;
             if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
-        } else if (gt4_rules_ && online_test_ && !road_->grid.empty()) {
-            // (the online public test's set-up, 0x210380: the road's place of the start place modulo its count, 0.5 m higher)
-            at = road_->grid[size_t(want) % road_->grid.size()];
+        } else if (gt4_rules_ && online_test_ && size_t(want) < road_->grid.size()) {
+            // (the online public test's set-up, 0x210380: the road's place of the start place modulo its count, 0.5 m higher;
+            // places past the road's count use the extension rather than wrapping over the original grid)
+            at = road_->grid[size_t(want)];
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();
         } else if (gt4_rules_ && size_t(want) < road_->grid.size()) {
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
+        } else if (gt4_rules_ && size_t(want) < extended.size()) {
+            at = extended[size_t(want)];
+        } else if (gt4_rules_ && e.line_start) {
+            // (a driver-line start stands on the line's place, not the grid's: its place below overrides the grid)
+        } else if (gt4_rules_) {
+            throw std::runtime_error("session: the course's grid cannot hold place " + std::to_string(want + 1));
         } else if (size_t(want) >= places.size()) {
             at = places[0];
             const float back = 8.0f * float(want);

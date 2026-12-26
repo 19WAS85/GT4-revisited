@@ -83,10 +83,10 @@ struct Entry {
     bool fuel = false;
 };
 
-// What a race takes of its course's COURSE row: +0x10 the kind (0 dry, 1 wet, 2 dirt, 3 snow; 0xFF reads 0) and +0x12 (2 on
-// the gymkhana and special stages: no active steering, 0x347A00).
+// What a race takes of its course's COURSE row: +0x10 the kind (0 dry, 1 wet, 2 dirt, 3 snow; 0xFF reads 0) and +0x12 (1 a
+// course without a lap, 2 no distance along the course; 2 on the gymkhana and special stages: no active steering, 0x347A00).
 struct CourseRow {
-    u8 kind = 0, road = 0;
+    u8 kind = 0, way = 0;
 };
 // By the course's label ("tsukuba"); none without a row.
 std::optional<CourseRow> course_row(db::SpecDb& db, const std::string& course);

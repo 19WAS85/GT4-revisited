@@ -81,6 +81,11 @@ paces frames against the rate the screen actually uses. A 60 Hz screen with no o
 its usual pace. Choose **Off** to disable this feature. Both the performance benchmark in Settings
 and `--benchmark` run without thermal control.
 
+During active races and replays, `gt4r.log` records one `Race perf` line about every three seconds.
+It reports average and worst frame time, CPU time before present, time spent presenting, and thermal
+status even with thermal control off. GPU fence samples can include display pacing. Clock readings
+and thermal headroom appear only when available. Benchmarks keep their own measurements.
+
 The user data folder (settings, saves, mods, screenshots, `gt4r.log`) is the app's own storage;
 the Files app shows it as "GT4 Revisited".
 

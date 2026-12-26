@@ -458,11 +458,12 @@ jobs:
     timeout-minutes: 300
     permissions:
       actions: read       # the commit's runs and their jobs
+      checks: read        # hosted Mac runner annotations
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/release/checks-passed.sh
+          sparse-checkout: tools/release
           sparse-checkout-cone-mode: false
       - name: The commit's checks passed
         env:
@@ -627,10 +628,11 @@ jobs:
           ext=zip; if [ "$RUNNER_OS" = Linux ]; then ext=tar.gz; fi
           if [ "${{ matrix.name }}" = linux-arm64-vr ]; then ext=AppImage; fi
           cp "$PKG.$ext" "gt4r-${{ matrix.name }}.$ext"
-          gh release upload "$RELEASE_TAG" "gt4r-${{ matrix.name }}.$ext" --clobber --repo "$GITHUB_REPOSITORY"
+          py=python3; if [ "$RUNNER_OS" = Windows ]; then py=python; fi
+          "$py" tools/release/tag_assets.py upload "gt4r-${{ matrix.name }}.$ext"
           if [ "${{ matrix.name }}" = linux-x86_64 ]; then
             cp "$PKG.AppImage" gt4r-linux-x86_64.AppImage
-            gh release upload "$RELEASE_TAG" gt4r-linux-x86_64.AppImage --clobber --repo "$GITHUB_REPOSITORY"
+            python3 tools/release/tag_assets.py upload gt4r-linux-x86_64.AppImage
           fi
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
@@ -749,7 +751,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "$PKG.apk" gt4r-android.apk
-          gh release upload "$RELEASE_TAG" gt4r-android.apk --clobber --repo "$GITHUB_REPOSITORY"
+          python3 tools/release/tag_assets.py upload gt4r-android.apk
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''
@@ -866,7 +868,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "$PKG.apk" gt4r-quest.apk
-          gh release upload "$RELEASE_TAG" gt4r-quest.apk --clobber --repo "$GITHUB_REPOSITORY"
+          python3 tools/release/tag_assets.py upload gt4r-quest.apk
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''
@@ -880,18 +882,26 @@ jobs:
   # attestations. Re-run this job alone after the repository is made public to attest a release
   # made before: it checks the repository's visibility when it runs. A job that was not asked for
   # (a manual run for one platform) is skipped; any that failed stops it, and so does a failed `checked`
-  # (the commit's checks).
+  # (the commit's checks). On public version tags only, confirm a cancelled Mac runner
+  # shortage in the job annotations before accepting the other packages.
   release:
     needs: [draft, checked, package, package-android, package-quest]
     if: >-
-      !cancelled() && needs.draft.result == 'success' &&
-      (needs.checked.result == 'success' || needs.checked.result == 'skipped') &&
-      (needs.package.result == 'success' || needs.package.result == 'skipped') &&
-      (needs.package-android.result == 'success' || needs.package-android.result == 'skipped') &&
-      (needs.package-quest.result == 'success' || needs.package-quest.result == 'skipped') &&
-      (needs.package.result == 'success' || needs.package-android.result == 'success' || needs.package-quest.result == 'success')
+      always() && needs.draft.result == 'success' && (
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private &&
+         needs.checked.result == 'success' && needs.package.result != 'skipped' &&
+         needs.package-android.result == 'success' && needs.package-quest.result == 'success') ||
+        ((github.event_name != 'push' || github.event.repository.private) &&
+         !cancelled() &&
+         (needs.checked.result == 'success' || needs.checked.result == 'skipped') &&
+         (needs.package.result == 'success' || needs.package.result == 'skipped') &&
+         (needs.package-android.result == 'success' || needs.package-android.result == 'skipped') &&
+         (needs.package-quest.result == 'success' || needs.package-quest.result == 'skipped') &&
+         (needs.package.result == 'success' || needs.package-android.result == 'success' || needs.package-quest.result == 'success')))
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
+      checks: read
       contents: write     # upload to the release
       id-token: write     # sign the provenance attestations
       attestations: write
@@ -900,11 +910,19 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && !github.event.repository.private
+        with:
+          sparse-checkout: tools/release
+      - name: Download release packages
+        run: gh release download "$TAG" --pattern 'gt4r-*' --dir assets
+      - name: Check all package jobs and files for the public tag
+        if: github.event_name == 'push' && !github.event.repository.private
+        run: python3 tools/release/tag_assets.py validate
       - name: Checksums
+        working-directory: assets
         run: |
-          mkdir assets && cd assets
-          gh release download "$TAG" --pattern 'gt4r-*'
-          ls -l
+          export LC_ALL=C
           sha256sum gt4r-* > SHA256SUMS && cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --clobber
       - name: Repository visibility

@@ -354,10 +354,19 @@ void add_course_info(Runtime& rt, const std::string& label) {
 
 } // namespace
 
-void draw_arcade_opponents(Runtime& rt, const std::string& course) {
+void draw_arcade_opponents(Runtime& rt, const std::string& course, bool large_field) {
     add_course_info(rt, course);
-    const script::Value name = script::Value::string(course);
-    rt.vm().call(rt.vm().lookup("ArcadeProject::GameRoot::set_enemy_cars"), {&name, 1});
+    const std::shared_ptr<GameNatives> n = natives_of(rt);
+    const bool was = n && n->arcade_large_field;
+    if (n) n->arcade_large_field = large_field;
+    try {
+        const script::Value name = script::Value::string(course);
+        rt.vm().call(rt.vm().lookup("ArcadeProject::GameRoot::set_enemy_cars"), {&name, 1});
+    } catch (...) {
+        if (n) n->arcade_large_field = was;
+        throw;
+    }
+    if (n) n->arcade_large_field = was;
 }
 
 void start_quick_work(Runtime& rt, const RaceRequest& q, QuickStart start) {

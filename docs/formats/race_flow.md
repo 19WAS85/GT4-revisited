@@ -194,6 +194,23 @@ it shows; times are written `%d'%02d.%03d` (`fn_003E0198`). Leaving it (`CB_RACE
 run at once. The movie and its callbacks: [strobe.md](strobe.md). The pause menu is a movie too
 (`menu/common/pause.strb`, same file).
 
+**The first championship race** leaves Drivers Point at frame 66 of `menu/common/result.strb`.
+The movie asks `isStage1` there. The original (ResultChampionship::vf17, 0x40C940) checks that
+every entry's points before this race (+0x3460, set at 0x119A18 from 0x3EF1C8) are zero.
+Only the rows and heading fade away. Later races go on to Point Ranking and leave at frame 141,
+with the movie's own black over the whole picture. In the original's first race the track stands
+still after the rows disappear and fades to black in half a second (B-spec, Tuning Car Grand Prix,
+`30-championship/walk_to_tcgp_race1_bspec_x3_results_prize_session.mp4` at 301.47–302.00 s and
+`26-endurance/tcgp_race1_bspec_3_laps_no_pit.mp4` at 348.48–349.02 s).
+
+A-spec and B-spec both set the race's dissolve to 0.5 s (0x1190C4 and 0x11920C call 0x11A4C0,
+which writes +0xCF44 at 0x11A4D0). Both use the same ResultChampionship (0x3EF8CC) and record
+the result through 0x119CB8. With two or more crossings A-spec starts the replay (mode 2,
+0x1191A4 .. 0x1191CC). B-spec returns to the championship menus (0x1192E8 to 0x1196AC,
+then 0x119068, mode 4 at 0x1198B4). Both take the first picture's dissolve described above.
+Here both hold the last race view through the fade before starting the next screen. Its
+brightness curve is fitted to the B-spec captures.
+
 ## The single race's sequence (`fn_00111498`)
 
 1. The race's menus first (`fn_001119A0`): the race in mode 4 (the simulation held: the cars
@@ -918,3 +935,5 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | A standing start's opening: the course's logo, the display held back | `screen_race.cpp` `opening_display`, `opening_logo`; `race_hud.cpp` | GT4 (RaceDisplay::vf29 0x39BE08 → 0x39C188, race_display.md "The race's opening") | the middle message's and the timed lines' parts of it; B-spec's display |
 | A mod course's weather: rain, lightning with thunder, darkness | `race_world.cpp` (`collect`, `draw_view`, `present`), `db::SpecDb::course_weather` | **engine** (`gt3r::race::Rain`, `LightningSchedule`, `add_weather_overlay`, `WeatherSound`); **ours, no counterpart in GT4** ([course.md](course.md) "Course recipes", `[weather]`). The rain's streaks are drawn after the cars and the smoke with the scene's depth in every view the race draws whole: the one-player view, both halves of a split screen, the replays, the photos and a headset's eyes; not in the mirrors nor in the wet road's reflection (their items are gathered apart). The darkness and the flash go first in the view's overlay, so the sun's glare and the lamps' glows shine through them; each half of a split screen gets its own. The clock is the race's steps since the run began (`RaceWorld::Animations::weather_steps`, stepped with the course's animations): a replay run again, a replay of states, its keyframes and a photo's moment all carry it, so the flashes fall on the same steps (the thunder log line, `Race: thunder of strike ...`, gives the same strikes at the same times in a run and its replay). The rain's hiss plays while the race's sound does (not while paused); thunder for the strikes the clock passed since the last picture, none across a seek. Settings > Display > Weather effects (`[video] weather_effects`, taken as a race loads): Automatic (Full on computers, Reduced on phones and tablets), Full (4,000 streaks at heavy rain), Reduced (2,400), Off (no rain, flashes, thunder or darkening) | |
 | Cone and board shadows | `course_scene.cpp` `CourseScene::add_items` | GT4 (0x3E4A28, 0x3E4968, 0x3E50E0; [course.md](course.md) "Cones and boards") | how the shadow factor becomes opacity |
+
+Port-side large fields: mod single races and Quick Race custom races can field up to 32 cars. The road's six-place start grid is extended behind its last pair of columns for standing starts; rolling starts keep a six-car front and extend the tail backwards; the HUD draws a two-digit place; more than six cars use the plain paged results page (16 rows a page) and leave the disc's six-row results movie unused; the Race Monitor keeps its top six rows and draws cars past six as map dots; no GT4 demonstration recording is made above eight entries.

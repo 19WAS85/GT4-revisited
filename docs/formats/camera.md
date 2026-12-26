@@ -162,14 +162,23 @@ that rule; the in-car view is taken to use the same lens.
 camera's byte +0x266 asks, the screen's scale (vf13 0x37A208 into 0x3FB4C0: the screen's +0x4C, with +0x40 applied when asked). The
 in-car and chase views keep +0xC = 90, zoom 1 and +0x266 = 0; every other mount (the roof's, the bumper's, the ride-on places) sets
 +0xC = 2 atan(1 / the mount's zoom) and +0x266 = 1 (0x37B580's path); a lens set from outside (+0x267, the dive's on-board shots) also
-sets +0x266. With K 721.2 for zoom 1 unscaled and 601.0 for the roof's 2.0503 scaled, the screen's scale is 0.4064 (🔎 where it is
-set), so an unscaled zoom z shows tan 0.5916 / z to a side of a 4:3 picture and a scaled one 1.4556 / z (0.5916 / 0.4064: the
+sets +0x266. With K 721.2 for zoom 1 unscaled and 601.0 for the roof's 2.0503 scaled, the screen's scale is 0.4064 (as
+set by the monitor, below), so an unscaled zoom z shows tan 0.5916 / z to a side of a 4:3 picture and a scaled one 1.4556 / z (0.5916 / 0.4064: the
 replay rule above). **By picture** ✔: rendered from the original's own eye and turn in those states (`eye=` of `GT4R_RACE`), the chase
 view's scenery at Tsukuba (the pylon, the yellow wall, the ADVAN banner), the nose view's (the stand's roof, the 150 m board) and the
 roof view's at the Ice Arena (the people, the post, the tents) fall on the original's to a pixel or two across 640 and within a
 few pixels up and down (ours a little lower). **The chase view's place** ✔: in `state_before_first_corner_chase` the eye is 6.07 m
 behind and 1.43 m above the car's origin with the frame pitched 2.7 degrees nose up like the car, which is (0, 1.7, 6) of mount 1 in
 that frame; the view looks along it (the mount's pitch 8 unused), as below.
+
+**Spec II's Monitor settings.** The race (0x26BDB0, addresses in SCUS-97436) gives the camera manager
+(virtual 25, 0x2363D0) a matrix and a scale. At the center monitor the matrix (0x315528) magnifies both axes in
+proportion to D = Zoom × Distance. Distance is in millimeters from the viewer to the screen. The scale (0x3154A0)
+is atan2(Height / 2, D) in radians, about 0.4064 at the usual 4:3 settings. The bumper and chase views use D
+alone. The other mounts and race shots use D times that scale. Here each factor is relative to the preset
+identified by the saved screen dimensions (4:3 by default), so the app keeps its own aspect ratio. At zero
+zoom the projection uses one step (0.01) to keep its width and height. The camera's position and custom
+cameras' lenses stay the same.
 
 ### Chase view (view 1)
 

@@ -3,10 +3,15 @@
 
 #include "menu_run_flow.h"
 
+#include "gt4r/app/options_tiles.h"
 #include "gt4r/menu/keyboard_typing.h"
 #include "gt4r/menu/stand_ins.h"
+#include "gt4r/race/drive_camera.h"
 #include "gt4r/race/split_battle.h"
+#include "gt4r/sim/program.h"
 
+#include <bit>
+#include <cmath>
 #include <cstdio>
 #include <set>
 
@@ -493,6 +498,70 @@ TEST(disc_spec_ii_monitor_figures) {
     vm.call(vm.attribute(option, "apply"), {});
     const Value kept = vm.attribute(option, "physical_monitor_size");
     CHECK(kept.items() && kept.items()->size() == 11 && (*kept.items())[1].as_float() == 1.5f && (*kept.items())[10].as_float() == 12.0f);
+    CHECK(f.clean());
+}
+
+// The app takes Screen to Display Settings but lets Spec II's Monitor tile open the two camera controls.
+TEST(disc_spec_ii_monitor_camera) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    Flow f(*disc);
+    CHECK(f.boot_to_title());
+    CHECK(test::title_item(*f.rt, "Option"));
+    f.press({menu::Key::Accept});
+    CHECK(f.rt->finished() && f.rt->advance());
+    f.rt->settle();
+    OptionsTiles tiles;
+    const auto open = [&] {
+        if (f.page() != "OptionRoot") return false;
+        tiles.tidy(*f.rt);
+        const auto space = f.rt->current_page()->child("ScrollWindow")->child("clip")->child("space");
+        for (const auto& w : space->children) {
+            const auto bg = w->child("bg");
+            if (!bg || bg->data.text("image_path") != "image/option/Monitor.png") continue;
+            f.rt->set_focus(*f.rt->current_page(), w);
+            f.rt->settle();
+            f.rt->key(menu::Key::Accept);
+            tiles.take_accept(*f.rt);
+            f.rt->settle();
+            tiles.tidy(*f.rt);
+            f.frames(10);
+            return f.page() == "MonitorRoot" && f.focus() == "slider" && f.rt->focused()->parent_widget()->name == "Zoom";
+        }
+        return false;
+    };
+    const bool opened = open();
+    CHECK(opened);
+    if (!opened) return;
+    const sim::Program program = sim::Program::load(*disc);
+    const Bytes& params = f.rt->game().monitor_params;
+    const Bytes initial = params;
+    const auto lens = [&] { return race::MonitorLens::from_options(program, params); };
+    CHECK(lens().driving == 1 && lens().scaled == 1);
+    using K = menu::Key;
+    f.press({K::Accept, K::Right, K::Accept, K::Cancel});
+    CHECK(params == initial);
+    const bool reopened = open();
+    CHECK(reopened);
+    if (!reopened) return;
+    f.press({K::Accept, K::Right, K::Accept, K::Down});
+    CHECK(f.focus() == "slider" && f.rt->focused()->parent_widget()->name == "Distance");
+    f.press({K::Accept, K::Right, K::Accept, K::Down});
+    CHECK(f.focus() == "OK" || f.focus() == "Cancel");
+    if (f.focus() == "Cancel") f.press({K::Right});
+    f.press({K::Accept});
+    CHECK(f.page() == "OptionRoot");
+    CHECK(params.size() == 44 && initial.size() == 44);
+    if (params.size() != 44 || initial.size() != 44) return;
+    const auto value = [](const Bytes& b, size_t at) { return std::bit_cast<float>(rd32(b, at)); };
+    CHECK(value(params, 4) > value(initial, 4) && value(params, 8) > value(initial, 8));
+    CHECK(rd32(params, 0) == rd32(initial, 0) && std::equal(params.begin() + 12, params.end(), initial.begin() + 12));
+    const float d = value(params, 4) * value(params, 8);
+    const float base = value(initial, 8), half = value(initial, 16) / 2;
+    CHECK(std::abs(std::tan(lens().angle(1, false) / 2) / std::tan(0.5f) - base / d) < 1e-5f);
+    CHECK(std::abs(lens().scaled - base * std::atan(half / base) / (d * std::atan(half / d))) < 1e-5f);
+    CHECK(lens().angle(1, false) < 1 && lens().angle(1) < race::shown_angle(1));
+    CHECK(race::MonitorLens::from_options(program.without_module(), params).driving == 1);
     CHECK(f.clean());
 }
 

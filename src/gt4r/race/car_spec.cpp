@@ -1,5 +1,8 @@
 #include "gt4r/race/car_spec.h"
 
+#include "gt4r/formats/model/car_model.h"
+#include "vfs/vfs.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -176,6 +179,16 @@ int open_top_kind(db::SpecDb& db, const std::string& car) {
 bool open_body(int kind, size_t cars, bool dirt_course, bool split_screen) {
     if (kind >= 2) return true;
     return kind == 1 && cars < 3 && !dirt_course && !split_screen;
+}
+
+std::optional<Bytes> read_race_body(const gt3r::Vfs& vfs, const std::string& path, bool spec_ii) {
+    auto file = vfs.read(path);
+    if (!spec_ii || path != "car/open/jay_0001" || !file || vfs.source_of(path) != "disc" || !car::CarFile::is_car(*file)) return file;
+    // Spec II duplicates the driverless lod body here. Restore the open car's cockpit kind in the race copy
+    // so the character choice and the pose both use the classic driver (docs/formats/spec_ii.md).
+    const car::CarFile c = car::CarFile::parse(*file);
+    if (!c.driver && c.info && u64(c.info) + 4 <= file->size() && (*file)[c.info + 2] == 0) (*file)[c.info + 2] = 6;
+    return file;
 }
 
 RailCar rail_car(const CarSpec& spec) {

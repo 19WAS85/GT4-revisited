@@ -20,7 +20,7 @@ TEST(menu_app_button_pages) {
     CHECK(app_button("option", "SteeringRoot") == AppButton::Keys);
     CHECK(app_button("option", "ScreenRoot") == AppButton::Display);
     CHECK(app_button("option", "NetRoot") == AppButton::Online);
-    CHECK(app_button("option", "MonitorRoot") == AppButton::Display); // (Spec II)
+    CHECK(app_button("option", "MonitorRoot") == AppButton::None); // Spec II's camera controls
     CHECK(app_button("option", "TopRoot") == AppButton::None);
 }
 
@@ -33,6 +33,7 @@ TEST(menu_app_button_select) {
     CHECK(select_is_app_button("arcade", "TopRoot", false, true));
     CHECK(select_is_app_button("option", "KeyconfigRoot", false));
     CHECK(select_is_app_button("option", "ScreenRoot", false));
+    CHECK(!select_is_app_button("option", "MonitorRoot", false));
     CHECK(select_is_app_button("option", "NetRoot", false));
     CHECK(!select_is_app_button("arcade", "GameRoot", false));
     // Over the page: the upper left corner; on Prologue's board inside its ring of signs (the top row's end at page y 77, the left

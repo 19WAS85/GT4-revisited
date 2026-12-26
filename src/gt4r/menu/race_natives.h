@@ -104,8 +104,9 @@ void start_quick_work(Runtime& rt, const RaceRequest& request, QuickStart start 
 
 // Arcade's draw of the opponents on a course (ArcadeProject::GameRoot.set_enemy_cars, into the game's race request), "arcade"
 // the project running. On a course with a rolling start the script asks its own list of the courses (CourseData.getCourseInfo)
-// for the course's length: a mod's course, not in it, is given its entry first, its road's length. Throws ScriptError.
-void draw_arcade_opponents(Runtime& rt, const std::string& course);
+// for the course's length: a mod's course, not in it, is given its entry first, its road's length. `large_field` lets the
+// draw pick the course's full field (up to kMaxOpponents) rather than Arcade's five opponents. Throws ScriptError.
+void draw_arcade_opponents(Runtime& rt, const std::string& course, bool large_field = false);
 
 // Every license held (Quick race's game, which unlocks nothing: an event that asks for a license offers A-spec): each test of
 // B, A, IB, IA and S passed with gold in the race units (no rankings written).
