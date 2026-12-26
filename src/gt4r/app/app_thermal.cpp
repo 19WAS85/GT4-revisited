@@ -29,7 +29,9 @@ void* android_window(SDL_Window* w) { return w ? SDL_GetPointerProperty(SDL_GetW
 
 void App::thermal_start() {
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
-    const bool on = video_.thermal && thermal_control_allowed(run_, bool(benchmark_), device_testing());
+    race_logging_ = thermal_control_allowed(run_, bool(benchmark_), device_testing());
+    if (race_logging_) thermal_monitor_.open(); // report the system status even without pacing
+    const bool on = video_.thermal && race_logging_;
 #else
     constexpr bool on = false;
 #endif
@@ -39,12 +41,11 @@ void App::thermal_start() {
     if (!on) {
         if (was) {
             gt3r::platform::prefer_refresh_hz(0, android_window(window_));
-            thermal_monitor_.close();
+            if (!race_logging_) thermal_monitor_.close();
         }
         LOG_INFO("Thermal governor: off");
         return;
     }
-    thermal_monitor_.open();
     if (thermal_top_hz_ <= 1) thermal_top_hz_ = float(refresh_rate());
     std::vector<float> rates = gt3r::platform::display_refresh_rates();
     std::erase_if(rates, [&](float hz) { return hz > thermal_top_hz_ + 0.5f; });

@@ -29,7 +29,6 @@
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/save_editor.h"
-#include "gt4r/script/vm.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -46,10 +45,8 @@ using gt3r::data::ModEventDef;
 using gt3r::data::ModEventPrize;
 using gt3r::data::ModEventRace;
 using gt3r::data::ModEventTune;
-using script::Value;
 
 constexpr const char* kModId = "my_events";
-constexpr int kMaxOpponents = 5;  // a race of this game races six cars, the player's included
 constexpr int kMaxGridPlaces = 6; // a championship's points: a place each
 constexpr size_t kMaxPool = 32;
 constexpr int kMaxLaps = 99;
@@ -264,19 +261,8 @@ private:
             }
         return menus_.get();
     }
-    // The opponents a course holds (MCourseData.GetMaxCarNum less the player's car), at most a race's five.
-    int course_room(const std::string& course) {
-        if (const auto it = rooms_.find(course); it != rooms_.end()) return it->second;
-        int n = kMaxOpponents + 1;
-        if (menu::Runtime* rt = menus()) try {
-                script::Vm& vm = rt->vm();
-                const Value a[1] = {Value::string(course)};
-                n = int(vm.call(vm.lookup("main::menu::MCourseData::GetMaxCarNum"), a).as_float());
-            } catch (const std::exception& e) {
-                LOG_WARN("Event creator: the course's field: %s", e.what());
-            }
-        return rooms_[course] = std::clamp(n - 1, 1, kMaxOpponents);
-    }
+    // The opponents a race may draw: 31 for a single race, 5 for a championship.
+    int course_room() const { return db::mod_race_opponent_room(ed_.championship); }
     int game_points(int place) {
         if (menu::Runtime* rt = menus()) return rt->points_for_place(place);
         return 0;
@@ -325,8 +311,8 @@ private:
     std::vector<ModEventCar>& pool(int race) { return race < 0 || race >= int(ed_.races.size()) ? ed_.field : ed_.races[size_t(race)].opponents; }
     const std::vector<ModEventCar>& race_pool(const ModEventRace& r) const { return !ed_.championship && !r.opponents.empty() ? r.opponents : ed_.field; }
     int racing_you(const ModEventRace& r) {
-        const int most = course_room(r.course);
-        const int n = r.cars >= 0 ? r.cars : std::min(int(race_pool(r).size()), kMaxOpponents);
+        const int most = db::mod_race_opponent_room(ed_.championship);
+        const int n = r.cars >= 0 ? r.cars : std::min(int(race_pool(r).size()), gt3r::data::ModEventDef::kDefaultOpponents);
         return std::clamp(n, 0, most);
     }
     // Whether a race draws opponents from an empty lineup (a race with none needs no cars).
@@ -488,7 +474,7 @@ private:
                 r.action("Its cars", count_of(race.opponents.size(), "car", "cars"), "the cars this race draws from", [this, k] { open(Page::Pool, k); });
         }
         {
-            const int most = course_room(race.course), now = racing_you(race);
+            const int most = db::mod_race_opponent_room(ed_.championship), now = racing_you(race);
             std::vector<std::string> counts{"None"};
             for (int n = 1; n <= most; ++n) counts.push_back(count_of(size_t(n), "car", "cars"));
             r.choice("Racing you", counts, size_t(now), [&race, this](size_t i) { race.cars = int(i), dirty_ = true; });
@@ -848,7 +834,7 @@ private:
         } else if (p.kind == Page::Race && p.race >= 0 && p.race < int(ed_.races.size())) {
             const ModEventRace& r = ed_.races[size_t(p.race)];
             line(course_name(r.course), colors::kAccent);
-            line("Room for " + count_of(size_t(course_room(r.course)), "opponent", "opponents") + " here.", colors::kDim);
+            line("Up to " + count_of(size_t(course_room()), "opponent", "opponents") + ".", colors::kDim);
             y += 6;
             line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
             for (const ModEventCar& c : race_pool(r)) {
@@ -949,9 +935,11 @@ private:
             for (int n = 2; gt3r::host_path_exists(dir + "/events/" + id_ + ".ini"); ++n) id_ = base + "_" + std::to_string(n);
         }
         ed_.id = id_;
-        // A race draws no more cars than its course holds.
-        for (ModEventRace& r : ed_.races)
-            if (r.cars > course_room(r.course) || (r.cars < 0 && course_room(r.course) < kMaxOpponents)) r.cars = course_room(r.course);
+        // A race keeps its explicit count within the room its kind allows; unset stays unset.
+        for (ModEventRace& r : ed_.races) {
+            const int room = db::mod_race_opponent_room(ed_.championship);
+            if (r.cars > room) r.cars = room;
+        }
         // The tunes a lineup still names (a car switched back leaves its tune behind).
         std::erase_if(ed_.tunes, [this](const ModEventTune& t) {
             const auto named = [&](const std::vector<ModEventCar>& v) {
@@ -1042,7 +1030,6 @@ private:
     std::map<std::string, std::vector<Version>> versions_;    // per car: the disc's versions of it
     std::map<std::string, std::string> enemy_car_;            // an ENEMY_CARS label's car
     std::array<std::vector<ModEventCar>, 3> hall_field_;      // each hall's first race's opponents
-    std::map<std::string, int> rooms_;
     std::map<std::string, bool> fits_;
     std::unique_ptr<menu::Runtime> menus_;
     u32 max_prize_ = 0, max_bonus_ = 0;

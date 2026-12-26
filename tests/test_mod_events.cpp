@@ -1101,3 +1101,86 @@ TEST(mod_event_creator_keeps_level_and_languages) {
     }
     std::filesystem::remove_all(dir);
 }
+
+TEST(mod_event_opponent_room) {
+    CHECK(db::mod_race_opponent_room(false) == 31);
+    CHECK(db::mod_race_opponent_room(true) == 5);
+    gt3r::data::ModEventRace r;
+    CHECK(db::mod_race_opponent_count(r, false) == 5);
+    CHECK(db::mod_race_opponent_count(r, true) == 5);
+    r.cars = 0;
+    CHECK(db::mod_race_opponent_count(r, false) == 0);
+    r.cars = 31;
+    CHECK(db::mod_race_opponent_count(r, false) == 31);
+    CHECK(db::mod_race_opponent_count(r, true) == 5);
+    r.cars = 32;
+    CHECK(db::mod_race_opponent_count(r, false) == 31);
+}
+
+TEST(disc_mod_event_many_opponents) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    gt3r::data::ModEventDef d;
+    d.id = "many", d.title = "Many", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+    d.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1, r.cars = 31;
+    d.races = {r};
+    ModEventFlow m(*disc, "many", gt3r::data::format_mod_event(d));
+    CHECK(m.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    const db::ModEventStatus* st = nullptr;
+    for (const db::ModEventStatus& s : n->db().db->mod_events().statuses()) st = &s;
+    CHECK(st && st->loaded() && st->warnings.empty());
+    const ByteSpan row = m.row("am_x_m_many_0001");
+    CHECK(row.size() > 0x3E && row[0x3E] == 32);
+    gt3r::Volume* v = &disc->volume();
+    const db::RaceEvents events(*n->db().db, [v](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = v->find(path);
+        return e ? std::optional<Bytes>(v->read(*e)) : std::nullopt;
+    });
+    const std::optional<db::RaceEvent> e = events.event("am_x_m_many_0001");
+    CHECK(e && e->grid == 32);
+    menu::RaceRequest q;
+    q.sequence = "solo_event", q.race = "am_x_m_many_0001", q.car = "civic_sir2_92";
+    if (e) {
+        CHECK(sim::ai::grid_places(events, *e, q) == 32);
+        CHECK(sim::ai::grid_for(events, q, 1u).size() == 32);
+    }
+    // A 32-car result finishing 7th: every row is kept, no prize, the save's top-six counter is untouched.
+    menu::RaceResult res;
+    res.kind = menu::RaceResult::Kind::Event, res.race = "am_x_m_many_0001", res.finished = true;
+    res.place = 6, res.time_ms = 60000, res.distance_m = 2000;
+    for (int i = 0; i < 32; ++i) {
+        menu::RaceResult::Finisher f;
+        f.entry = i == 6 ? 0 : (i < 6 ? i + 1 : i);
+        f.car = "civic_sir2_92", f.finished = true, f.time_ms = 60000 + u32(i) * 100;
+        res.order.push_back(f);
+    }
+    const u32 counted = m.f->rt->game().rank_counts[6];
+    CHECK(m.f->rt->race_finished(res) == 0);
+    CHECK(menu::quick_work(m.f->rt->game()).rows.size() == 32);
+    CHECK(menu::quick_work(m.f->rt->game()).get("playerGridNumber") == 6);
+    CHECK(m.f->rt->game().rank_counts[6] == counted);
+    CHECK(m.f->clean());
+
+    // A championship with six requested opponents warns and stays at six cars; omitted `cars` stays at five opponents.
+    gt3r::data::ModEventDef c;
+    c.id = "champmany", c.title = "ChampMany", c.league = db::mod_event_league(db::ModEventHall::Beginner);
+    c.championship = true;
+    c.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+    gt3r::data::ModEventRace cr;
+    cr.course = "tsukuba", cr.laps = 1, cr.cars = 6;
+    c.races = {cr, cr};
+    ModEventFlow cm(*disc, "champmany", gt3r::data::format_mod_event(c));
+    CHECK(cm.f->gt_mode_with_a_car());
+    const std::shared_ptr<menu::GameNatives> cn = menu::natives_of(*cm.f->rt);
+    const db::ModEventStatus* cs = nullptr;
+    for (const db::ModEventStatus& s : cn->db().db->mod_events().statuses()) cs = &s;
+    bool warned = false;
+    if (cs) for (const std::string& w : cs->warnings) warned = warned || w.find("at most 5 opponents") != std::string::npos;
+    CHECK(cs && cs->loaded() && warned);
+    const ByteSpan cr1 = cm.row("am_x_m_champmany_0201");
+    CHECK(cr1.size() > 0x3E && cr1[0x3E] == 6);
+    CHECK(cm.f->clean());
+}

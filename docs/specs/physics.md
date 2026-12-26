@@ -1109,7 +1109,8 @@ v1.01's rules. `gt4tool tables <disc>` shows the check, and
     of them by position between equal ones); each wheel's part is 8 bytes longer (0xF4).
   - ✔ **The start's place** (0x210380, v1.01 0x34D7F0): each car at the road's place of its start place modulo the
     road's count of places (+0x3A; v1.01 reads past the list's end), 0.5 m above it (v1.01: at it). `Session` (its
-    start). Its conductor's virtuals from its start place's (v1.01 +0xF0, its +0xF8) on are one place later.
+    start), except that places at or past the road's count use the adaptive extension behind the grid instead of wrapping.
+    Its conductor's virtuals from its start place's (v1.01 +0xF0, its +0xF8) on are one place later.
   - ❓ Its race step reads the console's clock (0x5B8450, v1.01's too, which v1.01's step does not call).
   - Its race entry keeps the word after the equipment at +0x1168 (v1.01 +0x198), the pedal style in a byte at +0x1170
     (v1.01 +0x3448), the aids' switches in bytes from +0x1172 (ASM, TCS, active steering; v1.01 words from +0x3450) and

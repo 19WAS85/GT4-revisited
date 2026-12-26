@@ -5,8 +5,10 @@
 
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/game.h"
+#include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/save_editor.h"
+#include "gt4r/script/vm.h"
 
 #include <cstdio>
 
@@ -113,4 +115,70 @@ TEST(disc_free_run_page_of_a_car_without_catalog_drivetrain) {
         CHECK(page.focus() == "Start");
         CHECK(page.clean());
     }
+}
+
+TEST(disc_arcade_set_enemy_cars_large_field) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = disc->volume().find(path);
+        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+    };
+    menu::Runtime rt(read, editor_config(*disc));
+    rt.boot();
+    rt.start_project("arcade");
+    script::Vm& vm = rt.vm();
+    const auto set = [&](const char* module, const char* name, const script::Value& v) {
+        if (std::shared_ptr<script::Reference> m = vm.member(vm.lookup(module), name)) m->set(vm, v);
+    };
+    set("ArcadeProject::CourseRoot", "current_crs", script::Value::string("tsukuba"));
+    set("ArcadeProject::CarRoot", "current_car", script::Value::string("ka_01"));
+    // (the paint member is "current_col", or "last_color_index" on the online public test's program: see arcade_paint_name)
+    set("ArcadeProject::CarRoot", vm.member(vm.lookup("ArcadeProject::CarRoot"), "current_col") ? "current_col" : "last_color_index", script::Value::integer(0));
+    set("ArcadeProject::GameRoot", "current_game", script::Value::string("SingleRace"));
+    menu::RaceRequest& q = rt.game().race;
+    q.course = "tsukuba", q.car = "ka_01", q.enemy_level = 0, q.difficulty = "NORMAL", q.overwrite_enemy_num = 0, q.max_entry = 32;
+    q.entries.clear(), q.entry_paints.clear();
+    const auto set_enemy_cars = [&] {
+        const script::Value args[1] = {script::Value::string("tsukuba")};
+        vm.call(vm.lookup("ArcadeProject::GameRoot::set_enemy_cars"), args);
+    };
+    std::shared_ptr<menu::GameNatives> n = menu::natives_of(rt);
+    n->arcade_large_field = true;
+    set_enemy_cars();
+    n->arcade_large_field = false;
+    CHECK(q.overwrite_enemy_num == 31);
+    CHECK(q.entries.size() >= 32);
+    int nonempty = 0;
+    for (int i = 1; i <= q.overwrite_enemy_num && i < int(q.entries.size()); ++i) nonempty += !q.entries[size_t(i)].empty();
+    CHECK(nonempty == 31);
+    // With the flag off the original five-car cap is back.
+    q.overwrite_enemy_num = 0, q.max_entry = 32, q.entries.clear(), q.entry_paints.clear();
+    set_enemy_cars();
+    CHECK(q.overwrite_enemy_num == 5);
+}
+
+TEST(disc_quick_menu_large_field_shows_six_rows) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = disc->volume().find(path);
+        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+    };
+    menu::Runtime rt(read, editor_config(*disc));
+    rt.boot();
+    menu::QuickWork& w = menu::quick_work(rt.game());
+    w.rows.assign(32, menu::QuickRow{});
+    w.set("numberOfEntries", 32);
+    w.set("playerGridNumber", 31);
+    script::Vm& vm = rt.vm();
+    const script::Value work = vm.call(vm.lookup("menu::MQuickWork"), {});
+    CHECK(vm.attribute(work, "numberOfEntries").i == 6);
+    CHECK(vm.attribute(work, "playerGridNumber").i == -1);
+    w.set("playerGridNumber", 6);
+    CHECK(vm.attribute(work, "playerGridNumber").i == -1);
+    w.set("playerGridNumber", 5);
+    CHECK(vm.attribute(work, "playerGridNumber").i == 5);
+    w.set("numberOfEntries", 6);
+    CHECK(vm.attribute(work, "numberOfEntries").i == 6);
 }

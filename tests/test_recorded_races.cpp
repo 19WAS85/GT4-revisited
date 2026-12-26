@@ -679,3 +679,30 @@ TEST(version_5_best_lap_recorder_read) {
     std::printf("  %zu of 0x10A0 / 4 words of the record placed\n", placed);
     CHECK(wrong == 0 && placed * 4 >= 0xF00);
 }
+
+TEST(disc_demonstration_encode_rejects_more_than_eight_entries) {
+    Disc* disc = nullptr;
+    for (Disc* d : test::reference_discs())
+        if (!disc && d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const sim::Program program = sim::Program::load(*disc);
+    // Parse any disc demonstration that exists, then add entries until there are nine.
+    std::optional<replay::Demonstration> d;
+    for (const char* n : {"usl0b0001", "usl0b0004"}) {
+        if (const gt3r::Volume::Entry* e = disc->volume().find(replay::demonstration_path(n))) {
+            std::string err;
+            d = replay::Demonstration::parse(disc->volume().read(*e), program, &err);
+        }
+        if (d && !d->entries.empty()) break;
+    }
+    CHECK(d.has_value() && !d->entries.empty());
+    if (!d || d->entries.empty()) return;
+    while (d->entries.size() < 9) d->entries.push_back(d->entries.front());
+    bool threw = false;
+    try {
+        (void)d->encode(program);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+}

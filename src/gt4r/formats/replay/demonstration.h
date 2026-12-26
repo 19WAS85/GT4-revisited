@@ -113,6 +113,7 @@ struct DemoEntry {
 enum class CipherMath { Console, Emulator };
 
 struct Demonstration {
+    static constexpr size_t kMaxEntries = 8; // the race header holds eight entries
     u32 key = 0;              // the Serialize header's +0xC: the body's key (CRC-32's low 24 bits, the first byte on top)
     u16 layout = 4;           // the Serialize header's +0xA: ReplayData's version (Layout)
     u32 version = 0;          // the race header's +8 (0x40000; version 5's 0x40010)

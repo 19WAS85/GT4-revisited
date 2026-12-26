@@ -1,8 +1,12 @@
 #include "gt4r/sim/ai/grid.h"
 
+#include "sim/exact/car_record.h"
+
 #include <algorithm>
 
 namespace gt4r::sim::ai {
+
+static_assert(size_t(kMaxRaceCars) == gt3r::sim::exact::kMaxCars);
 
 RaceRandom& race_random() {
     static RaceRandom r;
@@ -34,10 +38,15 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request) {
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
+        if ((e.id & 0x40000000u) != 0) return std::min(e.grid, kMaxRaceCars); // (a mod event's own grid)
         const int most = events.course_cars(request.course.empty() ? e.course : request.course);
         return most > 0 ? std::min(e.grid, most) : e.grid;
     }
-    if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? std::min(e.grid, request.max_entry) : e.grid;
+    if (request.sequence == "single_race" || request.sequence == "practice") {
+        if (request.max_entry <= 0) return e.grid;
+        if (request.max_entry > 6) return std::min(request.max_entry, kMaxRaceCars); // (port: Quick Race custom's request)
+        return std::min(e.grid, request.max_entry);
+    }
     return e.grid;
 }
 
