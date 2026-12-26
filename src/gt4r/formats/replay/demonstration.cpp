@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 
 namespace gt4r::replay {
 
@@ -17,7 +18,7 @@ constexpr u32 kCipherPerm = 0x655C90, kCipherFactors = 0x655888;
 // The delta's bases (0x620218).
 constexpr u32 kDeltaBases = 0x620218;
 // The race header's entries' place and room (the header's size and an entry's: Layout).
-constexpr size_t kEntries = 0x960, kMaxEntries = 8;
+constexpr size_t kEntries = 0x960;
 constexpr Layout kLayout4{4, 0x40000, 0x1AA4, 0x228, 0x178, 0x178, 0x178, 0x198, 0x19C, 0x1A0, 0x1AA0, 0x14F4};
 constexpr Layout kLayout5{5, 0x40010, 0x1A24, 0x218, 0x190, 0x169, 0x190, 0x1B0, 0x1C0, 0x1B4, 0x1A20, 0x4994};
 
@@ -254,6 +255,7 @@ Bytes encipher_body(ByteSpan plain, u32& key, const sim::Program& program, Ciphe
 
 Bytes Demonstration::encode(const sim::Program& program) const {
     if (!program.known()) return {};
+    if (entries.size() > kMaxEntries) throw std::runtime_error("a GT4 recording holds at most 8 entries");
     const Layout& L = layout_of(layout);
     Bytes b = header;
     b.resize(L.header);
@@ -269,6 +271,7 @@ Bytes Demonstration::encode(const sim::Program& program) const {
     w32(b, 0xC0, u32(time_ms)), w32(b, 0xC4, u32(time2_ms));
     w32(b, 0x958, u32(entries.size()));
     for (size_t i = 0; i < entries.size() && i < kMaxEntries; ++i) {
+
         const DemoEntry& en = entries[i];
         const size_t e = kEntries + L.entry_size * i;
         if (en.raw.size() == L.entry_size) std::copy(en.raw.begin(), en.raw.end(), b.begin() + std::ptrdiff_t(e));
@@ -358,7 +361,7 @@ std::optional<Demonstration> Demonstration::parse(ByteSpan file, const sim::Prog
     d.time_ms = s32(rd32(b, 0xC0));
     d.time2_ms = s32(rd32(b, 0xC4));
     const u32 count = rd32(b, 0x958);
-    if (count > kMaxEntries) return fail("bad entry count");
+    if (count > Demonstration::kMaxEntries) return fail("bad entry count");
     for (u32 i = 0; i < count; ++i) {
         const size_t e = kEntries + L.entry_size * i;
         DemoEntry en;

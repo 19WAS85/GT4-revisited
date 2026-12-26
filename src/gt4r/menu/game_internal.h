@@ -303,6 +303,7 @@ struct GameNatives {
     std::vector<std::shared_ptr<GameState>> other_games;
     // The program's generator (0x874D50: MRandom.GetValue, the opponent picker), its state from 0x12345678.
     ProgramRandom random{0x12345678u};
+    bool arcade_large_field = false; // port: Quick Race's fill lets PickUpEnemyCars draw more than five
     script::Value photo_print_list = {}; // the photos chosen for the printer (game_photos.cpp)
     std::shared_ptr<TransferState> transfer; // the Status page's transfer from an earlier game (earlier_saves.cpp)
 

@@ -101,8 +101,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    save, and the save as it was is kept in the save folder's `backups/` first. It also opens PlayStation 2 memory card
    images. [SAVE_EDITOR.md](SAVE_EDITOR.md).
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
-   of Gran Turismo mode's event lists (a championship's races one at a time), the license tests (the test, or a free run on
-   its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
+   of Gran Turismo mode's event lists (a championship's races one at a time), mod events' single races, the license tests
+   (the test, or a free run on its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
    then the car (by maker or every car by name) and its color, the gearbox, the event's opponents or none (you race alone, with
    the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
    pages before and after it, and Exit there comes back to Quick race. The event's entry rules are not asked for, and every
@@ -110,8 +110,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
-   no opponents (you race alone) or up to as many as the course's field holds, each any car in any color. *Fill the grid like Arcade* draws the
-   opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them. The race is Arcade's
+   no opponents (you race alone) or up to 31 opponents (32 cars, the player included) on any course, independent of the
+   course's field, each any car in any color. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
+   its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
    name (the same name replaces it); saved races follow *Custom race* in the list ({Square} deletes one).
@@ -437,8 +438,9 @@ why one is not in the game, and what of its file this game does otherwise.
   found, the base race's opponents race.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
-  game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws, 0 to 5: `0` races
-  you alone; the grid is six at most, as the game's save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
+  you alone, 0 to 31 for a single race, or omitted for five opponents; a championship's races draw at most five, as the game's
+  save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
   Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
   courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
@@ -451,7 +453,7 @@ results and prize cars given are saved with the game, in a file beside the save 
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
-race's room for opponents (none, or at most five). An event's page has its title, description, banner and ticket (any PNG,
+race's room for opponents (none, or up to 31 for a single race and five for a championship). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),

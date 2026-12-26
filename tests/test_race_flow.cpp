@@ -1398,3 +1398,17 @@ TEST(race_flow_last_and_best_lap_per_car) {
     }
     CHECK(flow.car(1).last_lap_ms > 0 && flow.car(1).best_lap_ms == flow.car(1).last_lap_ms);
 }
+
+TEST(race_place_text_and_results_pages) {
+    CHECK(race::place_text(1) == "1");
+    CHECK(race::place_text(9) == "9");
+    CHECK(race::place_text(10) == "10");
+    CHECK(race::place_text(32) == "32");
+    CHECK((race::results_page_range(6, 0) == std::pair<size_t, size_t>{0, 6}));
+    CHECK((race::results_page_range(16, 1) == std::pair<size_t, size_t>{0, 16}));
+    CHECK((race::results_page_range(17, 1) == std::pair<size_t, size_t>{16, 17}));
+    CHECK((race::results_page_range(32, 0) == std::pair<size_t, size_t>{0, 16}));
+    CHECK((race::results_page_range(32, 1) == std::pair<size_t, size_t>{16, 32}));
+    CHECK((race::results_page_range(32, 5) == std::pair<size_t, size_t>{16, 32})); // (a page past the last is the last)
+    CHECK((race::results_page_range(0, 0) == std::pair<size_t, size_t>{0, 0}));
+}

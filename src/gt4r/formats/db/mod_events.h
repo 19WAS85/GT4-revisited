@@ -108,6 +108,10 @@ private:
 
 // For Dealer append the dealer key to "dealer:".
 const char* mod_event_league(ModEventHall h);
+// The opponents a race may draw: 31 for a single race, 5 for a championship (the save keeps six entrants).
+int mod_race_opponent_room(bool championship);
+// The opponents its RACE row records: `cars` clamped to the room; unset (-1) is five (ModEventDef::kDefaultOpponents).
+int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship);
 // A file name made from a title: lower-case letters, digits and '_', at most 32 ("event" for none).
 std::string mod_event_id(const std::string& title);
 

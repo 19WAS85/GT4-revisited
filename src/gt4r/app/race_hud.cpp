@@ -7,6 +7,7 @@
 #include "gt4r/app/game_area.h"
 #include "gt4r/app/touch_clear.h"
 #include "gt4r/menu/text_layout.h"
+#include "gt4r/race/race_flow.h"
 
 #include "base/log.h"
 #include "disc/core_image.h"
@@ -871,9 +872,21 @@ void RaceHud::Impl::draw_top(const HudState& s) {
     if (const DisplayPlace* p = cur->find(element::kPositionWord); p && s.show_position && !s.license) draw_at("JP/position", *p, kNeutral, place_o);
     if (const DisplayPlace* p = cur->find(element::kPosition); p && s.show_position && !s.license) {
         const DisplayRect at = draw_at("position_base", *p, kNeutral, place_o);
-        const int digit = std::clamp(s.place, 0, 9);
-        draw_text(font("FC_26"), at.x + at.w / 2 - 1 + (digit == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
-                  std::string(1, char('0' + digit)));
+        const std::string text = race::place_text(s.place);
+        const FontSpec f = font("FC_26");
+        // Two digits are squeezed into the base's width less a 5-unit margin a side, as the lap count is into its element.
+        float squeeze = 1;
+        if (text.size() > 1) {
+            const float width = text_width(f, text), room = at.w - 10;
+            if (width > room && room > 0) squeeze = room / width;
+        }
+        if (text.size() <= 1) {
+            const int digit = std::clamp(s.place, 0, 9);
+            draw_text(f, at.x + at.w / 2 - 1 + (digit == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
+                      std::string(1, char('0' + digit)));
+        } else {
+            draw_text(f, at.x + at.w / 2, at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o, text, squeeze);
+        }
     }
     // A license test that counts cones (RaceLicenseDisplay: set up 0x3BD974 .. 0x3BD9D8, shown by vf2 0x3BCE70 while the test's
     // cone count 0x35DF00 is over 0, on the display's fader): in place of the lap count, the cones knocked down of the test's
@@ -1067,16 +1080,19 @@ void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const
     SDL_SetTextureAlphaMod(m.map_texture, u8(255 * std::clamp(opacity, 0.0f, 1.0f)));
     const SDL_FRect dst = to_ui(at);
     SDL_RenderTexture(m.r, m.map_texture, nullptr, &dst); // (at its place: the cars are placed on it)
-    // The letters' pictures, as the network races' map; the one followed last.
-    auto letter = [&](const Letter& c, u32 tint) {
+    // The letters' pictures, as the network races' map; the one followed last. Cars past the six lettered
+    // places are the target/rival dots.
+    auto letter = [&](const Letter& c, bool lit_car, u32 tint) {
         float mx, my;
         m.map.map(c.x, c.z, mx, my);
-        const Impl::Picture& pic = m.picture("carptr_" + std::to_string(std::clamp(c.grid, 0, 5)));
-        m.draw_picture(pic, {at.x + (mx - pic.w / 2) * k, at.y + (my - pic.h / 2) * k, pic.w * k, pic.h * k}, tint, opacity, 1, true);
+        const bool dot = c.grid > 5;
+        const Impl::Picture& pic = dot ? m.picture(lit_car ? "point_target" : "point_rival")
+                                       : m.picture("carptr_" + std::to_string(std::clamp(c.grid, 0, 5)));
+        m.draw_picture(pic, {at.x + (mx - pic.w / 2) * k, at.y + (my - pic.h / 2) * k, pic.w * k, pic.h * k}, dot ? kNeutral : tint, opacity, 1, true);
     };
     for (size_t i = 0; i < cars.size(); ++i)
-        if (i != lit) letter(cars[i], 0x80FFFFFFu);
-    if (lit < cars.size()) letter(cars[lit], 0x805EA8F2u);
+        if (i != lit) letter(cars[i], false, 0x80FFFFFFu);
+    if (lit < cars.size()) letter(cars[lit], true, 0x805EA8F2u);
 }
 
 // Ours: the bound clutch's bar (HudState::clutch_shown), a dark track filled left to right in the meters' blue as far as
