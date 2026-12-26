@@ -1,6 +1,6 @@
 #pragma once
 
-// Gran Turismo 4's side of the shared car and course pages (the engine's app/lobby_pickers.h) and of the lobby's cards
+// Gran Turismo 4's side of the shared car page (the engine's app/lobby_pickers.h) and of the lobby's cards
 // (docs/specs/net.md "The app's lobby"): the disc's pictures (piece/car_mini, tuner_logo, crs_pict, crs_mini, crs_map,
 // crs_logo), the cars' showroom models, the catalog's paints.
 
@@ -66,24 +66,17 @@ public:
     void sound(const char* name) override;
     std::vector<gt3r::PaintInfo> paints(const gt3r::PickerCar& c) override;
     bool car_icon(const gt3r::PickerCar& c, const SDL_FRect& dst, float alpha = 1, float bright = 1) override;
-    bool draw_car(const SDL_FRect& dst, const gt3r::PickerCar& c, int paint) override { return page_car_.draw(app_, dst, c, paint); }
+    bool draw_car(gt3r::Ui&, const SDL_FRect& dst, const gt3r::PickerCar& c, int paint) override { return page_car_.draw(app_, dst, c, paint); }
     std::vector<std::pair<std::string, std::string>> specs(const gt3r::PickerCar& c) override;
     std::string maker_title(const std::string& maker) override { return maker; }
     bool maker_logo(const std::string& maker, const SDL_FRect& dst, float alpha = 1) override;
     std::string garage_of() const override { return "GT Mode"; }
     bool favorite(const gt3r::PickerCar& c) override { return c.garage < 0 && is_favorite && is_favorite(c); }
-    bool course_icon(const std::string& course, const SDL_FRect& dst, float alpha = 1) override;
-    bool course_map(const std::string& course, const SDL_FRect& dst, float alpha = 1) override;
-    bool course_logo(const std::string& course, const SDL_FRect& dst, float alpha = 1) override;
-    bool course_still(const std::string& course, const SDL_FRect& dst, bool cover, float alpha = 1) override;
 
     // The lobby's card of our car: the model turning, its icon until it is ready.
     void draw_card(const SDL_FRect& dst, const gt3r::PickerCar& c, int paint);
 
 private:
-    // A course's picture of one of the disc's folders; a reversed course without its own has its course's.
-    bool course_picture(const char* folder, const std::string& course, const SDL_FRect& dst, float alpha, bool cover = false);
-
     App& app_;
     std::shared_ptr<CarCatalog> cars_;
     DiscPictures pictures_;

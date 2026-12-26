@@ -28,11 +28,12 @@ def main():
         config = data / "config.ini"
         env.update(GT4R_DATA_DIR=str(data), TMPDIR=tmp)
 
-        def run(disc, keys, expected, last=None):
+        def run(disc, keys, expected, last=None, *, touch=False):
             with tempfile.TemporaryDirectory(dir=root) as shots:
                 p = subprocess.run([app, disc, "--keys", keys + ",wait15,shot:end,wait3,quit",
                                     "--fast", "--shot-frame", "9999999", "--shot", Path(shots) / "unused.png"],
-                                   env=env, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+                                   env=dict(env, GT4R_TOUCH="1" if touch else "0"), cwd=root,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
                 if p.returncode:
                     raise RuntimeError(p.stdout.decode(errors="replace")[-2000:])
                 settings = configparser.ConfigParser(interpolation=None)
@@ -52,9 +53,17 @@ def main():
         assert run(spec, "wait15", "agreed")["end"] != notice
 
         # The older informational page stored "seen" without asking the player to agree.
-        config.write_text("[game]\nstart = hub\nspec_ii_notice = seen\n")
-        assert run(spec, "wait15", "seen")["end"] == notice
-        assert run(spec, "wait15,click:90:230", "agreed")["end"] != notice
+        # Scripted clicks use the active menu's coordinates. At 16:9 the desktop
+        # canvas is 928 x 522 and the simulated phone's is 640 x 360.
+        for touch, button in ((False, "769:470"), (True, "544:325")):
+            config.write_text("[game]\nstart = hub\nspec_ii_notice = seen\n")
+            shown = run(spec, "wait15,shot:before,click:90:230", "seen", touch=touch)
+            assert shown["before"] == shown["end"]  # Clicking the body must not agree.
+            if not touch:
+                assert shown["end"] == notice
+            clicked = run(spec, f"wait15,shot:before,click:{button}", "agreed", touch=touch)
+            assert clicked["before"] == shown["end"]
+            assert clicked["end"] != clicked["before"]
 
         # The online public test and the mod share a serial. Only one gets the notice.
         config.write_text("[game]\nstart = hub\n")
@@ -67,7 +76,7 @@ def main():
             assert switch[screen] != notice, screen
         assert run(spec, "wait15", "agreed")["end"] != notice
 
-    print("Passed first use, explicit agreement, restart, prior notice, retail, beta and disc changes")
+    print("Passed first use, desktop and touch agreement, restart, prior notice, retail, beta and disc changes")
 
 
 if __name__ == "__main__":

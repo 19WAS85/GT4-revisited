@@ -444,18 +444,18 @@ private:
     // from one to the next), the gloss picture added to them: the first for a metallic paint, the
     // second for a solid one. With no colour nothing is drawn.
     void chip(const Widget& w, const Rect& at, float opacity, const std::vector<Rgba>& tint) {
-        u32 word[4] = {};
+        const auto& word = w.chip;
         int n = 0;
-        for (int i = 0; i < 4; ++i) {
-            word[i] = u32(s32(w.number("chip_" + std::to_string(i))));
-            n += (word[i] >> 24) & 1;
-        }
+        for (u32 band : word) n += (band >> 24) & 1;
         if (n <= 0) return;
         const bool metallic = (word[0] >> 25) & 1, shaded = (word[0] >> 26) & 1, reversed = (word[0] >> 27) & 1;
         // The bands' ends, as parts of the height from the first color on.
         static const float ends[4][4] = {{1, 1, 1, 1}, {0.5f, 1, 1, 1}, {0.5f, 0.75f, 1, 1}, {0.5f, 0.75f, 0.875f, 1}};
         static const float shades[4][4] = {{1, 1, 1, 1}, {1, 1, 1, 1}, {0.5f, 1, 1, 1}, {0.5f, 0.75f, 1, 1}};
-        auto color = [&](int i) { return Rgba{u8(word[i]), u8(word[i] >> 8), u8(word[i] >> 16), 255}; };
+        auto color = [&](int i) {
+            const u32 band = word[size_t(i)];
+            return Rgba{u8(band), u8(band >> 8), u8(band >> 16), 255};
+        };
         const int bands = shaded && n > 1 ? n - 1 : n;
         float from = 0;
         for (int i = 0; i < bands; ++i) {

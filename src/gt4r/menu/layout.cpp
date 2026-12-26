@@ -251,6 +251,10 @@ std::string Widget::text(std::string_view property, std::string_view fallback) c
 }
 
 float Widget::number(std::string_view property, float fallback) const {
+    if (property.size() == 6 && property.starts_with("chip_") && chip != std::array<u32, 4>{}) {
+        const size_t i = size_t(property.back() - '0');
+        if (i < chip.size()) return float(s32(chip[i]));
+    }
     const Property* p = find(property);
     return p && !p->values.empty() ? to_float(p->values[0]) : fallback;
 }

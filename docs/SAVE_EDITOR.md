@@ -10,11 +10,18 @@ save <folder or card image>` (`tools/gt4diff/save_check.*`). The saved game's la
 
 The first page lists the saved games of the save folder (`save/save_library.h`: each with its player, credits, cars and date)
 and *Another save*: a PlayStation 2 memory card image (`.ps2`, `.mcd`) the game data file of a save, or its folder; a
-card image or game data file dropped on the window is opened too. A save opens on its pages; up and down choose a row, left and right change it, Cross (Enter) opens it or
-types its value, L1 and R1 (Q and E) turn the page, Triangle (Escape) goes back, Start (P) saves. Adding a car asks its maker,
-the car, then its paint; Triangle there goes back one list, on the one chosen in it. The mouse clicks rows, their
-arrows, the tabs and Save; the wheel scrolls; letters typed in a list go to the first name that has them. A car's
-picture is its icon from the dealers' and Arcade's car lists (`piece/car_mini/<label>.img`; a mod car's thumbnail).
+card image or game data file dropped on the window is opened too. Open a save, choose a section on
+the left and a value on the right. Tap a row to edit it, use the step buttons for small changes and
+scroll each list with a swipe or the mouse wheel. Use **Save** in the header to write your changes.
+
+On a controller, up and down choose a row, left and right change it, and Cross (Enter) opens it or
+types a value. L1 and R1 (Q and E) change sections. Triangle goes back. Start (P) saves.
+On a keyboard, Tab and Shift-Tab cycle through sections. Escape closes a dialog or detail page first,
+then moves from a row to the section list. Return or Right goes back to the row. Escape from the
+section list leaves the editor after you handle any unsaved changes.
+
+Adding a car opens the maker, car and paint lists in turn. Triangle returns to your previous choice.
+A car's picture is its icon from the dealers' and Arcade's car lists (`piece/car_mini/<label>.img`; a mod car's thumbnail).
 
 | Page | What it changes |
 |---|---|

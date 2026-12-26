@@ -15,9 +15,12 @@ git submodule `engine/gt3r`; this repository adds what Gran Turismo 4 needs on t
 
 `CMakeLists.txt` compiles the submodule's engine sources into `gt3r_engine` exactly as its own
 build does (same sources, dependencies and generated headers), then `gt4r_engine` from
-`src/gt4r` (everything but `app/`), then the `gt4r` executable. The executable also compiles
-three files of the submodule's `src/app`: its UI toolkit (`ui.cpp`, `ui_font.cpp`,
-`button_prompts.cpp`), which is not game specific.
+`src/gt4r` (everything but `app/`), then the `gt4r` executable. The executable also compiles the shared app sources listed in
+`GT3R_UI_SOURCES`. They include the UI renderer, fonts and prompts, the landscape layout and
+gestures, the launcher, the vehicle catalog, pickers, the lobby and the race tools.
+`app/page.*` supplies GT4's common rows and confirmation dialogs. The screens own their
+disc queries, eligibility, save formats and actions. The [landscape notes](design/revisited-touch.md)
+cover the split between the app and the game's own pages.
 
 Includes tell the two apart: `"gt4r/disc/disc.h"` is ours, `"disc/iso9660.h"` the shared
 engine's. Our code is in namespace `gt4r`, the engine's in `gt3r`.

@@ -47,6 +47,7 @@ struct Widget {
     // type and the properties it does not give itself are the part's.
     std::string prototype;
     std::vector<Property> properties;
+    std::array<u32, 4> chip{};
 
     const Property* find(std::string_view name) const;
     std::string name() const { return text("name"); }

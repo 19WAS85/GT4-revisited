@@ -426,9 +426,11 @@ The existing car record carries the levels and switches to every peer. The sheet
 On Spec II the stock settings rule excludes exactly the five TCS and ASM bytes. The fitted parts' limits still apply,
 and a change to any other setting still fails the rule.
 
-The lobby is the shared engine's (`engine/gt3r/src/app/online_lobby.*`: the start page, the grid, RACE RULES, YOUR CAR,
-SESSION, the pages of rows and lists), with its car, course and CPU car pages (`app/lobby_pickers.*`, `app/opponent_grid.*`) and
-this game's side on our lobby records (`net/lobby.*`): each player's record is one block (at most 1 KB) in
+The shared engine draws the connection page and lobby (`engine/gt3r/src/app/online_lobby.*`). The session header
+holds the code or address and the main action. A fixed grid viewport sits above course and car shortcuts and the host's
+grid controls. Rules and personal settings share a column on desktop and controller and use tabs on touch.
+The GT4 side supplies course pictures and car previews from the disc and uses the engine's `lobby_pickers.*`,
+`course_pages.*` and `opponent_grid.*` pages. Each player's record (`net/lobby.*`) is one block of at most 1 KB in
 the session's car info (`Session::set_car_info`, which the host passes on, to players who join later too). In a race the
 block carries the car's service after the record ("Service" above). The host's CPU cars travel in the session's settings
 (paint, skill, driver bytes) and in a block each (the car, as a player's record has it).
@@ -677,7 +679,7 @@ through a local relay server; `GT4R_NET_LOOPBACK=1` keeps them on this machine (
 
 | Part | Where | Whose |
 |---|---|---|
-| The lobby's pages (start page, grid, rules, your car, session; the car, course and CPU car pages), the names and the list in the race | `engine/gt3r/src/app/online_lobby.*`, `lobby_pickers.*`, `opponent_grid.*`, `online_race_ui.*` | the shared engine's |
+| The lobby's pages (connection page, session header, grid, rules, car, course and CPU cars), the names and the list in the race | `engine/gt3r/src/app/online_lobby.*`, `lobby_pickers.*`, `opponent_grid.*`, `online_race_ui.*` | the shared engine's |
 | This game's side: courses, cars, pictures, rules, CPU skills, readiness, the race | `app/screen_online_lobby.cpp`, `app/lobby_cars.*`, `app/lobby_side.*`, `net/lobby.*`, `net/cpu_skill.*`, `app/race_online_ui.*` | ours |
 | The network's natives (no session library), the garage's cars, the home screen's *Online battle* | `menu/game_network.*`, `app/screen_online.cpp` `OnlineMenus`, `app/screen_menu_viewer.cpp`, `app/screen_hub.cpp` | ours |
 | The transport, the codes, the relay | `engine/gt3r/src/net` | the shared engine's |

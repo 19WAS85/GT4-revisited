@@ -401,7 +401,7 @@ bool App::init(int argc, char** argv) {
         }
         SDL_SetRenderVSync(renderer_, gpu.vsync ? 1 : 0);
     }
-    ui_ = std::make_unique<Ui>(renderer_);
+    ui_ = std::make_unique<Ui>(renderer_, gt3r::MenuTitle::GT4);
     layout_ui(false);
     reset_dynamic_scale();
     thermal_start();
@@ -675,6 +675,7 @@ void App::request_disc(std::string path) {
 }
 
 void App::apply_screen_changes() {
+    if (pops_ || !pending_.empty()) pointer_.clear();
     gt3r::apply_screen_changes(screens_, pending_, pops_); // (each change a recent event)
 }
 
@@ -873,8 +874,16 @@ SDL_AppResult App::iterate() {
         save_config();
     }
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
-    updates().frame(*this, !screens_.empty() && screens_.back()->update_prompts());
-    const bool modal = updates().modal(); // the update dialog takes the menu input
+    // A Skip press belongs to the wait through the end of this frame.
+    const bool was_waiting = shader_wait_.active();
+    const bool had_dialog = updates().modal();
+    updates().frame(*this, !was_waiting && !screens_.empty() && screens_.back()->update_prompts());
+    const bool modal = updates().modal();
+    if (modal && (!had_dialog || !updates().dialog_open())) {
+        // Neither the notice nor the page below it should inherit a contact.
+        pointer_.clear();
+        if (!screens_.empty()) screens_.back()->cancel_contact();
+    }
     if (touch_ui_) { // (player 1's pad from the on-screen controls, under what a script presses)
         const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
         const TouchTop buttons = top && !modal ? top->touch_top(touch_.controls()) : TouchTop{};
@@ -884,7 +893,7 @@ SDL_AppResult App::iterate() {
         }
         touch_.controls().set_extra_button(!modal && top && top->touch_nitrous() ? int(input::kNitrousControl) : -1, "NOS");
         touch_.controls().set_switches(!modal && top ? top->touch_switches() : gt3r::TouchSwitches{});
-        touch_.update(dt, modal || !top || shader_wait_.active() || device_testing() ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
+        touch_.update(dt, modal || !top || was_waiting || device_testing() ? gt3r::TouchLayout::None : top->touch_layout(), !modal && top && top->touch_fades(), *input_);
     }
     gt3r::PadState scripted = scripted_keys();
     if (back_pressed_) { // (Android's back button, this frame only)
@@ -929,9 +938,9 @@ SDL_AppResult App::iterate() {
     if (xr_) xr_input(dt);
 #endif
     input_->update(dt);
+    menu_dt_ = dt;
+    if (was_waiting && !modal) pointer_.clear();
     pointer_actions_ = pointer_.take();
-    pointer_actions_.insert(pointer_actions_.end(), scripted_pointer_.begin(), scripted_pointer_.end());
-    scripted_pointer_.clear();
     if (!menu_pad_.connected) menu_pad_ = input_->menu_pad();
     const bool sticks = drive_.sticks[0] != 0 || drive_.sticks[1] != 0;
     {
@@ -958,7 +967,7 @@ SDL_AppResult App::iterate() {
         else if (Screen* top = screens_.empty() ? nullptr : screens_.back().get()) {
             const bool holds = (!scripted_ && !device_testing() && !benchmark_) || gt3r::ShaderWait::test_delay_ms() > 0;
             const bool held = gpu_ && shader_wait_.frame(holds && disc_, gpu_->warm_progress(), menu_, dt);
-            if (!held) top->update(*this, dt);
+            if (!was_waiting && !held) top->update(*this, dt);
         }
     }
     const Uint64 update_end = SDL_GetTicksNS();
@@ -973,20 +982,21 @@ SDL_AppResult App::iterate() {
             LOG_INFO("Display cutout %d,%d,%d,%d px, corner radius %d px", display_insets_->left, display_insets_->top, display_insets_->right,
                      display_insets_->bottom, display_insets_->corner_radius);
     }
-    const bool held = shader_wait_.active(); // (the screen on top waits behind the "Building shaders" page)
+    const bool held = was_waiting || shader_wait_.active();
     const bool game = !held && !screens_.empty() && screens_.back()->follows_aspect();
 #if GT3R_XR
     if (xr_) SDL_SetRenderTarget(renderer_, xr_->canvas()); // (the frame goes into the headset's canvas)
 #endif
-    layout_ui(game, game && screens_.back()->view_fills_narrow());
-    Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_)); // "{Cross}" in the hints
+    const bool landscape = held || (!screens_.empty() && screens_.back()->landscape_ui());
+    layout_ui(game, game && screens_.back()->view_fills_narrow(), landscape);
+    Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_, ui_->menu_device())); // "{Cross}" in the hints
     const Uint64 render_start = SDL_GetTicksNS();
     std::optional<gt3r::ProfileScope> render_scope;
     render_scope.emplace("Render", "Render");
     begin_gamma_frame();
     ui_->clear();
     back_button_ = {}; // (the page draws it again: page_header)
-    if (held) shader_wait_.render(*ui_, touch_ui_);
+    if (held) shader_wait_.render(*ui_);
     else if (!screens_.empty()) screens_.back()->render(*this, *ui_);
     draw_parting();
     updates().dialog_render(*ui_); // (centered on whatever width the screen below laid out)
@@ -1114,9 +1124,15 @@ SDL_AppResult App::event(const SDL_Event& e) {
     // Android's back button: not a key of the controls (where it would be Triangle, a race's reverse too, held as long as the system
     // holds it), but one press of the button the top screen gives it (Screen::back_is_start), taken in iterate().
     if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && e.key.scancode == SDL_SCANCODE_AC_BACK) {
-        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) back_pressed_ = true;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+            // Capture owns input until the new binding is set or cancelled.
+            // Keep system Back distinct from a bindable controller button.
+            if (input_->capturing()) input_->cancel_capture();
+            else back_pressed_ = true;
+        }
         return SDL_APP_CONTINUE;
     }
+    menu_devices_.event(e);
     input_->handle_event(e);
     // Back in front: the controllers' motors as they should be now (a stop sent while away can be lost).
     if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) input_->window_focus_gained();
@@ -1180,12 +1196,13 @@ SDL_AppResult App::event(const SDL_Event& e) {
     static const std::vector<gt3r::UiRect> kNone;
     if (touch_ui_ && !screen_takes_touch(local) && touch_.event(local, ui_ ? ui_->touch_first() : kNone))
         return SDL_APP_CONTINUE; // a finger on the on-screen controls
-    if (!scripted_) pointer_.event(local); // (a scripted run's mouse is its script's)
+    if (!scripted_) pointer_.event(local, ui_ && ui_->landscape()); // (a scripted run's mouse is its script's)
     screen_event(local);
     return SDL_APP_CONTINUE;
 }
 
 void App::screen_event(const SDL_Event& e) {
+    if (updates().modal()) return;
     if (shader_wait_.active()) shader_wait_.on_event(e);
     else if (!screens_.empty()) screens_.back()->on_event(*this, e);
 }

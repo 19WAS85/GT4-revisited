@@ -92,6 +92,7 @@
 #include "gt4r/app/race_free_photo.h"
 #include "base/file.h"
 #include "app/video_export.h"
+#include "app/menu_drive.h"
 #include "platform/render_scale.h"
 #include "gt4r/app/race_photo.h"
 #include "gt4r/app/sixtieths.h"
@@ -5922,13 +5923,15 @@ public:
         report();
     }
 
+    bool landscape_ui() const override { return !race_; }
+    bool menu_input_any_device() const override { return !race_; }
     bool follows_aspect() const override { return race_ != nullptr; } // (Drive's lists are the app's own page)
     bool view_fills_narrow() const override { return race_ != nullptr && !quick_; } // (the race's menus: at 4:3 at least)
     // The driving controls while the player drives, the pad over the race's menus and pauses, none over Drive's lists (tapped).
     gt3r::TouchLayout touch_layout() const override {
         if (editor_) return gt3r::TouchLayout::None; // (the editor is tapped and dragged directly)
-        if (export_) return gt3r::TouchLayout::None;  // (a video export: its panel is tapped to stop it)
-        if (race_ && free_photo_ && !export_setup_) return gt3r::TouchLayout::Photo;
+        if (export_ || export_setup_ || exit_dialog_ || (paused_ && online_ && online_ui_.list_open())) return gt3r::TouchLayout::None; // Direct controls over the replay.
+        if (race_ && free_photo_) return gt3r::TouchLayout::Photo;
         // (The pad while the PIT STOP menu is up, the computer driving the car down the pit lane, and while the car is refueled, whose
         // button stops it; the driving controls otherwise.)
         const bool pit = (pit_open_ && pit_) || (race_ && race_->world().refuelling(0));
@@ -6030,22 +6033,10 @@ public:
             if (m.pressed(PadButton::Start) || race_->flow().player_finished()) return replay_exit_.begin();
         }
         if (!race_) {
-            if (m.pressed(PadButton::Triangle)) {
-                app.pop();
-                return;
-            }
-            if (m.horizontal()) column_ = std::clamp(column_ + m.horizontal(), 0, 1);
-            int& sel = column_ == 0 ? course_sel_ : car_sel_;
-            const int n = column_ == 0 ? int(courses_.size()) : int(cars_.size());
-            sel = std::clamp(sel + m.vertical(), 0, n - 1);
-            if (m.pressed(PadButton::L1)) sel = std::max(0, sel - 12);
-            if (m.pressed(PadButton::R1)) sel = std::min(n - 1, sel + 12);
-            // (the mouse: a click selects, a click on a list's selected row drives)
-            bool clicked = false;
-            for (const RowPointer::Hit& h : mouse_.read(app))
-                if (h.click) column_ = h.list;
-            for (int c = 0; c < 2; ++c) clicked = mouse_.pick(app, c, c == 0 ? course_sel_ : car_sel_, int(c == 0 ? courses_.size() : cars_.size())) || clicked;
-            if (m.pressed(PadButton::Cross) || clicked) {
+            prepare_lists();
+            const auto choice = drive_lists_.update(app.window(), m, app.pointer(), dt, course_sel_, car_sel_, false);
+            if (choice == gt3r::DriveLists::Result::Back) return app.pop();
+            if (choice == gt3r::DriveLists::Result::Drive) {
                 setup_.course = courses_[size_t(course_sel_)].label;
                 setup_.car = cars_[size_t(car_sel_)].label;
                 start(app);
@@ -6340,6 +6331,7 @@ public:
     // Another window in front: the player's input stops coming, so the race he drives waits (with the motors and the wheel
     // still), unless his controllers are read in the background.
     void on_event(App& app, const SDL_Event& e) override {
+        if (!race_) drive_lists_.event(e);
         if (editor_) { // the camera editor takes the pointer (and the race never pauses)
             if (race_) editor_->event(e, editor_scene());
             return;
@@ -6397,7 +6389,8 @@ public:
     void render(App& app, Ui& ui) override {
         free_photo_hint_ = {}, export_hint_ = {}; // (drawn again below where they are shown)
         if (!race_) {
-            draw_lists(ui);
+            prepare_lists();
+            drive_lists_.draw(ui, error_);
             return;
         }
         race_->hold_picture(scrubber_.picture_held(), scrubber_.take_freeze()); // (a seek in flight: the picture before it)
@@ -7478,7 +7471,7 @@ private:
         const bool first = pad_text != nullptr;
         const std::string hint = !first ? std::string() : !pad_hints_ ? std::string(touch_text) : Ui::expand_prompts(pad_text);
         const std::string video_hint = !pad_hints_ ? std::string("Video export") : Ui::expand_prompts("{Triangle}+{Right} video export");
-        const float pad = touch ? 32 : 16, gap = touch ? 8 : 6, h = touch ? 28.0f : 18.0f;
+        const float pad = touch ? 32 : 16, gap = touch ? 8 : 6, h = touch ? 36.0f : 18.0f;
         const float w = first ? std::ceil(Ui::text_width(hint)) + pad : 0, w2 = video ? std::ceil(Ui::text_width(video_hint)) + pad : 0;
         const float all = w + (first && video ? gap : 0) + w2, x = std::floor((ui.width() - all) / 2), x2 = x + w + (first ? gap : 0);
         if (all <= 0 || alpha <= 0.01f) return;
@@ -7806,7 +7799,7 @@ private:
             }
             return;
         }
-        if (online_ && m.pressed(PadButton::Select)) return online_ui_.open_list();
+        if (online_ && (m.pressed(PadButton::Select) || online_ui_.options_tapped(app))) return online_ui_.open_list();
         if (online_ && m.pressed(PadButton::Start)) return close_pause("continue");
         if (exit_dialog_ > 0) {
             update_exit_dialog(app, m);
@@ -7873,6 +7866,7 @@ private:
         if (result == "exit" && suspend_offered() && !exit_confirmed_) {
             pause_result_.clear();
             exit_dialog_ = 1;
+            exit_hits_.clear();
             exit_sel_ = 0;
             suspend_error_.clear();
             return;
@@ -7909,25 +7903,25 @@ private:
     bool suspend_offered() const { return !online_ && race_ && race_->suspend_capture_eligible(); }
 
     void update_exit_dialog(App& app, const MenuInput& m) {
-        if (m.pressed(PadButton::Triangle)) {
+        bool back = m.pressed(PadButton::Triangle) || m.pressed(PadButton::Circle);
+        const int count = exit_dialog_ == 2 ? 2 : 3;
+        const int step = m.vertical() ? m.vertical() : m.horizontal();
+        exit_sel_ = std::clamp(exit_sel_ + step, 0, count - 1);
+        bool press = m.pressed(PadButton::Cross);
+        for (const auto& a : app.pointer()) {
+            if (a.kind == gt3r::MenuAction::Kind::Back) back = true;
+            if (a.kind == gt3r::MenuAction::Kind::Click) {
+                if (const auto* hit = exit_hits_.at(a.x, a.y)) exit_sel_ = hit->id, press = true;
+            }
+        }
+        if (back) {
             if (exit_dialog_ == 2) exit_dialog_ = 1, exit_sel_ = 0;
             else exit_dialog_ = 0, suspend_error_.clear(), open_pause(app);
             return;
         }
-        const int count = exit_dialog_ == 2 ? 2 : 3;
-        exit_sel_ = std::clamp(exit_sel_ + m.vertical(), 0, count - 1);
-        bool press = m.pressed(PadButton::Cross);
-        const float pw = 300.0f, px = (ui_w_ - pw) * 0.5f, py = 112.0f;
-        for (const gt3r::PointerInput::Action& a : app.pointer()) {
-            if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
-            for (int i = 0; i < count; ++i) {
-                const gt3r::UiRect r{px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f};
-                if (r.contains(a.x, a.y)) exit_sel_ = i, press = true;
-            }
-        }
         if (!press) return;
         if (exit_dialog_ == 2) {
-            if (exit_sel_ == 0) perform_manual_suspend(app);
+            if (exit_sel_ == 1) perform_manual_suspend(app);
             else exit_dialog_ = 1, exit_sel_ = 0;
             return;
         }
@@ -7948,30 +7942,34 @@ private:
     }
 
     void draw_exit_dialog(Ui& ui) const {
-        ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 175});
-        const float pw = 300.0f, ph = exit_dialog_ == 2 ? 112.0f : 138.0f;
-        const float px = (ui.width() - pw) * 0.5f, py = 112.0f;
-        ui.fill_round(px, py, pw, ph, 6, colors::kPanel);
-        ui.frame_round(px, py, pw, ph, 6, 1, Color{255, 255, 255, 60});
+        exit_hits_.clear();
         if (exit_dialog_ == 2) {
-            ui.text_center_in(px, pw, py + 12, "Replace your suspended race?", colors::kAccent);
-            const char* labels[2] = {"REPLACE", "CANCEL"};
-            for (int i = 0; i < 2; ++i)
-                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
-                          exit_sel_ == i);
-        } else {
-            ui.text_center_in(px, pw, py + 12, "Exit race?", colors::kAccent);
-            const char* labels[3] = {race::suspend::manual_capture_menu_item(), "EXIT", "CANCEL"};
-            for (int i = 0; i < 3; ++i)
-                ui.button({px + 20.0f, py + 36.0f + float(i) * 26.0f, pw - 40.0f, 22.0f}, labels[i], exit_sel_ == i, false,
-                          exit_sel_ == i);
+            gt3r::UiRect cancel, replace;
+            const std::string lines[]{"The previous suspended race will be lost."};
+            gt3r::menu_dialog(ui, "Replace suspended race?", lines, "Cancel", "Replace", exit_sel_ == 1, cancel, replace);
+            exit_hits_.add(cancel, 0);
+            exit_hits_.add(replace, 1);
+            return;
         }
-        if (!suspend_error_.empty()) {
-            float ey = py + ph + 8.0f;
-            for (const std::string& line : Ui::wrap(suspend_error_, pw)) {
-                ui.text_center_in(px, pw, ey, line, colors::kBad);
-                ey += 12.0f;
-            }
+        const auto& p = ui.palette();
+        const float w = std::min(ui.safe().w - 12, 366.0f), pitch = ui.touch() ? 46 : 34;
+        const auto errors = Ui::wrap(suspend_error_, (w - 24) * Ui::kBodyEm / 15);
+        const float h = 50 + 3 * pitch + 19 * float(errors.size());
+        const float x = ui.safe().x + (ui.safe().w - w) / 2, y = ui.safe().y + (ui.safe().h - h) / 2;
+        ui.fill(0, 0, ui.width(), ui.height(), Color{0,0,0,168});
+        ui.fill(x, y, w, h, p.dark);
+        ui.gradient({x, y, w, 40}, p.chrome, p.panel);
+        ui.label({x + 12, y, w - 24, 40}, "Exit race?", 20, p.ink, 0, gt3r::FontFace::Title);
+        const char* labels[] = {"Suspend & exit", "Exit without saving", "Cancel"};
+        for (int i = 0; i < 3; ++i) {
+            const gt3r::UiRect r{x + 6, y + 44 + float(i) * pitch, w - 12, pitch};
+            gt3r::menu_button(ui, r, labels[i], exit_sel_ == i);
+            exit_hits_.add(r, i);
+        }
+        float line_y = y + 44 + 3 * pitch;
+        for (const auto& line : errors) {
+            ui.label({x + 12, line_y, w - 24, 19}, line, 15, Color{255,160,147});
+            line_y += 19;
         }
     }
 
@@ -9367,7 +9365,9 @@ private:
         const size_t pages = rows.empty() ? 0 : (rows.size() + per_page - 1) / per_page;
         const float w = 360, row = 16, h = 40 + row * float(end - begin), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
         ui.fill(x, y, w, h, Color{0, 0, 0, 170});
-        ui.text_center(y + 8, hud_ ? hud_->word("RaceResult") : std::string("RESULT"), colors::kText);
+        std::string title = hud_ ? hud_->word("RaceResult") : std::string();
+        if (title.empty() || title == "RaceResult") title = "Race results";
+        ui.text_center(y + 8, title, colors::kText);
         if (pages > 1) ui.text_right(x + w - 12, y + 8, "Page " + std::to_string(results_page_ + 1) + "/" + std::to_string(pages), colors::kDim);
         for (size_t i = begin; i < end; ++i) {
             const race::RaceFlow::ResultRow& r = rows[i];
@@ -9532,32 +9532,25 @@ private:
         interval_ms_.clear(), work_ms_.clear(), scale_.clear();
     }
 
-    void draw_lists(Ui& ui) {
-        ui.header("DRIVE", "");
-        const float top = 34, row = 12;
-        const int rows = int((Ui::kHeight - 30 - top) / row);
-        mouse_.begin();
-        auto list = [&](float x, float w, int n, int sel, bool active, const std::function<std::string(int)>& label, const char* title) {
-            ui.text(x, top - 12, title, active ? colors::kAccent : colors::kDim);
-            const int first = std::clamp(sel - rows / 2, 0, std::max(0, n - rows));
-            mouse_.rows(x < 200 ? 0 : 1, first, std::min(rows, n - first), x - 4, top + 2, w, row);
-            for (int i = 0; i < rows && first + i < n; ++i) {
-                const int idx = first + i;
-                const float y = top + 4 + float(i) * row;
-                if (idx == sel) ui.fill(x - 4, y - 2, w, row, active ? colors::kHighlight : colors::kPanel);
-                ui.text(x, y, Ui::clip(label(idx), w - 8), idx == sel ? colors::kText : colors::kDim);
+    void prepare_lists() {
+        if (drive_lists_.cars.size() == cars_.size() && drive_lists_.courses.size() == courses_.size()) return;
+        drive_lists_.courses.clear();
+        drive_lists_.cars.clear();
+        for (const auto& c : courses_) {
+            auto name = c.name;
+            if (name.empty() || name == c.label) {
+                name = c.label;
+                std::replace(name.begin(), name.end(), '_', ' ');
+                for (size_t i = 0; i < name.size(); ++i)
+                    if ((!i || name[i - 1] == ' ') && name[i] >= 'a' && name[i] <= 'z') name[i] = char(name[i] - 'a' + 'A');
             }
-        };
-        list(24, 250, int(courses_.size()), course_sel_, column_ == 0, [&](int i) {
-            const db::CourseEntry& c = courses_[size_t(i)];
-            return c.name.empty() || c.name == c.label ? c.label : c.name + "  (" + c.label + ")";
-        }, "Course");
-        list(300, 320, int(cars_.size()), car_sel_, column_ == 1, [&](int i) {
-            const db::CarEntry& c = cars_[size_t(i)];
-            return c.name.empty() ? c.label : c.name;
-        }, "Car");
-        if (!error_.empty()) ui.text(24, Ui::kHeight - 36, Ui::clip(error_, Ui::kWidth - 48), colors::kBad);
-        ui.footer("{Left/Right}: course or car  {Up/Down}: select  {L1}/{R1}: a page  {Cross}: drive  {Triangle}: back");
+            // Some alternate layouts share their display name on the disc.
+            if (std::count_if(courses_.begin(), courses_.end(), [&](const auto& course) { return course.name == name; }) > 1)
+                name += "  (" + c.label + ")";
+            drive_lists_.courses.push_back({std::move(name), c.label});
+        }
+        for (const auto& c : cars_) drive_lists_.cars.push_back({c.name.empty() ? c.label : c.name, c.label + c.model});
+        drive_lists_.open(course_sel_, car_sel_);
     }
 
     // What Prologue's display shows besides the race's state: the count from the message the race
@@ -9617,8 +9610,8 @@ private:
     Setup setup_;
     std::vector<db::CarEntry> cars_;
     std::vector<db::CourseEntry> courses_;
-    int course_sel_ = 0, car_sel_ = 0, column_ = 0;
-    RowPointer mouse_; // Drive's lists'
+    int course_sel_ = 0, car_sel_ = 0;
+    gt3r::DriveLists drive_lists_;
     std::unique_ptr<Race> race_;
     bool section_told_ = false; // (`section=1`: the device test was told the scene is ready)
     OnlineRaceUi online_ui_;
@@ -9677,6 +9670,7 @@ private:
     std::unique_ptr<race::StrobePlayer> pause_;
     std::string pause_result_;
     bool pause_exit_ = false, pause_retry_ = false;
+    mutable gt3r::HitList exit_hits_;
     int exit_dialog_ = 0, exit_sel_ = 0; // 0 hidden, 1 "Exit race?", 2 "Replace your suspended race?"
     bool exit_confirmed_ = false, writing_suspend_ = false, leaving_ = false, career_linked_ = false;
     bool resumed_ = false; // a resumed race's world, built without a start of its own (rebuild_resumed)
