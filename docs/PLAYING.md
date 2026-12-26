@@ -575,6 +575,8 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
 ```
 
 Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
+A car with an always-open donor (`caterham_7_fb_02`, `prowler_02`) keeps its driver in a full field, and enters the event halls,
+which the donor itself may not.
 `[car] allow_wing = no` blocks replacement (for example, a spoiler baked into the body) and `yes` permits it, in any
 category. For a road car with a removable spoiler, put the original spoiler only in the default body and model the
 stays from the boot surface to the `wing` mount in `wing_body`.
@@ -1221,7 +1223,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   through `ShiftCarCode`) and the grid's places ours (`RaceStart::grid_slots`); *Fill the grid like Arcade* runs
   `set_enemy_cars` at the level chosen (a mod's course is given an entry in the script's `CourseData` first, its road's
   length: a rolling start's draw reads it, `menu::draw_arcade_opponents`); the course's field is `MCourseData.GetMaxCarNum`. Ours (judged): the open
-  car's two-car field is applied for model type 2 only (Arcade's open-top option page is not asked), and the tire is the
+  car's two-car field is applied for model type 2 only, not to a mod's car (Arcade's open-top option page is not asked), and the tire is the
   setting page's default. Prologue's: its arcade's lists (the configuration script's `ArcadeCourseList`, `ArcadeCarList`) and
   its `setupRace` (the dirt race and the car's dirt version on a dirt course, else the car's own race; `_h` / `_p` after it at
   the second and third difficulty). Names the app's pages cannot show are the database's American names or labels.
