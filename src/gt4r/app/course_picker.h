@@ -20,6 +20,8 @@ public:
     void render(Ui& ui) { page_.render(ui); }
     void event(const SDL_Event& e) { page_.event(e); }
     void close() { page_.close(); }
+    // Finish any asynchronous road read and drop cached assets before a mod rescan.
+    void reset_pictures();
     void cancel_contact() { page_.cancel_contact(); }
     bool clickable(float x, float y) const { return page_.clickable(x, y); }
 

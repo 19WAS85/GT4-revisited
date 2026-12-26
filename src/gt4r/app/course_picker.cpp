@@ -130,6 +130,10 @@ void CoursePicker::open(const std::vector<gt3r::PickerCourse>& courses, int curr
     });
 }
 
+void CoursePicker::reset_pictures() {
+    pictures_.reset(); // Destroying the async future waits for the reader using the current VFS.
+}
+
 void CoursePicker::load_pictures() {
     if (!pictures_ && app_.vfs()) pictures_ = std::make_unique<Pictures>(app_);
 }

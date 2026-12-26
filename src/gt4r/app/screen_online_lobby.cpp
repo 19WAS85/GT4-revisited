@@ -256,7 +256,7 @@ private:
     std::optional<gt3r::game::CourseLibrary> course_library() override {
         auto library = online_courses(app_);
         library.rescan = [this, rescan = library.rescan] {
-            if (length_of_.second.valid()) length_of_.second.wait();
+            course_pages_.reset_pictures();
             tuning_.clear();
             rescan();
             read_courses();
