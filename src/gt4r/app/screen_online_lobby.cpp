@@ -200,6 +200,7 @@ private:
         side_.set_cars(catalog_);
         for (OpponentGrid* g : {&cpu_grid_, &cpu_view_}) g->attach(cars_.list(), side_, [this](const std::string& label) { return cpu_car(label); });
         ours_key_.clear(), cpu_digests_.clear();
+        roster_stats_ = {};
     }
 
     // ---- The lobby's side (app/online_lobby.h).
@@ -539,6 +540,20 @@ private:
             gt3r::draw_paint_chip(ui, value_x + (arrows ? 12 : 0), y - 1, 18, 9, paints[paint_at(paints)].rgb, false);
     }
     std::string car_warning() override { return net::lobby().session().joined() ? ready_problem() : ""; }
+    bool roster_two_lines() const override { return true; }
+
+    // The digest covers race equipment and condition. Rebuild only the seat whose setup changed.
+    std::string roster_figures(int seat, const net::CarChoice& car) {
+        net::CarBuilder* builder = online_builder();
+        if (!builder || !car.digest || seat < 0 || seat >= net::kMaxLobbyPlayers) return {};
+        auto& stats = roster_stats_[size_t(seat)];
+        if (stats.digest != car.digest) {
+            stats.digest = car.digest;
+            const int ps = builder->power(car), kg = builder->weight(car);
+            stats.text = ps > 0 && kg > 0 ? power_text(ps) + "  /  " + std::to_string(kg) + " kg" : "";
+        }
+        return stats.text;
+    }
     gt3r::RosterCar roster_car(const rv::Player& p) override {
         net::Lobby& l = net::lobby();
         gt3r::RosterCar out;
@@ -554,6 +569,7 @@ private:
         if (!c.package.empty() || !c.donor.empty()) out.text += cars_.find_disc(c.label) >= 0 ? " (mod)" : " (mod, not installed)";
         out.rgb = paint_of(c.label, l.paint_here(c));
         out.blocked = i != l.my_index() && !l.car_problem(i).empty();
+        if (!out.blocked) out.figures = roster_figures(i, c);
         return out;
     }
     // The host's CPU cars after the players.
@@ -566,7 +582,12 @@ private:
             const net::CpuCar& c = l.cpu()[size_t(k)];
             gt3r::RosterExtra r;
             r.name = "CPU " + std::to_string(k + 1), r.status = net::cpu_skill_name(c.skill);
-            if (c.known) r.car = name_of(c.choice.label), r.rgb = paint_of(c.choice.label, c.choice.paint), r.blocked = !l.host() && !l.cpu_problem(k).empty();
+            if (c.known) {
+                r.car = name_of(c.choice.label);
+                r.rgb = paint_of(c.choice.label, c.choice.paint);
+                r.blocked = !l.host() && !l.cpu_problem(k).empty();
+                if (!r.blocked) r.figures = roster_figures(l.count() + k, c.choice);
+            }
             out.push_back(std::move(r));
         }
         return out;
@@ -1448,6 +1469,11 @@ private:
     std::array<net::CpuDriver, net::kCpuSkills> drivers_{};
     std::vector<std::string> first_lineup_;
     std::map<std::string, u64> cpu_digests_;
+    struct RosterStats {
+        u64 digest = 0;
+        std::string text;
+    };
+    std::array<RosterStats, net::kMaxLobbyPlayers> roster_stats_{};
     std::deque<net::Lobby::Offer> prompts_; // other players' mod cars to ask about
     std::optional<std::pair<net::LobbyLimits, std::string>> rules_seen_;
     int players_seen_ = 0;

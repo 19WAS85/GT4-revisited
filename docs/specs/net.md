@@ -428,7 +428,9 @@ and a change to any other setting still fails the rule.
 
 The shared engine draws the connection page and lobby (`engine/gt3r/src/app/online_lobby.*`). The session header
 holds the code or address and the main action. A fixed grid viewport sits above course and car shortcuts and the host's
-grid controls. Rules and personal settings share a column on desktop and controller and use tabs on touch.
+grid controls. Each grid entry shows the driver, status and link above the car and its paint, power and weight.
+The lobby derives power and weight from the race setup in the existing player or CPU record. Scroll the grid
+by dragging it or using L2 and R2. Rules and personal settings share a column on desktop and controller and use tabs on touch.
 The GT4 side supplies course pictures and car previews from the disc and uses the engine's `lobby_pickers.*`,
 `course_pages.*` and `opponent_grid.*` pages. Each player's record (`net/lobby.*`) is one block of at most 1 KB in
 the session's car info (`Session::set_car_info`, which the host passes on, to players who join later too). In a race the
