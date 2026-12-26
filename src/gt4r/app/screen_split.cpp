@@ -36,6 +36,7 @@
 #include "race/controls.h"
 #include "race/interp.h"
 
+#include "base/hitch.h"
 #include "base/flight_recorder.h"
 #include "base/log.h"
 
@@ -780,6 +781,7 @@ public:
         for (int p = 0; p < gt3r::InputManager::kMaxPlayers; ++p)
             if (const int song = int(app.input().action_pressed(p, gt3r::PadAction::NextSong)) - int(app.input().action_pressed(p, gt3r::PadAction::PreviousSong)))
                 if (audio::RaceSound* sound = race_->world().sound()) sound->skip_song(song);
+        const Uint64 start = SDL_GetTicksNS();
         clock_ += pacer_.step(dt);
         int n = 0;
         for (; clock_ >= kStep && n < 4; ++n) {
@@ -790,9 +792,12 @@ public:
                     if (playing(i)) feedback_[i].step(input::car_feel(*session, i), kStep);
         }
         if (n == 4) clock_ = 0;
+        const Uint64 feedback_start = SDL_GetTicksNS();
+        gt3r::hitch::work.steps_ms += double(feedback_start - start) / 1e6;
         for (size_t i = 0; i < kPlayers; ++i)
             if (playing(i)) feedback_[i].frame(app.input(), int(i), input::FeedbackOptions::from(controllers_.port[i], wheel_.wheel), dt);
             else feedback_[i].stop(app.input(), int(i));
+        gt3r::hitch::work.feedback_ms += double(SDL_GetTicksNS() - feedback_start) / 1e6;
         race_->set_blend(float(clock_ / kStep));
     }
 

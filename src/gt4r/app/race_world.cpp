@@ -12,6 +12,7 @@
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program_tables_prologue.h"
 
+#include "base/hitch.h"
 #include "base/log.h"
 #include "gt4r/audio/race_sound.h"
 #include "gt4r/audio/app_sound.h"
@@ -2055,6 +2056,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     m.live_cars = live;
     effects_.step();
     if (camera && m.sound) {
+        const Uint64 start = SDL_GetTicksNS();
         m.sound->set_more_cameras(m.more_cameras);
         if (live && session_) m.sound->update(*session_, *camera, target);
         else if (heard) m.sound->update(*heard, *camera, target);
@@ -2065,6 +2067,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         if (hear_pit)
             for (const char* name : m.pit_sounds) m.sound->pit_effect(name);
         m.sound->refueling(hear_pit && m.pit_scene->hose());
+        gt3r::hitch::work.sound_ms += double(SDL_GetTicksNS() - start) / 1e6;
     }
     // A mod course's weather sounds: the rain's hiss while the race's sound plays, a peal of thunder for each strike whose
     // thunder time the weather's clock passed since the last picture (none across a jump).
@@ -2378,6 +2381,7 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
     if (!v.view) v.view = std::make_unique<render::View3D>(*app_.gpu());
     const float aspect = rect.w / std::max(rect.h, 1.0f);
+    const Uint64 start = SDL_GetTicksNS();
     Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)
@@ -2389,7 +2393,10 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
         if ((lens_->jitter_x != 0 || lens_->jitter_y != 0) && v.view->pixel_width() > 0 && v.view->pixel_height() > 0) // (clip space: 2 across)
             proj = render::translate({2.0f * lens_->jitter_x / float(v.view->pixel_width()), 2.0f * lens_->jitter_y / float(v.view->pixel_height()), 0}) * proj;
     }
+    const Uint64 draw = SDL_GetTicksNS();
+    gt3r::hitch::work.setup_ms += double(draw - start) / 1e6;
     draw_view(ui, *v.view, rect, cars, pose, proj, render::Frustum::symmetric(pose.fovy(aspect), aspect), scene);
+    gt3r::hitch::work.draw_ms += double(SDL_GetTicksNS() - draw) / 1e6;
     if (v.frame == 5) {
         const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
         app_.log_display();
