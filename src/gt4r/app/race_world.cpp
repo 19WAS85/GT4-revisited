@@ -2377,14 +2377,18 @@ void RaceWorld::Impl::add_pit_crew(std::vector<render::DrawItem>& out, size_t ca
     for (const race::PitScene::Wheel& w : pit_wheels) visual.add_loose_wheel(out, w.wheel, w.frame);
 }
 
-void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half) {
+void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half,
+                       bool covered, bool needed) {
     Impl& m = *impl_;
     const bool first_view = half <= 0;
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
     if (!v.view) v.view = std::make_unique<render::View3D>(*app_.gpu());
     const float aspect = rect.w / std::max(rect.h, 1.0f);
     const Uint64 start = SDL_GetTicksNS();
-    Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h);
+    // (The passes with a history, the trail, the optional passes and the shader mods, take in every picture.)
+    const bool history = trail_ > 0 || lens_ || effect_settings_.use_engine_passes() || CachedCinemaEnv::get().active || (app_.gpu() && app_.gpu()->mod_shaders());
+    const bool drawn = covered_.next(covered, needed || history, snapshot_);
+    Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h, drawn);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)
     scene.options.guard_near = pose.near;
@@ -2417,6 +2421,7 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
     if (eyes.empty() || eyes[0].h <= 0) return;
     const float aspect = float(eyes[0].w) / float(eyes[0].h);
     m.eyes = true;
+    covered_ = {}; // (the eyes' pictures are all drawn)
     Scene scene = collect(cars, head, focus, hidden, -1, aspect, float(Ui::kHeight));
     m.eyes = false;
     scene.options.reflection_view = reflection_view;
@@ -2450,9 +2455,10 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
 
 bool RaceWorld::all_nearest() const { return (lens_ && lens_->full_detail) || app_.car_detail() == settings::CarDetail::Full; }
 
-RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines) {
+RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines, bool drawn) {
     Impl& m = *impl_;
     Scene s;
+    s.drawn = drawn;
     const bool split = half >= 0, first_view = half <= 0;
     s.split = split, s.hidden = hidden;
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
@@ -2611,7 +2617,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // High car detail ([video] car_detail = high, ours; the shared engine's render/detail_plan.h): the room the frame rate
     // leaves goes to the cars' nearest models here, and to their showroom rims' copies once the items are made. The one view's
     // only: a split screen, a headset, the mirror and the photo modes keep the game's rule (the free photo mode its own).
-    if (app_.car_detail() == settings::CarDetail::High && !split && !m.eyes && !lens_ && !app_.scripted() && app_.gpu() && v.view) {
+    // (A covered picture leaves the plan as the last drawn one had it: it has no triangles to count.)
+    if (drawn && app_.car_detail() == settings::CarDetail::High && !split && !m.eyes && !lens_ && !app_.scripted() && app_.gpu() && v.view) {
         const float fovy = pose.fovy(aspect);
         m.detail.begin(app_.detail_budget(), {*app_.gpu(), *v.view, pose.eye, pose.view, render::perspective(fovy, aspect, 0.1f, 100.0f)}, v.view->stats().triangles, n);
         const int copies = m.detail.view().far_copies();
@@ -2624,7 +2631,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
                          same ? 0 : car.triangles(cars[i], level, copies));
         }
         m.detail.share_models();
-    } else {
+    } else if (drawn) {
         m.detail.stop();
     }
     const RVec ahead = -RVec{pose.view.at(2, 0), pose.view.at(2, 1), pose.view.at(2, 2)};
@@ -2749,8 +2756,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             for (float& c : eo.clear) c = 0;
             eo.clear[3] = 1;
             const int size = lens_ && lens_->photo_map ? 256 : 128;
-            if (!m.eyes) v.view->begin_batch();
-            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
+            if (drawn && !m.eyes) v.view->begin_batch();
+            if (drawn && v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
     if (first_view) m.lamps.tick(setup_.rate.length());
@@ -2814,7 +2821,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The road's reflection: the mirrored scenery and its sky drawn into a small picture, which
     // goes on the road (where the road's mask lets it) after the scenery and before the cars.
     size_t wet_items = 0;
-    if (scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye)) {
+    if (scene.drawn && scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye)) {
         m.wet_items.clear();
         course_->add_reflection_sky_items(m.wet_items, pose.eye);
         const size_t sky_end = m.wet_items.size();
@@ -2929,7 +2936,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     o.overlay = &m.overlay;
     o.post_grade = grade_;
     race::apply_glow(o, glow_);
-    o.snapshot = snapshot_, o.dissolve = dissolve_, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
+    o.snapshot = snapshot_ && covered_.frozen(), o.dissolve = covered_.frozen() ? dissolve_ : 0.0f, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
     o.cinema.wet_road = setup_.course.find("wet") != std::string::npos || setup_.course.find("rain") != std::string::npos;
     o.cinema.night_course = gt3r::race::night_course(m.lamps.count(), night_, m.sun.params().enabled, o.light_diffuse, o.light_ambient);
     if (const gt3r::race::SunParams& env = course_->env(); env.has_shadow && !o.cinema.night_course) {
@@ -3025,6 +3032,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.trail = 0, o.keep_last = keep_last_;
     }
     if (export_width_ > 0 && export_height_ > 0 && &view3d == m.views[0].view.get()) o.fixed_width = export_width_, o.fixed_height = export_height_;
+    if (!scene.drawn) return;
     view3d.draw(ui.renderer(), rect, pose.view, proj, pose.eye, m.items, o);
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
 }

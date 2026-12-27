@@ -7,6 +7,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/race/car_pose.h"
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/covered_picture.h"
 #include "gt4r/race/rail_simulation.h"
 
 #include <algorithm>
@@ -974,6 +975,55 @@ TEST(replay_script) {
         threw = true;
     }
     CHECK(threw);
+}
+
+// The Race Monitor covers the race's picture: it is drawn when it is seen, or when a later one is made from it. A dissolve
+// whose cut comes unannounced has no picture to start from, until the next cut.
+TEST(covered_picture) {
+    race::CoveredPicture p;
+    int drawn = 0;
+    CHECK(p.next(false, false, false) && p.drawn());
+    for (int i = 0; i < 600; ++i) drawn += p.next(true, false, false);
+    CHECK(drawn == 0 && !p.drawn());
+    CHECK(p.next(true, true, false) && p.drawn());                 // a cut is near
+    CHECK(p.next(true, false, true) && p.frozen());                // the cut: the picture before it was drawn
+    CHECK(!p.next(true, false, false) && p.frozen());              // under the dissolve
+    CHECK(p.next(false, false, false) && p.drawn() && p.frozen()); // seen again within it
+    CHECK(!p.next(true, false, false));
+    CHECK(p.next(false, false, true) && !p.frozen());              // seen again at a cut nothing announced
+    CHECK(p.next(false, false, false) && !p.frozen());
+    CHECK(p.next(false, false, true) && p.frozen());
+}
+
+// The end of a shot that ends with a dissolve is known before the car gets there.
+TEST(replay_camera_near_dissolve) {
+    race::ReplayScript s = race::ReplayScript::parse(two_shot_script());
+    race::CarState car;
+    car.course_v = 100, car.lap = -1;
+    const gt3r::render::Mat4 body;
+    race::ReplayCamera cam;
+    race::ViewPose p;
+    s.records[0].dissolve = 0.5f, s.records[1].dissolve = 0;
+    CHECK(!cam.near_dissolve(s, car, 1000, 1000)); // (no shot yet)
+    CHECK(cam.pose(s, car, body, p) && !cam.near_dissolve(s, car, 20, 5));
+    // Every step up to the cut that comes with a dissolve says so on the step before it.
+    int cuts = 0, near = 0;
+    for (car.course_v = 400; car.course_v < 1000; car.course_v += 4) {
+        const bool told = cam.near_dissolve(s, car, 20, 5); // (from the last step's shot, 4 m on)
+        CHECK(cam.pose(s, car, body, p));
+        if (cam.cut_dissolve() > 0) {
+            ++cuts;
+            CHECK(told);
+        }
+        near += cam.near_dissolve(s, car, 20, 5);
+    }
+    CHECK(cuts == 1 && near == 5);
+    // Rolling back over the start of a shot.
+    s.records[1].dissolve = 0.5f;
+    car.course_v = 504;
+    CHECK(cam.record() == &s.records[1] && cam.near_dissolve(s, car, 20, 5));
+    car.course_v = 506;
+    CHECK(!cam.near_dissolve(s, car, 20, 5));
 }
 
 // Another car followed from the same trackside camera: the shot's first view is on the new car (no turn left over

@@ -111,6 +111,8 @@ public:
     virtual bool back_is_start() const { return false; }
     // Dynamic resolution keeps its scale while this screen is on top (the menus).
     virtual bool holds_dynamic_resolution() const { return false; }
+    // The last frame left the screen's 3D scene out, covered by its 2D: the frame's time says nothing about the scene's.
+    virtual bool leaves_scene_out() const { return false; }
 };
 
 class App {
@@ -439,7 +441,7 @@ private:
 #if defined(SDL_PLATFORM_IOS)
     gt3r::render::FrameDeadline display_link_;
 #endif
-    int unjudged_frames_ = 0; // frames after a video export the car detail and the dynamic resolution do not judge
+    int unjudged_frames_ = 0; // frames after a video export or without their scene the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
     std::string display_logged_; // (log_display's last)
     PerformanceHint performance_hint_;
