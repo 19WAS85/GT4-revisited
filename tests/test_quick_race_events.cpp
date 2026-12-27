@@ -208,8 +208,10 @@ TEST(disc_quick_pages_large_field_in_turn) {
         rt.settle();
     };
     script::Vm& vm = rt.vm();
-    // (an event has a page before its race and one after it)
-    for (const auto& [project, name, after] : {std::tuple{"quick-arcade", "ArcadeRoot", false}, {"quick-event", "RaceEventRoot", false}, {"quick-event", "AfterRoot", true}}) {
+    // (an event and a championship have a page before the race and one after it, a mission one after it)
+    for (const auto& [project, name, after] : {std::tuple{"quick-arcade", "ArcadeRoot", false}, {"quick-event", "RaceEventRoot", false}, {"quick-event", "AfterRoot", true},
+                                               {"quick-championship", "ChampionshipRoot", false}, {"quick-championship", "AfterRoot", true}, {"quick-mission", "AfterRoot", true},
+                                               {"quick-practice", "PracticeRoot", false}}) {
         open(project, 32, after);
         CHECK(rt.current_page() && rt.current_page()->name == name);
         const script::Value work = vm.call(vm.lookup("menu::MQuickWork"), {});

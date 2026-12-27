@@ -107,6 +107,13 @@ std::vector<int> grid_places(size_t entries, size_t player);
 std::string place_text(int place);
 // Leave room for the title and the button prompt on the 360-unit race screen.
 constexpr size_t kResultsPerPage = 16;
+// The results movie's pages whose rows come in and wait for the button, by its root's frames (from 0; docs/formats/strobe.md "The
+// results movie"): they come from `rows` and it stops at `wait`. A race's, then a championship's times and its Point Ranking.
+// (Between those two, Drivers Point keeps the times' rows, and the ranking without this race goes by itself.)
+struct ResultPage {
+    int rows, wait;
+};
+constexpr ResultPage kResultPages[] = {{1, 20}, {32, 51}, {112, 131}};
 // A page of the plain results list: half-open row range, clamped to the last page.
 std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page = kResultsPerPage);
 

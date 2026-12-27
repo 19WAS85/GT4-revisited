@@ -1,7 +1,7 @@
 #pragma once
 
-// The grid of a race's own pages (quick-arcade's ArcadeRoot, quick-event's RaceEventRoot and AfterRoot) for more cars than the
-// six rows of their layouts (ours). The pages' scripts fill, color, slide in and hide as many rows as MQuickWork has entries
+// The grid of a race's own pages (Arcade's single race, an event's and a championship's before and after the race, a mission's after
+// it, a practice's) for more cars than the six rows of their layouts (ours). The pages' scripts fill, color, slide in and hide as many rows as MQuickWork has entries
 // (Grid1, Grid2, ...): the rows past the sixth are added, and a page shows them six at a time in turn (places 1 to 6, 7 to 12, ...).
 
 #include "gt4r/menu/race_natives.h"
