@@ -482,6 +482,7 @@ private:
     // The driver's models, and the figures (a co-driver's too) of a car whose driver sits still.
     std::unique_ptr<DriverModels> driver_models_;
     std::vector<std::unique_ptr<DriverFigure>> still_;
+    std::optional<render::Vec3> own_interior_eye_; // a mod body's own interior view's place ([model] camera_interior)
     std::vector<posture::Cockpit> cockpits_; // the driver's, a co-driver's
     bool moving_driver_ = false;
     void build_driver(ByteSpan file, const Options& opt, const std::string& name);

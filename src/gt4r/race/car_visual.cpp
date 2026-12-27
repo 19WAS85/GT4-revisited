@@ -1610,6 +1610,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         };
         put(mod->camera_roof, opt.spec_ii_places ? DriveCamera::kSpecRoof : DriveCamera::kRoof);
         if (opt.spec_ii_places) put(mod->camera_bonnet, DriveCamera::kSpecBonnet), put(mod->camera_interior, DriveCamera::kSpecInterior);
+        if (opt.spec_ii_places && mod->camera_interior) own_interior_eye_ = mounts_[size_t(DriveCamera::kSpecInterior)].pos;
     }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
@@ -1686,6 +1687,11 @@ void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::strin
 
 bool CarVisual::driver_shows(const CarState& s, const render::Vec3& eye, const LodView* view) const {
     const render::Vec3 at = v3(s.position) - eye;
+    // From a mod body's own interior place a still driver would be in the way: the figure sits where the body car's does.
+    if (own_interior_eye_ && !moving_driver_) {
+        const render::Vec3 e = at * -1.0f, d = render::Vec3{render::dot(e, v3(s.right)), render::dot(e, v3(s.up)), -render::dot(e, v3(s.forward))} - *own_interior_eye_;
+        if (render::length(d) < 0.15f) return false;
+    }
     const float depth = std::max(view && view->k > 0 ? render::dot(at, view->forward) : render::length(at), 0.0001f);
     const float k = view && view->k > 0 ? view->k : 721.2f; // (the chase view's)
     return k / depth / 420.0f >= 0.025f;
