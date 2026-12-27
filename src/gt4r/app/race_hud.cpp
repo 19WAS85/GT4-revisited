@@ -457,12 +457,7 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         m.total = race::read_total_race_layout(core.program, core.load_address);
         for (int k = 0; k < 2; ++k) m.split[k] = race::read_split_layout(core.program, core.load_address, k == 1);
         if (const auto colors = menu::find_button_colors(core.program)) m.button_colors = *colors;
-        {
-            static constexpr char kBest[] = "\0JP/best"; // (with its ending zero: the name alone, not "JP/best_time")
-            const std::string_view name(kBest, sizeof kBest);
-            const std::string_view text(reinterpret_cast<const char*>(core.program.data()), core.program.size());
-            m.license_best_word = text.find(name) != std::string_view::npos ? "JP/best" : "JP/best_time";
-        }
+        m.license_best_word = race::license_best_word(core.program);
         m.rev_faces = race::read_rev_faces(core.program, core.load_address);
         for (int k = 0; k < 2; ++k) m.speed_faces_by[k] = race::read_speed_faces(core.program, core.load_address, k == 1);
         m.speed_faces = m.speed_faces_by[m.mph ? 1 : 0];
