@@ -107,18 +107,26 @@ u64 SaveLibrary::change_mark(const std::string& card) const {
     return mark ? mark : 1;
 }
 
+SavedGame SaveLibrary::describe(const std::string& card, bool current, const Codes& codes) const {
+    SavedGame g;
+    g.card = card, g.current = current, g.when = file_time(fs::path(card) / game_ / game_);
+    menu::GameState s;
+    g.readable = GameSave(card, codes, {}, product_).load_summary(s) == Result::Ok;
+    if (g.readable) g.name = s.username, g.money = s.money, g.day = int(s.today) - int(menu::GameState::kFirstDay) + 1, g.cars = s.garage_count();
+    return g;
+}
+
 std::vector<SavedGame> SaveLibrary::games(const Codes& codes) const {
     std::vector<SavedGame> out;
     const std::string now = current();
-    for (const std::string& card : cards()) {
-        SavedGame g;
-        g.card = card, g.current = card == now, g.when = file_time(fs::path(card) / game_ / game_);
-        menu::GameState s;
-        g.readable = GameSave(card, codes, {}, product_).load(s) == Result::Ok;
-        if (g.readable) g.name = s.username, g.money = s.money, g.day = int(s.today) - int(menu::GameState::kFirstDay) + 1, g.cars = s.garage_count();
-        out.push_back(std::move(g));
-    }
+    for (const std::string& card : cards()) out.push_back(describe(card, card == now, codes));
     return out;
+}
+
+std::optional<SavedGame> SaveLibrary::current_game(const Codes& codes) const {
+    const std::string now = current();
+    if (!holds_game(now)) return std::nullopt;
+    return describe(now, true, codes);
 }
 
 } // namespace gt4r::save

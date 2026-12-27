@@ -49,6 +49,9 @@ public:
     Result save(menu::GameState& s);
     // load: the game data into the state, the garage header (money) and the cars' records.
     Result load(menu::GameState& s);
+    // load without decoding the garage file's car slots, for a list of saves: the same result and the same state, but only the
+    // car driven has its record. (A slot that does not decode never refuses a load, so the result does not need them.)
+    Result load_summary(menu::GameState& s);
     // The game data alone (loadInstance): into `into`, without the garage file.
     Result load_instance(menu::GameState& into) const;
     Result remove();
@@ -72,7 +75,8 @@ private:
     Reader disc_;
     u32 stamp_ = 0; // the garage header's stamp last seen (0: none yet)
 
-    Result load_game(menu::GameState& into, bool for_resume);
+    enum class Load { Full, Summary, Resume };
+    Result load_game(menu::GameState& into, Load what);
     std::optional<Bytes> read(const std::string& file) const;
     // The mods' events' records (GameState::mod_race_units): a text file beside the save's folder on the card
     // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only

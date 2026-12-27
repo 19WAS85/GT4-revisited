@@ -109,6 +109,8 @@ and Prologue's games stand beside each other by their products). Gran Turismo 4 
 its saved games, replays, photos and options are in a folder of their own, `spec-ii/` (`own_games_folder`, `App::games_dir`). Each stays in the game's own format, so any of them goes onto a
 card (`export_card`) and a card's comes in (`import_card`) as before; the saved games' page (`app/screen_saves.*`: the home screen,
 the title's Save Game, Prologue's save and load items) lists them, loads, starts a new one, exports, imports and deletes.
+A list needs a game's name, credits, day and number of cars: `GameSave::load_summary` makes the checks a load makes and leaves the
+garage file's car slots coded (a slot that does not decode never refuses a game). The home page reads only the game being played.
 `SaveLibrary::change_mark` tells a part that another one wrote a game.
 
 ## Without a card

@@ -324,11 +324,14 @@ Result GameSave::load_instance(GameState& into) const {
     return Result::Ok;
 }
 
-Result GameSave::load(GameState& s) { return load_game(s, false); }
+Result GameSave::load(GameState& s) { return load_game(s, Load::Full); }
 
-Result GameSave::load_for_resume(GameState& into) { return load_game(into, true); }
+Result GameSave::load_summary(GameState& s) { return load_game(s, Load::Summary); }
 
-Result GameSave::load_game(GameState& s, bool for_resume) {
+Result GameSave::load_for_resume(GameState& into) { return load_game(into, Load::Resume); }
+
+Result GameSave::load_game(GameState& s, Load what) {
+    const bool for_resume = what == Load::Resume;
     if (!connected()) return Result::NoCard;
     const std::optional<Bytes> file = read(name_);
     if (!file) return Result::DeviceError;
@@ -354,7 +357,7 @@ Result GameSave::load_game(GameState& s, bool for_resume) {
     if (!garage || garage->size() < kHeader || (for_resume && !complete_garage(garage->size(), layout_))) return Result::InvalidFile;
     GameState loaded = s;
     std::vector<int> wanted;
-    if (!read_release(*file_payload, loaded, codes_, layout_, &wanted)) return Result::InvalidFile;
+    if (!read_release(*file_payload, loaded, codes_, layout_, what == Load::Summary ? nullptr : &wanted)) return Result::InvalidFile;
     u8* h = garage->data();
     decode_header(h, loaded.garage_key);
     // The game's garage file with neither serial the game data's (an older or newer game data of the same game): the game is

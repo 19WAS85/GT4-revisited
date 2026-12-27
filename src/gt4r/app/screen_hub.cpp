@@ -173,8 +173,7 @@ private:
                 const save::SaveLibrary saves(app.games_dir(), d.product);
                 if (saves.holds_game(saves.current()))
                     if (db::SpecDb* db = app.db())
-                        for (const auto& game : saves.games(save::database_codes(*db)))
-                            if (game.current && game.readable) player = game.name;
+                        if (const auto game = saves.current_game(save::database_codes(*db)); game && game->readable) player = game->name;
             } catch (const std::exception& e) {
                 LOG_WARN("Current save: %s", e.what());
             }
