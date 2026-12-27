@@ -10,6 +10,7 @@
 #include <future>
 #include <map>
 #include <set>
+#include <system_error>
 #include <thread>
 
 namespace gt4r::race {
@@ -519,6 +520,19 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     // (Every script draws from one generator of random numbers, the main thread's.)
     if (!gt3r::render::DeferredUploads::current()) restart();
     LOG_INFO("Animated models: %zu of the set's, %d key shapes at most, %zu poses decoded", models_.size(), most_cases, meshes);
+}
+
+std::future<AnimatedModels> AnimatedModels::begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode) {
+    const auto make = [set, color_scale, decode] {
+        gt3r::render::DeferredUploads none;
+        const gt3r::render::DeferredUploads::Scope scope(none); // (the scripts are left to the caller)
+        return AnimatedModels(set, color_scale, decode);
+    };
+    if (std::thread::hardware_concurrency() >= 4) try {
+            return std::async(std::launch::async, make);
+        } catch (const std::system_error&) {
+        }
+    return std::async(std::launch::deferred, make);
 }
 
 std::vector<u32> AnimatedModels::models() const {

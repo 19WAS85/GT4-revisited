@@ -16,6 +16,7 @@
 #include "scene/model.h"
 
 #include <array>
+#include <future>
 #include <span>
 #include <vector>
 
@@ -47,6 +48,9 @@ public:
     // On a thread with a DeferredUploads installed the set-up scripts are not run: restart() is the caller's to defer.
     AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode);
     AnimatedModels() = default;
+    // The same made on a thread of its own (by get() with fewer than four processors, or no thread to be had), what it throws
+    // thrown by get(). The set-up scripts are not run: restart() is the caller's. `set` stays until the future is done.
+    static std::future<AnimatedModels> begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode);
 
     bool empty() const { return models_.empty(); }
     // The set's models that are animated here, ascending: to leave out of the still scenery.
