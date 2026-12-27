@@ -41,6 +41,19 @@ if(APPLE)
 endif()
 # SDL3, zlib and libchdr, found or fetched the way GT3 Revisited does (iOS: always SDL built from source).
 include(${GT3R_DIR}/cmake/Dependencies.cmake)
+
+# ccache cannot safely reuse these precompiled headers with its default checks.
+# Keep upstream defaults for uncached builds, including release packages.
+if(CMAKE_C_COMPILER_LAUNCHER MATCHES [[(^|[/\\])ccache(\.exe)?(;|$)]])
+  foreach(_sdl_target SDL3-static SDL3-shared)
+    if(TARGET ${_sdl_target} AND NOT SDL3_FOUND)
+      set_property(TARGET ${_sdl_target} PROPERTY DISABLE_PRECOMPILE_HEADERS ON)
+    endif()
+  endforeach()
+endif()
+if(TARGET glslang AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES [[(^|[/\\])ccache(\.exe)?(;|$)]])
+  set_property(TARGET glslang PROPERTY DISABLE_PRECOMPILE_HEADERS ON)
+endif()
 # Speex's decoder (before the warning flags below: its own sources build without them).
 include(cmake/Speex.cmake)
 
