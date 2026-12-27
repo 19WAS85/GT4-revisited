@@ -5,6 +5,7 @@
 // body car's wheels, lamps, shadows, driver and camera places (CarVisual::Options::mod_body).
 
 #include "gt4r/base/types.h"
+#include "gt4r/formats/db/mod_car_cameras.h"
 #include "formats/model/car_model.h"
 #include "formats/model/gltf.h"
 #include "scene/model.h"
@@ -43,13 +44,7 @@ struct ModCarBody {
     gt3r::race::ModLamps lamps; // [lamps]: the body of its own's lamp glows (race/car_lamp_list.h)
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame
-    // [model] camera_bonnet, camera_roof, camera_interior: where the driver's own views of the body are, in glTF frame. The
-    // bonnet and interior views are Spec II's (DriveCamera::kSpecBonnet, kSpecInterior); other discs have the roof's alone.
-    struct CameraSpec {
-        std::array<float, 3> pos{0, 0, 0};
-        std::optional<float> pitch, fov; // degrees: up, across a 4:3 picture
-    };
-    std::optional<CameraSpec> camera_bonnet, camera_roof, camera_interior;
+    db::ModCarCameras cameras;                    // [model] camera_<name>: the body's own camera places in glTF frame
     std::vector<gt3r::GlbMaterialSettings> materials; // [material.<name>]: its materials' lighting and reflections
     // [model] tire / tire_blur and each axle's own (tire_front, tire_rear, tire_blur_front, tire_blur_rear): the host files of
     // the tires' pictures ("" for a key left out), read with tire_reader (db::ModCars::tire_picture) when the model is built.

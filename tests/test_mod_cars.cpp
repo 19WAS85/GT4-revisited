@@ -140,13 +140,27 @@ TEST(mod_car_file) {
     CHECK(!db::parse_mod_car(base + "[raw.SUSPENSION.bad]\n0x34 = 80\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nexhaust = 1 2\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nwing = 0 1 -2 0\n", &error));
-    // The driver's own views of a body of its own.
+    // Camera places of a body of its own.
     {
-        const auto c = db::parse_mod_car(base + "[model]\ncamera_bonnet = 0 1.05 0.6\ncamera_roof = 0 1.4 -0.3 -2\ncamera_interior = 0.35 1.1 -0.2 -2 60\n", &error);
-        CHECK(c && c->camera_bonnet && !c->camera_bonnet->pitch && !c->camera_bonnet->fov && std::fabs(c->camera_bonnet->pos[2] - 0.6f) < 1e-6f);
-        CHECK(c && c->camera_roof && c->camera_roof->pitch == -2.0f && !c->camera_roof->fov);
-        CHECK(c && c->camera_interior && c->camera_interior->pos[0] == 0.35f && c->camera_interior->fov == 60.0f);
-        for (const char* bad : {"camera_roof = 0 1\n", "camera_roof = 0 1 x\n", "camera_roof = 0 1 0 90\n", "camera_roof = 0 1 0 0 5\n", "camera_roof = 0 1 0 0 60 1\n"})
+        const auto at = [](const std::string& name) {
+            size_t i = 0;
+            while (i < db::kModCarCameraCount && name != db::kModCarCameras[i].name) ++i;
+            return i;
+        };
+        const auto c = db::parse_mod_car(base + "[model]\ncamera_bonnet = 0 1.05 0.6\ncamera_roof = 0 1.4 -0.3 -2\ncamera_interior = 0.35 1.1 -0.2 -2 60\ncamera_side_left = 0.9 0.8 0.4 6 52 -165\n", &error);
+        CHECK(c);
+        if (c) {
+            const auto &bonnet = c->cameras[at("bonnet")], &roof = c->cameras[at("roof")], &inside = c->cameras[at("interior")], &side = c->cameras[at("side_left")];
+            CHECK(bonnet && !bonnet->pitch && !bonnet->fov && std::fabs(bonnet->pos[2] - 0.6f) < 1e-6f);
+            CHECK(roof && roof->pitch == -2.0f && !roof->fov);
+            CHECK(inside && inside->pos[0] == 0.35f && inside->fov == 60.0f && !inside->yaw);
+            CHECK(side && side->yaw == -165.0f && !c->cameras[at("driver")]);
+        }
+        for (const db::ModCarCameraPlace& p : db::kModCarCameras) {
+            const auto one = db::parse_mod_car(base + "[model]\ncamera_" + p.name + " = 0 1 0\n", &error);
+            CHECK(one && one->cameras[at(p.name)]);
+        }
+        for (const char* bad : {"camera_roof = 0 1\n", "camera_roof = 0 1 x\n", "camera_roof = 0 1 0 90\n", "camera_roof = 0 1 0 0 5\n", "camera_roof = 0 1 0 0 60 200\n", "camera_roof = 0 1 0 0 60 1 1\n"})
             CHECK(!db::parse_mod_car(base + "[model]\n" + bad, &error) && error.find("camera_roof") != std::string::npos);
     }
     // The driver's side: [model] driver, else [car] driver_side (the other game's key), any case; nothing else.
@@ -911,7 +925,7 @@ TEST(mod_car_body) {
         right.driver_left = false, unset.driver_left.reset();
         CHECK(right.key() != own->key() && unset.key() != own->key() && unset.key() != right.key());
         race::ModCarBody seen = *own;
-        seen.camera_interior = race::ModCarBody::CameraSpec{{0.35f, 1.1f, -0.2f}, {}, {}};
+        seen.cameras[0] = db::ModCarCamera{{0.35f, 1.1f, -0.2f}, {}, {}, {}};
         CHECK(seen.key() != own->key());
     }
     for (const db::ModCarStatus& s : sdb.mod_cars().statuses())

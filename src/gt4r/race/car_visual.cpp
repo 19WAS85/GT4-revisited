@@ -1596,21 +1596,32 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     if (point_fit)
         for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
     if (own) {
-        // The mod's own places for the driver's views, in its body's frame (own_body's drop).
+        // The mod's own camera places, in its body's frame (own_body's drop).
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
-        const auto put = [&](const std::optional<ModCarBody::CameraSpec>& c, int place) {
-            if (!c) return;
+        const auto put = [&](const db::ModCarCameraPlace& p, const db::ModCarCamera& c) {
+            const int place = opt.spec_ii_places ? p.spec_ii : p.place;
+            if (place < 0) return; // (no such view on this disc)
             if (mounts_.size() <= size_t(place)) mounts_.resize(size_t(place) + 1);
             CameraMount& m = mounts_[size_t(place)];
-            if (m.flags == 0) m.zoom = 2.0503f, m.pitch = 0;
-            m.pos = {-c->pos[0], c->pos[1] - ground, -c->pos[2]};
-            m.yaw = m.roll = 0, m.flags = 0xF; // (the car drawn, the view steady: as Spec II's own three)
-            if (c->pitch) m.pitch = -*c->pitch;
-            if (c->fov) m.zoom = 1.0f / std::tan(*c->fov * 0.5f * 3.14159265f / 180.0f);
+            const auto zoom = [](float degrees) { return 1.0f / std::tan(degrees * 0.5f * 3.14159265f / 180.0f); };
+            if (m.flags == 0) m.pitch = -p.pitch, m.yaw = p.yaw, m.roll = 0, m.zoom = zoom(p.fov), m.flags = p.flags;
+            if (p.steady_view) m.yaw = m.roll = 0, m.flags = p.flags;
+            m.pos = {-c.pos[0], c.pos[1] - ground, -c.pos[2]};
+            if (c.pitch) m.pitch = -*c.pitch;
+            if (c.fov) m.zoom = zoom(*c.fov);
+            if (c.yaw) m.yaw = *c.yaw;
         };
-        put(mod->camera_roof, opt.spec_ii_places ? DriveCamera::kSpecRoof : DriveCamera::kRoof);
-        if (opt.spec_ii_places) put(mod->camera_bonnet, DriveCamera::kSpecBonnet), put(mod->camera_interior, DriveCamera::kSpecInterior);
-        if (opt.spec_ii_places && mod->camera_interior) own_interior_eye_ = mounts_[size_t(DriveCamera::kSpecInterior)].pos;
+        const auto camera = [&](std::string_view name) -> const std::optional<db::ModCarCamera>& {
+            size_t i = 0;
+            while (name != db::kModCarCameras[i].name) ++i;
+            return mod->cameras[i];
+        };
+        for (size_t i = 0; i < db::kModCarCameraCount; ++i) {
+            const db::ModCarCameraPlace& p = db::kModCarCameras[i];
+            if (mod->cameras[i]) put(p, *mod->cameras[i]);
+            else if (camera("driver") && (p.place == 10 || p.place == 11)) put(p, {camera("driver")->pos, {}, {}, {}}); // (the driver's eye, looking aside)
+        }
+        if (opt.spec_ii_places && camera("interior")) own_interior_eye_ = mounts_[size_t(DriveCamera::kSpecInterior)].pos;
     }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;

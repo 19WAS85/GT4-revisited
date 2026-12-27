@@ -585,8 +585,7 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
 ; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
 ; Without that variant the default body and its poses are used in both cases.
-camera_bonnet = 0 1.05 0.6 -1  ; optional (own GLB): the driver's views, x y z [pitch [fov]] in glTF frame (below); also
-                             ;   camera_roof =, camera_interior =
+camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
 driver = left                ; optional (own GLB): left | right, the side its driver sits on (below)
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
@@ -623,11 +622,22 @@ has it (on the car's centerline), and VR's *Match the car* seat follows the driv
 handlebar cockpits) has no side and stays. Without a body of the mod's own the key changes nothing and the log says
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
 
-The driver's views of a body of the mod's own are the body car's, stretched to the car's dimensions, unless
-`[model] camera_bonnet`, `camera_roof` and `camera_interior` place them: `x y z`, then optionally the pitch in degrees
-(positive looks up) and the angle seen across a 4:3 picture (20 to 120 degrees), each the body car's when left out. The
-car is drawn and the view is steady. The bonnet and interior views are Gran Turismo 4 Spec II's; on the other discs only
-`camera_roof` counts, for the game's roof view.
+The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions,
+unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the angle seen
+across a 4:3 picture (20 to 120 degrees) and the yaw (positive looks right, 180 back), each the body car's when left out:
+
+| Key | View |
+|---|---|
+| `camera_driver` | the in-car view's eye (also VR's and the player's own cameras'), which looks straight ahead with its own lens |
+| `camera_driver_left`, `camera_driver_right` | a replay's look aside; at `camera_driver` when only that is given |
+| `camera_chase` | the chase view, which keeps its own angle and lens |
+| `camera_roof` | the roof view |
+| `camera_bonnet`, `camera_interior` | Gran Turismo 4 Spec II's bonnet and interior views; no use on the other discs |
+| `camera_front_bumper`, `camera_rear_bumper` | the bumpers |
+| `camera_roof_ahead`, `camera_roof_back` | replays: over the roof, looking ahead (not on Spec II, whose roof view has its place) and back |
+| `camera_side_left`, `camera_side_right` | replays: beside the cabin, looking back |
+| `camera_wheel_left_ahead`, `camera_wheel_right_ahead`, `camera_wheel_left_back`, `camera_wheel_right_back` | replays: low beside the car, looking at its wheels |
+| `camera_behind`, `camera_ahead` | replays: outside the car, behind (not on Spec II, whose interior view has its place) and ahead of it |
 
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
 Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the

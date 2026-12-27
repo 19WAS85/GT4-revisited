@@ -78,12 +78,11 @@ std::string ModCarBody::key() const {
         std::snprintf(t, sizeof t, "|wg %.4g %.4g %.4g %.4g", double(wing->pos[0]), double(wing->pos[1]), double(wing->pos[2]), double(wing->width));
         k += t;
     }
-    const std::pair<const char*, const std::optional<CameraSpec>*> cameras[] = {{"|cb", &camera_bonnet}, {"|cr", &camera_roof}, {"|ci", &camera_interior}};
-    for (const auto& [tag, c] : cameras)
-        if (*c) {
-            char t[96];
-            std::snprintf(t, sizeof t, "%s %.4g %.4g %.4g %.4g %.4g", tag, double((*c)->pos[0]), double((*c)->pos[1]), double((*c)->pos[2]),
-                          double((*c)->pitch.value_or(-999)), double((*c)->fov.value_or(0)));
+    for (size_t i = 0; i < cameras.size(); ++i)
+        if (const auto& c = cameras[i]) {
+            char t[112];
+            std::snprintf(t, sizeof t, "|c%zu %.4g %.4g %.4g %.4g %.4g %.4g", i, double(c->pos[0]), double(c->pos[1]), double(c->pos[2]),
+                          double(c->pitch.value_or(-999)), double(c->fov.value_or(0)), double(c->yaw.value_or(-999)));
             k += t;
         }
     const std::pair<const char*, const std::string*> tires[] = {{"|t0", &tire_path.still},        {"|t1", &tire_path.turning},
@@ -141,10 +140,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             out.lamps = d->lamps;
             for (const db::ModCarDef::ExhaustSpec& e : d->exhausts) out.exhausts.push_back({e.pos, e.dir});
             if (d->wing) out.wing = ModCarBody::WingSpec{d->wing->pos, d->wing->width};
-            const auto camera = [](const std::optional<db::ModCarDef::CameraSpec>& c) {
-                return c ? std::optional(ModCarBody::CameraSpec{c->pos, c->pitch, c->fov}) : std::nullopt;
-            };
-            out.camera_bonnet = camera(d->camera_bonnet), out.camera_roof = camera(d->camera_roof), out.camera_interior = camera(d->camera_interior);
+            out.cameras = d->cameras;
             out.materials = d->materials;
             if (!d->paints.empty()) {
                 const std::array<u8, 3>& c = d->paints[size_t(std::max(paint, 0)) % d->paints.size()].second;
