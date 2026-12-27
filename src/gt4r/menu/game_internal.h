@@ -146,13 +146,21 @@ struct CarHandle {
     CarRecord& record();
     const CarRecord& record() const { return const_cast<CarHandle*>(this)->record(); }
 };
-// The MCarGarage object.
+struct GameNatives;
+// The MCarGarage object. Its members are over a hundred, and the pages that list the garage make an object for every car in
+// it: they are made when the first is asked for. What they answer does not depend on when that is, as each reads the handle,
+// the database and the options as it is called; the car's own values are in the handle from the start.
 struct CarObject : Object {
-    std::shared_ptr<CarHandle> car;
-    CarObject() : Object("MCarGarage") {}
+    const std::shared_ptr<CarHandle> car;
+    CarObject(GameNatives& n, std::shared_ptr<CarHandle> c) : Object("MCarGarage"), car(std::move(c)), natives(&n) {}
+    std::shared_ptr<script::Reference> member(script::Vm& vm, const script::Value& self, const std::string& name) override;
+    void clear() override;
+    bool members_made() const { return !natives; }
+
+private:
+    GameNatives* natives; // what the members are made with (null once they are); it lives as long as the menus' runtime
 };
 CarHandle* car_handle(const script::Value& v);
-struct GameNatives;
 // The MCarGarage class and its objects.
 void install_car_class(GameNatives& n, script::Module& menu);
 script::Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> car);
@@ -163,6 +171,8 @@ bool set_car(Database& d, CarRecord& r, const std::string& label, int paint);
 void entry_from_record(Database& d, GarageEntry& e);
 // A car's handle from a garage place: the record when it has one, else built from the entry.
 std::shared_ptr<CarHandle> car_from_entry(Database& d, GameState& s, int slot, bool refer);
+// The drivetrain of the car's sheet in use by its name ("FR" ..., "--" none listed).
+std::string drivetrain_name(Database& d, const CarHandle& c);
 // The figures of a record's current sheet: power (PS x 100), torque (kgf m x 100), weight.
 void car_figures(Database& d, const CarRecord& r, s32& power100, s32& torque100, s32& weight);
 // A used car's condition from its odometer (0x440F78).
