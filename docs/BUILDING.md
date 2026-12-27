@@ -88,6 +88,23 @@ bool engine_ok = b.has_engine && b.engine_attribution.project == "GT3R"
 
 The [engine API](../engine/gt3r/docs/dev/PLATFORMS.md#verifying-attribution) describes the fields and checks.
 
+## Sharing a machine
+
+After configuring a checkout, use the engine's Python 3 helper on macOS or
+Linux to coordinate concurrent builds and tests across worktrees.
+
+```sh
+python3 engine/gt3r/tools/with_jobs.py cmake --build build --target gt4r_tests -j @jobs
+GT4R_DISC="<gt4 iso>;<prologue iso>" python3 engine/gt3r/tools/with_jobs.py build/gt4r_tests -j @jobs
+```
+
+The helper replaces `@jobs` with the available worker count and waits when
+all slots are in use. A serial command without the placeholder takes one
+slot. Only wrapped commands participate. Use the same `REVISITED_JOBS` in
+all shells to override the CPU and RAM estimate, or put `--max-jobs 4`
+before a command to limit just that run. Each checkout keeps its own build
+directory. See the [worker pool details](../engine/gt3r/docs/dev/TESTING.md#sharing-a-machine).
+
 ## Tests
 
 `gt4r_tests` runs the unit tests; with `GT4R_DISC` (disc images separated by `;`) also the ones that read a disc:
