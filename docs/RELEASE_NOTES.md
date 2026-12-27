@@ -1,3 +1,15 @@
+# GT4 Revisited 0.4.1
+
+This patch fixes an Android issue that could hold the game at 30 fps with a higher target selected. You can now choose **90 fps** or **120 fps** in **Settings → Display → Frame rate target** when your display offers the matching refresh rate at its current resolution.
+
+The GT4R menu shortcut now shows your mapped Select button when a controller is active, even if the touch controls are visible.
+
+## Android frame rates
+
+- With **Automatic** thermal control, **Unlimited** uses the fastest refresh rate the display supports. For example, a 144 Hz screen gets a 144 fps ceiling even if Android starts the game at 60 Hz.
+- When the device heats up, Automatic can lower high targets to 60 fps and raise them again as it cools. Choosing 30 or 60 fps keeps that target.
+- For uncapped rendering, choose **Unlimited**, turn **Thermal control** off and set **VSync** to **Lowest input delay**. Android can still limit performance.
+
 # GT4 Revisited 0.4.0
 
 The new Revisited menus use the full landscape screen. Browse cars by maker, preview colors and courses, and set up a Quick race with up to 32 cars. The original game menus are still there.
