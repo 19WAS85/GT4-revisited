@@ -101,6 +101,20 @@ TEST(course_glb_surface_names) {
 }
 
 TEST(course_glb_small_course) {
+    // The table describes the supplied order, including gaps, with no padding between the sections.
+    Bytes expected(48 * 4, 0);
+    put32(expected, 9 * 4, 48 * 4);
+    put32(expected, 2 * 4, 48 * 4 + 3);
+    expected.insert(expected.end(), {1, 2, 3, 4});
+    CHECK(course::write_course_file({{9, {1, 2, 3}}, {7, {}}, {2, {4}}}, 48) == expected);
+    bool duplicate = false;
+    try {
+        course::write_course_file({{2, {1}}, {2, {2}}});
+    } catch (const FormatError&) {
+        duplicate = true;
+    }
+    CHECK(duplicate);
+
     const Bytes road = make_rnw4(6);
     const Bytes file = make_course(road);
     CHECK(course::CourseFile::parse(file).section(file, course::kSlotRunway).size() == road.size());
