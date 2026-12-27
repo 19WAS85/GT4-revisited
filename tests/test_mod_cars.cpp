@@ -140,6 +140,15 @@ TEST(mod_car_file) {
     CHECK(!db::parse_mod_car(base + "[raw.SUSPENSION.bad]\n0x34 = 80\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nexhaust = 1 2\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nwing = 0 1 -2 0\n", &error));
+    // The driver's own views of a body of its own.
+    {
+        const auto c = db::parse_mod_car(base + "[model]\ncamera_bonnet = 0 1.05 0.6\ncamera_roof = 0 1.4 -0.3 -2\ncamera_interior = 0.35 1.1 -0.2 -2 60\n", &error);
+        CHECK(c && c->camera_bonnet && !c->camera_bonnet->pitch && !c->camera_bonnet->fov && std::fabs(c->camera_bonnet->pos[2] - 0.6f) < 1e-6f);
+        CHECK(c && c->camera_roof && c->camera_roof->pitch == -2.0f && !c->camera_roof->fov);
+        CHECK(c && c->camera_interior && c->camera_interior->pos[0] == 0.35f && c->camera_interior->fov == 60.0f);
+        for (const char* bad : {"camera_roof = 0 1\n", "camera_roof = 0 1 x\n", "camera_roof = 0 1 0 90\n", "camera_roof = 0 1 0 0 5\n", "camera_roof = 0 1 0 0 60 1\n"})
+            CHECK(!db::parse_mod_car(base + "[model]\n" + bad, &error) && error.find("camera_roof") != std::string::npos);
+    }
     // The driver's side: [model] driver, else [car] driver_side (the other game's key), any case; nothing else.
     {
         const auto side = [&](const std::string& text) {
@@ -901,6 +910,9 @@ TEST(mod_car_body) {
         race::ModCarBody right = *own, unset = *own;
         right.driver_left = false, unset.driver_left.reset();
         CHECK(right.key() != own->key() && unset.key() != own->key() && unset.key() != right.key());
+        race::ModCarBody seen = *own;
+        seen.camera_interior = race::ModCarBody::CameraSpec{{0.35f, 1.1f, -0.2f}, {}, {}};
+        CHECK(seen.key() != own->key());
     }
     for (const db::ModCarStatus& s : sdb.mod_cars().statuses())
         if (s.label == "gt4r_test_long_26")

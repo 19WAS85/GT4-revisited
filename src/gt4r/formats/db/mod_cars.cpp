@@ -398,6 +398,22 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     }
                     if (!(f[3] > 0)) return fail("[model] wing: width must be positive");
                     d.wing = ModCarDef::WingSpec{{f[0], f[1], f[2]}, f[3]};
+                } else if (key == "camera_bonnet" || key == "camera_roof" || key == "camera_interior") {
+                    const std::vector<std::string> ws = words(v);
+                    if (ws.size() < 3 || ws.size() > 5) return fail("[model] " + key + ": expected 'x y z [pitch [fov]]'");
+                    float f[5] = {};
+                    for (size_t i = 0; i < ws.size(); ++i) {
+                        const auto n = number(ws[i]);
+                        if (!n) return fail("[model] " + key + ": not a number: '" + ws[i] + "'");
+                        f[i] = float(*n);
+                    }
+                    ModCarDef::CameraSpec c;
+                    c.pos = {f[0], f[1], f[2]};
+                    if (ws.size() > 3) c.pitch = f[3];
+                    if (ws.size() > 4) c.fov = f[4];
+                    if (c.pitch && !(std::fabs(*c.pitch) <= 60)) return fail("[model] " + key + ": pitch: -60 to 60 degrees");
+                    if (c.fov && !(*c.fov >= 20 && *c.fov <= 120)) return fail("[model] " + key + ": fov: 20 to 120 degrees");
+                    (key == "camera_bonnet" ? d.camera_bonnet : key == "camera_roof" ? d.camera_roof : d.camera_interior) = c;
                 } else if (key == "driver") {
                     const std::string side = to_lower(v);
                     if (side != "left" && side != "right") return fail("[model] driver is left or right, not '" + v + "'");

@@ -585,6 +585,8 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
 ; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
 ; Without that variant the default body and its poses are used in both cases.
+camera_bonnet = 0 1.05 0.6 -1  ; optional (own GLB): the driver's views, x y z [pitch [fov]] in glTF frame (below); also
+                             ;   camera_roof =, camera_interior =
 driver = left                ; optional (own GLB): left | right, the side its driver sits on (below)
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
@@ -620,6 +622,12 @@ changes gear with the hand on the lever's side. A co-driver changes seats too. T
 has it (on the car's centerline), and VR's *Match the car* seat follows the driver. A centered seat (single-seaters, the
 handlebar cockpits) has no side and stays. Without a body of the mod's own the key changes nothing and the log says
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
+
+The driver's views of a body of the mod's own are the body car's, stretched to the car's dimensions, unless
+`[model] camera_bonnet`, `camera_roof` and `camera_interior` place them: `x y z`, then optionally the pitch in degrees
+(positive looks up) and the angle seen across a 4:3 picture (20 to 120 degrees), each the body car's when left out. The
+car is drawn and the view is steady. The bonnet and interior views are Gran Turismo 4 Spec II's; on the other discs only
+`camera_roof` counts, for the game's roof view.
 
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
 Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the

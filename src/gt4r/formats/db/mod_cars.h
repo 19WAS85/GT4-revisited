@@ -100,6 +100,12 @@ struct ModCarDef {
     };
     std::vector<ExhaustSpec> exhausts; // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;      // [model] wing: fitted wing mount and width in glTF frame
+    // [model] camera_bonnet, camera_roof, camera_interior: the driver's own views of a body of its own.
+    struct CameraSpec {
+        std::array<float, 3> pos{0, 0, 0}; // glTF frame (m, origin on ground, front +z)
+        std::optional<float> pitch, fov;   // degrees: up, and the angle across a 4:3 picture; unset: the body car's
+    };
+    std::optional<CameraSpec> camera_bonnet, camera_roof, camera_interior;
     // The side the driver borrowed from the body car sits on in a body of the mod's own (true left): [model] driver, else
     // [car] driver_side (the other game's key, which this game reads the same way); unset: the body car's side.
     std::optional<bool> model_driver_left, car_driver_left;

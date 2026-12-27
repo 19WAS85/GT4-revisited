@@ -173,6 +173,8 @@ public:
         ByteSpan brake_parts;
         // A mod car's body (mod_car_body.h): the model's stretched, or one of its own in its place. Null: the file's.
         std::shared_ptr<const ModCarBody> mod_body;
+        // Spec II's camera places: its bonnet, roof and interior views' (DriveCamera::kSpecBonnet ..), for the mod body's cameras.
+        bool spec_ii_places = false;
         // Generate automatic LOD 1/2 for single-LOD high-poly glTF mod bodies ([video] generate_mod_lods).
         bool generate_mod_lods = false;
         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.

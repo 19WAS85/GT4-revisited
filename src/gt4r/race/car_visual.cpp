@@ -1595,6 +1595,22 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     mounts_ = read_camera_mounts(file);
     if (point_fit)
         for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
+    if (own) {
+        // The mod's own places for the driver's views, in its body's frame (own_body's drop).
+        const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
+        const auto put = [&](const std::optional<ModCarBody::CameraSpec>& c, int place) {
+            if (!c) return;
+            if (mounts_.size() <= size_t(place)) mounts_.resize(size_t(place) + 1);
+            CameraMount& m = mounts_[size_t(place)];
+            if (m.flags == 0) m.zoom = 2.0503f, m.pitch = 0;
+            m.pos = {-c->pos[0], c->pos[1] - ground, -c->pos[2]};
+            m.yaw = m.roll = 0, m.flags = 0xF; // (the car drawn, the view steady: as Spec II's own three)
+            if (c->pitch) m.pitch = -*c->pitch;
+            if (c->fov) m.zoom = 1.0f / std::tan(*c->fov * 0.5f * 3.14159265f / 180.0f);
+        };
+        put(mod->camera_roof, opt.spec_ii_places ? DriveCamera::kSpecRoof : DriveCamera::kRoof);
+        if (opt.spec_ii_places) put(mod->camera_bonnet, DriveCamera::kSpecBonnet), put(mod->camera_interior, DriveCamera::kSpecInterior);
+    }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
         exhausts_.clear();
