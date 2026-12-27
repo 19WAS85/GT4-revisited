@@ -56,6 +56,9 @@ struct ArchiveIndex {
 
     // Where the index starts in the volume at `base` of `file` (`length` bytes), when it has one.
     static std::optional<u64> find(gt3r::Reader& file, u64 base, u64 length);
+    // Search once and read the index. A volume with no paged index returns nullopt.
+    // An index that is present but malformed still throws FormatError.
+    static std::optional<ArchiveIndex> read_if_present(gt3r::Reader& file, u64 base, u64 length);
     // Throws FormatError.
     static ArchiveIndex read(gt3r::Reader& file, u64 base, u64 length);
 };

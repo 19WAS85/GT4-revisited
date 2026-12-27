@@ -13,7 +13,6 @@
 #include "gt4r/disc/release_layout.h"
 
 #include <algorithm>
-#include <set>
 
 namespace gt4r {
 
@@ -165,7 +164,6 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             }
         }
     std::vector<ImageFile> files;
-    std::set<std::string> seen;
     for (gt3r::Iso9660* fs : disc->file_systems())
         for (const gt3r::Iso9660::Entry& e : fs->list("")) {
             const std::string name = gt3r::to_lower(e.name);
@@ -177,9 +175,8 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             VolumeInfo v;
             v.name = e.name, v.offset = base, v.size = length;
             std::vector<ArchiveFile> listed;
-            if (ArchiveIndex::find(image, base, length)) {
-                ArchiveIndex index = ArchiveIndex::read(image, base, length);
-                hash.update(image.read_at(base + index.offset, index.size));
+            if (auto index = ArchiveIndex::read_if_present(image, base, length)) {
+                hash.update(image.read_at(base + index->offset, index->size));
                 v.paged = true;
                 if (front_table_size(image, base, length)) {
                     try {
@@ -187,13 +184,15 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
                     } catch (const FormatError&) { // a table the game never reads need not be whole
                     }
                 }
-                listed = std::move(index.files);
+                listed = std::move(index->files);
             } else {
                 hash.update(image.read_at(base, front_table_size(image, base, length)));
                 listed = read_front_table(image, base, length);
             }
+            // Build the lookup as we go. The first volume to list a path owns it.
+            disc->by_path_.reserve(files.size() + listed.size());
             for (ArchiveFile& f : listed) {
-                if (!seen.insert(f.path).second) continue; // a path an earlier volume has stays that volume's
+                if (!disc->by_path_.try_emplace(f.path, files.size()).second) continue;
                 files.push_back({std::move(f.path), base + f.offset, f.size, f.stored_size, f.packed, u8(disc->volumes_.size())});
                 ++v.files;
             }
@@ -238,9 +237,12 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     info.language = europe ? "GB" : traditional_chinese ? "TW" : japan ? "JP" : korea ? "KR" : simplified_chinese ? "CN" : "US";
     info.product = std::string(europe ? "BE" : japan ? "BI" : korea ? "BK" : simplified_chinese ? "BC" : "BA") + (gt3r::short_serial(info.serial).empty() ? "SCUS-97328" : gt3r::short_serial(info.serial));
 
-    if (const size_t moved = present_retail_paths(files)) LOG_INFO("%zu sound files presented at the retail paths", moved);
+    if (const size_t moved = present_retail_paths(files)) {
+        LOG_INFO("%zu sound files presented at the retail paths", moved);
+        disc->by_path_.clear();
+        for (size_t i = 0; i < files.size(); ++i) disc->by_path_.emplace(files[i].path, i);
+    }
     disc->image_ = std::make_unique<ArchiveImage>(image, std::move(files));
-    for (size_t i = 0; i < disc->image_->files().size(); ++i) disc->by_path_[disc->image_->files()[i].path] = i;
     disc->volume_ = std::make_unique<gt3r::Volume>(*disc->image_, 0, disc->image_->size(), "The disc's volumes"); // (its name in the engine's log lines and errors)
     Disc* d = disc.get();
     disc->volume_->set_program_reader([d] { return d->read_program(); });

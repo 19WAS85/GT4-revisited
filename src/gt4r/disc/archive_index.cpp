@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 namespace gt4r {
 
@@ -30,10 +31,12 @@ struct Folder {
 
 std::optional<u64> ArchiveIndex::find(gt3r::Reader& file, u64 base, u64 length) {
     const u64 end = std::min(length, kSearchBytes);
+    if (end < kPage + 8) return std::nullopt;
     const size_t block = 1 << 20;
+    Bytes buf(size_t(std::min<u64>(block, end - kPage)));
     for (u64 at = kPage; at + 8 <= end; at += block) {
         const size_t n = size_t(std::min<u64>(block, end - at));
-        const Bytes buf = file.read_at(base + at, n);
+        file.read_at(base + at, buf.data(), n);
         for (size_t o = 0; o + 8 <= n; o += kPage)
             if (index_header(ByteSpan(buf).subspan(o, 8))) return at + o;
     }
@@ -41,8 +44,14 @@ std::optional<u64> ArchiveIndex::find(gt3r::Reader& file, u64 base, u64 length) 
 }
 
 ArchiveIndex ArchiveIndex::read(gt3r::Reader& file, u64 base, u64 length) {
+    auto index = read_if_present(file, base, length);
+    if (!index) throw FormatError("GT4 volume: no file index");
+    return std::move(*index);
+}
+
+std::optional<ArchiveIndex> ArchiveIndex::read_if_present(gt3r::Reader& file, u64 base, u64 length) {
     const std::optional<u64> at = find(file, base, length);
-    if (!at) throw FormatError("GT4 volume: no file index");
+    if (!at) return std::nullopt;
     ArchiveIndex out;
     out.offset = *at;
     const Bytes hdr = file.read_at(base + *at, 0x40);
