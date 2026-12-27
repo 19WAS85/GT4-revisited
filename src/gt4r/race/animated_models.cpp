@@ -4,6 +4,8 @@
 #include "gt4r/formats/model/mdls.h"
 #include "render/deferred_uploads.h"
 
+#include <SDL3/SDL_cpuinfo.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -528,7 +530,8 @@ std::future<AnimatedModels> AnimatedModels::begin(ByteSpan set, float color_scal
         const gt3r::render::DeferredUploads::Scope scope(none); // (the scripts are left to the caller)
         return AnimatedModels(set, color_scale, decode);
     };
-    if (std::thread::hardware_concurrency() >= 4) try {
+    // (two threads at it leave the allocator holding more memory: about 150 MB on Grand Canyon)
+    if (std::thread::hardware_concurrency() >= 4 && SDL_GetSystemRAM() >= 5 * 1024) try {
             return std::async(std::launch::async, make);
         } catch (const std::system_error&) {
         }
