@@ -20,7 +20,7 @@ int surface_index(u8 material, u8 flags) {
     }
 }
 
-RoadGround::RoadGround(const course::Runway& road) : road_(&road) {
+RoadGround::RoadGround(const course::Runway& road) : road_(&road), sift_(road) {
     vf_.reserve(road.vertices.size());
     for (const course::Runway::Vertex& v : road.vertices) vf_.push_back({gt3r::ee::F(v.pos.x), gt3r::ee::F(v.pos.y), gt3r::ee::F(v.pos.z)});
     // The checkpoints rise along the list from the one with the least distance (the list starts mid-lap).
@@ -72,7 +72,9 @@ bool RoadGround::test_cluster(int leaf, const F a[3], const F b[3], GroundHit& o
     const F d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
     F best = kFar, n[3] = {}, wb = kZero, wc = kZero, w0 = kZero;
     int found = -1;
+    const RoadSift::Line line = sift_.line(a, d);
     for (u16 ti : r.clusters[size_t(leaf)].triangles) {
+        if (sift_.misses(line, ti)) continue; // (the side tests below would turn it down)
         const course::Runway::Triangle& t = r.triangles[ti];
         const F* v0 = vf_[t.v[0]].data();
         const F* v1 = vf_[t.v[1]].data();

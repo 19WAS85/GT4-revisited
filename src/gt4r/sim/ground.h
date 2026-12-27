@@ -6,6 +6,7 @@
 
 #include "base/ee_float.h"
 #include "gt4r/formats/course/runway.h"
+#include "gt4r/sim/road_sift.h"
 
 #include <array>
 
@@ -94,6 +95,7 @@ private:
 
     const course::Runway* road_;
     std::vector<std::array<gt3r::ee::F, 3>> vf_; // the vertices as the program reads them
+    RoadSift sift_;
     size_t first_ = 0; // the checkpoint with the least distance
     // The walls on a grid of cells for the wall search.
     struct WallSeg {
