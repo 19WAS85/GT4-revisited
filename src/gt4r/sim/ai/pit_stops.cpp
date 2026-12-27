@@ -49,7 +49,7 @@ PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitH
     online_test_ = program.known() && program.release() == Release::OnlineTest;
     for (const LinePoint& p : field.lines().line(CourseLines::kPitStop)) line_.dist.push_back(F(p.dist)), line_.heading.push_back(F(p.heading));
     // A car's box (0x363B10 by 0x46BDA0): the stop line's point 8 less its place on the grid (none without the line).
-    for (size_t i = 0; i < cars; ++i) cars_[i].box = line_.dist.empty() ? 0 : gt3r::s8(8 - (i < race_.box_places.size() ? race_.box_places[i] : int(i)));
+    for (size_t i = 0; i < cars; ++i) cars_[i].box = line_.dist.empty() ? 0 : gt3r::s8(box_of(i < race_.box_places.size() ? race_.box_places[i] : int(i)));
     // (a pit start's hold, F +0x4BA = 120 from the set-up 0x363B10: counted down by the stop's routine 0x35C0B8 as any hold)
     if (hooks_.start_hold)
         for (size_t i = 0; i < cars; ++i) cars_[i].hold = hooks_.start_hold(i);
@@ -104,6 +104,13 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         race::CarInput& in = inputs[i];
         in.throttle = 0, in.brake = 1, in.steer_angle = 0;
     }
+}
+
+// Ours, past the program's six cars: its line has six boxes (points 8 .. 3), so the others share those behind the player's, as
+// in Gran Turismo 3 Revisited's big fields. Below point 3 there is no box a car could stop in.
+int PitStops::box_of(int place) {
+    constexpr int kFirst = 8, kBoxes = 6;
+    return place < kBoxes ? kFirst - place : kFirst - 1 - (place - kBoxes) % (kBoxes - 1);
 }
 
 bool PitStops::in_stretch(size_t car, float lap) const {
