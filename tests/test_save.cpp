@@ -313,15 +313,19 @@ TEST(save_card_folder) {
     CHECK(t.garage[0].record && t.garage[0].record->odometer() == 123'456 && t.garage_serial == 2 && t.garage_key == s.garage_key);
     // A slot with a changed byte (places 0 and 1 hold records): that car comes as its entry describes it, the other whole.
     {
-        std::fstream garage(card.folder() + "garage", std::ios::in | std::ios::out | std::ios::binary);
-        const std::streamoff at = 0x40 + 0x500 + 0x100;
-        const int held = (garage.seekg(at), garage.get());
-        garage.seekp(at), garage.put(char(held ^ 0xFF)), garage.flush();
+        const auto flip = [&] { // (closed again each time: Windows does not let the game read a file open for writing)
+            std::fstream garage(card.folder() + "garage", std::ios::in | std::ios::out | std::ios::binary);
+            const std::streamoff at = 0x40 + 0x500 + 0x100;
+            const int held = (garage.seekg(at), garage.get());
+            garage.seekp(at), garage.put(char(held ^ 0xFF));
+            return bool(garage.flush());
+        };
+        CHECK(flip());
         menu::GameState damaged;
         CHECK(save::GameSave(dir, made_up_codes()).load(damaged) == save::Result::Ok);
         CHECK(damaged.garage_count() == 2 && damaged.garage[0].record && !damaged.garage[1].record && !(damaged.garage[1].kept_flags & 2));
         CHECK(!card.read_garage_record(1, s.garage_key) && card.read_garage_record(0, s.garage_key));
-        garage.seekp(at), garage.put(char(held));
+        CHECK(flip());
     }
     // Saved again from the loaded game: still one save.
     t.money = 6'000;
