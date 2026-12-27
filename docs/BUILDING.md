@@ -33,6 +33,8 @@ pinned engine for protocol 8, including course downloads and wheel offers.
 For a fresh worktree, the optional `dev` preset builds the Release app, `gt4tool`
 and `gt4r_tests`. Install Ninja and a recent ccache (tested with 4.14.4) on
 your PATH, and initialize the engine submodule.
+If you reached the checkout through a symbolic link such as `/tmp` on macOS,
+run `cd -P .` first. This keeps CMake and ccache on the same physical path.
 
 ```sh
 cmake --preset dev
