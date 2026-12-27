@@ -425,8 +425,8 @@ shuffled by MT seeded with the generator's second draw. Back (0x1CB9B8) in the o
 1))` with `u` the draw's top 24 significant bits over 2^32 (single precision, toward zero: 0x579548),
 the product the EE's `mul.s` (u first; its multiplier gives the chopped product or, now and then, one
 below it, so a product just above a whole number can give one less: about one garage slot in 200
-has such a draw), and bits `i` and `j` swap (bit k is byte k / 8, mask `1 << (k % 8)`). Back: the same `j` list,
-swapped from `i = 1` up.
+has such a draw; a draw of 0 gives 0 on either multiplier), and bits `i` and `j` swap (bit k is byte
+k / 8, mask `1 << (k % 8)`). Back: the same `j` list, swapped from `i = 1` up.
 
 **A slot** (0x1CEAA8, read 0x1CEEC0): slot i at `0x40 + i x 0x500`: u32 T (a clock word), u32
 CRC-32 of the record's 0x4C0 bytes (0x4B8 and 8 zeros), then the record; the 0x4F8 bytes from
