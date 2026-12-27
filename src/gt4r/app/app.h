@@ -450,7 +450,7 @@ private:
     bool thermal_on_ = false;
     bool race_logging_ = false;
     gt3r::render::RaceDiagnostics race_diagnostics_;
-    float thermal_top_hz_ = 0;    // the fastest refresh Android has chosen for this display without a request
+    float thermal_top_hz_ = 0;    // the player's preferred refresh, independent of thermal control
     float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
     void* thermal_surface_ = nullptr; // the window surface it was asked for on
     std::atomic<bool> thermal_resumed_{false}; // reapply the preference on the game thread, even if the surface address was reused

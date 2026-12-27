@@ -983,7 +983,8 @@ SDL_AppResult App::iterate() {
 #endif
     const bool landscape = held || (!screens_.empty() && screens_.back()->landscape_ui());
     layout_ui(game, game && screens_.back()->view_fills_narrow(), landscape);
-    Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_, ui_->menu_device())); // "{Cross}" in the hints
+    // A controller can be active while the on-screen buttons are still visible.
+    Ui::set_prompts(gt3r::button_prompts(*input_, ui_->touch() && touch_.controls().visible(), touch_ui_, ui_->menu_device()));
     const Uint64 render_start = SDL_GetTicksNS();
     std::optional<gt3r::ProfileScope> render_scope;
     render_scope.emplace("Render", "Render");
@@ -1169,11 +1170,11 @@ SDL_AppResult App::event(const SDL_Event& e) {
         }
     }
     // GT3Activity reports changes of refresh even when the surface stays the same. A resumed surface needs its own vote.
-    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) thermal_resumed_ = true;
-    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
-        thermal_top_hz_ = 0;
-        if (thermal_on_) thermal_start();
+    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND && race_logging_) {
+        thermal_resumed_ = true;
+        apply_frame_limit();
     }
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED && race_logging_) thermal_start();
     if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)
         display_insets_.reset(), insets_retry_ = 0; // (asked again: a turn, a folding phone)

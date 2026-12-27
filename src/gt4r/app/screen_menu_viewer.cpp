@@ -1070,9 +1070,8 @@ private:
     // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
     // the page, else over the page at its upper left (menu::app_button_over_page); moved clear of the on-screen controls, down
     // over the page (L1 is in that corner), else up.
-    // `whole`: outside the game area, drawn across the whole window; `moved`: moved clear of the on-screen controls;
-    // `over`: over the page, no bar having room for it.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& moved, bool& over) const {
+    // `whole`: outside the game area, drawn across the whole window; `over`: over the page, no bar having room for it.
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool prompt, bool& whole, bool& over) const {
         const float kMinBar = ui.touch() ? 84 : 60, kH = Ui::kHeight;
         float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
         float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
@@ -1097,7 +1096,6 @@ private:
             const menu::OverPage at = menu::app_button_over_page(page_id().first);
             b = {std::max(left, x) + std::round(at.x * kH / 480), std::round(at.y * kH / 480), ui.touch() ? 92.0f : 74.0f, bh}, over = true;
         }
-        const float y = b.y;
         if (over) {
             const std::vector<SDL_FRect> controls = app.touch_control_bounds();
             for (bool again = true; again;) { // (each move goes down, so once below a control it stays below it)
@@ -1106,9 +1104,10 @@ private:
                     if (b.x < c.x + c.w && c.x < b.right() && b.y < c.y + c.h && c.y < b.bottom()) b.y = c.y + c.h + 4, again = true;
             }
         } else {
-            b.y = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h}).y;
+            // Keep the mapped button below the shortcut clear of a visible D-pad too.
+            const float extra = prompt && b.right() <= x ? 16.0f : 0.0f;
+            b.y = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h + extra}).y;
         }
-        moved = std::fabs(b.y - y) > 0.5f;
         whole = b.x < 0 || b.y < 0 || b.right() > ui.width() || b.bottom() > kH;
         return b;
     }
@@ -1138,12 +1137,10 @@ private:
         // (On the map of a game with a quick menu of its own the button stays, without Select beside it.)
         const bool selects = select_is_ours();
         if (!selects && !quick_menu()) return void(button_shown_ = false);
-        bool whole = false, moved = false, over = false;
-        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, moved, over);
-        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it; on a touch
-        // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
-        // the page, in the button itself, clear of what the page shows there.
-        const bool prompt = selects && !moved && !ui.touch();
+        bool whole = false, over = false;
+        const bool prompt = selects && !ui.touch();
+        gt3r::UiRect to = menu_button_rect(*app_, ui, x, prompt, whole, over);
+        // Show Select under the button in a side bar, beside it below the picture, or inside it over the page.
         const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
         to.w += inside;
         const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
@@ -1151,7 +1148,7 @@ private:
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         fade_menu_button(hover);
-        const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
+        const bool under = b.right() <= x && b.bottom() + 16 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {
             const gt3r::UiRect d{b.x + dx, b.y + dy, b.w, b.h};
             if (ui.touch()) return gt3r::menu_button(ui, d, "GT4R menu", hover);
@@ -1159,7 +1156,7 @@ private:
             if (!game) ui.button(d, inside > 0 ? "GT4R menu {Select}" : "GT4R menu", hover, false);
             if (!prompt || (over && !game)) return;
             if (over) ui.text(d.right() - inside, d.y + 8, "{Select}", Color{24, 20, 10});
-            else if (under) ui.text_center_in(d.x, d.w, d.bottom() + 3, "{Select}", colors::kText);
+            else if (under) ui.label({d.x, d.bottom(), d.w, 16}, "{Select}", 14, colors::kText, 0.5f);
             else ui.text(d.right() + 5, d.y + 8, "{Select}", colors::kText);
         };
         if (whole) app_->touch_overlay().draw_whole_window(ui, draw);

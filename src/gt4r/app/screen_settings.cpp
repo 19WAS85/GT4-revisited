@@ -23,6 +23,7 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "app/frame_rate_choices.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -95,6 +96,8 @@ private:
 };
 
 class SettingsScreen : public Screen {
+    gt3r::FrameRateMenu frame_rates_;
+
 public:
     enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kTouch, kPages };
     static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
@@ -341,8 +344,9 @@ private:
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
-        rows_.choice("Frame rate target", {"30 fps", "60 fps", "Unlimited"}, size_t(v.frame_rate_target),
-                     [set](size_t i) { set([&](auto& n) { n.frame_rate_target = gt3r::render::FrameRateTarget(i); }); });
+        auto rates = frame_rates_.choices(app.window(), v.frame_rate_target);
+        rows_.choice("Frame rate target", std::move(rates.labels), rates.selected,
+                     [set, targets = std::move(rates.targets)](size_t i) { set([&](auto& n) { n.frame_rate_target = targets.at(i); }); });
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
         // ([video] thermal: the frame rate stepped down as the device warms and back up as it cools; app/app_thermal.cpp)
         rows_.choice("Thermal control", {"Automatic", "Off"}, !v.thermal, [set](size_t i) { set([&](auto& n) { n.thermal = i == 0; }); });

@@ -196,7 +196,7 @@ void App::apply_frame_limit() {
     if (unpaced_ || run_.windowless || device_testing()) return;
     const double hz = refresh_rate();
     const bool fixed = benchmark_ || recorder_ || !shot_path_.empty() || !sweep_.empty();
-    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, thermal_on_ ? thermal_apply(float(hz)) : 0);
+    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
     detail_.set_refresh(float(hz), float(rates.draw));
     if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rates.draw));
     if (rates == rates_) return;
