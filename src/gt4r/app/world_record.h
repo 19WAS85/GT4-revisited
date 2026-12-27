@@ -26,6 +26,8 @@ struct WorldRecord {
     // The layout's version: a record of another is refused (its race would not run the same).
     static constexpr u32 kVersion = 1;
     Bytes encode() const;
+    // The same format with the log supplied by the live writer. Only borrowed for this call.
+    Bytes encode_with_log(ByteSpan bytes) const;
     // Throws FormatError.
     static WorldRecord decode(ByteSpan b);
 };

@@ -160,7 +160,9 @@ constexpr char kMagic[] = "GT4RWREC";
 
 } // namespace
 
-Bytes WorldRecord::encode() const {
+Bytes WorldRecord::encode() const { return encode_with_log(log); }
+
+Bytes WorldRecord::encode_with_log(ByteSpan bytes) const {
     ByteWriter w;
     put_setup(w, setup);
     w.u32v(u32(overrides.size()));
@@ -179,7 +181,10 @@ Bytes WorldRecord::encode() const {
     w.u32v(steps);
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
-    w.u32v(u32(log.size())), w.bytes(log);
+    w.u32v(u32(bytes.size()));
+    // Include the optional rate byte in the allocation so it cannot force a copy of the entire log.
+    w.b.reserve(w.b.size() + bytes.size() + (setup.rate.hz != 60));
+    w.bytes(bytes);
     if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
@@ -188,7 +193,7 @@ Bytes WorldRecord::encode() const {
     const Bytes packed = gt3r::deflate_zlib(w.b);
     out.u32v(u32(packed.size()));
     out.bytes(packed);
-    return out.b;
+    return std::move(out.b);
 }
 
 WorldRecord WorldRecord::decode(ByteSpan b) {
