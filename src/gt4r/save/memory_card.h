@@ -78,6 +78,10 @@ private:
     // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only
     // into the game of that key.
     std::string mod_records_file() const;
+    // The mods' courses' records (GameState::course_record past the save's 128 units), in the same way: "<folder>.modcourses".
+    std::string mod_courses_file() const;
+    void write_mod_courses(const menu::GameState& s) const;
+    void read_mod_courses(menu::GameState& s) const;
     void write_mod_records(const menu::GameState& s) const;
     void read_mod_records(menu::GameState& s) const;
     std::string icon_path() const; // the disc's icon for the save

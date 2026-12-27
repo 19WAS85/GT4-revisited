@@ -113,6 +113,7 @@ u32 print_of(GameNatives& n) {
     s.major_menu_project = project, s.major_menu_page = page, s.major_menu_widget = widget, s.saved_menu_depth = depth, s.saved_menu_stack = stack;
     for (const GarageEntry& e : s.garage)
         if (e.record) all.insert(all.end(), e.record->bytes.begin(), e.record->bytes.end());
+    for (const auto& [key, word] : s.mod_race_units) all.insert(all.end(), key.begin(), key.end()), all.push_back(u8(word)), all.push_back(u8(word >> 8)); // (kept beside the save)
     const s64 money = s.money;
     const u8* m = reinterpret_cast<const u8*>(&money);
     all.insert(all.end(), m, m + sizeof money);

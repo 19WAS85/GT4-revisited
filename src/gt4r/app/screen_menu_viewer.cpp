@@ -431,6 +431,10 @@ private:
                 runtime->push_event(menu::object_value(e));
             };
             MenuMovies* movies = movies_.get();
+            movies_->other_still = [&app](const std::string& name) -> const gt3r::Tex1::Image* {
+                const size_t slash = name.find_last_of('/');
+                return app.db() ? app.db()->mod_course_screen(slash == std::string::npos ? name : name.substr(slash + 1)) : nullptr;
+            };
             movies_->expand_alpha = [runtime] { return runtime->movie_expand_alpha; };
             cars_ = std::make_unique<MenuCars>(app);
             cars_->movies = movies_.get(), cars_->on_event = movies_->on_event;

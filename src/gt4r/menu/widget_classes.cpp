@@ -8,6 +8,7 @@
 #include "formats/tex1.h"
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/faces_model.h"
+#include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/logger.h"
 #include "gt4r/menu/photo_natives.h"
 #include "gt4r/menu/runtime_internal.h"
@@ -1464,6 +1465,9 @@ std::optional<std::pair<float, float>> picture_size(Runtime* r, LiveWidget& w) {
     }
     if (const gt3r::Tex1::Image* image = project && !path.empty() ? project->image(page->name, path) : nullptr)
         return std::pair{float(image->layout_width()), float(image->layout_height())};
+    if (const std::shared_ptr<GameNatives> n = path.find("crs_") != std::string::npos || path.find("course/img_") != std::string::npos ? natives_of(*r) : nullptr)
+        if (Database& d = n->db(); d.db) // (a mod course's)
+            if (const gt3r::Tex1::Image* image = d.db->mod_course_image(path)) return std::pair{float(image->width), float(image->height)};
     if (!path.empty()) return mod_picture_size(*r, path); // (a mod maker's button: its own picture)
     return std::nullopt;
 }

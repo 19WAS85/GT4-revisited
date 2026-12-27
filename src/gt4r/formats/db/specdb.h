@@ -5,6 +5,7 @@
 // docs/formats/database.md.
 
 #include "gt4r/base/types.h"
+#include "gt4r/formats/db/mod_course_menu.h"
 #include "formats/course/course_weather.h"
 
 #include <functional>
@@ -156,9 +157,17 @@ public:
     struct ModCourse {
         std::string label, name, mod, file, error;
         u32 id = 0; // its COURSE row; 0: left out
+        bool no_lap = false; // from one place to another (COURSE +0x12)
+        ModCourseMenu menu;  // its [menu]
         gt3r::course::CourseWeather weather;
     };
     const std::vector<ModCourse>& mod_courses();
+    // A loaded mod course by its label (null: none).
+    const ModCourse* mod_course(const std::string& label);
+    // A mod course's picture by the path the menus ask for (course_picture_of) or its photo for the whole screen; kept once
+    // made. Null for the disc's courses and for a course without that picture.
+    const gt3r::Tex1::Image* mod_course_image(const std::string& path);
+    const gt3r::Tex1::Image* mod_course_screen(const std::string& label);
     // A course's weather: a loaded mod course's [weather], none for the disc's courses.
     gt3r::course::CourseWeather course_weather(const std::string& label);
 
@@ -221,6 +230,8 @@ private:
     std::unique_ptr<ModMakers> makers_of_mods_;
     std::unique_ptr<ModWheels> wheels_;
     std::vector<ModCourse> mod_courses_;
+    std::map<std::pair<int, std::string>, std::unique_ptr<gt3r::Tex1::Image>> mod_course_images_;
+    const gt3r::Tex1::Image* mod_course_image(const CoursePicture& what);
     bool courses_ready_ = false; // mod_courses_ worked out: each COURSE table and label list read gets them
     std::vector<std::pair<u32, Bytes>> mod_course_rows_;
     void read_mod_courses(std::string_view list);

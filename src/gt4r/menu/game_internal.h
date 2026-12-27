@@ -311,6 +311,9 @@ struct GameNatives {
     // order from `disc_presents` on, each given mark kept in GameState::mod_race_units under its key, not in the save's bits.
     std::vector<std::string> mod_presents;
     size_t disc_presents = 0;
+    // The same on PresentTimeData's: the mods' courses a week opens (mod_course_lists.cpp).
+    std::vector<std::string> mod_time_presents;
+    size_t disc_time_presents = 0;
 };
 
 // The screen's figures for the option's monitor_size and wide_mode (0x436D60).
@@ -332,6 +335,17 @@ void add_mod_makers_to_menus(GameNatives& n);
 // The mods' events (formats/db/mod_events.h) onto Gran Turismo mode's league lists (EventData) once the script that made them
 // has run, their titles into the runtime's text "EventName" (mod_event_lists.cpp).
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
+// The length of a course's road (its whole crs file read), metres; 0 without one.
+float road_length(Runtime& rt, const std::string& label);
+// The mods' courses onto Arcade's and Gran Turismo mode's course lists (mod_course_lists.cpp).
+void add_mod_courses_to_lists(GameNatives& n);
+// A mod's course's texts on the menus' pages: its name, the one for narrow places and its description.
+void add_mod_course_texts(Runtime& rt, const db::SpecDb::ModCourse& c, const std::string& name, const std::string& short_name);
+// A loaded mod course (null: none), whether it is open (its week, or its forward course's, has come), and the key of
+// GameState::mod_race_units that keeps it opened.
+const db::SpecDb::ModCourse* mod_course(Database& d, const std::string& label);
+bool mod_course_open(Database& d, const GameState& s, const std::string& label);
+std::string mod_course_mark(const std::string& label);
 // The mods' wheels for sale (formats/db/mod_wheels.h) onto the wheel shop's lists (GTmodeProject's WheelData) once a script
 // file run made them, and their names into the runtime's text "WheelName" (mod_wheel_lists.cpp).
 void add_mod_wheels_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
