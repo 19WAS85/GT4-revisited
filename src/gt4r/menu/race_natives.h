@@ -27,6 +27,9 @@ struct QuickRow {
     bool unfinished = false;  // a race the player left: "-" in the car's place (0x110898)
 };
 
+// The rows of the game's own pages for a race's cars: the quick projects' grid, the results movie (Arcade's field).
+constexpr s32 kGridRows = 6;
+
 struct QuickWork {
     static constexpr s32 kNoTime = 0x157529FF;
     // The commands' names, by the number the program keeps (COMMAND_NOTHING is 0).
@@ -34,6 +37,7 @@ struct QuickWork {
 
     std::string command = "COMMAND_NOTHING"; // selectedCommand: the last one the scripts chose
     std::vector<QuickRow> rows;
+    s32 page_rows = kGridRows; // the running page's grid rows (ours: more than the layout's six for a bigger field, menu/grid_rows.h)
     std::string race_label, course_label;
     // The integer attributes by their names in the scripts (canReplay, cursorPosition, IsBSpec,
     // QuickTunePowerLevel, ...), with the program's defaults.

@@ -687,6 +687,17 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
         } clip_scope(m.r, d, [](float x, float y) { return to_ui(x, y); });
         if (d.group && !d.group->triangles.empty() && d.group->fill < movie.fills.size()) {
             const race::StrobeMovie::Fill& fill = movie.fills[d.group->fill];
+            if (movie_number_ && !d.owner.empty() && fill.kind == 4)
+                if (const MovieNumber n = movie_number_(d.owner); n.number > 0) {
+                    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                    for (const race::StrobeMovie::Point& p : d.group->triangles) {
+                        const float x = d.m[0] * p.x + d.m[2] * p.y + d.m[4], y = d.m[1] * p.x + d.m[3] * p.y + d.m[5];
+                        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                    }
+                    m.draw_text(m.font("FC_26", n.number > 9 ? 66 : 82), (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, kCentered | kMiddleOfLine, n.lit ? 0x801FA8D7u : kTextGray, // (the gold of the movie's own)
+                                std::clamp(d.mul[3], 0.0f, 1.0f), std::to_string(n.number));
+                    continue;
+                }
             const std::array<float, 16>* mat = fill.value < movie.matrices.size() ? &movie.matrices[fill.value] : nullptr;
             SDL_Texture* tex = fill.kind == 4 ? texture(fill.index) : nullptr;
             const race::StrobeMovie::Gradient* grad = fill.kind == 1 && fill.index < movie.gradients.size() ? &movie.gradients[fill.index] : nullptr;

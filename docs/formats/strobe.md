@@ -404,6 +404,11 @@ step x the header's 12 frames a second, a movie frame each time it reaches 1), n
 slide and fade in about 60 pictures a second instead of 12. The frames, their scripts and their
 timing stay the program's.
 
+A race of more than six cars (ours) shows its places six at a time in turn: the movie goes back to frame 1, its rows asked for
+the next six, and the places past the sixth are written as numbers over `RANK`, whose pictures are 1 to 6 (`MovieNumber`). The
+first turn stays 9 s, the others 3.5 s (5.5 s with two turns); left and right turn at once, and the button ends the turns and
+leaves as before.
+
 
 ## The license test's results (`menu/<language>/result_license.strb`)
 
