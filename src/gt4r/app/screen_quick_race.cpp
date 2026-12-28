@@ -5,7 +5,7 @@
 // Pages: the event lists, an event list's events, then the setup (car, color, gearbox; Arcade: difficulty and laps; a license test:
 // the test or a free run) and Start. The race runs on menus of its own (a new game's, booted for it, holding every license, so
 // that an event asking for one offers A-spec; the player's options read from the data folder and never written back; the first view the last race's, [cameras] last_view): the event's own race sequence as Gran Turismo mode starts it (the event page's
-// 0x... entry: race_code, no course, no opponents chosen; `solo_event`, `license`, `mission`), Arcade's single race as Arcade's
+// entry: the race's label and its course, no opponents chosen; `solo_event`, `license`, `mission`), Arcade's single race as Arcade's
 // GameRoot.doGame sets it up (its set_enemy_cars run in Arcade's own script, then every entry through MCarData.ShiftCarCode),
 // with the pages the race sequence shows before and after the race. The race's results go into that new game only. Leaving the
 // race comes back here. Replays saved from it go to the data folder's replays as any race's.
@@ -1051,7 +1051,7 @@ private:
             std::string sequence;
             switch (e.kind) {
             case Kind::Event:
-                // The event page's entry: the race's label, no course, no opponents of the scripts'; one car when the
+                // The event page's entry: the race's label and its course, no opponents of the scripts'; one car when the
                 // player races alone.
                 sequence = "solo_event", q.race = e.race, q.course = e.course, q.max_entry = alone_ ? 1 : e.grid > 0 ? e.grid : 6;
                 break;

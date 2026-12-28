@@ -28,7 +28,7 @@ struct Default {
 // the ones the option pages' scripts list ("NONE", "STEREO", "MPH", ...), saved by their numbers
 // in the program's tables of names (save/game_data.cpp); a new game's are the constructors'.
 const Default kDefaults[] = {
-    {"game_zone", std::string("US")}, {"language", std::string("US")}, {"wide_mode", 0}, {"race_display_mode", std::string("normal")},
+    {"language", std::string("US")}, {"wide_mode", 0}, {"race_display_mode", std::string("normal")},
     {"screen_adjust_h", 0}, {"screen_adjust_v", 0}, {"monitor_size", std::string("normal")}, {"race_color_correction", std::string("3 0 0 0")}, {"replay_color_correction", std::string("0 0 0 0")},
     {"physical_monitor_size", 0}, {"sharpness_mode", std::string("MILD")},
     {"menu_bgm", 1}, {"menu_bgm_volume", 115}, {"menu_bgm_volume_raw", 115}, {"menu_se", 1}, {"menu_se_volume", 115}, {"menu_se_volume_raw", 115},
@@ -53,8 +53,7 @@ const Default kDefaults[] = {
     {"netconf", std::string()}, {"LAN_machine_name", std::string("Player1")}, {"LAN_style", std::string("play")}, {"LAN_target_name", std::string("Player1")}, {"LAN_live_target", std::string("Player1")},
     {"LAN_monitor_num", 0}, {"LAN_monitor_position_x", 1}, {"LAN_monitor_position_y", 1}, {"LAN_delay_buffer_size", 2}, {"LAN_host", 0},
     {"LAN_heavy", 0}, {"LAN_player_num", 1}, {"LAN_auto_connect", 0}, {"LAN_auto_machine_num", 1}, {"LAN_auto_machine_idx", 0},
-    {"event_name", std::string()}, {"arcade_time_limit", 0}, {"default_language", std::string("US")}, {"unit_velocity", std::string("KMPH")}, {"unit_power", std::string("PS")},
-    {"unit_torque", std::string("KGFM")},
+    {"event_name", std::string()}, {"arcade_time_limit", 0}, {"default_language", std::string("US")},
 };
 
 } // namespace

@@ -784,7 +784,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                     lay = menu::layout_menu_text_in(cut + "...", st, bx, by, bw, bh, align);
                     if (lay.width <= bw) break;
                 }
-                words = cut + "...";
             }
             SDL_Texture*& atlas = m.atlases[{f.font, f.variant}];
             if (!atlas) atlas = m.make_texture(menu::shown_atlas(*f.font, f.variant));
@@ -869,7 +868,6 @@ void RaceHud::Impl::draw_targets(const HudState& s) {
 
 void RaceHud::draw_license_targets(Ui&, const HudState& s) {
     if (!ready()) return;
-    impl_->cur = &impl_->layout;
     impl_->draw_targets(s);
 }
 
@@ -1219,9 +1217,6 @@ void RaceHud::Impl::draw_hybrid_panel(const HudState& s) {
 // The panels' smaller parts at the places the panels give them (docs/formats/race_display.md
 // "Driver's views", "Chase views"): the warning signs, the shift lamp, the sideways G meter, and in
 // the driver's views the odometer, in the chase views the pedals, the tire wear and the fuel.
-// ❓ How each part's value moves its picture is judged (their drawing routines are not read) but for the G meter's
-// and the shift lamp's (below): a sign unlit at a third (the aids' work is not given by the simulation), the bars
-// filled by their share.
 // The tire diagram (RaceTireWearDisplay 0x3A5FD8): the car's picture and over it each wheel as a 6 x 11 box at its
 // place in the 40 x 68 picture (table 0x6A1520: (4, 8), (30, 8), (4, 50), (30, 50)), in the color of its wear level.
 void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place) {

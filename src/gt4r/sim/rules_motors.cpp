@@ -36,7 +36,6 @@ F engine_share(const ex::Car& c, const MotorTables& t) {
     return p / (p + t.rear + t.rear);
 }
 
-// A front motor's torque limits by its wheel's speed (356418's loops).
 } // namespace
 
 MotorTables motor_tables(const u8* b) {

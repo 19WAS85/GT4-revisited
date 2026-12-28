@@ -738,7 +738,6 @@ static void check_live_capture(Disc& disc) {
 }
 
 TEST(suspend_live_capture_install) {
-    // An Online driver's plan differs from the retail plan even in an otherwise identical field.
     bool ran = false;
     for (const auto& disc : test::discs()) {
         if (disc->info().game != Game::GT4 || !sim::Program::load(*disc).known()) continue;

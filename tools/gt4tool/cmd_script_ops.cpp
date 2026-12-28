@@ -85,7 +85,7 @@ int sweep(Disc& disc, size_t max_cars) {
     std::sort(by_count.rbegin(), by_count.rend());
     std::printf("%zu places with mixed kinds\n", by_count.size());
     for (const auto& [n, where] : by_count) std::printf("  %8zu  %s\n", n, where.c_str());
-    return errors.empty() ? 0 : 1;
+    return errors.empty() && cdb.error().empty() ? 0 : 1;
 }
 
 } // namespace
