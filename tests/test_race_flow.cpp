@@ -2,6 +2,7 @@
 // motions on the courses of GT4R_DISC.
 
 #include "test_framework.h"
+#include "event_paint_fixture.h"
 #include "gt4r/app/world_record.h"
 
 #include "gt4r/formats/course/course_file.h"
@@ -114,6 +115,43 @@ TEST(race_offline_world_record) {
     r.setup.lan_wear = -1;
     r.setup.behavior.reset();
     CHECK(r.encode() == original);
+}
+
+TEST(race_offline_world_record_liveries) {
+    EventPaintFixture paints;
+    WorldRecord r;
+    r.setup.entries.resize(2);
+    auto& car = r.setup.entries[1];
+    car.label = "civic_sir2_92";
+    car.paint = 4;
+    r.overrides.resize(2);
+    r.overrides[1] = car;
+    r.overrides[1]->paint = 3;
+    std::string error;
+    const auto rules = gt3r::rules::read(gt3r::IniDocument::parse("[car2]\nballast_kg=25\n"), "", error);
+    CHECK(rules);
+    for (int hz : {50, 60}) {
+        r.setup.rate.hz = hz;
+        for (bool custom : {false, true}) {
+            r.setup.behavior = custom ? rules : nullptr;
+            paints.install(3, {"blue", "red"});
+            const auto bytes = r.encode();
+            CHECK(bytes[8] == (custom ? WorldRecord::kEventVersion : WorldRecord::kVersion));
+            CHECK(WorldRecord::decode(bytes).encode() == bytes);
+            auto check = [&](int initial, int replacement) {
+                const auto w = WorldRecord::decode(bytes);
+                CHECK(w.setup.rate.hz == hz);
+                CHECK(bool(w.setup.behavior) == custom);
+                if (custom) CHECK(w.setup.behavior && w.setup.behavior->cars[1].ballast_kg == 25);
+                CHECK(w.setup.entries.size() == 2 && int(w.setup.entries[1].paint) == initial);
+                CHECK(w.overrides.size() == 2 && w.overrides[1] && int(w.overrides[1]->paint) == replacement);
+            };
+            paints.install(3, {"red", "blue"});
+            check(3, 4);
+            paints.install(3, {"green"});
+            check(1, 0);
+        }
+    }
 }
 
 TEST(race_grid_places) {

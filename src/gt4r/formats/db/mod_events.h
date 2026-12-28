@@ -15,7 +15,7 @@
 // label that opponent of the disc, `tune:<name>` the car with the parts the [tune:<name>] section names (a DEFAULT_PARTS set
 // of its own); without any, the base race's pool. The menus list the series on a league page (menu/mod_event_lists.cpp).
 
-#include "game/data/mod_event_def.h"
+#include "gt4r/formats/db/event_paints.h"
 #include "gt4r/formats/db/specdb.h"
 
 #include <map>
@@ -57,6 +57,7 @@ struct ModEventStatus {
 
 struct ModEventSeries {
     std::string series, mod, title, description;
+    std::string original; // disc series stem for a campaign variant's artwork and translations
     std::map<std::string, std::string> titles, descriptions; // localized by uppercase lang code
     std::string level;               // optional difficulty level: "easy", "normal", "hard", or ""
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
@@ -90,6 +91,8 @@ public:
     void extend(const std::string& table, Table& t) const;
     void extend(const std::string& table, Labels& l) const;
     std::optional<Bytes> race_file(u32 race_row) const;
+    bool adds_opponent(const std::string& label) const;
+    int opponent_paint(u32 row, u32 place, const std::string& car, int fallback) const;
     std::optional<ModPicture> picture(std::string_view path) const;
     // A race code's (a race's or its championship's) series and rules; none for a code not of a mod event.
     const ModEventSeries* series_of(const std::string& code) const;
@@ -102,6 +105,7 @@ private:
     std::vector<std::pair<u32, Bytes>> allow_rows_, enemy_rows_, parts_rows_;
     std::vector<std::pair<std::string, u32>> labels_, enemy_labels_, parts_labels_;
     std::map<u32, Bytes> pools_;
+    std::map<std::pair<u32, u32>, EventPaint> liveries_;
     std::map<std::string, ModRaceRules> rules_;
 };
 
@@ -132,10 +136,10 @@ constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, a
 
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
-Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optional<Bytes>& picture,
                     const std::optional<Bytes>& icon);
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
+std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
 
 } // namespace gt4r::db

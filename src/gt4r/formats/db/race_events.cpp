@@ -1,8 +1,7 @@
 #include "gt4r/formats/db/race_events.h"
 
-#include "gt4r/formats/db/mod_events.h"
-
 #include "gt4r/formats/db/race_labels.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/specdb_prologue.h"
 
 #include <cstdio>
@@ -93,12 +92,6 @@ std::optional<Opponent> RaceEvents::opponent(u32 enemy_id) const {
     return o;
 }
 
-bool RaceEvents::listed_grid(const RaceEvent& e) const {
-    if (!(e.id & 0x40000000u)) return false;
-    const auto* rules = db_->mod_events().rules(e.label);
-    return rules && rules->grid;
-}
-
 std::vector<Opponent> RaceEvents::pool(const RaceEvent& e) const {
     std::vector<Opponent> out;
     // The pool's file is named by the event as a part: its table (35) in the high word, its row in the low one.
@@ -115,9 +108,16 @@ std::vector<Opponent> RaceEvents::pool(const RaceEvent& e) const {
         std::optional<Opponent> o = opponent(row);
         if (!o) continue;
         o->paint = second == 0xFFFFFFFFu ? -1 : int(second) - 1;
+        if (e.id & 0x40000000u) o->paint = db_->mod_events().opponent_paint(e.id, i, o->car, o->paint);
         out.push_back(*o);
     }
     return out;
+}
+
+bool RaceEvents::listed_grid(const RaceEvent& e) const {
+    if (!(e.id & 0x40000000u)) return false;
+    const auto* rules = db_->mod_events().rules(e.label);
+    return rules && rules->grid;
 }
 
 int RaceEvents::course_cars(const std::string& course) const {

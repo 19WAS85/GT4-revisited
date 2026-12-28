@@ -1311,7 +1311,7 @@ private:
     std::optional<u32> paint_of(const std::string& label, int paint) {
         if (!catalog_ || !catalog_->find(label)) return std::nullopt;
         const std::vector<CarCatalog::Paint>& p = catalog_->paints(label);
-        if (paint >= 0 && size_t(paint) < p.size()) return rgb_of(p[size_t(paint)]);
+        if (const int place = catalog_->place(label, paint); place >= 0) return rgb_of(p[size_t(place)]);
         // (a colour another player's car wears, added for the session)
         if (const gt3r::race::CustomPaint* c = gt3r::race::custom_paints()->at(gt3r::to_lower(label), paint)) return c->rgb & 0xFFFFFFu;
         return std::nullopt;

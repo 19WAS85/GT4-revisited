@@ -4,6 +4,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
+#include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -309,6 +310,12 @@ private:
         default:
             // Both the list and a mod's details show counts, including for disabled mods after a rescan.
             if (app.vfs()) app.vfs()->list_textures();
+            // Campaigns live outside the shared engine's list of add-ons.
+            // Scan manifests once per change, including disabled packs.
+            if (app.vfs() && app.disc() && campaigns_seen_ != app.mods_generation()) {
+                campaigns_ = campaign::discover(app.vfs()->mods(), app.disc()->info());
+                campaigns_seen_ = app.mods_generation();
+            }
             return mod_.empty() ? mods(app) : mod(app);
         }
     }
@@ -1171,13 +1178,23 @@ private:
 
     // --- Mods ---
 
-    static std::string contents(const gt3r::ModInfo& m) {
+    size_t campaign_count(const std::string& mod) const {
+        return size_t(std::count_if(campaigns_.begin(), campaigns_.end(), [&](const auto& c) { return c.mod == mod; }));
+    }
+
+    bool standalone_overlay(const gt3r::ModInfo& m) const {
+        // GT Mode discovers campaigns separately from the shared mod catalog.
+        return gt3r::overlay::standalone(m) && campaign_count(m.id) == 0;
+    }
+
+    std::string contents(const gt3r::ModInfo& m) const {
         std::string out = m.overlay ? gt3r::overlay::menu_labels(*m.overlay).section : "";
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "manufacturer", "manufacturers"));
         if (!m.cars.empty()) add(count_text(m.cars.size(), "car", "cars"));
         if (!m.courses.empty()) add(count_text(m.courses.size(), "course", "courses"));
+        if (const auto n = campaign_count(m.id)) add(count_text(n, "campaign", "campaigns"));
         if (!m.events.empty()) add(count_text(m.events.size(), "event", "events"));
         if (!m.liveries.empty()) add(count_text(m.liveries.size(), "livery", "liveries"));
         if (!m.wheels.empty()) add(count_text(m.wheels.size(), "wheel", "wheels"));
@@ -1231,7 +1248,7 @@ private:
                         rows_.selected = rows_.scroll.first = 0;
                     };
                     const auto* ext = app.overlays.find(m.id);
-                    const bool single = ext && gt3r::overlay::standalone(m);
+                    const bool single = ext && standalone_overlay(m);
                     PageRow& r = single
                         ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
                         : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
@@ -1302,7 +1319,7 @@ private:
         page_title_ = m->name;
         rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
         const std::string id = m->id;
-        const bool single = gt3r::overlay::standalone(*m);
+        const bool single = standalone_overlay(*m);
         if (m->for_disc) {
             if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
         } else {
@@ -1322,6 +1339,18 @@ private:
         rows_.info("Contents", contents(*m));
         if (!m->author.empty()) rows_.info("Author", m->author);
         for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
+        if (campaign_count(id)) {
+            rows_.heading("GT Mode campaigns");
+            for (const auto& c : campaigns_) {
+                if (c.mod != id) continue;
+                rows_.info(c.name, c.problem.empty() ? c.id : c.problem).bad = !c.problem.empty();
+                if (!c.discs.empty()) rows_.info("Disc", campaign::join(c.discs, " or "));
+                if (!c.parents.empty()) rows_.info("Parent campaigns", campaign::join(c.parents));
+                if (!c.mods.empty()) rows_.info("Required mods", campaign::join(c.mods));
+                if (!c.liveries.empty()) rows_.info("Required liveries", campaign::join(c.liveries));
+            }
+            rows_.info("Start a campaign", "Saved games > New game");
+        }
         mod_shader_errors(app, *m);
         mod_makers(app, *m);
         mod_cars(app, *m);
@@ -1437,7 +1466,9 @@ private:
         App* a = &app;
         const gt3r::ModInfo* m = find(app, id);
         if (!m) return;
-        question_.ask("Remove " + m->name + "?", {"This will delete the mod folder and all its contents.", Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
+        const auto message = campaign_count(id) ? "All mod files and drafts will be deleted. Saves stay." :
+                                                  "This will delete the mod folder and all its contents.";
+        question_.ask("Remove " + m->name + "?", {message, Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
             std::string error;
             a->course_ahead().forget(); // (it may be reading the mod's files)
             if (gt3r::remove_mod_folder(a->mods_dir(), id, &error)) say("Removed.");
@@ -1552,6 +1583,8 @@ private:
     std::unique_ptr<InstallJob> job_;
     TextureDump dump_;
     std::string install_, message_, mod_;
+    std::optional<u32> campaigns_seen_;
+    std::vector<campaign::Manifest> campaigns_;
     // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
     int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
     FileWindow camera_file_;

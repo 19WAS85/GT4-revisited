@@ -86,18 +86,16 @@ std::vector<GridEntry> draw_pool(const std::vector<db::Opponent>& pool, int plac
     return out;
 }
 
-// Select before assigning equipment or driver slots. Reordering an already
-// random draw loses entries, and sorting by model mixes two tunes of one car.
+// In a listed lineup, choose the entries themselves in order. Sorting a random
+// draw by model loses both the selected variants and repeated models' liveries.
 static std::vector<GridEntry> event_grid(const db::RaceEvents& events, const db::RaceEvent& event, int count,
                                          RaceRandom& random, const std::string& skip = {}) {
     const auto pool = events.pool(event);
-    if (!events.listed_grid(event) || pool.empty()) return draw_pool(pool, count, random, skip);
+    if (pool.empty() || !events.listed_grid(event)) return draw_pool(pool, count, random, skip);
     std::vector<GridEntry> out;
     for (int i = 0; i < count; ++i) {
-        random.next(); // spend the same draw for each place as the original race
         const auto& o = pool[size_t(i) % pool.size()];
-        auto& g = out.emplace_back();
-        g.car = o.car, g.paint = o.paint, g.parts = o.parts, g.param = o.param, g.enemy = o.enemy;
+        out.push_back({o.car, o.paint, o.parts, o.param, o.enemy});
     }
     return out;
 }

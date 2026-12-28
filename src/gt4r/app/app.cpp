@@ -1,4 +1,5 @@
 #include "gt4r/app/app.h"
+#include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/app/app_identity.h"
 #include "gt4r/app/disc_letters.h"
 #include "gt4r/app/launcher.h"
@@ -494,6 +495,7 @@ bool App::init(int argc, char** argv) {
         else if (start_ == "settings") push(make_settings_screen(*this));
         else if (start_ == "quickrace") push(make_quick_race_screen(*this));
         else if (start_ == "eventcreator") push(make_event_creator_screen(*this));
+        else if (start_ == "campaigncreator") push(make_campaign_creator_screen(*this));
         else if (start_ == "cameraeditor") { // the camera editor: a new camera, or GT4R_CAMERA_EDITOR=<id>'s
             std::vector<gt3r::race::CustomCamera> cams = gt3r::race::load_custom_cameras(config_);
             const char* id = SDL_getenv("GT4R_CAMERA_EDITOR");
@@ -562,6 +564,7 @@ std::string App::open_disc(const std::string& path) {
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
     db_.reset(), db_tried_ = false;
+    campaigns_.reset(), playing_campaign_.reset();
     disc_ = std::move(disc);
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     if (!own_games_folder(disc_->info()).empty()) host::make_dirs(games_dir());
@@ -604,6 +607,7 @@ db::SpecDb* App::db() {
         try {
             db_ = std::make_unique<db::SpecDb>([vfs](const std::string& path) { return vfs->read(path); },
                                                [vfs](const std::string& dir) { return vfs->list_dir(dir); });
+            db_->set_campaign(playing_campaign_);
             if (disc_ && disc_->info().game == Game::GT4) try { // (a mod car's maker by its name: the program's makers)
                     const std::shared_ptr<const gt3r::CoreImage> image = disc_->program_image();
                     const menu::ProgramTables names = menu::ProgramTables::of(image);

@@ -259,7 +259,11 @@ count, from +0x30 six entrants {u64 car, s32 paint, s32 points}, the player's fi
   in that same order, whatever the points.
 - The session's code (0x3EF388) is the series' label with its last two digits races run + 1. Each race
   of a series has its own RACE row by that code ("jp_mazda_roadster_0504" the cup's fourth race), whose
-  first code is its course: the order of the courses is the event's own, nothing drawn or saved.
+  first code is its course: the order of the courses is the event's own, nothing drawn or saved. The
+  field is drawn from that row's pool and its drivers race by that row, the first race's too. On the
+  retail discs every series row's pool and drivers are its first race's; Spec II's GT300, GT500,
+  Clubman League and Eight+ Cylinder Shootout series rows have no pool (the last one car), their
+  races' rows have the event's opponents.
 - Exit (0x119618): when no race was run since the menus opened (the race's work +0x480 0) the series
   is kept as it is; after a race it is kept with the races run counted (0x3EF088), or closed when that
   race was its last (0x3EF330). 0x119BD8 always writes the kept flag; when kept, it writes the rest of
@@ -267,8 +271,9 @@ count, from +0x30 six entrants {u64 car, s32 paint, s32 points}, the player's fi
   championship left before its first race is kept with its field). RETIRE_CHAMPIONSHIP and a series run
   to its end write the flag clear.
 
-Ours: `menu::start_quick_work` names the series at the sequence's start, the Drive screen records the
-field it draws (`menu::record_championship_field`), `GameState::suspend_series` keeps or closes it,
+Ours: `menu::start_quick_work` names the series at the sequence's start, the Drive screen draws the
+field from the session's race (`menu::championship_session_race`) and records it
+(`menu::record_championship_field`), `GameState::suspend_series` keeps or closes it,
 `menu::complete_race_request` takes the session's course from its RACE row, and
 `menu::resumed_championship_field` enters the kept entrants again.
 
