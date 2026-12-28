@@ -172,11 +172,6 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
     // Scenery as the shared engine decodes its own: the programs' render state kept, cut-out
     // textures alpha tested, each packet's own texture for its environment pass, and the second
     // pass over the road and the fences (the sheen) weighted by the frame's alpha.
-    mdls::Scene sc;
-    sc.color_scale = stored_color_scale(color_scale_);
-    const Bytes block = gtm1 ? Bytes(s.begin(), s.end()) : mdls::to_gtm1(s, nullptr, sc);
-    if (gtm1) animated = nullptr;
-    const gt3r::gtm1::Gtm1 g = gt3r::gtm1::Gtm1::parse(block);
     gt3r::gtm1::Options o;
     o.reflection = sheen;
     o.road_sheen = sheen;
@@ -185,6 +180,13 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
     o.alpha_test = true;
     o.gs_state = true;
     use_node_fog(o);
+    mdls::Scene sc;
+    sc.color_scale = stored_color_scale(color_scale_);
+    if (gtm1) animated = nullptr;
+    AnimatedModels::Making moving_models;
+    if (animated) moving_models = AnimatedModels::begin(s, sc.color_scale, o);
+    const Bytes block = gtm1 ? Bytes(s.begin(), s.end()) : mdls::to_gtm1(s, nullptr, sc);
+    const gt3r::gtm1::Gtm1 g = gt3r::gtm1::Gtm1::parse(block);
     std::vector<gt3r::gtm1::ClutSet> clut_sets;
     if (cluts) o.clut_sets = &clut_sets;
     scene::Model m = gt3r::gtm1::build_model(g, o, label);
@@ -206,12 +208,13 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
         // The set's animated models are drawn apart, posed each frame; a set whose scripts do not
         // read stays whole and still.
         try {
-            animated->models = AnimatedModels(s, stored_color_scale(color_scale_), o);
+            animated->models = moving_models.get();
         } catch (const std::exception& e) {
             LOG_WARN("Course %s: its animated models stay still (%s)", label.c_str(), e.what());
             animated->models = {};
         }
         if (render::DeferredUploads* d = render::DeferredUploads::current()) d->add([animated] { animated->models.restart(); });
+        else if (!animated->models.empty()) animated->models.restart();
         const std::vector<u32> moving = animated->models.models();
         std::erase_if(m.meshes, [&](const scene::Mesh& mesh) { return mesh.node >= 0 && std::binary_search(moving.begin(), moving.end(), u32(mesh.node)); });
         if (!animated->models.empty()) {

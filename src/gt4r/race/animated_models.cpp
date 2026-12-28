@@ -4,12 +4,15 @@
 #include "gt4r/formats/model/mdls.h"
 #include "render/deferred_uploads.h"
 
+#include <SDL3/SDL_cpuinfo.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <future>
 #include <map>
 #include <set>
+#include <system_error>
 #include <thread>
 
 namespace gt4r::race {
@@ -216,7 +219,7 @@ float as_f(u32 v) {
 
 } // namespace
 
-AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode) {
+AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode, const std::atomic<bool>* beside) {
     if (!mdls::is_mdls(set)) return;
     const mdls::Header h = mdls::read_header(set);
     script_ = mdls::Script::parse(set);
@@ -399,7 +402,7 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
         const size_t ahead = std::clamp<size_t>(std::thread::hardware_concurrency() / 4, 1, 3);
         std::vector<std::future<Built>> made(batches.size());
         for (size_t i = 0; i < batches.size(); ++i) {
-            for (size_t k = i; k < batches.size() && k <= i + ahead; ++k)
+            for (size_t k = i; k < batches.size() && k <= i + ahead - (beside && *beside ? 1 : 0); ++k)
                 if (!made[k].valid()) made[k] = std::async([&build, &b = batches[k]] { return build(b); });
             store(batches[i], made[i].get());
             made[i] = {};
@@ -519,6 +522,23 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     // (Every script draws from one generator of random numbers, the main thread's.)
     if (!gt3r::render::DeferredUploads::current()) restart();
     LOG_INFO("Animated models: %zu of the set's, %d key shapes at most, %zu poses decoded", models_.size(), most_cases, meshes);
+}
+
+AnimatedModels::Making AnimatedModels::begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode) {
+    Making m;
+    const auto make = [set, color_scale, decode, beside = m.beside_] {
+        gt3r::render::DeferredUploads none;
+        const gt3r::render::DeferredUploads::Scope scope(none); // (the scripts are left to the caller)
+        return AnimatedModels(set, color_scale, decode, beside.get());
+    };
+    // (beside the scenery, the allocator holds 40 to 150 MB more on Grand Canyon: not under 8 GB, which a device reports as a little less)
+    if (std::thread::hardware_concurrency() >= 4 && SDL_GetSystemRAM() >= 7 * 1024) try {
+            m.made_ = std::async(std::launch::async, make);
+            return m;
+        } catch (const std::system_error&) {
+        }
+    m.made_ = std::async(std::launch::deferred, make);
+    return m;
 }
 
 std::vector<u32> AnimatedModels::models() const {
