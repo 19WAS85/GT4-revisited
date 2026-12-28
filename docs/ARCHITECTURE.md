@@ -59,6 +59,24 @@ Plain files are read from the disc where they are; a packed file is unpacked whe
 touches it. Above that, `gt3r::Volume`, `gt3r::Vfs` (mods), the music and movie streams and
 every decoder work unchanged.
 
+## GT Mode campaigns
+
+The [Campaign creator](design/campaigns.md) and the game share `campaign::resolve`.
+`campaign/catalog.cpp` reads the open disc's tickets, dealer lists and progression data.
+The creator writes references to those entries and any fields the author changes.
+`app/campaign_session.cpp` checks the disc key and enabled packs, then supplies the
+resolved campaign to GT Mode for the lifetime of that career.
+
+`menu/campaign_menus.cpp` chooses the tickets the player sees. `formats/db/mod_events.cpp`
+builds temporary race rows for edited and new events. The menus and the starting grid
+use the same race codes. `formats/db/event_paints.cpp` resolves each opponent's livery
+by car and pack ID, with a factory paint for missing packs.
+
+`campaign/library.cpp` selects a save library per disc and campaign. The game and garage
+stay in their usual formats. `save/campaign_files.cpp` writes them and a companion
+containing the campaign identity and results as one recoverable generation. Records
+use stable ticket and round IDs so that moving a ticket preserves its wins.
+
 ## The race view
 
 `src/gt4r/race/` draws a race from the states of a `race::Simulation` (`simulation.h`) and

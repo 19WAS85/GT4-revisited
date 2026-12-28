@@ -70,6 +70,7 @@ public:
     // An event's pool of opponents (specdb/<set>/RACES/<35, row>), in the file's order; empty without one.
     std::vector<Opponent> pool(const RaceEvent& e) const;
     // The most cars a course takes, the player's included (its COURSE row's +0x11, MCourseData.GetMaxCarNum); 0 unknown.
+    bool listed_grid(const RaceEvent& e) const;
     int course_cars(const std::string& course) const;
     // The opponents the race draws for `count` places (RaceInformation::vf15, 0x3BB5A8): each place a random
     // entry of the pool not drawn yet (the next free one on from a random place), `random` giving numbers in
