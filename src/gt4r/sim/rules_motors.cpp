@@ -36,8 +36,8 @@ F engine_share(const ex::Car& c, const MotorTables& t) {
     return p / (p + t.rear + t.rear);
 }
 
-// The front motors' dead band: d moved `dead` toward zero and halved; false (d left as it is) when it is zero or within
-// the band.
+// The front motors' dead band: d moved `dead` toward zero and halved; false (d not halved) when it is zero or the move
+// crosses zero.
 bool past_dead_band(F& d, F dead) {
     if (kZero < d) {
         d = d - dead;
