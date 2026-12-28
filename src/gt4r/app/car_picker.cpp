@@ -22,7 +22,7 @@ bool can_show(std::string_view s) { return gt3r::ui_font::can_draw(s); }
 
 struct CarCatalog::Impl {
     std::unique_ptr<menu::SaveEditor> editor; // (a new game's: its natives name the makers and the colors)
-    std::map<std::string, int> paint_count;    // Prologue's: the database's count of each car's paints
+    std::map<std::string, int> paint_count;    // full factory count, before the menu hides a paint
 };
 
 CarCatalog::~CarCatalog() = default;
@@ -59,7 +59,7 @@ std::shared_ptr<CarCatalog> CarCatalog::of(App& app) {
         c->impl_->editor->start(menu::GameState{});
         // (the database's American names where the menus' cannot be shown)
         std::map<std::string, std::string> american;
-        for (const db::CarEntry& e : sdb->cars()) american[e.label] = e.name;
+        for (const db::CarEntry& e : sdb->cars()) american[e.label] = e.name, c->impl_->paint_count[e.label] = int(e.paints);
         for (const menu::SaveEditor::CarKind& k : c->impl_->editor->cars()) {
             Car car{k.label, k.name, k.maker, k.maker_key, k.year, k.price};
             if (!can_show(car.name)) {
@@ -125,21 +125,39 @@ const std::vector<CarCatalog::Paint>& CarCatalog::paints(const std::string& labe
         if (paints_[i].empty()) paints_[i] = one;
         for (size_t k = 0; k < paints_[i].size(); ++k)
             if (paints_[i][k].name.empty() || !can_show(paints_[i][k].name)) paints_[i][k].name = "Color " + std::to_string(k + 1);
+        for (size_t k = 0; k < paints_[i].size(); ++k) paints_[i][k].pick = int(k);
         // The mods' liveries for the car after its own paints (race/car_liveries.h: paint index own count + k).
         const std::shared_ptr<const gt3r::race::CustomPaints> liveries = gt3r::race::custom_paints();
         const std::string key = gt3r::to_lower(label);
-        if (liveries->disc_count(key) == int(paints_[i].size()))
+        int first = liveries->disc_count(key);
+        if (first == impl_->paint_count[label] && first >= int(paints_[i].size()))
             for (const gt3r::race::CustomPaint& l : liveries->of(key)) {
                 if (!l.listed()) break; // (installed ones come first)
-                paints_[i].push_back({can_show(l.name) ? l.name : "Livery", {u8(l.rgb), u8(l.rgb >> 8), u8(l.rgb >> 16)}});
+                paints_[i].push_back({can_show(l.name) ? l.name : "Livery", {u8(l.rgb), u8(l.rgb >> 8), u8(l.rgb >> 16)}, first++, true});
             }
     }
     return paints_[i];
 }
 
+int CarCatalog::pick(const std::string& label, int place) {
+    const auto& list = paints(label);
+    return place >= 0 && size_t(place) < list.size() ? list[size_t(place)].pick : place;
+}
+
+int CarCatalog::place(const std::string& label, int pick) {
+    const auto& list = paints(label);
+    for (size_t i = 0; i < list.size(); ++i)
+        if (list[i].pick == pick) return int(i);
+    return -1;
+}
+
 std::unique_ptr<Screen> make_car_picker(App& app, std::shared_ptr<CarCatalog> cars, CarPickerOptions options,
                                         std::function<void(const PickedCar&)> chosen) {
+    // Installing a pack over this screen can change the meaning of a paint
+    // number. Let the calling page refresh before accepting another choice.
+    if (!options.keep_open) options.keep_open = [seen = app.mods_generation()](App& a) { return a.mods_generation() == seen; };
     auto side = std::make_unique<LobbySide>(app, cars);
+    side->factory_only = options.factory_only;
     side->facts = [cars](const gt3r::PickerCar& c) {
         std::vector<std::pair<std::string, std::string>> facts;
         if (const auto* car = cars->find(c.label); car && car->price) {

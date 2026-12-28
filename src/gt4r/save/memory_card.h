@@ -78,12 +78,12 @@ private:
     // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only
     // into the game of that key.
     std::string mod_records_file() const;
-    void write_mod_records(const menu::GameState& s) const;
-    void read_mod_records(menu::GameState& s) const;
+    bool restore_records(menu::GameState& s, ByteSpan game, ByteSpan garage) const;
+    Result save_files(menu::GameState& s, Bytes garage);
     std::string icon_path() const; // the disc's icon for the save
     Result save_prologue(menu::GameState& s, const std::string* title); // a new save with a title, else written over
     bool write(const std::string& file, ByteSpan data) const;
-    Result update_header(menu::GameState& s, u32 serial, bool money);
+    Result update_header(const menu::GameState& s, u32 serial, Bytes& garage, u32& stamp) const;
     // The Japanese release's data file in Prologue's format (is_earlier_japan_save), with no garage file.
     bool earlier_japan() const;
 };
