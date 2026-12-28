@@ -664,8 +664,9 @@ handlebar cockpits) has no side and stays. Without a body of the mod's own the k
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
 
 The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions,
-unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the angle seen
-across a 4:3 picture (20 to 120 degrees) and the yaw (positive looks right, 180 back), each the body car's when left out:
+unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the lens's
+angle as the car files give it (20 to 120 degrees; the picture shows more: 52, the roof view's, shows about 71 degrees across
+a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's when left out:
 
 | Key | View |
 |---|---|

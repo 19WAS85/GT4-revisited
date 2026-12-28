@@ -12,7 +12,7 @@ namespace gt4r::db {
 
 struct ModCarCamera {
     std::array<float, 3> pos{0, 0, 0};    // glTF frame (m, origin on ground, front +z)
-    std::optional<float> pitch, fov, yaw; // degrees: up, the angle across a 4:3 picture, to the right; unset: the body car's
+    std::optional<float> pitch, fov, yaw; // degrees: up, the lens's angle (CameraMount::zoom's), to the right; unset: the body car's
 };
 
 struct ModCarCameraPlace {
