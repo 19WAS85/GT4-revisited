@@ -80,6 +80,11 @@ B-spec's Race Monitor covers the whole race view. While it is up, `RaceWorld::re
 dissolve always has a recent picture to start from, and all of them with the motion trail, the optional lighting and spray passes
 or shader mods on. Car detail and dynamic resolution do not judge the frames without a scene.
 
+The race view is left out the same way while the player has the window minimized or hidden (`App::follow_window`,
+`app/unseen_window.h`, which lists the runs that keep drawing it), but for ten pictures a second. A picture without the race is not
+presented, so a window wrongly taken for minimized still shows the race. Everything else goes on at its rate, the menus
+included. A window that is only covered by others is drawn as usual.
+
 ## Loading a race
 
 `app/race_world.cpp` reads the cars' files; a few threads decode their shapes

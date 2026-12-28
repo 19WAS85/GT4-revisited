@@ -12,6 +12,7 @@
 #include "gt4r/app/benchmark.h"
 #include "gt4r/app/performance_hint.h"
 #include "gt4r/app/touch_top.h"
+#include "gt4r/app/unseen_window.h"
 #include "gt4r/video/video_recorder.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/audio/your_music.h"
@@ -294,6 +295,9 @@ public:
     }
     // The on-screen controls themselves (the free photo mode's Photo layout: its gestures, its camera menu's rows).
     gt3r::TouchControls& touch_controls() { return touch_.controls(); }
+    // The player has the window minimized or hidden, and this picture is not one of the few drawn then (unseen_window.h): a race
+    // steps it and leaves it out.
+    bool leaves_race_out() const { return race_left_out_; }
     bool scripted() const { return scripted_; } // opens nothing on the screen, reads no real input (settings/run_mode.h)
     bool recording() const { return recorder_ != nullptr; } // --record: a video of the run (video/video_recorder.h)
     // A replay's video export (screen_race.cpp): the frames as fast as they draw, without vsync or the frame limit, until
@@ -443,6 +447,11 @@ private:
 #endif
     int unjudged_frames_ = 0; // frames after a video export or without their scene the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
+    bool window_back_ = true; // no event has put the window away since the last that showed it
+    bool unseen_ = false;     // gt4r::unseen
+    UnseenPictures unseen_pictures_;
+    bool race_left_out_ = false; // leaves_race_out()
+    void follow_window();
     std::string display_logged_; // (log_display's last)
     PerformanceHint performance_hint_;
     gt3r::render::DynamicScale dynamic_;
