@@ -1243,6 +1243,7 @@ public:
     // replay is (race_flow.md "The time trial's and free run's Demonstration").
     void begin_run(bool watched = false, bool demo = false, bool shown = false) {
         reset_overlays_ = true;
+        manual_camera_ = false;
         if (!demo && demo_run_) end_demo();
         // (a saved replay's race at its own; else 60 again after a recording's)
         if (!demo) world_->set_step_rate(setup_.world_record ? setup_.world_record->setup.rate : sim::StepRate{});
@@ -3263,6 +3264,7 @@ public:
     }
     const race::ReplayView& view() const { return view_; }
     void begin_view() {
+        manual_camera_ = false;
         race::ReplayStyle style = replay_style_;
         if (export_dive_ && *export_dive_) style = race::ReplayStyle::Dive;
         else if (export_dive_ && style == race::ReplayStyle::Dive) style = replay_display_ ? race::ReplayStyle::Display : race::ReplayStyle::Plain;
@@ -3376,6 +3378,7 @@ public:
             if (audio::RaceSound* sound = world_->sound()) sound->set_music_on(!music_off_);
             say(music_off_ ? "ReplayModeBGMOff" : "ReplayModeBGMOn");
         }
+        if (e.select_car || e.view || e.style || e.director) manual_camera_ = true;
         if (e.select_car != 0) select_replay_car(cars, e.select_car);
         replay_camera_.set_zoom(view_.zoom());
         if (e.view || e.style) view_cut_ = true;
@@ -3460,7 +3463,10 @@ public:
         size_t at = 0;
         for (size_t k = 0; k < order.size(); ++k)
             if (order[k] == focus()) at = k;
-        replay_focus_ = order[(at + order.size() + size_t(dir > 0 ? 1 : order.size() - 1)) % order.size()];
+        follow_replay_car(cars, order[(at + order.size() + size_t(dir > 0 ? 1 : order.size() - 1)) % order.size()]);
+    }
+    void follow_replay_car(std::span<const race::CarState> cars, size_t index) {
+        replay_focus_ = index;
         line_waits_ = false, event_steps_ = split_steps_ = lead_gap_steps_ = gap_line_steps_ = -1; // (the display set up for another car: its lines cleared, vf54, its name shown)
         // (✔ the original's replay: a car chosen before the music's caption is over, under the opening card, between it and the
         // caption or under the caption, has no name, then or after.)
@@ -3616,9 +3622,28 @@ public:
         return !net_ || (!watched_ && !replaying_ && net_->phase() == net::NetRace::Phase::Racing && !net_->lost());
     }
 
+    bool can_direct_overlay() const {
+        if (net_ || manual_camera_ || seeking_ || page_replay_ || start_camera_.active() || replay_script_.records.empty()) return false;
+        const bool watching = replaying_ ? !view_.ride_on() && view_.style() != race::ReplayStyle::Dive :
+                                          watched_ && mount_ == kTvView && !opening() && !opening_tv();
+        return watching && app_->overlays.director();
+    }
+
+    void direct_overlay(gt3r::overlay::Cut cut) {
+        if (!cut.id || !can_direct_overlay()) return;
+        const size_t index = size_t(cut.id - 1);
+        const auto cars = shown();
+        if (index >= cars.size() || size_t(cut.camera) > replay_script_.records.size()) return;
+        if (replaying_) follow_replay_car(cars, index);
+        else follow(index);
+        view_cut_ = true;
+        replay_camera_.reset();
+        if (cut.camera) replay_camera_.request(replay_script_.records[size_t(cut.camera - 1)]);
+    }
+
     void sample_overlay() {
         namespace overlay = gt3r::overlay;
-        if (!app_->overlays.broadcast(net_ != nullptr) || !overlay_view()) return;
+        if (!app_->overlays.broadcast(net_ != nullptr) || !overlay_view() || seeking_) return;
         if (reset_overlays_) {
             app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
@@ -3632,6 +3657,8 @@ public:
         r.laps = f.setup().laps;
         r.length = lap_length();
         r.focus = int(focus() + 1);
+        r.can_direct = can_direct_overlay();
+        if (r.can_direct) r.cameras = int(replay_script_.records.size());
         r.elapsed = std::max(0., double(f.time_ms()) * .001);
         r.started = f.steps_since_start() >= 0;
         r.complete = f.player_finished();
@@ -3651,6 +3678,12 @@ public:
             e.finished = lap.finished;
             e.speed = c.speed;
             e.distance = e.laps * r.length + c.course_v;
+            if (r.can_direct) {
+                for (int n = 0; n < r.cameras; ++n) {
+                    const auto& shot = replay_script_.records[size_t(n)];
+                    if (!shot.car_frame()) e.offer_shot(n + 1, shot.start, shot.end, c.course_v, replay_script_.lap_length);
+                }
+            }
             if (!lap.counter && c.course_v > r.length * .5) e.distance -= r.length;
             if (!e.finished && f.clock_running()) e.lap_time = double(f.lap_ms(i)) * .001;
             if (e.finished) e.finish_time = double(f.run_ms(i)) * .001;
@@ -3728,8 +3761,10 @@ public:
             else frame.opponents.push_back(v);
         }
         const auto commands = app_->overlays.draw(frame);
+        direct_overlay(app_->overlays.cut());
         const auto hidden = app_->overlays.hidden();
         if (hidden & overlay::Order) h.show_position = false;
+        if (hidden & overlay::Lap) h.show_lap = false;
         if (hidden & overlay::Map) h.show_map = false;
         if (hidden & overlay::Timing) h.show_lap = h.show_time = false;
         if (hidden & overlay::Meters) h.show_meter = false;
@@ -4100,6 +4135,7 @@ public:
         if (opening() || opening_tv()) return;
         // B-spec's Cross: the course's cameras or the car's own, its nose (0x374618).
         if (watched_) {
+            manual_camera_ = true;
             mount_ = mount_ == kTvView ? race::DriveCamera::kInCar : kTvView;
             view_cut_ = true, replay_camera_.reset();
             return;
@@ -5024,6 +5060,7 @@ public:
     // 0). ❓ The program's choice by the order is not read: here the next or last car in race order.
     size_t focus() const { return viewing() ? (replay_focus_ < world_->car_count() ? replay_focus_ : 0) : watched_ && !replaying_ && !menu_scene_ && focus_ < world_->car_count() ? focus_ : 0; }
     void select_car(int dir) {
+        manual_camera_ = true;
         const std::vector<size_t>& order = flow_.order();
         if (order.empty()) return;
         size_t at = 0;
@@ -5258,6 +5295,7 @@ private:
     int notice_car_ = -1;     // the line is the race word PitIn for this car's stop (-1: the text above)
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
     bool reset_overlays_ = true;
+    bool manual_camera_ = false;
     bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
     bool page_replay_ = false; // the replay runs behind a license test's page (stand)
