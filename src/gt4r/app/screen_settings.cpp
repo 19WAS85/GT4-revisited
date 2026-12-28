@@ -662,7 +662,6 @@ private:
         rows_.action("Run again", "", "run", [&app] { app.start_device_test(); }).enabled = app.gpu() != nullptr && app.disc() && !t.running;
     }
 
-    // The player's songs, each checked (on the list) or not.
     static constexpr const char* kSongListRow = "Custom playlist";
     void song_list(App& app) {
         App* a = &app;
