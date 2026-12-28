@@ -16,7 +16,7 @@ RoadSift::RoadSift(const course::Runway& road) : outlines_(road.triangles.size()
         if (!within(v.pos.x) || !within(v.pos.y) || !within(v.pos.z)) return;
         low = std::min(low, v.pos.y), high = std::max(high, v.pos.y);
     }
-    bound_ = bound, error_ = bound * 0x1p-22f, low_ = low, high_ = high;
+    bound_ = bound, error_ = bound * 0x1p-19f, low_ = low, high_ = high;
     for (size_t i = 0; i < outlines_.size(); ++i) {
         const auto& v = road.triangles[i].v;
         if (v[0] >= road.vertices.size() || v[1] >= road.vertices.size() || v[2] >= road.vertices.size()) continue;

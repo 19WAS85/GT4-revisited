@@ -8,12 +8,13 @@
 // keeps a triangle only if none of
 //     w0 = -d . (p1 x p2),   w1 = p2 . (d x p0),   w2 = -p1 . (d x p0)
 // comes out below zero. Below, p and d are the values as the program has them, already rounded; w is exact; X, Y, Z are the
-// largest |p.x|, |p.y|, |p.z| of the three corners; u = 2^-22.
+// largest |p.x|, |p.y|, |p.z| of the three corners; u = 2^-19.
 //
-// 1. The rounding (engine base/ee_float.h). A product is off by less than 2 units in the last place, under u of itself. A
-//    sum or difference is off by under u of its larger operand: less than half a unit of it dropped in lining up the
-//    smaller one, and the chop. Each w is six products of three, each through at most five such operations, so it is off
-//    by less than
+// 1. The rounding (engine base/ee_float.h; test road_sift_rounding). A product is off by less than 2 units in the last
+//    place, under 2^-22 of itself. A sum or difference is off by under 2^-22 of its larger operand: less than half a unit
+//    of it dropped in lining up the smaller one, and the chop. Everything here counts u for each, eight times as much, so
+//    it would hold for arithmetic eight times as coarse. Each w is six products of three, each through at most five such
+//    operations, so it is off by less than
 //        E = 5.01 u x 2 M,   M = |d.y| X Z + |d.z| X Y + |d.x| Y Z.
 //    A triangle that is kept therefore has w0, w1, w2 >= -E.
 // 2. Two identities hold for any corners and any d, with V = p0 . (p1 x p2) and N = (p1 - p0) x (p2 - p0):
@@ -28,9 +29,9 @@
 //    the corners' places (`error_`), which changes g, X and Z by under a sixteenth of g. Then M / |d.y| <= 1.67 S^2 and
 //    (3) says that a kept triangle has
 //        |N . d| / |d.y| < 97 u S^3 / g.
-//    `misses` wants area g > 128 u S^3 = 2^-15 S^3, where area is at most |N . d| / |d.y|: such a triangle is not kept.
+//    `misses` wants area g > 128 u S^3 = 2^-12 S^3, where area is at most |N . d| / |d.y|: such a triangle is not kept.
 //    The quarter between 97 and 128 is far more than the host's own rounding here (a few 2^-24) and the program's
-//    results under 2^-126 that become zero (|d.y| >= 2^-20, S > 2^-11). Nothing comes near the program's largest value.
+//    results under 2^-126 that become zero (|d.y| >= 2^-20, S > 2^-8). Nothing comes near the program's largest value.
 //
 // `area` is twice the triangle's area from above, less what a leaning line (up to 1 in 16) and the corners' errors can take
 // from it. A sliver, an upright triangle or one a long way off fails the last test and is left to the program's arithmetic,
@@ -60,7 +61,7 @@ public:
         const Outline& o = outlines_[triangle];
         const float x0 = o.x0 - l.x, x1 = l.x - o.x1, z0 = o.z0 - l.z, z1 = l.z - o.z1;
         const float g = std::max(std::max(x0, x1), std::max(z0, z1)), s = -std::min(std::min(x0, x1), std::min(z0, z1));
-        return g > l.beside && o.area * g > s * s * s * 0x1p-15f;
+        return g > l.beside && o.area * g > s * s * s * 0x1p-12f;
     }
 
 private:
