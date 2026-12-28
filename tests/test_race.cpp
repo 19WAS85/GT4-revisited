@@ -1224,6 +1224,17 @@ TEST(animated_models_begun_disc) {
                       std::memcmp(x[i].vertices.data(), y[i].vertices.data(), x[i].vertices.size() * sizeof(gt3r::scene::Vertex)) == 0);
             ++ran;
 
+            // Broken scripts: commands no program has, then scripts that begin past the code. The same models, still, both ways.
+            const u32 code = rd32(set, 0x5C), records = rd32(set, 0x38);
+            for (int kind = 0; kind < 2; ++kind) {
+                Bytes bad(set.begin(), set.end());
+                if (kind == 0) std::fill_n(bad.begin() + code, mdls::Script::parse(set).code.size(), u8(0xEE));
+                for (u32 m = 0; kind == 1 && m < rd16(set, 0x16); ++m) std::memset(bad.data() + records + 0x28 * size_t(m) + 0x1C, 0x7F, 4);
+                race::AnimatedModels one(bad, 2.0f, o), other = race::AnimatedModels::begin(bad, 2.0f, o).get();
+                other.restart();
+                CHECK(one.models() == other.models() && one.meshes({}).size() == other.meshes({}).size());
+            }
+
             const Bytes cut(set.begin(), set.begin() + 0x80); // (a header without its set)
             bool threw_here = false, threw_begun = false;
             try {

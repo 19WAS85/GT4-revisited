@@ -87,7 +87,8 @@ thread as the disc opens; every `sim::Program` of a disc holds that one image), 
 of the race's cars (`audio::EngineBanks`), the triangles of a road by cells of the ground for
 the heights beside it (`course::Runway::Cells`). A course's animated models are decoded a key of
 all of them at a time (`race/animated_models.cpp`), beside the still scenery where there are four
-processors or more and 5 GB of memory (`AnimatedModels::begin`); their set-up scripts run on the main thread, whose
+processors or more and 7 GB of memory (`AnimatedModels::begin`), on one decoding thread fewer
+until the scenery is done; their set-up scripts run on the main thread, whose
 random numbers they draw. A `gtm1::Gtm1` points into the block it was
 parsed from: the block has to outlive it.
 

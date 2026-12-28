@@ -183,7 +183,7 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
     mdls::Scene sc;
     sc.color_scale = stored_color_scale(color_scale_);
     if (gtm1) animated = nullptr;
-    std::future<AnimatedModels> moving_models;
+    AnimatedModels::Making moving_models;
     if (animated) moving_models = AnimatedModels::begin(s, sc.color_scale, o);
     const Bytes block = gtm1 ? Bytes(s.begin(), s.end()) : mdls::to_gtm1(s, nullptr, sc);
     const gt3r::gtm1::Gtm1 g = gt3r::gtm1::Gtm1::parse(block);

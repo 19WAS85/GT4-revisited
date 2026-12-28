@@ -16,7 +16,9 @@
 #include "scene/model.h"
 
 #include <array>
+#include <atomic>
 #include <future>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -46,11 +48,25 @@ public:
     // `set`: the model set (a course's slot 1); `decode`: the options its still models are decoded
     // with; `color_scale`: the factor on its stored colors.
     // On a thread with a DeferredUploads installed the set-up scripts are not run: restart() is the caller's to defer.
-    AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode);
+    // `beside`: while it is true another thread is at work for the same load, so one decoding thread fewer.
+    AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode, const std::atomic<bool>* beside = nullptr);
     AnimatedModels() = default;
-    // The same made on a thread of its own (by get() with fewer than four processors, under 5 GB of memory, or no thread to be
-    // had), what it throws thrown by get(). The set-up scripts are not run: restart() is the caller's. `set` stays until the future is done.
-    static std::future<AnimatedModels> begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode);
+    // The same made on a thread of its own (by get() with fewer than four processors, under 7 GB of memory, or no thread to be
+    // had), what it throws thrown by get(). It has one decoding thread fewer until get() waits: as many are busy as when the
+    // caller makes it. The set-up scripts are not run: restart() is the caller's. `set` stays until the Making is gone.
+    class Making {
+    public:
+        AnimatedModels get() {
+            *beside_ = false;
+            return made_.get();
+        }
+
+    private:
+        friend class AnimatedModels;
+        std::shared_ptr<std::atomic<bool>> beside_ = std::make_shared<std::atomic<bool>>(true);
+        std::future<AnimatedModels> made_; // (its destructor waits for the thread)
+    };
+    static Making begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode);
 
     bool empty() const { return models_.empty(); }
     // The set's models that are animated here, ascending: to leave out of the still scenery.
