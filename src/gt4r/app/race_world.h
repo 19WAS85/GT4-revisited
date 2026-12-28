@@ -13,6 +13,7 @@
 #include "gt4r/race/glow_filter.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/course_scene.h"
+#include "gt4r/race/covered_picture.h"
 #include "gt4r/race/dive_camera.h"
 #include "gt4r/race/gadget_bodies.h"
 #include "gt4r/race/race_log.h"
@@ -485,8 +486,12 @@ public:
     // One frame: `cars` as seen from `pose`; `focus`: the car the view is about (its surroundings
     // make the cars' reflection picture); `hidden`: a car whose body is not drawn (the in-car
     // view's own), -1 for none. `half`: one of the two views of a split screen (0 and 1: the several-view draw
-    // 0x33FD88: the course's own lists and flags for it, its far plane half as far), -1 the race's one view.
-    void render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half = -1);
+    // 0x33FD88: the course's own lists and flags for it, its far plane half as far), -1 the race's one view. `covered`: a display
+    // covers the whole picture (race/covered_picture.h); `needed`: the next frame may freeze it for a dissolve.
+    void render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half = -1,
+                bool covered = false, bool needed = false);
+    // Whether the last render drew its picture (not `covered`).
+    bool picture_drawn() const { return covered_.drawn(); }
     // The rear-view mirror in `rect`: from `pose` (the in-car view) looking back, mirrored; the course
     // by its mirror lists and sky, the cars but `hidden`, the mirror's own fog, 120 m deep (a split screen's half 60);
     // `zoom`: its lens against the view's (0x341E50: 1.3, a stacked half's 2); `lines`: its height in the original's 640 x 448
@@ -761,10 +766,11 @@ private:
         bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
+        bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.
         int hidden = -1;
         bool split = false;
     };
-    Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines);
+    Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines, bool drawn = true);
     void draw_view(Ui& ui, gt3r::render::View3D& view3d, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose,
                    const gt3r::render::Mat4& proj, const gt3r::render::Frustum& frustum, const Scene& scene);
     // Ours, a video export's render: the wet road's reflection items tilted as a rough road would, by the lens's gloss point
@@ -887,6 +893,8 @@ private:
     Uint64 cinema_prev_ns_ = 0;
     float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
+    race::CoveredPicture covered_;
+    std::array<int, 3> view_size_{}; // the last picture's pixels and 3D resolution
     int export_width_ = 0, export_height_ = 0;
     std::unique_ptr<Impl> impl_;
 };

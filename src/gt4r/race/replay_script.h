@@ -127,6 +127,8 @@ public:
     bool cut() const { return first_; }
     // The step was a cut from one record to another: the ended record's dissolve, seconds (0 none).
     float cut_dissolve() const { return cut_dissolve_; }
+    // Whether the shot ends with a dissolve and the car is within `ahead` meters of its end or `back` of its start.
+    bool near_dissolve(const ReplayScript& script, const CarState& car, float ahead, float back) const;
 
 private:
     const ReplayRecord* record_ = nullptr;

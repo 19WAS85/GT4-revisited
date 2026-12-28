@@ -1105,6 +1105,7 @@ SDL_AppResult App::iterate() {
     // resolution does. One of them at a time judges the frames.
     // (Neither while a video export runs, its frames as slow as its renders make them (set_unpaced): the video has its own size,
     // its renders every car's nearest model; both carry on afterwards from where they were.)
+    if (!screens_.empty() && screens_.back()->leaves_scene_out()) unjudged_frames_ = 2; // (this frame and the next, whose time runs from it)
     const bool judged = !unpaced_ && !benchmark_ && unjudged_frames_ == 0;
     if (!unpaced_ && !benchmark_ && unjudged_frames_ > 0) --unjudged_frames_;
     const size_t detail_was = detail_.budget();

@@ -4302,8 +4302,26 @@ public:
         mount_ = kTvView;
     }
 
-    // (`stereo`: the race's own picture, which a VR headset may draw in stereo: race_vr.h.)
-    void render(Ui& ui, const SDL_FRect& rect, bool look_back, bool stereo = false) {
+    // Whether the next frame may cut to another view with a dissolve, from this frame's picture: under the opening shots, while a
+    // car is in the pits (their cameras come and go with one, and the views may be put on that car), and as the car gets to the
+    // end of a shot of the course's cameras. A cut not foreseen here dissolves from a picture at most
+    // race::CoveredPicture::kEvery frames old.
+    bool dissolve_near() const {
+        if (start_camera_.active() || opening_tv() || pit_shows_ != PitView::None) return true;
+        for (size_t i = 0; i < world_->car_count(); ++i)
+            if (world_->pit_stage(i) != 0) return true;
+        const race::CarState& car = world_->cars()[focus()];
+        // (At most 4 steps a frame (run_steps), three times as many at the Race Monitor's x3. The distance is measured along the
+        // course's line, longer than the car's way on the inside of a corner: half as much again, and 5 m.)
+        const float ahead = 1.5f * 12 * step_length() * std::fabs(car.speed) + 5;
+        return mount_ == kTvView && replay_camera_.near_dissolve(replay_script_, car, ahead, 5);
+    }
+    // Whether the last render drew the race (not covered).
+    bool picture_drawn() const { return world_->picture_drawn(); }
+
+    // (`stereo`: the race's own picture, which a VR headset may draw in stereo: race_vr.h. `covered`: the Race Monitor is over all
+    // of it; a headset shows the race round the monitor.)
+    void render(Ui& ui, const SDL_FRect& rect, bool look_back, bool stereo = false, bool covered = false) {
         std::span<const race::CarState> cars = shown();
         const bool blend = blend_ < 1 && (!menu_scene_ || preview_) && prev_cars_.size() == cars.size() && !cars.empty();
         if (blend) {
@@ -4375,7 +4393,7 @@ public:
                 }
                 world_->set_lens(lens);
             }
-            world_->render(ui, rect, cars, pose, focus(), pose.body_hidden ? int(focus()) : -1);
+            world_->render(ui, rect, cars, pose, focus(), pose.body_hidden ? int(focus()) : -1, -1, covered, covered && dissolve_near());
         }
         // A license test's end: the picture fades out and in round its staff coming out (race +0xCF54); its replay's fades out
         // with it and ends there.
@@ -6355,6 +6373,7 @@ public:
     }
 
     bool holds_dynamic_resolution() const override { return benchmark_ != nullptr; }
+    bool leaves_scene_out() const override { return race_ && !race_->picture_drawn(); }
 
     void update(App& app, double dt) override {
         // (The time from the last frame's drawing to this update: its present and the events.)
@@ -6840,7 +6859,7 @@ public:
                 last_frame_ns_ = 0;
                 return;
             }
-            race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_);
+            race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_, monitor_covers());
             // (As the menus come up after a run, before they are drawn: the picture a saved replay shows.)
             if (menus_ && replay_picture_.empty() && quick_ && race_->has_run() && !race_->replaying())
                 replay_picture_ = replay_picture(app.renderer());
@@ -6969,7 +6988,7 @@ public:
             else if (result_tried_) draw_results(ui);
         }
         if (panel_ && hud_ && !results_shown()) hud_->draw_pace(*monitor_movie_, *panel_);
-        if (monitor_ && hud_ && race_ && race_->watched() && !race_->replaying()) {
+        if (monitor_covers()) {
             ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 255}); // (the monitor is the whole picture)
             RaceHud::fit_monitor(app.touch_control_bounds(), [&] { draw_monitor(ui); });
         }
@@ -7098,6 +7117,9 @@ private:
     // per car in race order (its name fitted to its field with "...", grid letter, best lap, gap to the leader; the
     // followed car's row lit); ❓ the map's letters, the gap strip, the pit panel and the replay speed are not filled
     // (hidden).
+
+    // The monitor over the whole picture, on its own black.
+    bool monitor_covers() const { return monitor_ && hud_ && race_ && race_->watched() && !race_->replaying(); }
 
     bool toggle_monitor(App& app) {
         if (monitor_) {
