@@ -30,19 +30,7 @@ constexpr u32 kShowroomRules = 0x6203C8;       // the rule block ShowRoomCar's b
 
 } // namespace
 
-F capped_torque(const rules::EngineBlock& e, F t, F w) {
-    if (e.power_cap_on == 0) return t;
-    const F soft = e.power_cap_soft, cap = e.power_cap;
-    const F p = t * w;
-    if (p <= cap * (kOne - soft)) return t;
-    F lim = cap * (kOne - soft * kHalf);
-    if (!(cap <= p)) {
-        const F d = cap - p;
-        lim = lim - (d * d) / ((soft + soft) * cap);
-    }
-    lim = lim / w;
-    return lim < t ? lim : t;
-}
+F capped_torque(const rules::EngineBlock& e, F t, F w) { return e.power_cap_on == 0 ? t : rules::power_capped(t, w, e.power_cap, e.power_cap_soft); }
 
 EngineFigures engine_figures(const rules::EngineBlock& e, F condition) {
     EngineFigures f;
@@ -103,22 +91,8 @@ ConditionLimits condition_limits(const Program& program) {
 F engine_condition(const Program& program, F engine, F oil, bool no_wear) {
     if (no_wear) return kOne;
     const ConditionLimits l = condition_limits(program);
-    F e = kOne;
-    if (engine < l.new_engine) e = e - l.new_loss;
-    else if (engine < k0) e = e - (engine * l.new_loss) / l.new_engine;
-    else if (!(engine <= l.run_in)) {
-        if (!(engine < l.worn)) e = e - l.worn_loss;
-        else e = e - ((engine - l.run_in) * l.worn_loss) / (l.worn - l.run_in);
-    }
-    F o = kOne;
-    if (oil < l.fresh_oil) o = l.oil_gain + o;
-    else if (oil < k0) o = (oil * l.oil_gain) / l.fresh_oil + o;
-    else if (!l.japan && l.oil_from < oil) {
-        F t = (oil - l.oil_from) / (l.old_oil - l.oil_from);
-        if (kOne < t) t = kOne;
-        o = o - l.oil_gain * t;
-    }
-    return e * o;
+    const F limits[9] = {l.new_engine, l.new_loss, l.run_in, l.worn, l.worn_loss, l.fresh_oil, l.oil_gain, l.old_oil, l.oil_from};
+    return rules::condition_factor(engine, oil, limits, l.japan);
 }
 
 F evaluation(const Record& r, F ps, F kgfm) {

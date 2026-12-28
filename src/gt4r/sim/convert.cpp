@@ -112,9 +112,8 @@ F boost_raw(const ParamBlock& p, s32 rpm) {
         if (!(p.f(kE + 0xE4 + 4 * st) == kZero)) sum = sum + stage_boost(p, rpm, st);
     return sum + kOne;
 }
-// 0x34ECF0: the same, capped at 1 + the boost cap.
-F boost_capped(const ParamBlock& p, s32 rpm) {
-    F b = boost_raw(p, rpm);
+// 0x34ECF0: the same (b), capped at 1 + the boost cap.
+F boost_capped(const ParamBlock& p, F b) {
     const F cap = p.f(kE + 0xFC) + kOne;
     if (cap < b) b = cap;
     return b;
@@ -196,8 +195,8 @@ void engine(Spec& s, const Program& program, ParamBlock& p, s32 power_rule) {
     const s32 points = p.sh(kE);
     for (s32 i = 0; i < points; ++i) {
         const s32 rpm = s16(u16(u32(s.b(0xC0 + u32(i))) * 100));
-        const F capped = boost_capped(p, rpm);
         const F raw = boost_raw(p, rpm);
+        const F capped = boost_capped(p, raw);
         const u32 at = kE + 0x6C + 4 * u32(i);
         p.set_f(at, p.f(at) * (capped / raw));
     }
@@ -745,24 +744,7 @@ F condition_factor(const ConditionTable& L, const u8* cond) {
     if (cond == nullptr || cond[0x14] != 0) return kOne;
     F w4, w8;
     std::memcpy(&w4.bits, cond + 4, 4), std::memcpy(&w8.bits, cond + 8, 4);
-    F a = kOne;
-    F x = w4;
-    if (x < L.l[0]) a = a - L.l[1];
-    else if (x < kZero) a = a - ((x * L.l[1]) / L.l[0]);
-    else if (!(x <= L.l[2])) {
-        if (!(x < L.l[3])) a = a - L.l[4];
-        else a = a - (((x - L.l[2]) * L.l[4]) / (L.l[3] - L.l[2]));
-    }
-    x = w8;
-    F b = kOne;
-    if (x < L.l[5]) b = L.l[6] + b;
-    else if (x < kZero) b = ((x * L.l[6]) / L.l[5]) + b;
-    else if (!L.japan && L.l[8] < x) {
-        F t = (x - L.l[8]) / (L.l[7] - L.l[8]);
-        if (b < t) t = b;
-        b = b - L.l[6] * t;
-    }
-    return a * b;
+    return rules::condition_factor(w4, w8, L.l, L.japan);
 }
 
 // 0x34E9A0: the engine's full-throttle torque at omega (its curve, 0x359568) x its condition's factor.
@@ -771,16 +753,7 @@ F full_torque(const ParamBlock& p, F omega, F factor) { return lookup_bisect(p, 
 // 0x34EA68: a torque under the power cap at omega.
 F power_capped(const ParamBlock& p, F torque, F omega) {
     if (p.b(kE + 0xDB) == 0) return torque;
-    const F soft = p.f(kE + 0xE0), cap = p.f(kE + 0xDC);
-    const F power = torque * omega;
-    if (power <= cap * (kOne - soft)) return torque;
-    F limit = cap * (kOne - soft * kHalf);
-    if (!(cap <= power)) {
-        const F d = cap - power;
-        limit = limit - (d * d) / ((soft + soft) * cap);
-    }
-    const F t = limit / omega;
-    return t < torque ? t : torque;
+    return rules::power_capped(torque, omega, p.f(kE + 0xDC), p.f(kE + 0xE0));
 }
 
 struct EnginePeak {

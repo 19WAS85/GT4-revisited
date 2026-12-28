@@ -206,14 +206,11 @@ void builder(db::SpecDb& db, const Program& program, const Equipment& eq, Spec& 
         power_factors(s, r.h(factors), r.h(factors + 2));
     };
     if (has(E::EngineBalance)) rpm_tune(row(E::EngineBalance), 0, 7);
-    if (has(E::Displacement)) { // 0x442A58
-        const Row r = row(E::Displacement);
-        power_factors(s, r.h(0), r.h(2));
-    }
-    if (has(E::Computer)) { // 0x442AA0
-        const Row r = row(E::Computer);
-        power_factors(s, r.h(0), r.h(2));
-    }
+    for (u32 slot : {u32(E::Displacement), u32(E::Computer)}) // 0x442A58, 0x442AA0
+        if (has(slot)) {
+            const Row r = row(slot);
+            power_factors(s, r.h(0), r.h(2));
+        }
     if (has(E::NaTune)) rpm_tune(row(E::NaTune), 4, 9);
     { // 0x442C40 TURBINEKIT
         const Row r = row(E::TurbineKit);
