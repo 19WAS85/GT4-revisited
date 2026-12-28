@@ -187,15 +187,9 @@ bool RoadGround::query(const F p[3], GroundHit& out) const {
     const F a[3] = {p[0], hi_y < p[1] ? hi_y : p[1], p[2]};
     const F b[3] = {p[0], lo_y, p[2]};
     const F box[6] = {F(r.min.x), lo_y, F(r.min.z), F(r.max.x), hi_y, F(r.max.z)};
-    GroundHit h;
-    if (r.tree.empty() || r.clusters.empty() || r.tree_depth == 0) {
-        // (a road without a tree: its one cluster)
-        if (!test_cluster(0, a, b, h)) return false;
-    } else if (!walk(0, int(r.tree_depth) - 1, 0, box, a, b, h)) {
-        return false;
-    }
-    out = h;
-    return true;
+    // (a road without a tree: its one cluster)
+    if (r.tree.empty() || r.clusters.empty() || r.tree_depth == 0) return test_cluster(0, a, b, out);
+    return walk(0, int(r.tree_depth) - 1, 0, box, a, b, out);
 }
 
 bool RoadGround::cast_down(const Vec3& from, GroundHit& out) const {

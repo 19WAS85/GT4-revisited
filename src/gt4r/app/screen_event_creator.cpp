@@ -275,8 +275,6 @@ private:
             }
         return menus_.get();
     }
-    // The opponents a race may draw: 31 for a single race, 5 for a championship.
-    int course_room() const { return db::mod_race_opponent_room(ed_.championship); }
     int game_points(int place) {
         if (menu::Runtime* rt = menus()) return rt->points_for_place(place);
         return 0;
@@ -853,7 +851,7 @@ private:
         } else if (p.kind == Page::Race && p.race >= 0 && p.race < int(ed_.races.size())) {
             const ModEventRace& r = ed_.races[size_t(p.race)];
             line(course_name(r.course), colors::kAccent);
-            line("Up to " + count_of(size_t(course_room()), "opponent", "opponents") + ".", colors::kDim);
+            line("Up to " + count_of(size_t(db::mod_race_opponent_room(ed_.championship)), "opponent", "opponents") + ".", colors::kDim);
             y += 6;
             line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
             for (const ModEventCar& c : race_pool(r)) {

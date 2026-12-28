@@ -746,7 +746,6 @@ struct StrobePlayer::Impl {
         d.clip[0] = clip.x0, d.clip[1] = clip.y0, d.clip[2] = clip.x1, d.clip[3] = clip.y1;
     }
 
-    void draw(const Clip& c, const float* m, const float* mul, const float* add, std::vector<Draw>& out) const { draw(c, m, mul, add, out, ClipBox{}); }
     void draw(const Clip& c, const float* m, const float* mul, const float* add, std::vector<Draw>& out, const ClipBox& outer) const {
         if (!c.visible) return;
         if (c.kind == Clip::ButtonClip) {
@@ -937,7 +936,7 @@ bool StrobePlayer::button_box(const std::string& path, float box[4]) const {
 std::vector<StrobePlayer::Draw> StrobePlayer::draw_list() const {
     std::vector<Draw> out;
     const float m[6] = {1, 0, 0, 1, 0, 0}, mul[4] = {1, 1, 1, 1}, add[4] = {0, 0, 0, 0};
-    impl_->draw(*impl_->root, m, mul, add, out);
+    impl_->draw(*impl_->root, m, mul, add, out, Impl::ClipBox{});
     return out;
 }
 

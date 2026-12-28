@@ -802,7 +802,6 @@ private:
                     start.menus = runtime_.get();
                     start.sequence = race_->sequence;
                     start.attract = std::exchange(attract_replay_, false);
-                    const menu::RaceRequest req_copy = *race_;
                     if (player_ && !start.attract && start.sequence != "replay" && start.sequence != "race_view" &&
                         start.sequence != "photo_develop" && !suspend_runs_.empty() && app.disc() &&
                         app.disc()->info().game != Game::Prologue) {
@@ -813,7 +812,7 @@ private:
                                 const auto rec = saves.store(sr.kind).read(&io_err);
                                 if (!rec) continue;
                                 const auto launch = race::suspend::read_launch_shell(rec->bytes);
-                                if (!launch || !race::suspend::moves_career_on(*launch, req_copy)) continue;
+                                if (!launch || !race::suspend::moves_career_on(*launch, *race_)) continue;
                                 if (!launch->save_card_id.empty() && launch->save_card_id != handle->card_id) continue;
                                 if (race::suspend::career_unchanged(*launch, *handle->save)) {
                                     pending_start_ = std::move(start);

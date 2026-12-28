@@ -38,9 +38,6 @@ std::string one_line(std::string s) {
     return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
 }
 
-// The name tables of a menus' language (CAR_NAME_<language>; as the menus' database picks them).
-std::string database_language(const std::string& code) { return db::names_language(code); }
-
 const char* const kDrivetrains[] = {"FR", "FF", "4WD", "MR", "RR"};
 
 std::string fmt(const char* f, ...)
@@ -112,7 +109,7 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
     Database& d = *own_;
     d.tried = true;
     // The names in the menus' language when the app's font draws it, else the American ones (the Japanese discs have both).
-    d.language = database_language(config.language);
+    d.language = db::names_language(config.language);
     if (d.language == "japanese" || d.language == "korean" || d.language == "big5" || d.language == "chinese") d.language = "american";
     const FolderLister list = config.list;
     try {

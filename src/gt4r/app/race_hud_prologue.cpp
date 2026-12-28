@@ -67,9 +67,8 @@ float left_of(float x, float w, int align) {
     default: return x - w / 2;
     }
 }
-float screen_x(float x) { return race::prologue_screen_x(x); }
 // The end of a right-aligned line at a display's place: the projection's x, the box's right edge a whole pixel (0x40C4C8).
-float right_end(float x) { return float(int(screen_x(x))); }
+float right_end(float x) { return float(int(race::prologue_screen_x(x))); }
 
 Rgba8 gs(u32 c, float opacity, float rgb = 1) {
     Rgba8 o;
@@ -304,9 +303,6 @@ struct PrologueHud::Impl {
         float down = 16.5f, radius = 77.5f, tail = -0.30970f, tip = 0.96130f;
     };
     void draw_dial(const Box& b, const std::string& face, float value, float min, float max, float a0, float a1, float red_from, Needle& n, float opacity, const DialShape& shape);
-    void draw_dial(const Box& b, const std::string& face, float value, float min, float max, float a0, float a1, float red_from, Needle& n, float opacity) {
-        draw_dial(b, face, value, min, max, a0, a1, red_from, n, opacity, DialShape{});
-    }
     void draw_boost(const Extra& e, float opacity);
     void draw_hybrid(const HudState& s, const Extra& e, float opacity);
     void draw_flows(const Extra& e, float opacity);
@@ -477,7 +473,7 @@ void PrologueHud::Impl::draw_lap(const hr::HudRow& row, int lap, int laps, float
 // DC_12 ending 10 left of at least 70.
 void PrologueHud::Impl::draw_time(float x, float y, int ha, s64 ms, const std::string& label, const char* icon, float ix, float iy, float opacity) {
     const float side = ha == 5 ? wide_side() : ha == 4 ? -wide_side() : 0;
-    const float place = screen_x(x) + side, pen = right_end(x) + side; // (the label and the icon from the place, the time to the box's end)
+    const float place = race::prologue_screen_x(x) + side, pen = right_end(x) + side; // (the label and the icon from the place, the time to the box's end)
     const FontSpec f = font("FC_16", 90);
     const std::string t = time_text(ms);
     text(f, pen, y, kOrange, opacity, t, true);
@@ -678,8 +674,8 @@ void PrologueHud::Impl::draw_onboard(const HudState& s, const Extra& e, float op
         }
     const Box tach{345, 431 - 122, 155, 122}, dial{295 - 155, 431 - 122, 155, 122};
     draw_boost(e, opacity);
-    draw_dial(tach, rev->name, s.rpm, 1000, rev->max, 174, 394, e.shift_rpm, needles[1], opacity);
-    draw_dial(dial, speed->name, kmh, 0, speed->max, 146, 366, 0, needles[0], opacity);
+    draw_dial(tach, rev->name, s.rpm, 1000, rev->max, 174, 394, e.shift_rpm, needles[1], opacity, DialShape{});
+    draw_dial(dial, speed->name, kmh, 0, speed->max, 146, 366, 0, needles[0], opacity, DialShape{});
     // The lamps (0x390D60): the fuel, the stability control's triangle (half when on, blinking while it acts), the oil, the brake.
     {
         const float x = 422 - 44, y = panel_y(377 - 38);

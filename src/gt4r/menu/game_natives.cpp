@@ -149,9 +149,6 @@ void day_to_date(u32 day, int& y, int& m, int& d) {
 
 // ---- Database
 
-// The car database's name tables for a menus' language (db::names_language).
-static std::string database_language(const std::string& code) { return db::names_language(code); }
-
 // Whether the menus' fonts have every letter of a mod's text: the Latin fonts' (to U+00FF), the language's double-byte font's
 // and the full-width forms drawn as Latin letters (text_layout.cpp). `language`: the menus' ("US").
 static bool menus_can_show(std::string_view text, FileReader& read, const std::string& language) try {
@@ -173,7 +170,7 @@ static bool menus_can_show(std::string_view text, FileReader& read, const std::s
 }
 
 db::SpecDb* Database::get(const RuntimeConfig& config) {
-    const std::string want = database_language(rt ? rt->language() : config.language);
+    const std::string want = db::names_language(rt ? rt->language() : config.language);
     if (tried && (!db || want == wanted)) return db.get();
     if (tried) { // (the language changed: the names again, and the showroom over the new database)
         by_label.clear();

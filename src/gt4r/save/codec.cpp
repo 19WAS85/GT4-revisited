@@ -67,7 +67,6 @@ void shuffle_bytes(u8* data, size_t n, u32 seed, bool back, Product how) {
     if (back) std::reverse(list.begin(), list.end());
     for (const auto& [i, j] : list) std::swap(data[i], data[j]);
 }
-u32 times_constant(u32 n, u32 bits, Product how) { return times(n, bits, how); }
 
 void swap4(u8* buf, size_t a, size_t b) {
     u8 t[4];
@@ -158,9 +157,9 @@ Bytes scramble(ByteSpan payload, u32 key, u32 random, FileKind kind, Coding codi
     const u32 check = crc32(ByteSpan(buf.data() + 8, size - 8)) ^ key;
     put32(buf.data(), random), put32(buf.data() + 4, check);
     cipher(buf.data() + 8, size - 8, Mt19937(check + random), Lcg(check ^ random, coding), true);
-    swap4(buf.data(), 4, 4 + times_constant(u32(size - 8), swap_head(kind), Product::Console));
+    swap4(buf.data(), 4, 4 + times(u32(size - 8), swap_head(kind), Product::Console));
     if (shuffled(kind)) shuffle_bytes(buf.data() + 4, size - 4, random ^ key, false, Product::Console);
-    swap4(buf.data(), 0, times_constant(u32(size - 4), swap_random(kind), Product::Console));
+    swap4(buf.data(), 0, times(u32(size - 4), swap_random(kind), Product::Console));
     return buf;
 }
 
@@ -169,9 +168,9 @@ std::optional<Bytes> unscramble(ByteSpan file, u32 key, FileKind kind, Coding* f
     if (size < 0x40 || size % 0x40) return std::nullopt;
     for (const auto [how, coding] : kWays) {
         Bytes buf(file.begin(), file.end());
-        swap4(buf.data(), 0, times_constant(u32(size - 4), swap_random(kind), how));
+        swap4(buf.data(), 0, times(u32(size - 4), swap_random(kind), how));
         if (shuffled(kind)) shuffle_bytes(buf.data() + 4, size - 4, get32(buf.data()) ^ key, true, how);
-        swap4(buf.data(), 4, 4 + times_constant(u32(size - 8), swap_head(kind), how));
+        swap4(buf.data(), 4, 4 + times(u32(size - 8), swap_head(kind), how));
         const u32 random = get32(buf.data()), check = get32(buf.data() + 4);
         cipher(buf.data() + 8, size - 8, Mt19937(check + random), Lcg(check ^ random, coding), false);
         if ((crc32(ByteSpan(buf.data() + 8, size - 8)) ^ key) == check) {

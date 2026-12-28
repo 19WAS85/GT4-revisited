@@ -113,8 +113,10 @@ int dealer_pictures(Runtime& rt, const std::string& key) {
     return count;
 }
 
+} // namespace
+
 // The mods' makers on their countries' pages of GTmodeProject's NationData (and DealerData), once each.
-void add_mod_makers_to_nations(GameNatives& n) {
+void add_mod_makers_to_menus(GameNatives& n) {
     Database& d = n.db();
     if (!d.db || d.db->mod_makers().empty()) return;
     script::Vm& vm = n.rt.vm();
@@ -181,8 +183,6 @@ void add_mod_makers_to_nations(GameNatives& n) {
     }
 }
 
-} // namespace
-
 std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::string& path) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     if (!n || !n->db().db) return std::nullopt;
@@ -217,8 +217,6 @@ void add_mod_cars_to_lists(GameNatives& n, const std::shared_ptr<Module>& into) 
     };
     add_to(n, module("NewCarData"), module("LegendCarData"), module("CompleteCarData"), module("CarData"));
 }
-
-void add_mod_makers_to_menus(GameNatives& n) { add_mod_makers_to_nations(n); }
 
 namespace {
 
@@ -320,7 +318,7 @@ std::vector<std::string> refresh_mod_cars(Runtime& rt) {
     if (added.empty()) return added;
     garage_with(rt.game(), d); // (a car of the garage the database lacked: there again)
     use_mod_makers(d); // (a mod's makers installed since)
-    add_mod_makers_to_nations(*n);
+    add_mod_makers_to_menus(*n);
     d.cars = d.db->cars();
     d.by_label.clear();
     for (size_t i = 0; i < d.cars.size(); ++i) d.by_label[d.cars[i].label] = i;

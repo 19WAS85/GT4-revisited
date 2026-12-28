@@ -167,16 +167,12 @@ void option_place(LiveWidget& menu, float screen_y) {
     }
 }
 
-// What the widget's script has of the menu's calls. (Whether a widget has a script is asked of the loaded scripts, not of the
-// layout's `has_script`: the program sets it again for every widget once they run, 0x218910.)
-void option_script(Runtime& rt, LiveWidget& menu, const char* name, std::vector<Value> args) {
-    rt.call_now(menu, name, std::move(args));
-}
-
 void option_open(Runtime& rt, LiveWidget& menu) {
     const W popup = menu.child("popup"), list = option_list(menu);
     om_play(rt, "cursor");
-    option_script(rt, menu, "onPopupOpen", {rt.context()});
+    // The menu's calls run what the widget's script has of them. (Whether a widget has a script is asked of the loaded
+    // scripts, not of the layout's `has_script`: the program sets it again for every widget once they run, 0x218910.)
+    rt.call_now(menu, "onPopupOpen", {rt.context()});
     if (!popup || !list) return;
     menu.set_property("is_popuped", Value::integer(1));
     arrange_option_menu(menu);
@@ -217,8 +213,8 @@ void option_close(Runtime& rt, LiveWidget& menu, bool cancel) {
     om_set(menu, "om_moving", 0);
     arrange_option_menu(menu);
     if (LiveWidget* page = menu.page()) rt.set_focus(*page, menu.self());
-    if (!cancel) option_script(rt, menu, "onValueChanged", {rt.context(), Value::integer(menu.index())});
-    option_script(rt, menu, "onPopupClosed", {rt.context()});
+    if (!cancel) rt.call_now(menu, "onValueChanged", {rt.context(), Value::integer(menu.index())});
+    rt.call_now(menu, "onPopupClosed", {rt.context()});
 }
 
 // Up or down in the open list (0x2C98F0): the index steps to the next sensitive row that way,

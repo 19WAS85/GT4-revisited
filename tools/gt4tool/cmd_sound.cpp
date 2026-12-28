@@ -70,12 +70,6 @@ namespace {
 
 using Args = std::vector<std::string>;
 
-bool ends_with(const std::string& s, const char* tail) {
-    const size_t n = std::strlen(tail);
-    return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
-}
-bool starts_with(const std::string& s, const char* head) { return s.rfind(head, 0) == 0; }
-
 Bytes read(Disc& disc, const std::string& path) {
     const gt3r::Volume::Entry* e = disc.volume().find(path);
     if (!e) throw FormatError("no such file: " + path);
@@ -104,10 +98,10 @@ int survey(Disc& disc) {
     size_t programs = 0, tones = 0, effect_sequences = 0, sequences = 0, notes = 0, layers = 0, records = 0, markers = 0;
     std::map<int, size_t> controllers;
     for (const ImageFile& f : disc.files()) {
-        const bool sound_folder = starts_with(f.path, "sound/") || starts_with(f.path, "music/") || starts_with(f.path, "bgm/") ||
-                                  starts_with(f.path, "narration/") || starts_with(f.path, "crs/");
-        if (!sound_folder || ends_with(f.path, ".ads") || f.size < 4) continue;
-        if (starts_with(f.path, "crs/")) continue; // (course ambience sits inside the course files: see docs/formats/course.md)
+        // (not crs/: course ambience sits inside the course files, see docs/formats/course.md)
+        const bool sound_folder =
+            f.path.starts_with("sound/") || f.path.starts_with("music/") || f.path.starts_with("bgm/") || f.path.starts_with("narration/");
+        if (!sound_folder || f.path.ends_with(".ads") || f.size < 4) continue;
         Bytes d;
         try {
             d = read(disc, f.path);
@@ -221,7 +215,7 @@ int effects(Disc& disc) {
 
 int music(Disc& disc) {
     for (const ImageFile& f : disc.files()) {
-        if (!ends_with(f.path, ".inf") || f.size < 0x14) continue;
+        if (!f.path.ends_with(".inf") || f.size < 0x14) continue;
         const Bytes d = read(disc, f.path);
         if (!gt3r::has_magic(d, "MSEQ") && !gt3r::has_magic(d, "MADS")) continue;
         const sound::MusicIndex index = sound::MusicIndex::parse(d);
@@ -254,7 +248,7 @@ int pages(Disc& disc) {
     std::map<std::string, size_t> music;
     size_t count = 0;
     for (const ImageFile& f : disc.files()) {
-        if (!starts_with(f.path, "projects/") || !ends_with(f.path, ".mproject")) continue;
+        if (!f.path.starts_with("projects/") || !f.path.ends_with(".mproject")) continue;
         try {
             const Bytes d = read(disc, f.path);
             const std::string project = f.path.substr(9, f.path.find('/', 9) - 9);

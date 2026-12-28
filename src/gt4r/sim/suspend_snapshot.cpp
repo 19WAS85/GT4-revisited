@@ -1044,8 +1044,6 @@ template <class T> void sized(const std::vector<T>& v, size_t n, const char* wha
     need(v.size() == n, what);
 }
 
-gt3r::ee::F bits_to_f(u32 b) { return gt3r::ee::F::raw(b); }
-
 } // namespace
 
 struct SessionAccess {
@@ -1224,7 +1222,7 @@ struct PitsAccess {
         for (size_t i = 0; i < in.cars.size(); ++i) {
             const PitCarSnapshot& c = in.cars[i];
             p.cars_[i] = c.car;
-            p.last_d_[i] = bits_to_f(c.last_d_bits);
+            p.last_d_[i] = F::raw(c.last_d_bits);
             p.last_lap_[i] = c.last_lap, p.stops_[i] = c.stops, p.lap_state_[i] = c.lap_state;
             p.records_[i] = c.records;
             p.default_choice_[i] = c.default_choice != 0;

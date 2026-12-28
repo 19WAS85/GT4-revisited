@@ -37,10 +37,6 @@ u32 clock_word() {
     return random();
 }
 
-// "BASCUS-97328GAMEDATA" of "BASCUS-97328"; "BISCPS-15055GAMEDATA" of Prologue's.
-std::string folder_of(const std::string& product) { return game_folder_name(product); }
-bool is_prologue(const std::string& product) { return is_prologue_product(product); }
-
 std::optional<Bytes> read_file(const fs::path& p) { return host::read(p.string()); }
 
 // Beside the file, then put in its place: a file is the old one or the new one, never half of one.
@@ -161,7 +157,7 @@ std::optional<Bytes> replace_in_card(ByteSpan image, const std::string& folder, 
 
 std::optional<EditPlace> edit_place(const std::string& path, const std::string& product, std::string* why) {
     const fs::path p(path);
-    const std::string name = folder_of(product);
+    const std::string name = game_folder_name(product);
     if (host::is_dir(path)) {
         if (host::is_file((p / name).string())) return EditPlace{EditPlace::Kind::Folder, p.string()};
         if (host::is_file((p / name / name).string())) return EditPlace{EditPlace::Kind::Folder, (p / name).string()};
@@ -192,8 +188,8 @@ constexpr const char* kEarlierJapan =
     "This saved game was written by an earlier build in another format: load it in the game and save once to bring it up to date.";
 
 std::optional<EditFiles> read_files(const EditPlace& place, const std::string& product, std::string* why) {
-    const std::string name = folder_of(product);
-    const bool prologue = is_prologue(product);
+    const std::string name = game_folder_name(product);
+    const bool prologue = is_prologue_product(product);
     EditFiles out;
     if (place.kind == EditPlace::Kind::Folder) {
         const std::optional<Bytes> game = read_file(fs::path(place.path) / name);
@@ -225,8 +221,8 @@ std::optional<EditFiles> read_files(const EditPlace& place, const std::string& p
 }
 
 bool write_files(const EditPlace& place, const std::string& product, const EditFiles& files, std::string* why) {
-    const std::string name = folder_of(product);
-    const bool prologue = is_prologue(product);
+    const std::string name = game_folder_name(product);
+    const bool prologue = is_prologue_product(product);
     if (place.kind == EditPlace::Kind::Folder) {
         // As the program saves: the garage first, then the game data.
         if (!prologue && read_file(fs::path(place.path) / "garage") != files.garage && !write_file(fs::path(place.path) / "garage", files.garage, why)) return false;
@@ -243,7 +239,7 @@ bool write_files(const EditPlace& place, const std::string& product, const EditF
 }
 
 bool SaveDocument::decode(std::string* why) {
-    prologue_ = is_prologue(product_);
+    prologue_ = is_prologue_product(product_);
     loaded_ = GameState();
     if (prologue_) {
         if (!valid_prologue(files_.game) || !read_prologue(files_.game, loaded_)) return set_why(why, "This is not a whole saved game of Gran Turismo 4 Prologue.");
@@ -293,13 +289,12 @@ std::optional<SaveDocument> SaveDocument::open(const EditPlace& place, const Cod
 }
 
 bool SaveDocument::reload(std::string* why) {
-    const std::optional<EditFiles> files = read_files(place_, product_, why);
+    std::optional<EditFiles> files = read_files(place_, product_, why);
     if (!files) return false;
-    SaveDocument d = *this;
-    d.files_ = *files;
-    if (!d.decode(why)) return false;
-    d.state = d.loaded_;
-    *this = std::move(d);
+    std::optional<SaveDocument> d = from_files(std::move(*files), codes_, product_, why);
+    if (!d) return false;
+    d->place_ = place_, d->backup_ = backup_;
+    *this = std::move(*d);
     return true;
 }
 
@@ -430,11 +425,9 @@ SaveDocument::Written SaveDocument::write(const std::string& backups) {
         r.message = "The save did not read back as written. The files were put back as they were.";
         return r;
     }
-    SaveDocument d = *this;
-    d.files_ = *out;
-    if (d.decode(&why)) {
-        d.state = d.loaded_;
-        *this = std::move(d);
+    if (std::optional<SaveDocument> d = from_files(*out, codes_, product_, &why)) {
+        d->place_ = place_, d->backup_ = backup_;
+        *this = std::move(*d);
     }
     r.ok = true;
     return r;

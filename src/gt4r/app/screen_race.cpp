@@ -3616,7 +3616,7 @@ public:
         const bool demo = demonstrating();
         h.replay = replaying_ || demo;
         // B-spec: the meters are the followed car's (Select Car), as the race display shows its target car.
-        const size_t shown_car = (watched_ && !replaying_) || viewing() ? std::min(focused(), cars.size() - 1) : 0;
+        const size_t shown_car = (watched_ && !replaying_) || viewing() ? std::min(focus(), cars.size() - 1) : 0;
         const race::CarState& me = cars[shown_car];
         const race::CarSpec& spec = world_->visual(shown_car).spec();
         h.speed = me.speed, h.rpm = me.engine_rpm, h.gear = me.gear;
@@ -4838,7 +4838,6 @@ public:
     }
     int bspec_pace() const { return bspec_pace_; }
     int grid_place(size_t car) const { return car < world_->car_count() ? world_->setup().entries[car].grid_place : 0; }
-    size_t focused() const { return focus(); }
     // The player's steering wheel as the race display shows it: none with a pad, nor for another car followed.
     std::optional<float> steering_wheel() const { return watched_ || replaying_ ? std::nullopt : world_->wheel_shown(0); }
     // The car the race display shows: the one the views follow in B-spec (Select Car) and in a replay (the camera's target,
@@ -6746,7 +6745,7 @@ private:
         hud_->draw_movie(*monitor_movie_, *monitor_, &ext);
         std::vector<RaceWorld::Icon> icons;
         for (const RaceHud::MovieExternal& e : ext) {
-            if (e.name == "CURRENTCAR_ICON") icons.push_back({race_->focused(), e.x, e.y, e.opacity, true, false, e.h});
+            if (e.name == "CURRENTCAR_ICON") icons.push_back({race_->focus(), e.x, e.y, e.opacity, true, false, e.h});
             // The gap strip's cars, the rows' paint chips.
             if (e.name.rfind("CARPOS_", 0) == 0) {
                 const size_t at = size_t(e.name.back() - 'A');
@@ -6795,7 +6794,7 @@ private:
                 const std::span<const race::CarState> cars = race_->shown();
                 for (size_t i = 0; i < cars.size(); ++i)
                     letters.push_back({cars[i].position.x, cars[i].position.z, race_->grid_place(i)});
-                hud_->draw_map_box(e.x0, e.y0, e.w, e.h, letters, race_->focused(), e.opacity);
+                hud_->draw_map_box(e.x0, e.y0, e.w, e.h, letters, race_->focus(), e.opacity);
             }
         }
         if (!icons.empty()) race_->draw_icons(ui, RaceHud::canvas(), icons);
@@ -6841,7 +6840,7 @@ private:
         using V = race::StrobePlayer::Value;
         race::StrobePlayer& m = *monitor_;
         const race::RaceFlow& f = race_->flow();
-        const size_t me = race_->focused();
+        const size_t me = race_->focus();
         auto text = [&](const std::string& path, const std::string& t) { m.set(path, "text", V::string(t)); };
         auto show = [&](const std::string& path, bool on) { m.set(path, "_visible", V::boolean(on)); };
         // A car's letter: its place on the grid (A the front; GRID sprites' frames 1 .. 6).
@@ -9547,7 +9546,7 @@ private:
         else if (setup_.sequence == "time_trial") e.run = gt3r::race::HudRun::TimeTrial;
         else if (setup_.sequence == "freerun") e.run = gt3r::race::HudRun::FreeRun;
         e.live = !h.replay;
-        if (h.replay) e.car_label = race_->world().car_label(race_->focused());
+        if (h.replay) e.car_label = race_->world().car_label(race_->focus());
         if (race_ && results_shown() && is_license(sequence_)) e.over_t = float(race_->flow().steps_since_player_finish()) / float(race_->steps_a_second()), e.passed = prize_level() < 3;
         const race::RaceFlow& flow = race_->flow();
         if (flow.holding()) e.start_left = double(flow.hold_left()) / race_->steps_a_second(), e.start_total = double(flow.hold_total()) / race_->steps_a_second();

@@ -288,11 +288,11 @@ Result PhotoCard::save_kind(char kind, const PhotoInfo& info, ByteSpan data, con
     if (card_.empty()) return Result::NoCard;
     if (data.empty()) return Result::InvalidFile;
     const bool film = kind == 'F';
-    // The lowest number no photo (film) has (0x1CD5F8).
-    std::vector<int> used;
-    for (const PhotoEntry& e : list(kind)) used.push_back(e.number);
+    // The lowest number no photo (film) has (0x1CD5F8; the list is in number order).
     int number = 0;
-    while (std::find(used.begin(), used.end(), number) != used.end()) ++number;
+    for (const PhotoEntry& e : list(kind))
+        if (e.number == number) ++number;
+        else if (e.number > number) break;
     if (number >= 999) return Result::DeviceError;
     const u64 id = u64(number) << 32 | (u64(chance()) & ~u64(1)) | (info.portrait ? 1 : 0);
     const std::string folder = product_ + kind + folder_letters(id);
