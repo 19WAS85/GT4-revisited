@@ -29,10 +29,6 @@ u32 chance() {
     return random();
 }
 
-u64 get64(ByteSpan d, size_t o) { return u64(rd32(d, o)) | u64(rd32(d, o + 4)) << 32; }
-void put32(Bytes& d, size_t o, u32 v) {
-    for (int i = 0; i < 4; ++i) d[o + size_t(i)] = u8(v >> (8 * i));
-}
 std::string text_at(ByteSpan d, size_t o, size_t n) {
     std::string s;
     for (size_t i = 0; i < n && d[o + i]; ++i) s += char(d[o + i]);
@@ -46,20 +42,19 @@ void put_text(Bytes& d, size_t o, size_t n, const std::string& s) {
 
 Bytes PhotoInfo::encode() const {
     Bytes d(kInfoSize, 0);
-    put32(d, 0x00, u32(car)), put32(d, 0x04, u32(car >> 32));
-    put32(d, 0x08, u32(course)), put32(d, 0x0C, u32(course >> 32));
+    gt3r::wr64(d, 0x00, car), gt3r::wr64(d, 0x08, course);
     put_text(d, 0x10, 0x40, name);
     put_text(d, 0x50, 0x40, course_file);
     put_text(d, 0x90, 0x48, car_name);
     d[0xD8] = u8(mode), d[0xD9] = 0xFF;
-    put32(d, 0xDC, portrait ? 1 : 0);
+    gt3r::wr32(d, 0xDC, portrait ? 1 : 0);
     return d;
 }
 
 std::optional<PhotoInfo> PhotoInfo::decode(ByteSpan d) {
     if (d.size() < kInfoSize) return std::nullopt;
     PhotoInfo i;
-    i.car = get64(d, 0), i.course = get64(d, 8);
+    i.car = gt3r::rd64(d, 0), i.course = gt3r::rd64(d, 8);
     i.name = text_at(d, 0x10, 0x40), i.course_file = text_at(d, 0x50, 0x40), i.car_name = text_at(d, 0x90, 0x48);
     i.portrait = rd32(d, 0xDC) != 0;
     i.mode = gt3r::s8(d[0xD8]);
@@ -164,7 +159,7 @@ Bytes pack(const std::vector<u16>& p) {
         i += n, stretch = false, single = 0;
     }
     if (single) give(i);
-    put32(out, 0, u32(out.size() - 4));
+    gt3r::wr32(out, 0, u32(out.size() - 4));
     return out;
 }
 
@@ -196,10 +191,10 @@ Bytes icon_with_picture(ByteSpan icon, const std::vector<u16>& small) {
     for (int y = 0; y < kIconPicture; ++y)
         std::copy_n(small.begin() + y * kIconPicture, kIconPicture, px.begin() + ptrdiff_t(y) * ptrdiff_t(kSide));
     Bytes out(icon.begin(), icon.begin() + ptrdiff_t(at));
-    put32(out, 8, flags & ~8u);
+    gt3r::wr32(out, 8, flags & ~8u);
     const Bytes packed = pack(px);
     if (packed.size() <= 0x7FFF) {
-        put32(out, 8, rd32(out, 8) | 8);
+        gt3r::wr32(out, 8, rd32(out, 8) | 8);
         out.insert(out.end(), packed.begin(), packed.end());
     } else
         for (u16 v : px) out.push_back(u8(v)), out.push_back(u8(v >> 8));
@@ -355,7 +350,7 @@ Result PhotoCard::load_slides(std::vector<Listed>& out) const {
     const Bytes d = read_file(fs::path(card_) / name / name);
     if (d.size() < 0xC88 || rd32(d, 0xC80) > u32(kListSize)) return Result::InvalidFile;
     for (u32 i = 0; i < rd32(d, 0xC80); ++i) {
-        const u64 v = get64(d, i * 8);
+        const u64 v = gt3r::rd64(d, i * 8);
         out.push_back({v & 0x00FFFFFFFFFFFFFFull, char(v >> 56)});
     }
     return Result::Ok;
@@ -371,9 +366,9 @@ Result PhotoCard::save_slides(const std::vector<Listed>& list, const std::string
     const size_t n = std::min<size_t>(list.size(), size_t(kListSize));
     for (size_t i = 0; i < n; ++i) {
         const u64 v = (list[i].id & 0x00FFFFFFFFFFFFFFull) | u64(u8(list[i].kind)) << 56;
-        put32(d, i * 8, u32(v)), put32(d, i * 8 + 4, u32(v >> 32));
+        gt3r::wr64(d, i * 8, v);
     }
-    put32(d, 0xC80, u32(n));
+    gt3r::wr32(d, 0xC80, u32(n));
     if (!write_file(dir / name, d)) return Result::DeviceError;
     if (disc_)
         if (const std::optional<Bytes> icon = disc_("icon/GT4_Playlist_slide.ico")) write_file(dir / "icon0.ico", *icon);

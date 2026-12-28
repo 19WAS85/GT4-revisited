@@ -16,7 +16,6 @@ struct Finder {
     ByteSpan image;
     u32 base;
 
-    u32 word(size_t at) const { return u32(image[at]) | u32(image[at + 1]) << 8 | u32(image[at + 2]) << 16 | u32(image[at + 3]) << 24; }
     // The name an address points to: 1 to 31 printable characters; empty when it is not one.
     std::string name_at(u32 address) const {
         if (address < base || address - base >= image.size()) return {};
@@ -30,9 +29,9 @@ struct Finder {
     }
     bool entry(size_t at, int& number, std::string& name) const {
         if (at + 8 > image.size()) return false;
-        const u32 n = word(at);
+        const u32 n = rd32(image, at);
         if (n >= 4096) return false;
-        name = name_at(word(at + 4));
+        name = name_at(rd32(image, at + 4));
         number = int(n);
         return !name.empty();
     }
@@ -51,7 +50,7 @@ struct Finder {
             if (image[s - 1] != 0 || std::memcmp(image.data() + s, needle.data(), needle.size()) != 0) continue;
             const u32 address = base + u32(s);
             for (size_t p = 4; left && p + 4 <= image.size(); p += 4) {
-                if (word(p) != address) continue;
+                if (rd32(image, p) != address) continue;
                 size_t first = p - 4;
                 int number;
                 std::string name;

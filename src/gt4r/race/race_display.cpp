@@ -333,11 +333,7 @@ std::string format_total_time(s64 ms) {
 
 namespace {
 
-float f32_at(ByteSpan d, size_t o) {
-    float f;
-    std::memcpy(&f, d.data() + o, 4);
-    return f;
-}
+float f32_at(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 // A picture's name at an address of the program: letters, digits and underscores.
 std::string name_at(ByteSpan program, u32 load_address, u32 address) {
     std::string s;

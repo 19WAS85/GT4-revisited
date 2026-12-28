@@ -142,22 +142,11 @@ std::vector<bool> same_paths(const Bytes& a, const Bytes& b, u32 depth) {
     return out;
 }
 
-void put16(Bytes& d, size_t o, u32 v) { d[o] = u8(v), d[o + 1] = u8(v >> 8); }
-void put32(Bytes& d, size_t o, u32 v) {
-    for (size_t k = 0; k < 4; ++k) d[o + k] = u8(v >> (8 * k));
-}
-void putf(Bytes& d, size_t o, float f) {
-    u32 v;
-    std::memcpy(&v, &f, 4);
-    put32(d, o, v);
-}
+void put16(Bytes& d, size_t o, u32 v) { gt3r::wr16(d, o, v); }
+void put32(Bytes& d, size_t o, u32 v) { gt3r::wr32(d, o, v); }
+void putf(Bytes& d, size_t o, float f) { gt3r::write_le(d, o, f); }
 bool same_bits(float a, float b) { return std::memcmp(&a, &b, 4) == 0; }
-float rdf(ByteSpan d, size_t o) {
-    const u32 v = rd32(d, o);
-    float f;
-    std::memcpy(&f, &v, 4);
-    return f;
-}
+float rdf(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 
 u16 count16(size_t n, const char* what) {
     if (n > 0xFFFF) throw FormatError(std::string("RNW4: too many ") + what + " (" + std::to_string(n) + ", at most 65,535)");

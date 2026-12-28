@@ -140,11 +140,7 @@ struct Component {
 };
 
 u32 be16(ByteSpan d, size_t o) { return u32(d[o]) << 8 | d[o + 1]; }
-float lef(ByteSpan d, size_t o) {
-    float f;
-    std::memcpy(&f, d.data() + o, 4);
-    return f;
-}
+float lef(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 
 } // namespace
 
