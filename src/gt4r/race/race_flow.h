@@ -263,9 +263,10 @@ public:
     void begin(size_t cars, size_t player, Words words = {}, bool time_limit = false);
     // The race's words, also once the rows are made: the running cars' rows take the new running word.
     void set_words(Words words);
+    // Refresh all finishers when time penalties may reorder earlier arrivals.
+    void reclassify(const RaceFlow& flow);
     // The cars that finished in a step, in that order (RaceFlow::Events::finished).
     void finished(const RaceFlow& flow, std::span<const size_t> cars);
-    void reclassify(const RaceFlow& flow);
     // While the page is up: the running cars' rows from the race's order now.
     void follow(const RaceFlow& flow);
     // The page's question for a row: changed since it last asked (the mark is taken).

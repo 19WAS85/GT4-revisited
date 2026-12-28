@@ -422,6 +422,17 @@ void ResultBoard::put(size_t row, int car) {
     if (size_t(car) == player_) set_player_row(int(row));
 }
 
+// A later finisher can displace an earlier one who owes time. Rebuild fixed rows in
+// classified order, including the winner's time used to calculate every other gap.
+void ResultBoard::reclassify(const RaceFlow& flow) {
+    begin(flow.car_count(), player_, words_, time_limit_);
+    std::vector<size_t> classified;
+    for (size_t i : flow.order())
+        if (flow.car(i).finished) classified.push_back(i);
+    finished(flow, classified);
+    follow(flow);
+}
+
 void ResultBoard::finished(const RaceFlow& flow, std::span<const size_t> cars) {
     if (all_fixed_) return;
     const std::vector<size_t>& order = flow.order();
@@ -450,17 +461,6 @@ void ResultBoard::finished(const RaceFlow& flow, std::span<const size_t> cars) {
         }
     }
     all_fixed_ = std::all_of(recorded_.begin(), recorded_.end(), [](bool b) { return b; });
-}
-
-// A later finisher can displace an earlier one who owes time. Rebuild fixed rows in
-// classified order, including the winner's time used to calculate every other gap.
-void ResultBoard::reclassify(const RaceFlow& flow) {
-    begin(flow.car_count(), player_, words_, time_limit_);
-    std::vector<size_t> classified;
-    for (size_t i : flow.order())
-        if (flow.car(i).finished) classified.push_back(i);
-    finished(flow, classified);
-    follow(flow);
 }
 
 void ResultBoard::follow(const RaceFlow& flow) {
