@@ -24,10 +24,12 @@ public:
     const std::string& path() const override { return path_; }
     void read_at(u64 offset, void* out, size_t len) override {
         if (offset > data_.size() || data_.size() - offset < len) throw FormatError("memory reader: past the end");
+        ++reads;
         std::memcpy(out, data_.data() + offset, len);
     }
     using gt3r::Reader::read_at;
     Bytes data_;
+    size_t reads = 0;
 
 private:
     std::string path_ = "memory";
@@ -141,6 +143,10 @@ TEST(paged_index_lists_files) {
     disc.insert(disc.end(), vol.begin(), vol.end());
     MemoryReader r(disc);
     CHECK(ArchiveIndex::find(r, base, vol.size()) == index_at);
+    r.reads = 0;
+    const auto found = ArchiveIndex::read_if_present(r, base, vol.size());
+    CHECK(found && found->offset == index_at);
+    CHECK(r.reads == 3); // one search block, the header and the index
     const ArchiveIndex ix = ArchiveIndex::read(r, base, vol.size());
     CHECK(ix.offset == index_at && ix.size == index.size() && ix.data_offset == data_at);
     CHECK(ix.folders == 3 && ix.files.size() == 3);
@@ -154,6 +160,15 @@ TEST(paged_index_lists_files) {
 
     // A volume without one, and a file past the volume's end.
     CHECK(!ArchiveIndex::find(r, base, index_at));
+    CHECK(!ArchiveIndex::read_if_present(r, base, index_at));
+    // A short last search block. Only the eight bytes of the header fit.
+    const u64 last = ArchiveIndex::kPage + (1u << 20);
+    Bytes late(last + 8);
+    std::memcpy(late.data() + last, index.data(), 8);
+    MemoryReader second(std::move(late));
+    CHECK(ArchiveIndex::find(second, 0, last + 8) == last);
+    CHECK(second.reads == 2);
+    CHECK(!ArchiveIndex::find(second, 0, last + 7));
     bool threw = false;
     try {
         ArchiveIndex::read(r, base, vol.size() - 16);
@@ -226,9 +241,11 @@ TEST(disc_files_read_whole) {
         std::printf("  %s %s: %zu files, files %s\n", info.serial.c_str(), game_name(info.game), disc->files().size(), info.digest.c_str());
         CHECK(info.problem.empty());
         CHECK(!disc->files().empty() && disc->volume().entries().size() == disc->files().size());
+        CHECK(!disc->file("missing-file-for-this-test"));
         // Every packed file starts as a packed file does and says its size.
         size_t packed = 0, bad = 0;
         for (const ImageFile& f : disc->files()) {
+            CHECK(disc->file(f.path) == &f);
             if (!f.packed) continue;
             ++packed;
             ImageFile head = f;
