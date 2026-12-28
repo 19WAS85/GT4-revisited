@@ -23,6 +23,11 @@ inline bool interpolate(float& v, float target, float ratio) {
 }
 
 bool is_select_box(const LiveWidget& w);
+// The rows of a box that chooses (a select box's, an option menu's list's): its children that are windows (the faces are its
+// own look).
+std::vector<std::shared_ptr<LiveWidget>> rows_of(const LiveWidget& box);
+// An option menu's or a bar's list is open (its is_popuped).
+bool popup_open(const LiveWidget& w);
 // Sizes and places a select box's rows (the program's 0x2DA5D0, 0x2DA6F0, 0x2DAA10): `warp`
 // puts them where the index says at once; else they move a part of the way (a frame).
 void select_box_layout(LiveWidget& box, bool warp);

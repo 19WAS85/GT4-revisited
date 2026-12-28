@@ -396,14 +396,11 @@ void Runtime::install_natives() {
         if (!a.empty()) push_event(a[0]);
         return Value{};
     });
-    render->method("flushKeyEvent", [this](Vm&, const Value&, Args) {
-        flush_key_events();
-        return Value{};
-    });
-    render->method("flushEvent", [this](Vm&, const Value&, Args) {
-        flush_key_events();
-        return Value{};
-    });
+    for (const char* flush : {"flushKeyEvent", "flushEvent"})
+        render->method(flush, [this](Vm&, const Value&, Args) {
+            flush_key_events();
+            return Value{};
+        });
     render->method("filterEvent", [](Vm&, const Value&, Args) { return Value{}; });
     render->method("getCommonPage", [this](Vm&, const Value&, Args a) {
         const Value page = widget_value(common_page(arg_text(a, 0)));
@@ -669,11 +666,7 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
         // they are kept)
         if (w->data.type == "MComponent") return;
         for (auto& c : w->children) load(c);
-        const Value callee = w->handler("onLoad");
-        if (callee.is_nil()) return;
-        Event e;
-        e.kind = Event::Kind::Call, e.callee = callee, e.args = {update_context_}, e.what = w->path() + "::onLoad";
-        enqueue(std::move(e));
+        queue_call(*w, "onLoad", {update_context_});
     };
     load(root_widget_);
     // A project whose onLoad opens no page: Prologue's projects name their first page by their
@@ -742,8 +735,7 @@ std::optional<RaceRequest> Runtime::race_request() const {
     const std::string& next = game_->next_sequence;
     // load_replay is a sequence of menus (the Replay Theater); a replay chosen there is "replay".
     if (!finished_ || next.empty() || next == "menu" || next == "boot" || next == "load_replay" || next == "photo_labo") return std::nullopt;
-    RaceRequest r = game_->race;
-    r.sequence = next;
+    RaceRequest r = kept_race_request(*game_, next);
     complete_race_request(const_cast<Runtime&>(*this), r);
     return r;
 }
@@ -921,9 +913,7 @@ void Runtime::enqueue(Event e) {
 void Runtime::queue_call(LiveWidget& w, const std::string& name, std::vector<Value> args) {
     const Value callee = w.handler(name);
     if (callee.is_nil()) return;
-    Event e;
-    e.kind = Event::Kind::Call, e.callee = callee, e.args = std::move(args), e.what = w.path() + "::" + name;
-    enqueue(std::move(e));
+    queue_function(callee, std::move(args), w.path() + "::" + name);
 }
 
 void Runtime::queue_function(const Value& callee, std::vector<Value> args, std::string what, int priority, std::weak_ptr<LiveWidget> widget) {
@@ -1196,13 +1186,11 @@ void Runtime::open_page(std::shared_ptr<LiveWidget> page, bool replace, std::fun
     // from the same angle as before.
     const std::function<void(LiveWidget&)> fresh_cars = [&](LiveWidget& w) {
         if (w.is("CarFace"))
-            if (const auto it = w.extras.find("car_model"); it != w.extras.end())
-                if (const auto cell = std::dynamic_pointer_cast<script::Variable>(it->second))
-                    if (const auto model = cell->value.as<CarModelObject>()) {
-                        if (model->first_picture) model->m = *model->first_picture;
-                        else model->m.placed_car.clear();
-                        model->m.clock.running = false, model->m.clock.since = 0, model->m.clock.base = 0;
-                    }
+            if (const auto model = face_value(w, "car_model").as<CarModelObject>()) {
+                if (model->first_picture) model->m = *model->first_picture;
+                else model->m.placed_car.clear();
+                model->m.clock.running = false, model->m.clock.since = 0, model->m.clock.base = 0;
+            }
         for (const auto& c : w.children)
             if (c) fresh_cars(*c);
     };

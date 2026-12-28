@@ -194,6 +194,8 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         // Every script object reads and writes the one quick work of the game.
         auto o = std::make_shared<Object>("MQuickWork");
         auto work = [r]() -> QuickWork& { return quick_work(r->game()); };
+        // The integer attributes' writer: the value as an integer, as it is.
+        auto set_int = [work](const std::string& n) { return [work, n](const Value& v) { work().set(n, script::value_int(v)); }; };
         for (const auto& [name, v] : QuickWork().ints) {
             const std::string n = name;
             const bool times = n == "goldTime" || n == "silverTime" || n == "bronzeTime";
@@ -206,21 +208,17 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 continue;
             }
             if (n == "numberOfEntries") {
-                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), kMenuGridRows)); }, [work, n](const Value& v) {
-                    work().set(n, script::value_int(v));
-                });
+                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), kMenuGridRows)); }, set_int(n));
                 continue;
             }
             if (n == "playerGridNumber") {
                 o->property(n, [work] {
                     const s32 p = work().get("playerGridNumber");
                     return number(p >= 0 && p < kMenuGridRows ? p : -1);
-                }, [work, n](const Value& v) { work().set(n, script::value_int(v)); });
+                }, set_int(n));
                 continue;
             }
-            o->property(n, [work, n] { return number(work().get(n)); }, [work, n](const Value& v) {
-                work().set(n, script::value_int(v));
-            });
+            o->property(n, [work, n] { return number(work().get(n)); }, set_int(n));
         }
         // selectedCommand: a command's name (an unknown one is COMMAND_NOTHING).
         o->property("selectedCommand", [work] { return text(work().command); }, [work](const Value& v) {

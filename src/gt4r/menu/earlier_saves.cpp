@@ -109,18 +109,6 @@ bool unit_passed(u32 w) {
     if (type == 1) return best < 13;
     return (type == 2 || type == 3) && best == 0;
 }
-// A unit's update (0x430A58): a unit of no kind takes the kind and the result as best and last; one of the same kind
-// takes the last, and the best when it is better.
-void unit_update(u32& w, u32 type, u32 result) {
-    const u32 have = w & 15;
-    if (have == 0) {
-        w = (w & ~0xFFFu) | type | result << 4 | result << 8;
-        return;
-    }
-    if (have != type || have > 3) return;
-    w = (w & ~0xF00u) | result << 8;
-    if (result < ((w >> 4) & 15)) w = (w & ~0xF0u) | result << 4;
-}
 
 } // namespace
 
@@ -203,7 +191,7 @@ void install_earlier_saves(GameNatives& n, Object& m, const std::string& mode, i
                 const int unit = n.db().race_unit(label);
                 if (unit < 0) continue;
                 u32& w = s.race_units[size_t(unit)];
-                if (!unit_passed(w)) unit_update(w, 1, 12);
+                if (!unit_passed(w)) unit_result(w, 1, 12);
             }
         n.rt.note("transfer: licenses " + std::string(licenses == 2 ? "B and A" : "B") + " from " + g->name);
         return text("OK");
