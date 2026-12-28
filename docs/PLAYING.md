@@ -448,7 +448,7 @@ with a running simulation. Turning it off leaves the original underbody sparks i
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/afccadcff3b3c5533b25f65216f4796e8883db25/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/5cb1aa2849ba3a0aa9a39f16e506f3ac19759d9c/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
