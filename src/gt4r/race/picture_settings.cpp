@@ -225,9 +225,7 @@ gt3r::render::DrawOptions::PostGrade correction_grade(const float gamma[3], floa
     g.white = white;
     // The grade's own tables (DrawOptions::PostGrade::own_table): GT4's levels, in place of the engine's curve.
     g.own_table = true;
-    const std::array<std::array<u8, 3>, 256> levels = correction_levels(gamma, black, white, most);
-    for (size_t i = 0; i < 256; ++i)
-        for (size_t c = 0; c < 3; ++c) g.table[i][c] = levels[i][c];
+    g.table = correction_levels(gamma, black, white, most);
     return g;
 }
 

@@ -89,10 +89,9 @@ F shared(F push, F& left, F cap, F keep, bool& over) {
     return sum;
 }
 
-F clamped(F v, F least, F most) { return min(max(v, least), most); }
 // 0x40F7C8: up and down again over the way.
 F hump(F t) {
-    const F u = clamped(t, f(0), f(1)) - f(0.5f), v = u + u;
+    const F u = clamp(t, f(0), f(1)) - f(0.5f), v = u + u;
     return (f(1) - (v * v)) * f(0.099999994f);
 }
 // 0x4145C8: the table between its eleven places, times the pace.
@@ -110,12 +109,12 @@ F table_speed(F t, F pace, const HandSpeeds& table) {
 }
 // A hand's pace on the rim (0x40F670): 1.1 of the wheel's rate, 14.05 .. 28.1 rad/s.
 F hand_speed(F t, F rate, const HandSpeeds& table) {
-    return table_speed(t, clamped(abs(rate) * f(1.0999999f), f(14.0499001f), f(28.0998001f)), table);
+    return table_speed(t, clamp(abs(rate) * f(1.0999999f), f(14.0499001f), f(28.0998001f)), table);
 }
 // 0x40F5C0: where a hand goes beside the other.
 F beside(int h, F other) {
     F a = h == 0 ? other + f(-1.88495529f) : other + f(1.88495529f);
-    a = clamped(a, f(-2.51327372f), f(2.51327372f));
+    a = clamp(a, f(-2.51327372f), f(2.51327372f));
     if (h == 0 && f(-1.17809713f) < a) a = f(-1.17809713f);
     if (h == 1 && a < f(1.17809713f)) a = f(1.17809713f);
     return a;
