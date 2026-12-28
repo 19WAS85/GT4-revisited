@@ -37,6 +37,7 @@
 #include "platform/user_files.h"
 #include "render/mod_shaders.h"
 #include "vfs/mod_archive.h"
+#include "app/mod_browser.h"
 
 #include <algorithm>
 #include <atomic>
@@ -112,6 +113,7 @@ public:
     static bool is_zip(const std::string& path) { return path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip"; }
 
     void on_event(App& app, const SDL_Event& e) override {
+        if (browser_.active()) return browser_.event(e);
         if (name_field_.active()) return name_field_.event(e);
         if (!sub_page() && !rows_.choosing() && !question_.open() && !job_ && !dump_.running()) {
             const bool was_focused = sections_.focused;
@@ -124,6 +126,13 @@ public:
     }
 
     void update(App& app, double) override {
+        if (browser_.active()) {
+            if (browser_.update(app.menu(), app.pointer(), app.menu_dt())) {
+                app.rescan_mods();
+                build(app);
+            }
+            return;
+        }
         if (!install_.empty()) {
             const std::string path = std::move(install_);
             install_.clear();
@@ -184,6 +193,7 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
+        if (browser_.active()) return browser_.draw(ui);
         if (name_field_.keyboard_open()) {
             page_header(app, ui, "SETTINGS", "Camera name");
             return name_field_.draw(ui);
@@ -1200,6 +1210,9 @@ private:
     void mods(App& app) {
         App* a = &app;
         rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
+        rows_.action("Browse Mods", "GameBanana", "browse", [this, a] {
+            browser_.open(kGameBananaGame, a->data_dir(), a->window());
+        });
         rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
         {
             const settings::Video v = app.video();
@@ -1517,6 +1530,7 @@ private:
     UiRect stop_{};
     PageQuestion question_;
     std::vector<Known> discs_;
+    gt3r::ModBrowser browser_;
     FileWindow archive_;
     // The save folder as the page shows it (looked at again when it changes).
     struct SavesView {
