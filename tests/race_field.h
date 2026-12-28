@@ -12,7 +12,7 @@ namespace {
 
 constexpr float kLap = 1000;
 
-// Cars moving along a lap at fixed speeds (metres a step), starting `behind` metres before the line.
+// Cars moving along a lap at fixed speeds (meters a step), starting `behind` meters before the line.
 struct Field {
     std::vector<gt4r::race::CarState> cars;
     std::vector<float> speed, at;

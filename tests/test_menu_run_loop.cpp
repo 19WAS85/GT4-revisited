@@ -559,7 +559,6 @@ void save_and_load(Flow& f) {
     g.series = loaded.series;
 }
 
-
 } // namespace
 
 // A championship left with Exit before its first race (0x119618: no race run, kept) is kept with the field drawn at its start
