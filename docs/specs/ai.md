@@ -757,6 +757,9 @@ change done), +0x4BA the hold counter, +0x5C2 a tire past its wear, +0x5C3 the p
 - **On the pit lane** (F +0x4B1 bit 4, phase 18 0x369888): any wheel on the ground whose road triangle has its flags
   bit 0 set, in a race with pit stops (the conductor's virtual +0x180).
 - **The box** (0x363B10 by 0x46BDA0): the stop line's (line 4) point 8 less the car's grid place (0 without lines).
+  Every course's road with a stop line has six pit stops and its line 12 or 13 points (US disc), the middle ones from point 3
+  on the stops: points 8 .. 3 are the six cars' boxes, and a seventh car's point 2 is none (it drives through without
+  stopping and is asked in again each lap). Ours: places past six share points 7 .. 3 in turn, point 8 the first car's alone.
 - **The request** (0x353218, the wear phase, every step, with the race's pit stops on, the car not asked yet, F +0x4B2
   0 and racing, 0x343C20 = 0): fuel counted and over 500 m since the last fill, before the stop line's point 1: the fuel
   to reach it a lap later ((point 1 − d) + lap) / (metres per unit since the fill) x 1.05 more than the fuel left; or the

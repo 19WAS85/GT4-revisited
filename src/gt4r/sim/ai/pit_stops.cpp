@@ -4,6 +4,17 @@
 
 namespace gt4r::sim::ai {
 
+namespace {
+
+// The stop line's point where the car of a place on the grid (0: the pole) has its box. The program's six cars have points
+// 8 .. 3, the road's pit stops; ours past them share those after the first in turn (below point 3 a car never stops).
+int box_of(int place) {
+    constexpr int kFirst = 8, kBoxes = 6;
+    return place < kBoxes ? kFirst - place : kFirst - 1 - (place - kBoxes) % (kBoxes - 1);
+}
+
+} // namespace
+
 PitHooks session_pit_hooks(Session& session) {
     PitHooks h;
     Session* s = &session;
@@ -104,13 +115,6 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         race::CarInput& in = inputs[i];
         in.throttle = 0, in.brake = 1, in.steer_angle = 0;
     }
-}
-
-// Ours, past the program's six cars: its line has six boxes (points 8 .. 3), so the others share those behind the player's, as
-// in Gran Turismo 3 Revisited's big fields. Below point 3 there is no box a car could stop in.
-int PitStops::box_of(int place) {
-    constexpr int kFirst = 8, kBoxes = 6;
-    return place < kBoxes ? kFirst - place : kFirst - 1 - (place - kBoxes) % (kBoxes - 1);
 }
 
 bool PitStops::in_stretch(size_t car, float lap) const {
