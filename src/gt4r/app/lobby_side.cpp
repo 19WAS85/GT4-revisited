@@ -2,6 +2,7 @@
 
 #include "gt4r/app/lobby_side.h"
 
+#include "gt4r/app/car_icon.h"
 #include "gt4r/app/mod_car_pictures.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/formats/model/car_model.h"
@@ -44,19 +45,7 @@ bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst,
     auto [it, fresh] = pictures_.try_emplace(path);
     Picture& p = it->second;
     if (fresh && app.vfs()) {
-        auto decode = [&app](const std::string& file) -> std::optional<gt3r::Tex1::Image> {
-            try {
-                const std::optional<Bytes> data = app.vfs()->read(file);
-                if (!data || !gt3r::Tex1::is_tex1(*data)) return std::nullopt;
-                const gt3r::Tex1 set = gt3r::Tex1::parse(*data);
-                if (set.textures.empty()) return std::nullopt;
-                gt3r::GsMemory gs;
-                set.upload(*data, gs);
-                return set.decode(gs, 0);
-            } catch (const std::exception&) {
-                return std::nullopt; // (no picture)
-            }
-        };
+        const auto decode = tex1_picture_reader(app);
         std::optional<gt3r::Tex1::Image> img = decode(path);
         if (!img && path.rfind("piece/car_mini/", 0) == 0) img = mod_car_picture(app, path, decode);
         // (a picture with nothing on it is none: the American disc's BMW logo)

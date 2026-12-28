@@ -866,6 +866,9 @@ private:
     static void apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice>& choices, race::LogOp op, ByteSpan payload);
     void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
+    // A record's setup, overrides, choices and commands taken over, keeping the current setup's spec_ii and its playlist
+    // when the record has none; nothing is built.
+    void adopt_record(const WorldRecord& r);
     bool night_ = false, noted_ = false;
     gt3r::render::DrawOptions::PostGrade grade_;
     std::optional<race::GlowFilter> glow_; // the course's glow filter (race/glow_filter.h)

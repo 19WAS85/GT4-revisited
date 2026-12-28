@@ -856,14 +856,13 @@ private:
         // adjustScale(): drawn narrower when it would pass the face's width; abbreviate(): cut
         // there and ended in dots.
         if (at.w > 0) {
-            const float width = width_of(s, st); // the widest line's
             if (const int adjust = int(w.number("adjust_scale")); adjust != 0) {
-                // (0x2455C0: each axis by itself, where the text passes the face.)
+                // (0x2455C0: each axis by itself, where the text passes the face; the width is the widest line's.)
                 menu::TextStyle plain = st;
                 plain.align = gt3r::text::HAlign::Left, plain.valign = gt3r::text::VAlign::Top;
-                const float height = menu::layout_menu_text(s, plain, 0, 0).height;
-                if ((adjust & 1) && width > at.w) st.scale_x *= at.w / width;
-                if ((adjust & 2) && height > at.h && at.h > 0) st.scale_y *= at.h / height;
+                const menu::TextLayout size = menu::layout_menu_text(s, plain, 0, 0);
+                if ((adjust & 1) && size.width > at.w) st.scale_x *= at.w / size.width;
+                if ((adjust & 2) && size.height > at.h && at.h > 0) st.scale_y *= at.h / size.height;
             } else if (w.number("abbreviate") != 0 && s.find('\n') == std::string::npos) s = abbreviated(std::move(s), st, at.w);
         }
         if ((w.number("multiline") != 0 || w.type == "TextBoxFace") && w.number("packing") == 0 && at.w > 0) s = wrapped(s, st, at.w, w);

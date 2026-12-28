@@ -510,15 +510,7 @@ void RaceHud::set_course_logo(ByteSpan set) {
     Impl& m = *impl_;
     if (m.course_logo.texture) SDL_DestroyTexture(m.course_logo.texture), m.course_logo = {};
     try {
-        if (!gt3r::Tex1::is_tex1(set)) return;
-        const gt3r::Tex1 tex = gt3r::Tex1::parse(set);
-        if (tex.textures.empty()) return;
-        gt3r::GsMemory gs;
-        tex.upload(set, gs);
-        auto replacement = gt3r::texture_pack::pcsx2_ui_picture(tex, gs, 0);
-        const gt3r::Tex1::Image img = replacement ? std::move(*replacement) : tex.decode(gs, 0);
-        m.course_logo.texture = m.make_texture(img);
-        m.course_logo.w = float(img.layout_width()), m.course_logo.h = float(img.layout_height());
+        if (gt3r::Tex1::is_tex1(set)) m.course_logo = m.read_picture(set);
     } catch (const std::exception& e) {
         LOG_WARN("Race display: the course's logo: %s", e.what());
     }
@@ -786,9 +778,7 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
             // A text field's colour is the font's (texels of 0x80) modulated by it: its RGB as it is
             // (0xFF white; the pause title's 0x79 a mid gray, as the original shows it), its alpha
             // with 0x80 opaque.
-            SDL_FColor c = colour(t.color, d);
-            float* rgb[3] = {&c.r, &c.g, &c.b};
-            for (int j = 0; j < 3; ++j) *rgb[j] = std::clamp(float((t.color >> (8 * j)) & 0xFF) / 255.0f * d.mul[j] + d.add[j], 0.0f, 1.0f);
+            const SDL_FColor c = colour(t.color, d);
             SDL_SetTextureColorMod(atlas, u8(c.r * 255), u8(c.g * 255), u8(c.b * 255));
             SDL_SetTextureAlphaMod(atlas, u8(std::clamp(c.a, 0.0f, 1.0f) * 255));
             const shape::Anchor anchor(to_ui(bx + (align == 1 ? bw * 0.5f : align == 2 ? bw : 0.0f), 0).x); // (picture_shape.h)

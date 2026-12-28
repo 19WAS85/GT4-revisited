@@ -1005,16 +1005,11 @@ private:
     // Display Settings: the app makes the picture, so its shape and size are Settings > Display's (the scripts read the game's
     // `wide_mode` as 4:3 in GameNatives::build_option). The online public test's Network page (NetRoot, the console's
     // connection, proxy and ports) has Online Battle, the same lobby reached from the title.
-    enum class Way { None, Menu, Keys, Display, Online };
+    using Way = menu::AppButton;
     Way way() const {
         const auto [project, page] = page_id();
-        switch (menu::app_button(project, page)) {
-        case menu::AppButton::Menu: return Way::Menu;
-        case menu::AppButton::Keys: return Way::Keys;
-        case menu::AppButton::Display: return Way::Display;
-        case menu::AppButton::Online: return online_ && online_->available() ? Way::Online : Way::None;
-        default: return Way::None;
-        }
+        const Way w = menu::app_button(project, page);
+        return w == Way::Online && !(online_ && online_->available()) ? Way::None : w;
     }
     // A page whose table the button stands in place of.
     bool table_hidden() const {

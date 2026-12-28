@@ -287,20 +287,18 @@ private:
         models_.clear();
         course_ = false;
         preview_.path = path;
+        const auto stream = app.vfs()->open_stream(path);
         if (ends_with(path, ".ads")) {
-            const auto stream = app.vfs()->open_stream(path);
             const bool ok = app.audio().play_music(*app.vfs(), path, false);
             preview_.summary = where(app, path, stream ? stream->size : 0) + (ok ? ", playing" : ", could not play this stream");
             return;
         }
         if (ends_with(path, ".sqt") || ends_with(path, ".ins")) { // sequenced music and effect banks
             audio::AppSound* sound = app.sound();
-            const auto stream = app.vfs()->open_stream(path);
             preview_.summary = where(app, path, stream ? stream->size : 0) + (sound ? sound->preview(path) : std::string());
             return;
         }
         if (ends_with(path, ".pss")) {
-            const auto stream = app.vfs()->open_stream(path);
             preview_.summary = where(app, path, stream ? stream->size : 0);
             try {
                 app.audio().stop_music();
@@ -316,7 +314,6 @@ private:
             }
             return;
         }
-        const auto stream = app.vfs()->open_stream(path);
         if (stream && stream->size > kMaxPreviewBytes) {
             preview_.summary = where(app, path, stream->size) + ", too large to preview";
             return;

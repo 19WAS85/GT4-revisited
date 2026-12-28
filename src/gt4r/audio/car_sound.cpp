@@ -32,6 +32,16 @@ std::optional<u32> part(db::SpecDb& db, const std::string& car, const char* tabl
 namespace {
 
 // The files the four parts' rows name (an empty row: no such part).
+// The banks of the sound number f.id in the variant `variant` (CarSoundFiles::variant_name): its folder's name, the engine's
+// and the exhaust's paths.
+void set_banks(CarSoundFiles& f, int variant) {
+    f.variant = CarSoundFiles::variant_name(variant);
+    char name[16];
+    std::snprintf(name, sizeof name, "%05d", f.id);
+    f.engine = std::string("sound/engine/") + name;
+    f.exhaust = "sound/" + f.variant + "/" + name;
+}
+
 CarSoundFiles files_of(ByteSpan engine, ByteSpan muffler, ByteSpan turbine, ByteSpan gear) {
     CarSoundFiles f;
     if (engine.size() < kEngineSoundId + 2) return f;
@@ -39,11 +49,7 @@ CarSoundFiles files_of(ByteSpan engine, ByteSpan muffler, ByteSpan turbine, Byte
     if (muffler.size() > kMufflerVariant) f.muffler = muffler[kMufflerVariant] & 3;
     f.turbo = turbine.size() > kTurboKind && turbine[kTurboKind] != 0;
     f.whine = gear.size() > kGearWhine && gear[kGearWhine] != 0;
-    f.variant = CarSoundFiles::variant_name(f.variant_index());
-    char name[16];
-    std::snprintf(name, sizeof name, "%05d", f.id);
-    f.engine = std::string("sound/engine/") + name;
-    f.exhaust = "sound/" + f.variant + "/" + name;
+    set_banks(f, f.variant_index());
     return f;
 }
 
@@ -269,22 +275,14 @@ bool CarSound::load(const CarSoundFiles& files) {
     return load(files_.id, files_.variant_index());
 }
 
-bool CarSound::load(const sim::Equipment& equipment) {
-    files_ = car_sound_files(vfs_, equipment);
-    if (files_.engine.empty()) return false;
-    return load(files_.id, files_.variant_index());
-}
+bool CarSound::load(const sim::Equipment& equipment) { return load(car_sound_files(vfs_, equipment)); }
 
 bool CarSound::load(int sound_id, int variant) {
     stop();
     files_.id = sound_id;
     files_.muffler = variant & 3;
     files_.turbo = (variant & 4) != 0;
-    files_.variant = CarSoundFiles::variant_name(variant);
-    char name[16];
-    std::snprintf(name, sizeof name, "%05d", sound_id);
-    files_.engine = std::string("sound/engine/") + name;
-    files_.exhaust = "sound/" + files_.variant + "/" + name;
+    set_banks(files_, variant);
     const auto bank = [&](const std::string& path) -> std::shared_ptr<const gt3r::sound::EngineBank> {
         if (banks_)
             if (const auto it = banks_->find(path); it != banks_->end()) return it->second;
