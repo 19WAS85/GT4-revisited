@@ -3,6 +3,8 @@
 
 #include "test_framework.h"
 
+#include "base/config.h"
+#include "disc/disc.h"
 #include "disc/timed_disc.h"
 #include "formats/tex1.h"
 #include "gt4r/disc/archive_image.h"
@@ -24,12 +26,12 @@ public:
     const std::string& path() const override { return path_; }
     void read_at(u64 offset, void* out, size_t len) override {
         if (offset > data_.size() || data_.size() - offset < len) throw FormatError("memory reader: past the end");
-        ++reads;
+        ++reads, bytes += len;
         std::memcpy(out, data_.data() + offset, len);
     }
     using gt3r::Reader::read_at;
     Bytes data_;
-    size_t reads = 0;
+    size_t reads = 0, bytes = 0;
 
 private:
     std::string path_ = "memory";
@@ -178,6 +180,118 @@ TEST(paged_index_lists_files) {
     CHECK(threw);
 }
 
+TEST(paged_index_found_where_the_program_says) {
+    // An index (one empty page of entries) on page 700 of a volume of 1,500 pages.
+    constexpr u32 kIndexPage = 700;
+    const u64 index_at = u64(kIndexPage) * ArchiveIndex::kPage;
+    const Bytes page = index_page(0, {{0, ".", folder_value(1)}, {1, "name", file_value(0, 16)}});
+    Bytes index(0x48, 0);
+    put32(index, 0, ArchiveIndex::kMagic), put16(index, 4, 1), put16(index, 6, 3);
+    put32(index, 8, u32(0x48 + page.size())), put32(index, 0x0C, 1);
+    put16(index, 0x10, u16(ArchiveIndex::kPage)), put16(index, 0x12, 1);
+    put32(index, 0x40, 0x48 ^ 0x14AC327Au), put32(index, 0x44, u32(0x48 + page.size()) ^ (0x14AC327Au * 2));
+    index.insert(index.end(), page.begin(), page.end());
+    Bytes vol(1500 * ArchiveIndex::kPage, 0);
+    std::memcpy(vol.data() + index_at, index.data(), index.size());
+    auto same = [&](const std::optional<ArchiveIndex>& ix) {
+        return ix && ix->offset == index_at && ix->size == index.size() && ix->files.size() == 1 && ix->files[0].path == "name" &&
+               ix->files[0].offset == index_at + ArchiveIndex::kPage;
+    };
+
+    // On the program's page: that page's header and the index, nothing before them.
+    MemoryReader r(vol);
+    CHECK(same(ArchiveIndex::read_if_present(r, 0, vol.size(), kIndexPage)));
+    CHECK(r.reads == 3 && r.bytes == 8 + 0x40 + index.size());
+    // A page without a header, or past the volume: the same index by the search.
+    for (const u32 wrong : {0u, 1u, kIndexPage - 1, kIndexPage + 1, 1499u, 1500u, 0x7FFFFFFFu, 0xFFFFFFFFu})
+        CHECK(same(ArchiveIndex::read_if_present(r, 0, vol.size(), wrong)));
+    // A volume that ends inside the header there.
+    CHECK(!ArchiveIndex::find(r, 0, index_at + 7, kIndexPage) && ArchiveIndex::find(r, 0, index_at + 8, kIndexPage) == index_at);
+    // No index: none, whatever the page.
+    MemoryReader none(Bytes(vol.size(), 0));
+    CHECK(!ArchiveIndex::read_if_present(none, 0, vol.size(), kIndexPage));
+    // A stray header on an earlier page: the index is the one on the page the program reads.
+    MemoryReader stray(vol);
+    std::memcpy(stray.data_.data() + 5 * ArchiveIndex::kPage, index.data(), 8);
+    CHECK(ArchiveIndex::find(stray, 0, vol.size()) == 5 * ArchiveIndex::kPage);
+    CHECK(same(ArchiveIndex::read_if_present(stray, 0, vol.size(), kIndexPage)));
+    // A damaged index there is an error, as it is for the search.
+    MemoryReader damaged(vol);
+    put16(damaged.data_, size_t(index_at) + 0x10, 0x400);
+    for (const u32 at : {0u, kIndexPage}) {
+        bool threw = false;
+        try {
+            ArchiveIndex::read_if_present(damaged, 0, vol.size(), at);
+        } catch (const FormatError&) {
+            threw = true;
+        }
+        CHECK(threw);
+    }
+}
+
+TEST(program_names_the_index_page) {
+    // The release record: the product code twice, the region, the page.
+    const std::string code = "SCUS-97328";
+    auto program = [&](size_t at, const std::string& region, u32 page) {
+        Bytes p(0x400, 0x20);
+        std::memset(p.data() + at, 0, 40);
+        std::memcpy(p.data() + at, code.data(), code.size()), std::memcpy(p.data() + at + 16, code.data(), code.size());
+        std::memcpy(p.data() + at + 32, region.data(), region.size());
+        put32(p, at + 36, page);
+        return p;
+    };
+    CHECK(program_index_page(program(0x100, "us", 0x2159), code) == 0x2159u);
+    CHECK(program_index_page(program(0x100, "us", 0), code) == 0u);
+    CHECK(program_index_page(program(0x400 - 40, "us", 77), code) == 77u); // the program's last bytes
+    // Not a record: no region, another product, off a word's boundary, cut short.
+    CHECK(!program_index_page(program(0x100, "", 0x2159), code));
+    CHECK(!program_index_page(program(0x100, "usa", 0x2159), code));
+    CHECK(!program_index_page(program(0x100, "us", 0x2159), "SCUS-97436"));
+    CHECK(!program_index_page(program(0x102, "us", 0x2159), code));
+    const Bytes whole = program(0x400 - 40, "us", 77);
+    CHECK(!program_index_page(ByteSpan(whole).first(whole.size() - 1), code));
+    CHECK(!program_index_page({}, code) && !program_index_page(whole, "") && !program_index_page(whole, "SCUS-97328-SPEC-II"));
+}
+
+TEST(front_table_fits_its_volume) {
+    // A volume of one folder with 40 packed files, a page each, and a plain one.
+    constexpr u32 kFiles = 41;
+    const Bytes plain = pattern(900, 4), packed = pack_file(plain);
+    Bytes vol(0x14 + 8 + 4 * (kFiles + 1) + 16 * kFiles, 0);
+    const u32 names = u32(vol.size());
+    vol.push_back(u8(~u8('a'))), vol.push_back(0xFF);
+    const u32 table = u32(vol.size());
+    vol.resize((kFiles + 1) * ArchiveIndex::kPage, 0);
+    put32(vol, 0, ArchiveIndex::kMagic), put16(vol, 4, 2), put16(vol, 6, 2), put32(vol, 8, table);
+    put32(vol, 0x14, names | 1u << 24), put32(vol, 0x18, kFiles + 1);
+    for (u32 i = 0; i < kFiles; ++i) {
+        const u32 node = 0x14 + 8 + 4 * (kFiles + 1) + 16 * i;
+        put32(vol, 0x20 + 4 * i, node);
+        put32(vol, node, names | (i ? 2u << 24 : 0u)), put32(vol, node + 4, i + 1);
+        put32(vol, node + 8, u32(plain.size())), put32(vol, node + 12, u32(packed.size()));
+        const Bytes& stored = i ? packed : plain;
+        std::memcpy(vol.data() + (i + 1) * ArchiveIndex::kPage, stored.data(), stored.size());
+    }
+    auto fits = [](const Bytes& v) {
+        MemoryReader r(v);
+        return front_table_fits(r, 0, v.size());
+    };
+    MemoryReader listed(vol);
+    CHECK(read_front_table(listed, 0, vol.size()).size() == kFiles);
+    CHECK(fits(vol));
+    // Files that are not where it says, of another size, or past the end; no table.
+    Bytes bad = vol;
+    for (u32 i = 5; i < kFiles; ++i) put32(bad, (i + 1) * ArchiveIndex::kPage, 0);
+    CHECK(!fits(bad));
+    bad = vol;
+    for (u32 i = 1; i < kFiles; ++i) put32(bad, (i + 1) * ArchiveIndex::kPage + 4, 12);
+    CHECK(!fits(bad));
+    CHECK(!fits(Bytes(vol.begin(), vol.end() - ArchiveIndex::kPage)));
+    bad = vol, put32(bad, 0, 0);
+    CHECK(!fits(bad));
+    CHECK(!fits(Bytes(8, 0)));
+}
+
 TEST(image_presents_files_plain) {
     // A disc with three files' stored bytes; the image presents them as one plain volume.
     const Bytes a = pattern(5000, 3), b = pattern(100000, 5), c = pattern(1, 7);
@@ -268,6 +382,47 @@ TEST(disc_files_read_whole) {
         CHECK(sets > 0);
         // The program unpacks.
         CHECK(disc->read_program().size() > 1000000);
+    }
+}
+
+// Every disc's index is on its program's page, the first page with one, and opening the disc does not search for it.
+TEST(disc_index_is_on_the_programs_page) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    class DiscReader : public gt3r::Reader {
+    public:
+        explicit DiscReader(Disc& disc) : disc_(disc) {}
+        u64 size() const override { return ~0ull; }
+        const std::string& path() const override { return path_; }
+        void read_at(u64 offset, void* out, size_t len) override {
+            const Bytes b = disc_.read_stored(ImageFile{"", offset, u32(len), u32(len), false, 0});
+            std::memcpy(out, b.data(), len);
+        }
+
+    private:
+        Disc& disc_;
+        std::string path_ = "disc";
+    };
+    for (const auto& disc : test::discs()) {
+        const DiscInfo& info = disc->info();
+        DiscReader r(*disc);
+        const auto page = program_index_page(disc->program_image()->program, gt3r::short_serial(info.serial));
+        std::printf("  %s: page %d\n", info.serial.c_str(), page ? int(*page) : -1);
+        CHECK(page);
+        for (const VolumeInfo& v : disc->volumes()) {
+            const std::optional<u64> searched = ArchiveIndex::find(r, v.offset, v.size);
+            CHECK(v.paged == searched.has_value());
+            CHECK(page && u64(*page) * ArchiveIndex::kPage == searched.value_or(0));
+            CHECK(front_table_fits(r, v.offset, v.size) == !v.paged);
+        }
+    }
+    const std::string paths = std::getenv("GT4R_DISC");
+    for (const std::string_view path : gt3r::split(paths, ';')) {
+        if (path.empty()) continue;
+        const u64 before = gt3r::hitch::work.disc_reads;
+        const auto disc = Disc::open(std::string(path));
+        const u64 reads = gt3r::hitch::work.disc_reads - before;
+        std::printf("  %s: %llu reads\n", disc->info().serial.c_str(), (unsigned long long)reads);
+        CHECK(reads < 40); // (a search takes 17 in each of a disc's volumes, 64 in one without an index)
     }
 }
 
