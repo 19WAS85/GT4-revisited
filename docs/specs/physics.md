@@ -1450,6 +1450,9 @@ far as the harness can tell; the clock's start or the file's time word is the op
   / 255 and +0x0F (bits 0-6) / 127 weighted (V1 by -P2 . (D x P0), V2 by P1 . (D x P0), over their sum
   with D . (P1 x P2)) and clamped to 0 .. 1, the unit normal (N x rsqrt), the plane -(n . V0), +0x2C the
   triangle, +0x2E its cluster. Ours (`RoadGround::query`) is this in the PlayStation 2's arithmetic.
+  Each node has the same box on every walk, so the road stores its split coordinate once. A course
+  distance lookup only needs the cluster's checkpoint list and can stop at its first accepted triangle.
+  A wheel contact still compares every candidate in that cluster to find the earliest hit.
 - The wheel's ground record (car + 0x7B8 + 0x34 w): +0x00 the query point, +0x0C the triangle and its
   cluster (cluster << 16 | triangle; wheel 0's is the car's F +0x4A8, the collision step's hint), +0x10
   height, +0x14 / +0x18 the two values, +0x1C normal, +0x28 plane, +0x30 1 when nothing was found (the

@@ -90,12 +90,15 @@ public:
 private:
     bool middle_run(float v, int road, const Vec3& near, Vec3& middle, float* width, bool avoid_pit, int density,
                     Vec3* run_left = nullptr, Vec3* run_right = nullptr) const;
-    bool walk(u32 node, int depth, u32 leaf, const gt3r::ee::F box[6], const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit& out) const;
-    bool test_cluster(int leaf, const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit& out) const;
+    // A distance query needs only the first cluster hit. Only a full query fills a contact.
+    int find_cluster(const gt3r::ee::F p[3], GroundHit* hit) const;
+    int walk(u32 node, int depth, u32 leaf, const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit* hit) const;
+    int test_cluster(int leaf, const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit* hit) const;
 
     const course::Runway* road_;
     std::vector<std::array<gt3r::ee::F, 3>> vf_; // the vertices as the program reads them
     RoadSift sift_;
+    std::vector<gt3r::ee::F> splits_; // tree split coordinates in the program's arithmetic
     size_t first_ = 0; // the checkpoint with the least distance
     // The walls on a grid of cells for the wall search.
     struct WallSeg {

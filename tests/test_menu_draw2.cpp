@@ -443,6 +443,16 @@ TEST(disc_menu_flash_movies) {
     if (!any) SKIP("set GT4R_DISC to the US disc");
 }
 
+TEST(menu_graph_rpm_range) {
+    const auto range = menu::graph_rpm_range(" 1000", "8000 ");
+    CHECK(range && range->first == 1000 && range->second == 8000);
+    CHECK(!menu::graph_rpm_range("", "8000"));
+    CHECK(!menu::graph_rpm_range("-1", "8000"));
+    CHECK(!menu::graph_rpm_range("8000", "8000"));
+    CHECK(!menu::graph_rpm_range("0", "8,000"));
+    CHECK(!menu::graph_rpm_range("0", "8000 rpm"));
+}
+
 // A graph face's points as the scripts give them, and the segments of each type.
 TEST(menu_graph_face) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
