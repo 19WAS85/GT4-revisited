@@ -10,6 +10,7 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_course_menu.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/no_card.h"
 #include "vfs/vfs.h"
 
 #include <cstdio>
@@ -151,6 +152,12 @@ TEST(disc_mod_course_lists) {
     CHECK(!menu::mod_course_open(d, g, "tsukuba")); // (not a mod's)
     g.mod_race_units[menu::mod_course_mark("x_city")] = 1;
     CHECK(menu::mod_course_open(d, g, "x_city"));
+    // A record of a mod course (kept beside the save) is a change to save.
+    const u32 before = menu::game_print(*menu::natives_of(*f.rt));
+    const int unit = g.course_unit(d.code(menu::kCourseTable, "x_world"), true);
+    CHECK(unit >= int(menu::kCourseUnits));
+    if (unit >= 0) g.course_record[size_t(unit) * menu::kCourseUnit + 0x20] ^= 0x5A;
+    CHECK(menu::game_print(*menu::natives_of(*f.rt)) != before);
     CHECK(f.clean());
     f.rt.reset();
     std::filesystem::remove_all(dir);
