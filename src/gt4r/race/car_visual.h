@@ -29,6 +29,7 @@
 #include "render/view3d.h"
 #include "formats/texture_pack.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
@@ -230,6 +231,12 @@ public:
         // the race's sponsor's virtual 16 0x3D7448); a menu's car face and the car-selection stage lay theirs at the
         // wheels' contact points (0: the showroom's sponsor's virtual 16 0x459D60, the stage's floor plane 0x6956D8).
         float lift = 0.02f;
+        // The same look: every field (the bytes between them say nothing).
+        bool operator==(const Shadow& o) const {
+            return on == o.on && depth_pass == o.depth_pass && std::equal(rgb, rgb + 3, o.rgb) && alpha == o.alpha && light_factor == o.light_factor &&
+                   lamps == o.lamps && lamp_rgb == o.lamp_rgb && headlamps == o.headlamps && shear.x == o.shear.x && shear.y == o.shear.y &&
+                   shear.z == o.shear.z && height_drop == o.height_drop && lift == o.lift;
+        }
     };
     void set_shadow(const Shadow& s);
     // Where the light throws the shadow (Shadow::shear), without making the shadows anew (a light
