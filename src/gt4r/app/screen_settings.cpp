@@ -1261,6 +1261,7 @@ private:
             a->save_config();
             a->overlays.reload(a->vfs(), a->config(), a->disc()->info().key);
         };
+        if (ext->broadcast) rows_.info(ext->permissions(), "");
         rows_.choice("Run Lua overlay", {"Off", "Allowed"}, ext->approved, [change](size_t i) { change(-1, int(i)); });
         if (!ext->approved) rows_.info("Only allow scripts from authors you trust.", "");
         else if (!ext->active && ext->error.empty()) rows_.info("Enable this mod to use its overlay.", "");

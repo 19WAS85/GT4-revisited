@@ -2116,6 +2116,7 @@ public:
             // (A free run's hand-over again at the run's step of it: the replay's START, its sound and the free run's plate.)
             if (hand_over_step_ >= 0 && replay_at_ + 1 == size_t(hand_over_step_)) replay_flow_.signal_start();
             const race::RaceFlow::Events replay_ev = replay_flow_.step(history_[replay_at_]);
+            sample_overlay();
             step_replay_lines(replay_ev);
             step_behind();
             start_camera_.step();
@@ -2241,6 +2242,7 @@ public:
         // A free run's hand-over, 3 s from the set-up (DynamicsConductorFreeRun::vf14).
         if (!hold && world_->count_rolling(0)) world_->release_start(0), flow_.signal_start(), hand_over_step_ = shown_steps_;
         const race::RaceFlow::Events ev = flow_.step(world_->cars());
+        sample_overlay();
         // (`pit=1`: the command taken once the race lets the car ask, after its first crossing)
         if (pit_pending_ && !hold) world_->pit_command(0, true), pit_pending_ = !world_->pit_requested(0);
         if (net_) step_online(ev);
@@ -3053,8 +3055,10 @@ public:
         session_best_.reset();
         line_waits_ = false, event_steps_ = split_steps_ = lead_gap_steps_ = gap_line_steps_ = -1, license_line_ms_ = -1, machine_line_.clear();
         event_gap_ms_ = 0, event_gap_car_ = -1, event_to_best_ = split_to_best_ = false;
+        reset_overlays_ = true;
         replay_flow_.begin(flow_setup(history_[0]), history_[0]);
         step_replay_lines(replay_flow_.step(history_[0]));
+        sample_overlay();
         begin_behind();
         camera_.reset(history_[0][0]);
         replay_camera_.reset();
@@ -3607,18 +3611,98 @@ public:
     int beeps() const { return beeps_; }
     std::span<const race::CarState> shown() const { return replaying_ ? std::span<const race::CarState>(history_[replay_at_]) : world_->cars(); }
 
-    void draw_overlays(Ui& ui, const HudState& h, const RaceHud& hud) {
+    bool overlay_view() const {
+        if (menu_scene_ || page_demo_ || demonstrating() || !setup_.hud || setup_.section) return false;
+        return !net_ || (!watched_ && !replaying_ && net_->phase() == net::NetRace::Phase::Racing && !net_->lost());
+    }
+
+    void sample_overlay() {
         namespace overlay = gt3r::overlay;
-        if (!app_->overlays.active(overlay::Hook::Hud, net_ != nullptr) || watched_ || demonstrating() ||
-            (net_ && (net_->phase() != net::NetRace::Phase::Racing || net_->lost())) ||
-            replaying_ || menu_scene_ || page_demo_ || flow_.player_finished() || h.opacity <= 0) return;
-        const auto cars = shown();
-        if (cars.empty()) return;
+        if (!app_->overlays.broadcast(net_ != nullptr) || !overlay_view()) return;
         if (reset_overlays_) {
-            app_->overlays.begin_race();
+            app_->overlays.begin_race(app_->data_dir());
+            reset_overlays_ = false;
+        }
+        const auto cars = shown();
+        const auto& f = replaying_ ? replay_flow_ : flow_;
+        overlay::Race r;
+        r.mode = replaying_ ? overlay::Mode::Replay : watched_ ? overlay::Mode::Watch : overlay::Mode::Drive;
+        r.online = net_ != nullptr;
+        r.course = setup_.course;
+        r.laps = f.setup().laps;
+        r.length = lap_length();
+        r.focus = int(focus() + 1);
+        r.elapsed = std::max(0., double(f.time_ms()) * .001);
+        r.started = f.steps_since_start() >= 0;
+        r.complete = f.player_finished();
+        r.standings.reserve(f.order().size());
+        for (const size_t i : f.order()) {
+            if (i >= cars.size() || i >= world_->car_count() || (i && net_ && net_->car_gone(i))) continue;
+            const auto& c = cars[i];
+            const auto& lap = f.car(i);
+            auto& e = r.standings.emplace_back();
+            e.id = int(i + 1);
+            e.player = i == 0;
+            e.position = int(r.standings.size());
+            e.label = world_->car_label(i);
+            e.name = world_->car_short_name(i);
+            if (e.name.empty()) e.name = world_->car_name(i);
+            e.laps = lap.laps_done;
+            e.finished = lap.finished;
+            e.speed = c.speed;
+            e.distance = e.laps * r.length + c.course_v;
+            if (!lap.counter && c.course_v > r.length * .5) e.distance -= r.length;
+            if (!e.finished && f.clock_running()) e.lap_time = double(f.lap_ms(i)) * .001;
+            if (e.finished) e.finish_time = double(f.run_ms(i)) * .001;
+            e.last_lap = double(lap.last_lap_ms) * .001;
+            e.best_lap = double(lap.best_lap_ms) * .001;
+            e.contact = c.contact_kind;
+            if (e.contact == 2 && c.contact_car >= 0 && size_t(c.contact_car) < cars.size()) e.other = c.contact_car + 1;
+            if (replaying_) {
+                // State-only films have no synchronized fuel or tire records. Never read
+                // the live world's end-of-run values (or the re-simulator's lookahead).
+                e.pit = replay_at_ < pit_history_.size() && i < pit_history_[replay_at_].size() && pit_history_[replay_at_][i] != 0;
+                e.stops = -1;
+            } else {
+                e.pit = world_->pit_stage(i) != 0;
+                e.stops = world_->pit_stops(i);
+                if (world_->counts_fuel() && world_->tank(i) > 0) e.fuel = world_->fuel(i), e.capacity = world_->tank(i);
+                if (world_->wears_tires()) {
+                    for (int w = 0; w < 4; ++w) {
+                        const int level = world_->tire_level(i, w);
+                        if (level >= -63) e.tires[size_t(w)] = 1.f - std::clamp(float(level) / 127.f, 0.f, 1.f);
+                    }
+                }
+                static constexpr const char* tires[] = {"N1", "N2", "N3", "S1", "S2", "S3", "R1", "R2", "R3", "R4", "R5", "Dirt", "Snow"};
+                const auto compound = [&](int axle) {
+                    const int kind = world_->fitted_tire(i, axle);
+                    return kind >= 0 && size_t(kind) < std::size(tires) ? tires[kind] : "";
+                };
+                e.front = compound(0);
+                e.rear = compound(1);
+            }
+            if (!e.pit && setup_.course_kind != 2 && setup_.course_kind != 3)
+                e.off_track = std::count_if(std::begin(c.wheels), std::end(c.wheels), [&](const auto& w) {
+                    return w.on_ground && world_->soft_material(w.material);
+                }) >= 3;
+        }
+        app_->overlays.observe(std::move(r));
+    }
+
+    std::span<const gt3r::overlay::Command> prepare_overlays(Ui& ui, HudState& h) {
+        namespace overlay = gt3r::overlay;
+        if (!app_->overlays.active(overlay::Hook::Hud, net_ != nullptr) || !overlay_view() || h.opacity <= 0 ||
+            ((watched_ || replaying_ || flow_.player_finished()) && !app_->overlays.broadcast(net_ != nullptr))) return {};
+        const auto cars = shown();
+        if (cars.empty()) return {};
+        if (reset_overlays_) sample_overlay();
+        if (reset_overlays_) {
+            app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
         }
         overlay::Hud frame;
+        frame.mode = replaying_ ? overlay::Mode::Replay : watched_ ? overlay::Mode::Watch : overlay::Mode::Drive;
+        frame.finished = !replaying_ && flow_.player_finished();
         frame.online = net_ != nullptr;
         frame.width = ui.width(), frame.height = ui.height(), frame.time = h.run_time;
         frame.speed = h.speed, frame.rpm = h.rpm, frame.redline = h.red_line;
@@ -3639,10 +3723,22 @@ public:
                 v.width = model.bounds_max().x - model.bounds_min().x;
                 v.length = model.bounds_max().z - model.bounds_min().z;
             }
+            v.id = int(i + 1);
             if (i == 0) frame.player = v;
             else frame.opponents.push_back(v);
         }
         const auto commands = app_->overlays.draw(frame);
+        const auto hidden = app_->overlays.hidden();
+        if (hidden & overlay::Order) h.show_position = false;
+        if (hidden & overlay::Map) h.show_map = false;
+        if (hidden & overlay::Timing) h.show_lap = h.show_time = false;
+        if (hidden & overlay::Meters) h.show_meter = false;
+        return commands;
+    }
+
+    void draw_overlays(Ui& ui, const HudState& h, const RaceHud& hud, std::span<const gt3r::overlay::Command> commands) {
+        namespace overlay = gt3r::overlay;
+        if (commands.empty()) return;
         overlay::Canvas canvas;
         canvas.opacity = h.opacity;
         if (hud.ready() && std::any_of(commands.begin(), commands.end(), [](const auto& cmd) {
@@ -6542,6 +6638,11 @@ public:
         const bool monitor_up = monitor_ && race_->watched() && !race_->replaying();
         const bool license_fading = is_license(sequence_) && !prologue_hud_ && results_shown();
         if (setup_.hud && !monitor_up && (!results_shown() || !is_license(sequence_) || (prologue_hud_ && license_page()) || license_fading)) {
+            std::span<const gt3r::overlay::Command> overlays;
+            const auto prepare_overlays = [&] {
+                if (!paused_ && !quick_ && !editor_ && !benchmark_ && !setup_.section && !pit_open_ && !results_shown())
+                    overlays = race_->prepare_overlays(ui, hud_state_);
+            };
             if (hud_ && hud_->ready()) {
                 race_->fill(hud_state_, *hud_);
                 clear_line_under_rows();
@@ -6583,6 +6684,7 @@ public:
                 } else {
                     caption_for_.clear();
                 }
+                prepare_overlays();
                 hud_->draw(ui, hud_state_);
                 // The gap's car picture beside a section time (RaceCarIconDisplay 0x2D14, set by 0x3A1098): the other car's
                 // picture from the front at an angle (kind 0 in 64 x 32 units), its left edge 89 units left of the event line
@@ -6598,13 +6700,12 @@ public:
                 race_->fill(hud_state_, *hud_);
                 clear_line_under_rows();
                 hud_state_.replay_display = race_->viewing() && race_->view().display();
+                prepare_overlays();
                 prologue_hud_->draw(ui, hud_state_, prologue_extra()); // (Prologue's own display)
             } else {
                 draw_overlay(ui);
             }
-            if (hud_ && (hud_->ready() || prologue_hud_) && !paused_ && !quick_ &&
-                !editor_ && !benchmark_ && !setup_.section && !pit_open_ && !results_shown())
-                race_->draw_overlays(ui, hud_state_, *hud_);
+            if (!overlays.empty()) race_->draw_overlays(ui, hud_state_, *hud_, overlays);
         }
         result_rows_up_ = false;
         if (results_shown()) {
