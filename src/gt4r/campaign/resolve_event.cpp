@@ -180,6 +180,7 @@ void Resolver::event(const Ini& ini) {
     std::vector<std::string> warnings;
     auto def = db::parse_event(definition.serialize(), id, &error, &warnings);
     if (!def) return issue("source", error);
+    if (!def->game.empty() && def->game != "gt4") return issue("game", "This event is for " + def->game);
     for (const auto& warning : warnings) issue("source", warning);
     if (def->races.size() != e.rounds.size()) return issue("source", "A round could not be read");
     if (!def->base.empty() && (!label("RACE", def->base) || db.mod_events().series_of(def->base)))
@@ -248,7 +249,8 @@ void Resolver::event(const Ini& ini) {
         if (r.skill == 3) issue(key + " skill", "The hardest drivers on this disc are Arcade Hard", true);
         if (def->championship && !r.opponents.empty()) issue(key, "Set championship opponents in [field]");
         if (r.section) issue(key, "Section races are unavailable in GT Mode");
-        if (r.place > 1) issue(key, "Player place must be 1 or last");
+        if (auto v = definition.get(section, "place"); v && gt3r::to_lower(*v) != "last")
+            number(*v, key + " place", 1, db::mod_race_opponent_room(def->championship) + 1);
         if (auto v = definition.get(section, "time_limit"); v && *v != "0" && e.overrides(section, "laps") && e.overrides(section, "time_limit"))
             issue(key, "Choose laps or a time limit");
         pool(key, r.opponents);

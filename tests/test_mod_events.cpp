@@ -1128,6 +1128,7 @@ TEST(mod_event_creator_keeps_level_and_languages) {
                                                      "description.gb = British\nlevel = hard\nleague = rally\n"
                                                      "[race1]\ncourse = grandcanyon\nlaps = 1\n";
     std::ofstream(dir / "events" / "plain.ini") << "[event]\ntitle = Plain\n[race1]\ncourse = grandcanyon\nlaps = 1\n";
+    std::ofstream(dir / "events" / "sprint.ini") << "[event]\ngame=tt\ntitle=Sprint\n[race1]\ncourse=tt_tsukuba\nlaps=2\n";
     const auto defs = db::read_mod_event_folder(dir.string());
     CHECK(defs.size() == 2);
     for (const gt3r::data::ModEventDef& d : defs) {

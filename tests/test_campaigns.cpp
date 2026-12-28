@@ -942,9 +942,10 @@ TEST(campaign_long_championship_ticket) {
     if (!disc) SKIP("set GT4R_DISC");
     CampaignDisc f(*disc, "long_championship");
     const auto m = f.make("marathon", Template::Empty);
-    std::string def = "[event]\ntitle = Marathon\nchampionship = yes\n";
+    std::string def = "[event]\ngame = gt4\ntitle = Marathon\nchampionship = yes\n";
     for (int i = 1; i <= 99; ++i)
         def += "[race" + std::to_string(i) + "]\ncourse = mini\nlaps = 1\n";
+    def += "[race99.rules]\nspeed_pct = 96\n[race99.corner1]\nfrom_m = 40\nto_m = 150\nspeed_pct = 90\n";
     f.put(m.root + "/definitions/tour.ini", def);
     f.put(m.root + "/events/tour.ini", event_reference("tour", "local:tour", "beginner", 1));
     auto c = f.read(m);
@@ -952,6 +953,10 @@ TEST(campaign_long_championship_ticket) {
     const auto* e = c->event("tour");
     CHECK(e && e->rounds.size() == 99);
     if (!e || e->rounds.size() != 99) return;
+    CHECK(e->def.races.size() == 99);
+    if (e->def.races.size() != 99) return;
+    const auto& last = e->def.races.back().rules;
+    CHECK(!e->def.races[97].rules && last && last->profile(1, 20, 0).speed == 96 && last->profile(1, 70, 0).speed == 90);
     Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
     CHECK(campaign_game(flow));
     auto& rt = *flow.rt;
@@ -1318,6 +1323,12 @@ TEST(campaign_rejects_bad_edits_with_actionable_fields) {
     f.put(settings, defaults + "transfer = always\n");
     CHECK(f.read(m, false)->error().find("transfer") != std::string::npos);
     f.put(settings, defaults);
+    const auto local = m.root + "/definitions/foreign.ini";
+    f.put(m.root + "/events/start.ini", event_reference("start", "local:foreign", "beginner", 1));
+    f.put(local, "[event]\ngame=tt\ntitle=Sprint\n[race1]\ncourse=tsukuba\nlaps=2\n");
+    CHECK(f.read(m, false)->error().find("for tt") != std::string::npos);
+    f.put(local, "[event]\ntitle=Tour\n[race1]\ncourse=tsukuba\nlaps=2\n[race1.car2]\nballast_kg=500\n");
+    CHECK(f.read(m, false)->error().find("ballast_kg") != std::string::npos);
     const auto good = event_reference("start", "disc:am_sunday_0000", "beginner", 1);
     const auto path = m.root + "/events/start.ini";
     const auto reject = [&](const std::string& text, const std::string& field) {

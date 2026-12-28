@@ -886,6 +886,7 @@ std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::
         std::string error;
         std::optional<EventDefinition> def = parse_event(
             std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
+        if (def && !def->game.empty() && def->game != "gt4") continue;
         if (def) out.push_back(std::move(*def));
         else if (failed) failed->push_back(name + ": " + error);
     }
