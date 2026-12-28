@@ -37,7 +37,7 @@ Image read_image(Ee& ee, u32 car);
 // The members of ours that have a place (sim::layout, sim::extra_fields), from an image; the others stay
 // as they are.
 void load(sim::Record& r, const Image& image);
-// Ours as a tap's call starts from an image of the program's record: the race's behaviour, every placed member, the
+// Ours as a tap's call starts from an image of the program's record: the race's behavior, every placed member, the
 // wheel layout its parameter block names.
 void seed_record(Ee& ee, const Image& image, sim::Record& r);
 

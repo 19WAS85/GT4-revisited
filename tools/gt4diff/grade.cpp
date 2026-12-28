@@ -66,7 +66,7 @@ bool run_grade(Disc& disc) {
     Ee ee;
     boot(ee, disc, sdb);
     int records = 0, records_equal = 0, tables = 0, tables_equal = 0, levels_off = 0;
-    // The program's levels against ours: the values of the 768 that differ.
+    // The program's levels against ours: how many of the 768 values differ (counted into the totals).
     auto levels_differ = [&](const auto& pl, const auto& ol) {
         ++tables;
         int off = 0;
