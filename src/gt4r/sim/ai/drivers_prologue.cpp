@@ -508,7 +508,6 @@ void decide(ex::Car& c, const Step& in) {
                     ns = -gt3r::ee::sin(a), cs = gt3r::ee::cos(a);
                 }
                 F rd = ((vxy * F::raw(0xC0000000)) * (cs * x - ns * y)) / p2;
-                if (c.speed < kZero) rd = -rd;
                 const F r = c.yaw_rate;
                 F ky = d.yaw_gain;
                 if (t.steer_mode != 0) { // by the mean slip angle's share of the peak

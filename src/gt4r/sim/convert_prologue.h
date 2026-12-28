@@ -45,9 +45,9 @@ struct ConvertData {
     u8 roll_n = 0;
     std::array<F, 8> roll_x{}, roll_y{};
     F roll_scale;
-    // The spec builder's (0x3B3998) defaults: the steering curves' points (0x571C78 x, 0x571C80 y), the surface classes
-    // (0x571C88), each tire block's curve B (0x503E18 x, 0x503E20 y).
-    std::array<u8, 6> steer_x{}, steer_y{}, curve_b_x{}, curve_b_y{};
+    // The spec builder's (0x3B3998) defaults: the steering curves' points (0x571C78 x, 0x571C80 y) and the surface classes
+    // (0x571C88).
+    std::array<u8, 6> steer_x{}, steer_y{};
     std::array<u8, 16> surface_class{};
 };
 ConvertData convert_data(const Program& program);

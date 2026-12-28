@@ -75,8 +75,8 @@ public:
     static constexpr u32 kSpec11CDefault = 0x620E22, kSpec112Default = 0x620E23;
     // A rally car's changes on a loose course (6 bytes) and the ASCC switch byte after them.
     static constexpr u32 kLooseSetup = 0x6224A0, kAsccSwitch = 0x6224A8;
-    // The default steering lock curve (x 6 bytes, y 6 bytes at +8) and tire curve B (the same shape).
-    static constexpr u32 kSteerCurve = 0x6A4028, kTireCurveB = 0x622420;
+    // The default steering lock curve (x 6 bytes, y 6 bytes at +8).
+    static constexpr u32 kSteerCurve = 0x6A4028;
     // A material's soft flag (24 words).
     static constexpr u32 kSoft = 0x622430;
 

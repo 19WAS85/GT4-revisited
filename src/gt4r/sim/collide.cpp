@@ -137,14 +137,8 @@ void sweep_segment(Body& b, const Walls& walls, int P) {
         const F c1 = (m1x * ey) - (m1y * ex);
         const F a1 = (m1x * ry) - (m1y * rx);
         const F a2 = (m2x * (ay - p2.sy)) - (m2y * (ax - p2.sx));
-        if (c1 < kZero) {
-            if (kZero < a1) continue;
-            if (kZero < a2) continue;
-        }
-        if ((m2x * ey) - (m2y * ex) < kZero) {
-            if (a1 < kZero) continue;
-            if (a2 < kZero) continue;
-        }
+        if (c1 < kZero && kZero < a1) continue;
+        if ((m2x * ey) - (m2y * ex) < kZero && a2 < kZero) continue;
         if (a1 < kZero) continue;
         if (kZero < a2) continue;
         const F den = e0 - e1;

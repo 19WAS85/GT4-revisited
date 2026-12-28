@@ -75,7 +75,6 @@ F demand(const ex::Car& c, F throttle, F speed) {
     const F walk = F::raw(0x40855554);
     if (speed <= walk) return throttle;
     F u = (walk - speed) / walk;
-    if (k0 < u) u = k0;
     if (u < F::raw(0xBF800000)) u = F::raw(0xBF800000);
     u = u * F::raw(0x3F4CCCCC);
     return u + (k1 - u) * throttle;
@@ -158,8 +157,7 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
             const F engine_power = (c.torque_wot * rpm_of(c.omega)) * kKw;
             if (!(engine_power < wanted)) target_power = wanted;
             else {
-                F less = k0;
-                if (!(speed < less)) less = speed < F::raw(0x40B1C71B) ? speed * F::raw(0x40900001) : F::raw(0x41C80000);
+                const F less = speed < F::raw(0x40B1C71B) ? speed * F::raw(0x40900001) : F::raw(0x41C80000);
                 target_power = wanted - less;
                 if (target_power < k0) target_power = k0;
             }

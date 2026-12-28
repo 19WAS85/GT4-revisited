@@ -1771,7 +1771,6 @@ void Field::decide(Driver& d) {
                     cx = -gt3r::ee::sin(a), cy = gt3r::ee::cos(a);
                 }
                 F rd = ((vxy * F::raw(0xC0000000)) * (cy * ax - cx * ay)) / p2;
-                if (c.speed < k::zero) rd = -rd;
                 const F r = c.yaw_rate;
                 F ky = d.p.yaw_gain;
                 if (t.steer_mode != 0) {
@@ -1802,7 +1801,6 @@ void Field::decide(Driver& d) {
             tgt = tgt + dir;
             if (k::deg45 < tgt) tgt = k::deg45;
             else if (tgt < -k::deg45) tgt = -k::deg45;
-            if (moving == -1) tgt = -tgt;
         } else {
             tgt = eps < -k::deg20 ? -k::deg30 : k::deg20 < eps ? k::deg30 : eps * F::raw(0x3FBFFFFE);
             if (moving == -1) tgt = -tgt;

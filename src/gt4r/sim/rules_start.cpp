@@ -386,7 +386,6 @@ bool hold_lift_body(ex::Car& c, const BodyExtra& b, F v) {
     u32 kind = 0;
     const F front = hold_lift(c.hold, v, kind);
     const F rear = hold_lift(u32(c.hold) + StepRate::current().steps(15u, 12u), v, kind);
-    const u32 out = kind != 0 ? 1 : 0;
     const F ground = c.ground_pos.z, z = c.pos.z;
     const F lo_front = ground + front, lo_rear = ground + rear;
     F hf = z + c.fwd.z * c.p.dist_front;
@@ -395,14 +394,10 @@ bool hold_lift_body(ex::Car& c, const BodyExtra& b, F v) {
     if (hf < lo_front) hf = lo_front, lifted = true;
     if (hr < lo_rear) hr = lo_rear, lifted = true;
     if (!lifted) return false;
-    if (out == 2) { // (0x36A318 compares its kind with 2: never, it keeps 0 or 1)
-        c.pos.z = ground + v;
-        c.pitch = k0, c.heave_acc = k0;
-    } else {
-        c.pos.z = hf * b.front_share + hr * c.p.rear_weight;
-        c.pitch = ex::atan2(c.behaviour, hf - hr, c.p.wheelbase);
-        c.heave_acc = (c.pos.z - z) * c.inv_dt;
-    }
+    // (0x36A318 then compares its kind, kept as 0 or 1 here, with 2: never equal)
+    c.pos.z = hf * b.front_share + hr * c.p.rear_weight;
+    c.pitch = ex::atan2(c.behaviour, hf - hr, c.p.wheelbase);
+    c.heave_acc = (c.pos.z - z) * c.inv_dt;
     c.roll = k0;
     c.vel.z = k0, c.roll_rate = k0, c.pitch_rate = k0;
     return true;

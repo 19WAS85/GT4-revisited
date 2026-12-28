@@ -683,13 +683,11 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         back = 0;
         if (0 < h(f.brake)) th = 0;
     }
-    if (style < 7) {
-        if (style <= 2) { // the back axis replaces a smaller throttle
-            if (back < th) back = 0;
-            else th_analog = back_analog, th = back;
-        } else if (style == 5) {
-            back = 0;
-        }
+    if (style <= 2) { // the back axis replaces a smaller throttle
+        if (back < th) back = 0;
+        else th_analog = back_analog, th = back;
+    } else if (style == 5) {
+        back = 0;
     }
     c.reverse_req = gt3r::s8(back != 0 ? 1 : 0);
     F p = k0;
