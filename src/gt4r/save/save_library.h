@@ -31,6 +31,7 @@ public:
     // The folder of the game being played (the first one's when none is named or the one named is gone; a folder without a
     // game is where a new one goes).
     std::string current() const;
+    std::string game_file(const std::string& card) const;
     bool set_current(const std::string& card);
     // The folders that hold a game, the newest first.
     std::vector<std::string> cards() const;

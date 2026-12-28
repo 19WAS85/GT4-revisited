@@ -2,6 +2,8 @@
 
 #include "test_framework.h"
 
+#include "gt4r/campaign/library.h"
+#include "gt4r/save/campaign_files.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/save/prologue_data.h"
 #include "gt4r/save/save_library.h"
@@ -245,5 +247,33 @@ TEST(save_library_summary_reads_no_cars) {
     fs::remove(data);
     CHECK(lib.open(first, car_codes()).load(gone) == save::Result::DeviceError);
     CHECK(!lib.current_game(car_codes()) && lib.games(car_codes()).size() == 4);
+    fs::remove_all(dir);
+}
+
+// A campaign's save is refused for a car whose slot does not decode, and the list says so as a whole load does.
+TEST(save_library_list_checks_a_campaigns_cars) {
+    const fs::path dir = fresh("gt4r_save_library_campaign");
+    const save::SaveLibrary lib(dir.string(), "BASCUS-97328");
+    auto catalog = std::make_shared<campaign::Catalog>();
+    catalog->disc.key = "SCUS-97328";
+    auto cup = std::make_shared<campaign::Resolved>();
+    cup->manifest.id = "cup", cup->manifest.name = "Cup Days", cup->fingerprint = "1234", cup->catalog = catalog;
+    save::Codes codes = car_codes();
+    codes.campaign = cup;
+    const std::string card = lib.new_card(), base = lib.game_file(card), garage = (fs::path(base).parent_path() / "garage").string();
+    menu::GameState s = garage_of("Player", 4);
+    CHECK(lib.open(card, codes).save_new(s, "Game Data") == save::Result::Ok);
+    CHECK(lib.games(codes).size() == 1 && lib.games(codes)[0].readable && lib.games(codes)[0].cars == s.garage_count());
+    // The fourth car's slot damaged, with the companion's sums made anew so that the slot alone is wrong.
+    Bytes cars = bytes_of(garage);
+    const size_t at = cars.size() % save::kSlotSize + 3 * save::kSlotSize; // (the file's header first)
+    CHECK(cars.size() >= at + save::kSlotSize);
+    if (cars.size() < at + save::kSlotSize) return;
+    for (size_t i = 0; i < save::kSlotSize; ++i) cars[at + i] ^= u8(0x5A + i);
+    const auto stamp = save::campaign_stamp(base);
+    CHECK(stamp && save::write_campaign(base, *stamp, bytes_of(base), cars, ""));
+    menu::GameState t;
+    CHECK(lib.open(card, codes).load(t) == save::Result::InvalidFile);
+    CHECK(lib.games(codes).size() == 1 && !lib.games(codes)[0].readable);
     fs::remove_all(dir);
 }

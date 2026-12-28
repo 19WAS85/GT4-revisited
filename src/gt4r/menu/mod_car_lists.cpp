@@ -18,8 +18,9 @@
 // page (ArcadeProject::MakerRoot) lists MakerData `<nation>_makers` that have cars: the key goes on its country's.
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
-#include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/runtime_internal.h"
 
 #include "base/file.h"
@@ -186,8 +187,20 @@ void add_mod_makers_to_nations(GameNatives& n) {
 std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::string& path) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     if (!n || !n->db().db) return std::nullopt;
+    if (n->config.campaign && path.ends_with(".png") && n->config.campaign->automatic_picture(path))
+        return std::pair{float(db::kModEventIconW), float(db::kModEventIconH)};
     const std::optional<db::ModPicture> p = n->db().db->mod_picture(path);
-    if (!p || p->png.empty() || !p->disc.empty()) return std::nullopt; // (a mod car's picture takes its stand-in's size)
+    if (!p) return std::nullopt;
+    // EventHallRoot tests whether the ticket exists before it chooses a
+    // layout. An edited disc event still uses the picture in the hall's
+    // pack, including its original size when the author supplies a PNG.
+    if (p->disc.starts_with("image/gtmode/event/ticket/")) {
+        if (auto* project = rt.project())
+            for (const auto& page : rt.open_pages())
+                if (const auto* image = project->image(page->name, p->disc))
+                    return std::pair{float(image->layout_width()), float(image->layout_height())};
+    } else if (!p->disc.empty()) return std::nullopt;
+    if (p->png.empty()) return std::nullopt;
     try {
         if (const std::optional<Bytes> file = gt3r::read_host_file(p->png)) {
             const gt3r::PngImage png = gt3r::decode_png(*file, 2048);
@@ -215,6 +228,10 @@ void add_mod_cars_to_lists(GameNatives& n, const std::shared_ptr<Module>& into) 
         const std::shared_ptr<script::Variable> data = into->find(name);
         return data ? data->value.as<Module>() : nullptr;
     };
+    if (n.config.campaign && (module("NewCarData") || module("LegendCarData") || module("CompleteCarData"))) {
+        campaign_dealers(n, into);
+        return;
+    }
     add_to(n, module("NewCarData"), module("LegendCarData"), module("CompleteCarData"), module("CarData"));
 }
 

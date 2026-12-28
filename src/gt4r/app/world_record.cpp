@@ -2,6 +2,7 @@
 
 #include "base/gzip.h"
 #include "gt4r/race/replay_file.h"
+#include "gt4r/formats/db/event_paints.h"
 
 #include <cstring>
 
@@ -180,7 +181,19 @@ Bytes WorldRecord::encode() const {
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
     w.u32v(u32(log.size())), w.bytes(log);
-    if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
+    // Optional trailer after the step rate. Older readers stop there. Store a
+    // reference for both the initial grid and any replacement entries.
+    ByteWriter paints;
+    auto remember = [&](size_t i, const WorldEntry& e) {
+        if (auto p = db::installed_event_paint(e.label, int(e.paint))) {
+            paints.u8v(u8(i)), paints.u8v(u8(p->finish)), paints.str(p->id);
+        }
+    };
+    for (size_t i = 0; i < setup.entries.size(); ++i) remember(i, setup.entries[i]);
+    for (size_t i = 0; i < overrides.size(); ++i)
+        if (overrides[i]) remember(i + 32, *overrides[i]);
+    if (setup.rate.hz != 60 || !paints.b.empty()) w.u8v(u8(setup.rate.hz));
+    if (!paints.b.empty()) w.bytes(paints.b);
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
     out.u32v(kVersion);
@@ -229,6 +242,15 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
     if (r.at < r.d.size()) {
         w.setup.rate.hz = r.u8v();
         if (w.setup.rate.hz != 50 && w.setup.rate.hz != 60) throw FormatError("race record: a step rate not known");
+    }
+    while (r.at < r.d.size()) {
+        const size_t i = r.u8v();
+        const int fallback = r.u8v();
+        WorldEntry* entry = i < w.setup.entries.size() ? &w.setup.entries[i] :
+                            i >= 32 && i - 32 < w.overrides.size() && w.overrides[i - 32] ? &*w.overrides[i - 32] : nullptr;
+        if (!entry) throw FormatError("race record: unknown car for a livery");
+        const int pick = db::EventPaint{entry->label, r.str(1024), fallback}.pick();
+        entry->paint = u32(pick < 0 ? fallback : pick);
     }
     return w;
 }
