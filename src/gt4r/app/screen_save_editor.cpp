@@ -16,6 +16,7 @@
 #include "gt4r/save/save_edit.h"
 #include "gt4r/save/save_library.h"
 
+#include "app/opponent_grid.h"
 #include "formats/tex1.h"
 
 #include <algorithm>
@@ -48,10 +49,6 @@ std::string with_commas(s64 v) {
 std::string credits(s64 v) { return with_commas(v) + " Cr."; }
 std::string percent(int v) { return std::to_string(v) + " %"; }
 std::string times(int n, const char* one, const char* many) { return with_commas(n) + " " + (n == 1 ? one : many); }
-std::string ordinal(int place) { // 0 first
-    const int n = place + 1;
-    return std::to_string(n) + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
-}
 // M'SS.mmm as the game writes it.
 std::string time_text(u32 ms) {
     if (ms == menu::kNoTime) return "--'--.---";
@@ -615,7 +612,7 @@ private:
         heading("Totals");
         number("Total prize credits", s.total_prize_money, 0, std::max(SaveEditor::kMaxMoney, s.total_prize_money), 100'000, [this](s64 v) { state().total_prize_money = v; }, "", credits);
         number("Total prize cars", s.total_prize_cars, 0, SaveEditor::kMaxCount, 1, [this](s64 v) { state().total_prize_cars = u32(v); }, "The Status page's count: no car comes with it.");
-        for (int p = 1; p < 7; ++p) number("Races finished " + ordinal(p - 1), s.rank_counts[size_t(p)], 0, SaveEditor::kMaxCount, 1, [this, p](s64 v) { editor_->set_finishes(p, u32(v)); }, p == 1 ? "The wins of the Status page." : "");
+        for (int p = 1; p < 7; ++p) number("Races finished " + gt3r::OpponentGrid::ordinal(p), s.rank_counts[size_t(p)], 0, SaveEditor::kMaxCount, 1, [this, p](s64 v) { editor_->set_finishes(p, u32(v)); }, p == 1 ? "The wins of the Status page." : "");
         number("Races not finished", s.rank_counts[0], 0, SaveEditor::kMaxCount, 1, [this](s64 v) { editor_->set_finishes(0, u32(v)); });
         const bool miles = std::string(e.distance_unit()) == "miles";
         const s64 unit = miles ? 1'609 : 1'000;
@@ -943,7 +940,7 @@ private:
     }
     std::vector<std::string> place_names(int now) {
         std::vector<std::string> out{"Not run"};
-        for (int p = 0; p < 6; ++p) out.push_back(ordinal(p) + (p == 0 ? ", gold" : p == 1 ? ", silver" : p == 2 ? ", bronze" : ""));
+        for (int p = 0; p < 6; ++p) out.push_back(gt3r::OpponentGrid::ordinal(p + 1) + (p == 0 ? ", gold" : p == 1 ? ", silver" : p == 2 ? ", bronze" : ""));
         if (now == SaveEditor::kOther) out.push_back("Run, no place");
         return out;
     }

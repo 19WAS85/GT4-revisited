@@ -59,7 +59,8 @@ float getf(const Bytes& b, size_t o) {
 u32 clamp8(double v) { return u32(std::clamp(std::lround(v), 0L, 255L)); }
 u32 clamp16(double v) { return u32(std::clamp(std::lround(v), 0L, 65535L)); }
 
-// A value without a trailing " ; comment" / " # comment".
+} // namespace
+
 std::string value_text(std::string_view v) {
     for (size_t i = 1; i < v.size(); ++i)
         if ((v[i] == ';' || v[i] == '#') && (v[i - 1] == ' ' || v[i - 1] == '\t')) {
@@ -68,6 +69,8 @@ std::string value_text(std::string_view v) {
         }
     return std::string(trim(v));
 }
+
+namespace {
 
 std::optional<double> number(std::string_view s) {
     const std::string t(trim(s));
