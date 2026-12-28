@@ -909,6 +909,7 @@ week = 12                   ; opened after that many weeks of Gran Turismo mode,
 ```
 
 A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
+A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
 
 ## Your music
 
