@@ -27,6 +27,8 @@
 #include "gt4r/menu/race_natives.h"
 
 #include <cmath>
+#include <span>
+#include <set>
 #include <limits>
 
 using namespace gt4r;
@@ -103,17 +105,27 @@ TEST(race_offline_world_record) {
         "[rules]\nrefuel_dl_s=43\n[car2]\nclass=Open\nballast_kg=15\n[corner1]\nfrom_m=10\nto_m=60\nspeed_pct=95\n"), "", error);
     CHECK(r.setup.behavior);
     const auto bytes = r.encode();
-    CHECK(bytes[8] == WorldRecord::kEventVersion);
+    CHECK(bytes[8] == 4);
     const auto replay = WorldRecord::decode(bytes);
     CHECK(replay.setup.behavior && replay.setup.behavior->refuel_dl_s == 43);
     CHECK(replay.setup.behavior && replay.setup.behavior->profile(1, 50, 0).speed == 95);
     CHECK(replay.encode() == bytes);
+    r.setup.tire_wear = TireWearSetting::Two;
+    r.setup.fuel_usage = FuelUsageSetting::Four;
+    const auto scaled = r.encode();
+    const auto combined = WorldRecord::decode(scaled);
+    CHECK(scaled[8] == 4 && combined.encode() == scaled);
+    CHECK(combined.setup.tire_wear == TireWearSetting::Two && combined.setup.fuel_usage == FuelUsageSetting::Four);
+    CHECK(combined.setup.behavior && combined.setup.behavior->refuel_dl_s == 43);
     r.setup.lan_wear = 1;
     bool rejected = false;
     try { (void)WorldRecord::decode(r.encode()); } catch (const FormatError&) { rejected = true; }
     CHECK(rejected);
     r.setup.lan_wear = -1;
     r.setup.behavior.reset();
+    CHECK(r.encode()[8] == 3);
+    r.setup.tire_wear = TireWearSetting::Default;
+    r.setup.fuel_usage = FuelUsageSetting::Default;
     CHECK(r.encode() == original);
 }
 
@@ -876,6 +888,31 @@ TEST(strobe_result_movie_disc) {
                 for (int i = 0; i < 20 && !exit; ++i) championship.advance(1.0f / movie->fps);
             }
             CHECK(exit && championship.frame() == (first ? 66 : 141));
+        }
+        // The pages a bigger field's places are shown on in turn (race::kResultPages): each stops where the table has it, asks its
+        // rows from there when put back to its first frame, and goes on with the button.
+        for (bool championship : {false, true}) {
+            exit = false;
+            std::set<int> asked;
+            race::StrobePlayer pages(movie, [&](const std::string& name, const auto& args) {
+                using V = race::StrobePlayer::Value;
+                if (name == "isChampionship") return V::boolean(championship);
+                if (name == "isStage1") return V::boolean(false);
+                if (name == "cb_stable" || name == "getPoint") asked.insert(args.empty() ? -1 : name == "getPoint" ? std::atoi(args[0].to_string().c_str() + 1) - 1 : args[0].to_int(-1));
+                return host(name, args);
+            });
+            for (const race::ResultPage& page : championship ? std::span(race::kResultPages).subspan(1) : std::span(race::kResultPages).first(1)) {
+                // (it waits there some 10 s, then goes on by itself; from the times to the ranking some 22 s)
+                for (int i = 0; i < 60 * 30 && pages.frame() != page.wait; ++i) pages.advance(1.0f / 60);
+                CHECK(pages.frame() == page.wait && !exit);
+                asked.clear();
+                pages.go_to(page.rows), pages.play();
+                pages.advance(3);
+                CHECK(pages.frame() == page.wait && asked.size() == 6);
+                pages.key(0x20);
+            }
+            pages.advance(3);
+            CHECK(exit);
         }
     }
     if (!movies) SKIP("no Gran Turismo 4 disc");

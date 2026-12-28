@@ -782,8 +782,10 @@ TEST(campaign_two_round_championship_resume_and_finish) {
     f.put(m.root + "/definitions/tour.ini", "[event]\ntitle = Track Tour\nchampionship = yes\nprizes = 2000, 1000\nbonus = 5000\n"
           "prize_cars = a112_abarth_79:0\n[field]\nopponents = civic_sir2_92:1, civic_sir2_92:0, civic_sir2_92:2\n"
           "[liveries]\nfield.1 = civic_sir2_92, team/red\nfield.2 = civic_sir2_92, team/blue\n"
-          "[race1]\nid = east\ncourse = tsukuba\nlaps = 1\ncars = 3\ngrid = listed\nplace = 2\n[race1.car2]\nballast_kg = 15\n"
-          "[race2]\nid = west\ncourse = mini\nlaps = 2\ncars = 3\n[race2.car2]\nballast_kg = 30\n");
+          "[race1]\nid = east\ncourse = tsukuba\nlaps = 1\ncars = 3\ngrid = listed\nplace = 2\n"
+          "tire_wear_scale = 2x\n[race1.car2]\nballast_kg = 15\n"
+          "[race2]\nid = west\ncourse = mini\nlaps = 2\ncars = 3\nfuel_usage_scale = 4x\n"
+          "[race2.car2]\nballast_kg = 30\n");
     const std::string root = f.dir + "/game";
     const bool retail = !test::online_test(*disc);
     f.put(m.root + "/events/tour.ini", event_reference("tour", "local:tour", "beginner", 1) + (retail ? "requires_win = opening\n" : ""));
@@ -849,6 +851,7 @@ TEST(campaign_two_round_championship_resume_and_finish) {
     CHECK(first.race == cup.rounds[0].code);
     const auto* east = n->db().db->mod_events().rules(first.race);
     CHECK(east && east->place == 2 && east->behavior && east->behavior->cars[1].ballast_kg == 15);
+    CHECK(east && east->tire_wear == TireWearSetting::Two && east->fuel_usage == FuelUsageSetting::Default);
     const auto grid = sim::ai::grid_for(races, first, 1u);
     CHECK(grid.size() == 4);
     if (grid.size() != 4) return;
@@ -891,6 +894,7 @@ TEST(campaign_two_round_championship_resume_and_finish) {
                 CHECK(restored.race == cup.rounds[1].code);
                 const auto* west = n->db().db->mod_events().rules(restored.race);
                 CHECK(west && west->behavior && west->behavior->cars[1].ballast_kg == 30);
+                CHECK(west && west->tire_wear == TireWearSetting::Default && west->fuel_usage == FuelUsageSetting::Four);
                 CHECK(menu::resumed_championship_field(rt, restored));
                 CHECK(restored.entry_paints == expected);
                 CHECK(restored.entries.size() == 4 && restored.entries[1] == restored.entries[2] && restored.entries[2] == restored.entries[3]);

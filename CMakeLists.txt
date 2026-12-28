@@ -221,8 +221,9 @@ endif()
 
 file(GLOB GT4R_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/gt4r/app/*.cpp)
 if(GT4R_BUILD_TESTS AND NOT IOS)
-  # The app's value rows and on-screen keyboard also run on an in-memory renderer in tests.
-  set(GT4R_TEST_UI_SOURCES ${GT3R_MENU_SOURCES} ${CMAKE_SOURCE_DIR}/src/gt4r/app/page.cpp)
+  # The app's value rows and on-screen keyboard also run on an in-memory renderer in tests (with the race record's
+  # encoding, for its version tests).
+  set(GT4R_TEST_UI_SOURCES ${GT3R_MENU_SOURCES} ${CMAKE_SOURCE_DIR}/src/gt4r/app/page.cpp ${CMAKE_SOURCE_DIR}/src/gt4r/app/world_record.cpp)
   list(REMOVE_ITEM GT4R_APP_SOURCES ${GT4R_TEST_UI_SOURCES})
   list(REMOVE_ITEM GT3R_UI_SOURCES ${GT3R_MENU_SOURCES})
   add_library(gt4r_test_ui OBJECT ${GT4R_TEST_UI_SOURCES})
@@ -274,7 +275,6 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
   enable_testing()
   file(GLOB GT4R_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/*.cpp)
   add_executable(gt4r_tests ${GT4R_TEST_SOURCES} $<TARGET_OBJECTS:gt4r_checks> $<TARGET_OBJECTS:gt4r_test_ui>)
-  target_sources(gt4r_tests PRIVATE src/gt4r/app/world_record.cpp)
   target_include_directories(gt4r_tests PRIVATE ${GT3R_DIR}/tools/diffharness ${CMAKE_SOURCE_DIR}/tools/gt4diff)
   target_link_libraries(gt4r_tests PRIVATE gt4r_engine gt3r_ui_fonts ${CMAKE_DL_LIBS})
   set_property(SOURCE tests/test_app_identity.cpp tests/test_race_particles.cpp APPEND PROPERTY COMPILE_DEFINITIONS GT4R_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
