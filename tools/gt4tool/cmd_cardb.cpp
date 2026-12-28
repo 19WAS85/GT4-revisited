@@ -21,7 +21,8 @@ menu::FolderLister disc_lister(Disc& disc); // cmd_menu.cpp
 
 namespace gt4r::tool {
 
-int cmd_cardb(Disc& disc, const std::vector<std::string>& a) {
+// The Car database page's configuration: the disc's lists, program, region and language.
+menu::RuntimeConfig car_db_config(Disc& disc) {
     menu::RuntimeConfig config;
     config.list = gt4tool::disc_lister(disc);
     config.program_image = [&disc] { return disc.program_image(); };
@@ -31,6 +32,11 @@ int cmd_cardb(Disc& disc, const std::vector<std::string>& a) {
         config.language = languages[0];
         if (std::find(languages.begin(), languages.end(), disc.info().language) != languages.end()) config.language = disc.info().language;
     }
+    return config;
+}
+
+int cmd_cardb(Disc& disc, const std::vector<std::string>& a) {
+    const menu::RuntimeConfig config = car_db_config(disc);
     menu::CarDatabase cdb(gt4tool::disc_reader(disc), config);
     if (!cdb.error().empty()) std::printf("%s\n", cdb.error().c_str());
     std::printf("%zu cars, %s, %s / %s\n", cdb.cars().size(), cdb.prologue() ? "Prologue" : "Gran Turismo 4", cdb.power_unit().c_str(), cdb.torque_unit().c_str());

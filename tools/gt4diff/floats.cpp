@@ -43,10 +43,7 @@ bool DemoScore::race_exact() const {
 std::vector<std::string> demonstration_labels(Disc& disc) {
     db::SpecDb sdb = open_db(disc);
     gt3r::Volume* vol = &disc.volume();
-    const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, disc_reader(disc));
     std::vector<std::string> out;
     // (another region's file of a test whose row this disc keeps under its own region's letters: the online public test's)
     for (const std::string& n : vol->list_dir("replay/license"))
@@ -84,11 +81,7 @@ static DemoScore play_recording(Disc& disc, const replay::Demonstration& recordi
     const replay::Demonstration* d = &recording;
     if (d->streams.empty()) return r.error = "no controls", r;
     db::SpecDb sdb = open_db(disc);
-    gt3r::Volume* vol = &disc.volume();
-    const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, disc_reader(disc));
     // (the file's own event code may be another region's row of the same test: the label names the event)
     auto ev = std::getenv("GT4R_FLOATS_BY_CODE") ? events.event(u32(d->code_b0)) : events.event(label);
     if (!ev) ev = events.event(u32(d->code_b0));

@@ -3,6 +3,7 @@
 // 0x714904 .., the tire wear's rules at the conductor + 0x84, the rule block's class grips at the conductor + 0x10798)
 // against ours (rules_prologue.h tables / race_rules).
 
+#include "orig.h"
 #include "prologue_race.h"
 
 #include "gt4r/formats/db/race_events.h"
@@ -38,12 +39,8 @@ StartTablesStats start_tables_check(Disc& disc, bool print) {
     const sim::Program program = sim::Program::load(disc);
     const sim::prologue::Tables t = sim::prologue::tables(program);
     if (!t.found) return st.err = "not Prologue's program", st;
-    gt3r::Volume* vol = &disc.volume();
-    const auto read = [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    };
-    db::SpecDb sdb(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    const auto read = disc_reader(disc);
+    db::SpecDb sdb = open_db(disc);
     const db::RaceEvents events(sdb, read);
     // The rows: a single race's (its class grips 20), a lesson's (0), each also with made-up tire wear rules (+0x51 .. +0x57;
     // every row of the disc has none) so that the wear's arithmetic is compared.

@@ -39,6 +39,8 @@ constexpr u32 kCondCars = 0x10000 - 0x760, kCondCourse = 0x10000 - 0x3428;
 constexpr u32 kCondTimeScale = 0x10000 - 0x3408;
 
 db::SpecDb open_db(Disc& disc);
+// The disc's files by path (none for a path it does not have).
+db::SpecDb::Reader disc_reader(Disc& disc);
 // A car's equipment with parts that fit it (diff.cpp): `build` 0 the last of each kind, else a mix.
 std::optional<std::array<u8, 0x178>> tuned_equipment(Disc& disc, db::SpecDb& sdb, const sim::Program& program, const std::string& label, u32 build);
 // The program's pass code (0x44B258) against ours on made-up fields (passcode.cpp).

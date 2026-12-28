@@ -35,6 +35,7 @@
 #include "gt4r/menu/runtime.h"
 #include "gt4r/script/adc.h"
 #include "gt4r/script/vm.h"
+#include "gt4r/sim/ai/run.h"
 
 #include <algorithm>
 #include <cmath>
@@ -80,6 +81,8 @@ int cmd_db_strings(Disc& disc, const std::vector<std::string>& args);
 int cmd_menu_names(Disc& disc, const std::vector<std::string>& args);
 int cmd_save(Disc& disc, const std::vector<std::string>& args); // cmd_save.cpp
 int cmd_xfer(Disc& disc, const std::vector<std::string>& args); // cmd_xfer.cpp
+menu::FileReader disc_reader(Disc& disc);                         // cmd_menu.cpp
+menu::FolderLister disc_lister(Disc& disc);                       // cmd_menu.cpp
 }
 
 namespace {
@@ -329,19 +332,9 @@ int cmd_runway_survey(Disc& disc, const Args& a) {
     return bad ? 1 : 0;
 }
 
-db::SpecDb open_db(Disc& disc, const std::string& language = "american") {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, language);
-}
-
 // The car database: its tables; a table's rows; the cars and courses by name.
 int cmd_db(Disc& disc, const Args& a) {
-    db::SpecDb sdb = open_db(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     if (a.empty()) {
         size_t rows = 0;
         for (const std::string& name : sdb.table_names()) {
@@ -500,28 +493,6 @@ int cmd_run(Disc& disc, const Args& a) {
     return 0;
 }
 
-menu::FileReader file_reader(Disc& disc) {
-    return [&disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc.volume().find(path);
-        if (!e) return std::nullopt;
-        return disc.volume().read(*e);
-    };
-}
-
-// A folder's entries from the volume's flat list.
-menu::FolderLister folder_lister(Disc& disc) {
-    return [&disc](const std::string& folder) {
-        std::vector<std::string> out;
-        for (const gt3r::Volume::Entry& e : disc.volume().entries()) {
-            if (e.path.compare(0, folder.size(), folder) != 0) continue;
-            const size_t slash = e.path.find('/', folder.size());
-            std::string name = e.path.substr(folder.size(), slash == std::string::npos ? slash : slash + 1 - folder.size());
-            if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
-        }
-        return out;
-    };
-}
-
 void print_widget(const menu::Widget& w, int depth, int max_depth) {
     std::string extra;
     if (const auto r = w.rect("geometry")) {
@@ -540,8 +511,8 @@ void print_widget(const menu::Widget& w, int depth, int max_depth) {
 int cmd_menu(Disc& disc, const Args& given) {
     const bool each_language = !given.empty() && given[0] == "languages";
     const Args a = each_language ? Args{} : given;
-    const menu::FolderLister list = folder_lister(disc);
-    const menu::FileReader read = file_reader(disc);
+    const menu::FolderLister list = gt4tool::disc_lister(disc);
+    const menu::FileReader read = gt4tool::disc_reader(disc);
     // The fonts.
     std::vector<std::string> fonts;
     for (const std::string& f : list("font/")) {

@@ -12,6 +12,7 @@
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/ground.h"
 #include "gt4r/sim/line_driver.h"
@@ -34,16 +35,6 @@ namespace {
 
 using Args = std::vector<std::string>;
 
-db::SpecDb open_db(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-}
-
 void print_figures(db::SpecDb& sdb, const sim::Program& program, const std::string& label) {
     sim::Equipment eq;
     if (!sim::stock_car(sdb, program, label, eq)) {
@@ -61,7 +52,7 @@ void print_figures(db::SpecDb& sdb, const sim::Program& program, const std::stri
 }
 
 int cmd_car(Disc& disc, const Args& a) {
-    db::SpecDb sdb = open_db(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     const sim::Program program = sim::Program::load(disc);
     if (!program.known()) std::printf("program: %s\n", program.issue().c_str());
     if (a.empty()) {
@@ -170,7 +161,7 @@ int cmd_road(Disc& disc, const Args& a) {
 }
 
 int cmd_drive(Disc& disc, const Args& a) {
-    db::SpecDb sdb = open_db(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     const sim::Program program = sim::Program::load(disc);
     std::optional<course::Runway> road = open_road(disc, a[1]);
     if (!road) {

@@ -428,10 +428,7 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
             session->set_class_grip(grip);
             load_ours();
             db::SpecDb edb = sim::ai::open_specdb(disc);
-            const db::RaceEvents events(edb, [&disc](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* en = disc.volume().find(path);
-                return en ? std::optional<Bytes>(disc.volume().read(*en)) : std::nullopt;
-            });
+            const db::RaceEvents events(edb, disc_reader(disc));
             const std::optional<db::RaceEvent> e = events.event(ev);
             sim::ai::Pace pace = e ? sim::ai::pace_for(*e) : sim::ai::Pace{};
             std::vector<size_t> all;
