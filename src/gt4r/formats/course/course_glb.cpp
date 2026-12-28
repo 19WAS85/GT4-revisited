@@ -192,14 +192,12 @@ Bytes write_course_file(const std::vector<std::pair<int, Bytes>>& sections, int 
 
 Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGlbOptions& opt) {
     const CourseFile file = CourseFile::parse(course);
-    const u32 table = file.sections().empty() ? 0 : std::min_element(file.sections().begin(), file.sections().end(), [](const Section& a, const Section& b) {
-                                                       return a.offset < b.offset;
-                                                   })->offset;
 
     // Every section as it is, in the file's order, behind the table ("table": the bytes before the first section).
     std::vector<const Section*> order;
     for (const Section& s : file.sections()) order.push_back(&s);
     std::stable_sort(order.begin(), order.end(), [](const Section* a, const Section* b) { return a->offset < b->offset; });
+    const u32 table = order.empty() ? 0 : order.front()->offset;
     std::vector<gt3r::GlbBlob> blobs;
     blobs.push_back({"table", course.subspan(0, table)});
     for (const Section* s : order) blobs.push_back({"slot " + std::to_string(s->slot), course.subspan(s->offset, s->size)});
@@ -207,7 +205,7 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
 
     // The model sets to look at.
     std::vector<gt3r::scene::Model> models;
-    std::vector<const char*> names;
+    std::vector<const ModelLayer*> kinds;
     if (opt.models) {
         const float color_scale = scenery_color_scale(file.section(course, kSlotEnv));
         for (const ModelLayer& l : kModelLayers) {
@@ -222,17 +220,16 @@ Bytes export_course_glb(ByteSpan course, const std::string& name, const CourseGl
                 mdls::Scene scene;
                 scene.color_scale = color_scale;
                 models.push_back(mdls::build_model(s, o, scene, name + "/" + l.name));
-                names.push_back(l.name);
+                kinds.push_back(&l);
             }
         }
     }
     std::vector<gt3r::GlbLayer> layers;
     for (size_t i = 0; i < models.size(); ++i) {
         gt3r::GlbLayer l;
-        l.model = &models[i], l.name = names[i];
+        l.model = &models[i], l.name = kinds[i]->name;
         // (The layer's root names the section its model set is carried in: the import takes the set from there.)
-        for (const ModelLayer& m : kModelLayers)
-            if (std::string(m.name) == names[i]) l.native_layer = "{\"mdls\":\"slot " + std::to_string(m.slot) + "\"}";
+        l.native_layer = "{\"mdls\":\"slot " + std::to_string(kinds[i]->slot) + "\"}";
         layers.push_back(std::move(l));
     }
     gt3r::GlbExportOptions eo;

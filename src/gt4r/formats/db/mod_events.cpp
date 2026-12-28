@@ -575,8 +575,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         out.series_.push_back(std::move(s));
         out.statuses_.push_back(std::move(st));
     }
-    auto by_id = [](const auto& a, const auto& b) { return a.first < b.first; };
-    for (auto* rows : {&out.rows_, &out.allow_rows_, &out.enemy_rows_, &out.parts_rows_}) std::sort(rows->begin(), rows->end(), by_id);
     return out;
 }
 

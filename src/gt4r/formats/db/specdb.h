@@ -121,6 +121,8 @@ public:
     // A table, its labels, a pool; null when the set has none by that name.
     const Table* table(const std::string& name);
     const Labels* labels(const std::string& name);
+    // The label of row `id` of a table; empty when it has none.
+    std::string label_of(const std::string& table, u32 id);
     const Strings* strings(const std::string& name);
 
     // Whether the disc (with the mods' files) has a file at `path`.
