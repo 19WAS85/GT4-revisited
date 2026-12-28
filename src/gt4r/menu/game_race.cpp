@@ -320,6 +320,17 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     return true;
 }
 
+std::string championship_session_race(Runtime& rt, const std::string& series) {
+    const std::shared_ptr<GameNatives> n = natives_of(rt);
+    if (!n || series.size() < 2) return series;
+    char number[8];
+    std::snprintf(number, sizeof number, "%02d", std::clamp(rt.game().series.races_run + 1, 1, 99));
+    const std::string race = series.substr(0, series.size() - 2) + number;
+    for (const std::string& label : db::race_labels(race, rt.region()))
+        if (!label.empty() && n->db().code(kRaceTable, label) != kNoCode) return race;
+    return series;
+}
+
 namespace {
 
 // The length of a course's road, metres; 0 without one.

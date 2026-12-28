@@ -5429,9 +5429,15 @@ public:
                     setup_.opponents.clear();
                     test_car(app, setup_, q);
                     entry_row_car(app, setup_, q);
-                    // A championship entered again after it was left: the field it raced (its entrants kept in the save).
+                    // A championship's field is its session's race's (the series' label with the race's number, 0x3BB440): that
+                    // row's pool and drivers, not the series row's (Spec II's GT300, GT500, Clubman League and Eight+
+                    // Cylinder Shootout series rows have no pool of their own). Entered again after it was left: the field it
+                    // raced (its entrants kept in the save).
                     menu::RaceRequest grid_q = q;
-                    if (sequence_ == "championship") menu::resumed_championship_field(*menus_, grid_q);
+                    if (sequence_ == "championship") {
+                        grid_q.race = menu::championship_session_race(*menus_, q.race);
+                        menu::resumed_championship_field(*menus_, grid_q);
+                    }
                     draw_grid(app, setup_, grid_q);
                     if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
                     // A kept championship taken up again lines up by its entrants' cars; a new one in its drawn order
