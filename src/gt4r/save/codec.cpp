@@ -3,6 +3,7 @@
 #include "base/ee_float.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -28,6 +29,7 @@ u32 ee_times(u32 n, u32 f) { return u32(gt3r::ee::to_int(gt3r::ee::mul(f, word_t
 // The same on a chopping multiplier (the exact product, whole), as an emulator that does not model the EE's multiplier
 // computes it: files written there are read that way when the console's way fails their check.
 u32 exact_times(u32 n, u32 f) {
+    if (!(f & 0x7F800000)) return 0; // (exponent 0 reads as zero: a draw of 0)
     const u64 mantissa = (f & 0x7FFFFF) | 0x800000;
     const int exponent = int((f >> 23) & 0xFF) - 150;
     const u64 p = u64(gt3r::ee::to_int(word_to_float(n))) * mantissa;
@@ -82,19 +84,10 @@ void cipher(u8* p, size_t n, Mt19937 mt, Lcg lcg, bool encipher) {
     }
 }
 
-std::vector<std::pair<u32, u32>> swaps(u32 n, u32 seed, Product how) {
-    Mt19937 mt(seed);
-    std::vector<std::pair<u32, u32>> out;
-    if (n < 2) return out;
-    out.reserve(n - 1);
-    for (u32 i = n - 1; i >= 1; --i) out.emplace_back(i, mt.below(i + 1, how));
-    return out;
-}
-
+// (No branch on the bits: they are random.)
 void swap_bits(u8* d, u32 i, u32 j) {
-    if (i == j) return;
-    const int bi = (d[i >> 3] >> (i & 7)) & 1, bj = (d[j >> 3] >> (j & 7)) & 1;
-    if (bi != bj) d[i >> 3] ^= u8(1 << (i & 7)), d[j >> 3] ^= u8(1 << (j & 7));
+    const u32 differ = (u32(d[i >> 3]) >> (i & 7) ^ u32(d[j >> 3]) >> (j & 7)) & 1;
+    d[i >> 3] ^= u8(differ << (i & 7)), d[j >> 3] ^= u8(differ << (j & 7));
 }
 
 // The ways a file is read, the likeliest first.
@@ -132,10 +125,13 @@ Mt19937::Mt19937(u32 seed) {
 
 u32 Mt19937::next() {
     if (at_ >= 624) {
-        for (u32 k = 0; k < 624; ++k) {
-            const u32 y = (mt_[k] & 0x80000000u) | (mt_[(k + 1) % 624] & 0x7FFFFFFFu);
-            mt_[k] = mt_[(k + 397) % 624] ^ (y >> 1) ^ (y & 1 ? 0x9908B0DFu : 0u);
-        }
+        const auto twist = [this](u32 k, u32 after, u32 from) {
+            const u32 y = (mt_[k] & 0x80000000u) | (mt_[after] & 0x7FFFFFFFu);
+            mt_[k] = mt_[from] ^ (y >> 1) ^ ((0u - (y & 1)) & 0x9908B0DFu);
+        };
+        for (u32 k = 0; k < 227; ++k) twist(k, k + 1, k + 397);
+        for (u32 k = 227; k < 623; ++k) twist(k, k + 1, k - 227);
+        twist(623, 0, 396);
         at_ = 0;
     }
     u32 y = mt_[at_++];
@@ -146,10 +142,18 @@ u32 Mt19937::next() {
     return y;
 }
 
-u32 Mt19937::below(u32 n, Product how) {
+u32 draw_below(u32 draw, u32 n, Product how) {
+    // In whole numbers: the draw's top 24 significant bits times n, over 2^32. The floats give the same unless the product's
+    // last place reaches down to a whole number, where the EE's multiplier can give one less. That place is at most n 2^-23,
+    // so only a fraction under it needs the floats (about one draw in 1,600 of a garage slot's).
+    const int low = std::max(0, 8 - std::countl_zero(draw | 1));
+    const u64 product = u64(draw >> low << low) * n;
+    if (n < 1u << 23 && (how == Product::Exact || u32(product) >= n << 9)) return u32(product >> 32);
     // 0x579548: the draw as a float times 2^-32; then times n (0x5D2818 and the byte shuffle's 0x5D2370).
-    return times(n, gt3r::ee::mul(word_to_float(next()), 0x2F800000u), how);
+    return times(n, gt3r::ee::mul(word_to_float(draw), 0x2F800000u), how);
 }
+
+u32 Mt19937::below(u32 n, Product how) { return draw_below(next(), n, how); }
 
 Bytes scramble(ByteSpan payload, u32 key, u32 random, FileKind kind, Coding coding) {
     const size_t size = scrambled_size(payload.size());
@@ -183,12 +187,15 @@ std::optional<Bytes> unscramble(ByteSpan file, u32 key, FileKind kind, Coding* f
 }
 
 void shuffle_bits(u8* data, size_t bytes, u32 seed, Product how) {
-    for (const auto& [i, j] : swaps(u32(bytes * 8), seed, how)) swap_bits(data, i, j);
+    Mt19937 mt(seed);
+    for (u32 i = u32(bytes * 8); i-- > 1;) swap_bits(data, i, mt.below(i + 1, how));
 }
 
 void unshuffle_bits(u8* data, size_t bytes, u32 seed, Product how) {
-    const auto list = swaps(u32(bytes * 8), seed, how);
-    for (auto it = list.rbegin(); it != list.rend(); ++it) swap_bits(data, it->first, it->second);
+    Mt19937 mt(seed);
+    std::vector<u32> with(bytes * 8);
+    for (u32 i = u32(with.size()); i-- > 1;) with[i] = mt.below(i + 1, how);
+    for (u32 i = 1; i < with.size(); ++i) swap_bits(data, i, with[i]);
 }
 
 void encode_header(u8* h, u32 key, Coding coding) {

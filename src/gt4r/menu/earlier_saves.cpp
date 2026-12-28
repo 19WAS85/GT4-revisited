@@ -1,5 +1,6 @@
 #include "gt4r/menu/earlier_saves.h"
 
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/game_internal.h"
 
 #include "base/file.h"
@@ -47,7 +48,7 @@ TransferChoice gather(GameNatives& n, Probe probe) {
     c.licenses = probe == Licenses;
     c.gt3 = !c.licenses || save::licenses_from_gt3(c.region);
     c.prologue = c.licenses;
-    const std::string data = n.rt.data_dir();
+    const std::string data = n.config.earlier_save_dir.empty() ? n.rt.data_dir() : n.config.earlier_save_dir;
     if (c.gt3) c.found = save::find_gt3r_games(n.rt.config().gt3r_dir, c.region, &c.looked);
     if (c.prologue)
         for (save::EarlierGame& g : save::find_prologue_games(data)) c.found.push_back(std::move(g));
@@ -149,6 +150,18 @@ void install_earlier_saves(GameNatives& n, Object& m, const std::string& mode, i
     auto probe = [self, slot, console](bool licenses) {
         return [self, slot, console, licenses](Vm& vm, const Value&, Args) -> Value {
             GameNatives& n = *self;
+            if (const auto& c = n.config.campaign) {
+                if (!c->rules.transfer) return text("FILE_NOT_FOUND");
+                // A single transfer can grant both B and A. It must not
+                // pass a category the campaign has hidden or locked.
+                if (licenses) {
+                    const auto progress = campaign_progress(n);
+                    for (const auto* id : {"b", "a"}) {
+                        const auto it = c->rules.licenses.find(id);
+                        if (it == c->rules.licenses.end() || !progress.allows(it->second)) return text("FILE_NOT_FOUND");
+                    }
+                }
+            }
             const Probe probe = licenses ? Licenses : Credits;
             TransferState& t = transfer(n);
             if (console) {

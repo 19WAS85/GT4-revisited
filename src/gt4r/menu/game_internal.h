@@ -143,13 +143,25 @@ struct CarHandle {
     CarRecord& record();
     const CarRecord& record() const { return const_cast<CarHandle*>(this)->record(); }
 };
-// The MCarGarage object.
-struct CarObject : Object {
-    std::shared_ptr<CarHandle> car;
-    CarObject() : Object("MCarGarage") {}
+struct GameNatives;
+// The MCarGarage object. Its members are over a hundred, and the pages that list the garage make an object for every car in
+// it: they are made when the first is asked for. What they answer does not depend on when that is, as each reads the handle,
+// the database and the options as it is called; the car's own values are in the handle from the start. (Making them reads none
+// of these: tests/test_menu_garage_cars.cpp makes them with all of it blank.)
+struct CarObject final : Object {
+    const std::shared_ptr<CarHandle> car;
+    CarObject(GameNatives& n, std::shared_ptr<CarHandle> c) : Object("MCarGarage"), car(std::move(c)), natives(&n) {}
+    std::shared_ptr<script::Reference> member(script::Vm& vm, const script::Value& self, const std::string& name) override;
+    void clear() override;
+    bool members_made() const { return !natives; }
+
+private:
+    // The members are reached through member() only: these would find none before the first is asked for.
+    using Object::fields, Object::set, Object::get, Object::number, Object::method, Object::property;
+    friend void add_car_members(GameNatives& n, CarObject* car);
+    GameNatives* natives; // what the members are made with (null once they are); it lives as long as the menus' runtime
 };
 CarHandle* car_handle(const script::Value& v);
-struct GameNatives;
 // The MCarGarage class and its objects.
 void install_car_class(GameNatives& n, script::Module& menu);
 script::Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> car);
@@ -160,6 +172,8 @@ bool set_car(Database& d, CarRecord& r, const std::string& label, int paint);
 void entry_from_record(Database& d, GarageEntry& e);
 // A car's handle from a garage place: the record when it has one, else built from the entry.
 std::shared_ptr<CarHandle> car_from_entry(Database& d, GameState& s, int slot, bool refer);
+// The drivetrain of the car's sheet in use by its name ("FR" ..., "--" none listed).
+std::string drivetrain_name(Database& d, const CarHandle& c);
 // The figures of a record's current sheet: power (PS x 100), torque (kgf m x 100), weight.
 void car_figures(Database& d, const CarRecord& r, s32& power100, s32& torque100, s32& weight);
 // A used car's condition from its odometer (0x440F78).
@@ -253,12 +267,16 @@ std::optional<size_t> bspec_course_unit(Database& d, const GameState& s, std::st
 // map (see game_natives.cpp).
 void restore_saved_page(GameState& s);
 
+struct CampaignMenus;
 struct TransferState; // earlier_saves.cpp
 
 struct GameNatives {
+    explicit GameNatives(Runtime& runtime);
+
     Runtime& rt;
     RuntimeConfig config;
     std::shared_ptr<Database> database;
+    std::shared_ptr<CampaignMenus> campaign_menus{};
     std::shared_ptr<Object> game, option, sound;
 
     GameState& state() { return rt.game(); }

@@ -104,6 +104,7 @@ public:
     void render(gt3r::Ui& ui, const gt3r::UiRect& area, bool focused = true, int pinned = -1, gt3r::UiRect button = {},
                 std::string_view shortcut = {});
     bool choosing() const { return choices_.active(); }
+    void close_choices() { choices_.close(); }
     void overlay(gt3r::Ui& ui) { choices_.draw(ui); }
     void reveal() { follow_ = true; }
     std::string hint() const; // the selected row's keys
