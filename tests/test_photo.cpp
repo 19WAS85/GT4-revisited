@@ -155,7 +155,6 @@ TEST(photo_filters) {
     const race::PictureSettings::Correction four = race::photo_filter(c, 4);
     CHECK(four.gamma[0] == 1.5f && near(four.gamma[1], 0.95f, 1e-6f) && near(four.gamma[2], 0.6f, 1e-6f) && near(four.saturation, 0.45f, 1e-6f));
     CHECK(race::photo_filter(c, 3).saturation == 1.5f && race::photo_filter(c, 0).saturation == 1.5f);
-    f = {};
     const photo::Vignette v = photo::vignette({});
     CHECK(v.alpha(0, 0) == 0 && v.alpha(0.5f, 0) == 0 && v.alpha(1, 1) > 0.05f && v.alpha(1, 1) < 0.07f);
 }

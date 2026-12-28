@@ -291,9 +291,8 @@ private:
     }
 
     // By what the picture holds (image_key): a picture freed with its project leaves its
-    // address to the next. `path`: its name (not needed for the key).
-    SDL_Texture* texture(const gt3r::Tex1::Image* image, const std::string& path = {}) {
-        (void)path;
+    // address to the next.
+    SDL_Texture* texture(const gt3r::Tex1::Image* image) {
         if (!image || !image->width || !image->height) return nullptr;
         Cached& c = textures_[image_key(*image)];
         c.used = menu_frame;
@@ -318,7 +317,7 @@ private:
     void image(const std::string& path, Rect at, const std::vector<Rgba>& colors, float opacity, bool add, const SDL_FPoint* uv = nullptr,
                bool from_disk = false, const gt3r::Tex1::Image* held = nullptr, float base_w = -1.0f, bool widen = true) {
         const gt3r::Tex1::Image* img = held ? held : path.empty() ? nullptr : from_disk ? disk_image(path) : pack_image(path);
-        SDL_Texture* t = texture(img, path);
+        SDL_Texture* t = texture(img);
         if (!t) return;
         SDL_SetTextureColorMod(t, 255, 255, 255);
         SDL_SetTextureAlphaMod(t, 255);

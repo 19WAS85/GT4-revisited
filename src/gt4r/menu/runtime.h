@@ -405,9 +405,8 @@ private:
     void queue_focus_events();
     void pump();
     void run(const script::Value& callee, std::vector<script::Value> args, std::string what, std::function<void(const script::Value&)> done = {});
-    // Calls `name` on each widget of a chain until one deals with it, then `done(dealt)`.
-    void run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<script::Value> args,
-                   std::function<void(bool)> done);
+    // Calls `name` on each widget of a chain until one deals with it.
+    void run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<script::Value> args);
     void dispatch(Event& e);
     void dispatch_key(Key pressed, const std::shared_ptr<LiveWidget>& to = nullptr);
     void dispatch_release(Key k, const std::shared_ptr<LiveWidget>& to = nullptr);

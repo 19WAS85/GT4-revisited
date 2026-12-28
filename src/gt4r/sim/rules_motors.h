@@ -5,13 +5,8 @@
 
 #include "gt4r/sim/rules.h"
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::rules {
 
-struct WheelLayout;
 struct DriveExtra;
 struct TireExtra;
 struct HybridState;

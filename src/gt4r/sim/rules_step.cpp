@@ -7,7 +7,7 @@
 
 namespace gt4r::sim::rules {
 
-Tables tables(const Program& program, const ex::Statics&) {
+Tables tables(const Program& program) {
     Tables t;
     u8 b[8] = {};
     for (u32 i = 0; i < 8; ++i) b[i] = program.b(kSlipBytes + i);

@@ -45,19 +45,18 @@ Bytes make_set() {
     Bytes b(0x200, 0);
     std::memcpy(b.data(), "MDLS", 4);
     put16(b, 0x16, 1), put16(b, 0x18, 1), put16(b, 0x1A, 1);
-    put32(b, 0x38, 0x80), put32(b, 0x3C, 0xB0), put32(b, 0x40, 0xC0), put32(b, 0x44, 0x1F0);
+    put32(b, 0x38, 0x80), put32(b, 0x3C, 0xB0), put32(b, 0x40, 0xC0);
     // Model record: radius 2, centre (0, 1, 0), program at 0x110.
     putf(b, 0x80 + 0x08, 2.0f), putf(b, 0x80 + 0x10, 1.0f);
     put32(b, 0x80 + 0x18, 0x110);
     put32(b, 0xB0, 0x140); // the shape
     putf(b, 0xC0 + 0x10, 0.5f), putf(b, 0xC0 + 0x40, 16.0f); // a material: diffuse red 0.5, shininess
     // The program: the script, a register switch whose first branch draws shape 0 between a
-    // callback and a cull-face command, the other branch nothing.
-    const u8 program[] = {0x43, 0x4D, 0x05, 0x00, 0x02, 0x05, 0x00, 0x08, 0x00, 0x00, // 0x110: switch -> 0x11A, 0x11D
+    // callback and a cull-face command, the other branch nothing. Each branch is relative to its own entry: branch 0 from
+    // 0x115 to 0x11A, branch 1 from 0x117 to 0x120 (the end).
+    const u8 program[] = {0x43, 0x4D, 0x05, 0x00, 0x02, 0x05, 0x00, 0x09, 0x00, 0x00, // 0x110: switch -> 0x11A, 0x120
                           0x59, 0x27, 0x4F, 0x04, 0x00, 0x4E, 0x00};                   // 0x11A: callback, face, draw 0, face, end
     std::memcpy(b.data() + 0x110, program, sizeof program);
-    b[0x110 + 5] = 0x05, b[0x110 + 6] = 0x00; // rel of branch 0, from 0x115: 0x11A
-    b[0x110 + 7] = 0x09, b[0x110 + 8] = 0x00; // rel of branch 1, from 0x117: 0x120 (the end)
     // The shape: scale 0.01, kind 1 with packed data, one packet.
     putf(b, 0x140 + 4, 0.01f);
     put16(b, 0x140 + 8, 0x4081), put16(b, 0x140 + 10, 1), put16(b, 0x140 + 12, 4), put16(b, 0x140 + 14, 2);

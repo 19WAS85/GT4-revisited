@@ -25,7 +25,6 @@
 namespace gt4r::menu {
 
 using script::Args;
-using script::Kind;
 using script::Value;
 using script::Vm;
 

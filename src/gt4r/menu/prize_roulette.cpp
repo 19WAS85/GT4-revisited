@@ -12,7 +12,6 @@
 
 namespace gt4r::menu {
 
-using script::Kind;
 using script::Value;
 using gt3r::game::CarGetRoulette;
 

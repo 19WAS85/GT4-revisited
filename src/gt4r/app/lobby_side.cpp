@@ -40,7 +40,7 @@ void DiscPictures::clear() {
     pictures_.clear();
 }
 
-bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha, float bright, bool cover) {
+bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha, float bright) {
     auto [it, fresh] = pictures_.try_emplace(path);
     Picture& p = it->second;
     if (fresh && app.vfs()) {
@@ -71,13 +71,8 @@ bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst,
     if (!p.texture || dst.w <= 0 || dst.h <= 0) return false;
     SDL_FRect at = dst, from{0, 0, float(p.texture->w), float(p.texture->h)};
     const float want = dst.w / dst.h;
-    if (cover) {
-        if (want > p.aspect) from.h *= p.aspect / want, from.y = (float(p.texture->h) - from.h) / 2;
-        else from.w *= want / p.aspect, from.x = (float(p.texture->w) - from.w) / 2;
-    } else {
-        if (want > p.aspect) at.w = dst.h * p.aspect, at.x += (dst.w - at.w) / 2;
-        else at.h = dst.w / p.aspect, at.y += (dst.h - at.h) / 2;
-    }
+    if (want > p.aspect) at.w = dst.h * p.aspect, at.x += (dst.w - at.w) / 2;
+    else at.h = dst.w / p.aspect, at.y += (dst.h - at.h) / 2;
     const u8 b = u8(std::clamp(bright, 0.0f, 1.0f) * 255 + 0.5f);
     SDL_SetTextureColorMod(p.texture, b, b, b);
     SDL_SetTextureAlphaModFloat(p.texture, std::clamp(alpha, 0.0f, 1.0f));

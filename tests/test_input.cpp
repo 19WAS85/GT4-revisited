@@ -503,12 +503,11 @@ namespace {
 struct VirtualPad {
     SDL_JoystickID id = 0;
     SDL_Joystick* joystick = nullptr;
-    int rumbles = 0;
     Uint16 low = 0, high = 0;
     bool ok = false;
     static bool SDLCALL rumble(void* user, Uint16 l, Uint16 h) {
         VirtualPad* p = static_cast<VirtualPad*>(user);
-        ++p->rumbles, p->low = l, p->high = h;
+        p->low = l, p->high = h;
         return true;
     }
     bool plug() {

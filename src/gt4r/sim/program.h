@@ -68,7 +68,6 @@ public:
     // The static physics block: Gran Turismo 3's block with 24 surfaces (the per-surface arrays grown
     // from 16 entries, what follows them 0x30 bytes further on).
     static constexpr u32 kStatic = 0x620CD8, kStaticSize = 0x160;
-    static constexpr u32 kSurfaces = 24;
     // The spec builder's defaults: the inertia shares (percent of the yaw byte: pitch, roll) and the
     // defaults of two spec bytes.
     static constexpr u32 kPitchInertiaPct = 0x620E15, kRollInertiaPct = 0x620E16;

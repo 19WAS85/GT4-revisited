@@ -527,7 +527,7 @@ StepResult run_step(Disc& disc, bool print, const std::string& course_label, con
     // resistance tables, the mass the step reads.
     {
         StepTap road{"race tables (ours as the session builds them)", 1, 0};
-        const sim::rules::Tables mine = sim::rules::tables(program, inputs.statics);
+        const sim::rules::Tables mine = sim::rules::tables(program);
         const sim::rules::RoadTables theirs = road_tables(ee);
         bool same = mine.road.rolling_curve.n == theirs.rolling_curve.n;
         for (int k = 0; k < theirs.rolling_curve.n && k < 8; ++k)

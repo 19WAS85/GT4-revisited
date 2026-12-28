@@ -236,8 +236,6 @@ void GhostLap::step(sim::Session& car, sim::ai::Field* planner, size_t k) const 
 std::unique_ptr<sim::Session> recorded_lap_car(Disc& disc, db::SpecDb& db, const replay::Demonstration& lap) {
     sim::ai::DemoRun run;
     run.demo = lap;
-    if (!lap.streams.empty())
-        for (const replay::PadRecord& f : lap.streams[0].frames) run.pads.push_back({f.bytes});
     RecordedRace race(disc, db, std::move(run));
     return race.session().solo(0);
 }

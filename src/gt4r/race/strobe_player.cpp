@@ -333,7 +333,7 @@ struct StrobePlayer::Impl {
         return run(*f.code, f.start, f.end, self_clip ? self_clip : f.scope, &locals, f.pool);
     }
 
-    Value call_method(Frame& fr, const Value& obj, const std::string& name, const std::vector<Value>& args) {
+    Value call_method(const Value& obj, const std::string& name, const std::vector<Value>& args) {
         const std::string n = lower(name);
         if (obj.kind == Value::String && obj.s == kKeyObject) return n == "getcode" ? Value::number(key_code) : Value{};
         if (obj.kind == Value::ArrayRef && obj.array) {
@@ -364,7 +364,6 @@ struct StrobePlayer::Impl {
             if (n == "stop") return c.playing = false, Value{};
             if (const auto it = c.vars.find(n); it != c.vars.end() && it->second.kind == Value::FunctionRef) return call(it->second, &c, args);
         }
-        (void)fr;
         return host ? host(name, args) : Value{};
     }
 
@@ -477,7 +476,7 @@ struct StrobePlayer::Impl {
                 const Value name = pop(), obj = pop();
                 const std::vector<Value> args = pop_args();
                 if (name.kind == Value::Undefined || name.to_string().empty()) st.push_back(call(obj, target, args));
-                else st.push_back(call_method(f, obj, name.to_string(), args));
+                else st.push_back(call_method(obj, name.to_string(), args));
                 break;
             }
             case 0x81: if (target && len >= 2) go(*target, int(code[body] | code[body + 1] << 8), false); break;
@@ -993,7 +992,7 @@ StrobePlayer::Value StrobePlayer::call(const std::string& path, const std::strin
     f.target = impl_->root.get();
     const Value o = path.empty() ? Impl::clip_value(impl_->root.get()) : impl_->get_variable(f, path);
     if (o.kind != Value::ClipRef || !o.clip) return {};
-    return impl_->call_method(f, o, method, args);
+    return impl_->call_method(o, method, args);
 }
 
 } // namespace gt4r::race

@@ -311,8 +311,7 @@ void pad_hud(ex::Car& c, const PadFrame& f) {
     }
 }
 
-void steer_prefilter(ex::Car& c, InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
-    (void)c;
+void steer_prefilter(InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
     const size_t row = f.kind == 6 ? (x.wheel_ratio == 0 ? 1 : 2) : 0;
     const s32 order = t.prefilter[row][0];
     s32 gain = t.prefilter[row][1];
@@ -942,7 +941,7 @@ void driver_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTabl
         c.torque_wot = c.torque_wot * (x.drive.fuel.nitrous_share + kOne);
     }
     c.full_throttle = 1;
-    steer_prefilter(c, x.input, t, race, f);
+    steer_prefilter(x.input, t, race, f);
     bool computer = false;
     if (c.control == 1) {
         pad_hud(c, f);

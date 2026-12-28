@@ -223,4 +223,7 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// A text color: the GS color's RGB as it is, its alpha with 0x80 as opaque.
+race::Rgba8 text_color(u32 c, float opacity);
+
 } // namespace gt4r

@@ -7,10 +7,6 @@
 #include "gt4r/sim/rules.h"
 #include "gt4r/sim/rules_tires.h"
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::rules {
 
 // The race's wear rules (the conductor + 4; 0x6C bytes): two kinds of wear, each with its own switch,

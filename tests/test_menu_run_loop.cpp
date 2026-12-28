@@ -128,7 +128,6 @@ TEST(disc_gt_mode_loop_event) {
         std::printf("  bought %s, %lld credits left\n", car.c_str(), static_cast<long long>(g.money));
         // The Sunday Cup's first race with that car.
         slot = g.riding_car, cars = g.garage_count();
-        car = g.garage[size_t(slot)].car;
         const std::optional<menu::RaceRequest> race = enter_sunday_cup(f);
         CHECK(race && race->sequence == "solo_event" && race->race == "am_sunday_0001" && race->car == car && race->garage_slot == slot);
         if (!race) return;

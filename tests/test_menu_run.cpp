@@ -2001,8 +2001,7 @@ TEST(disc_menu_full_restoration) {
         if (!item) return "no restoration";
         t.rt->set_focus(*t.rt->current_page(), item);
         t.press({menu::Key::Accept});
-        const std::string said = t.page() == "ConfirmDialog" ? t.text_of("message") : t.page();
-        return said;
+        return t.page() == "ConfirmDialog" ? t.text_of("message") : t.page();
     };
     auto leave = [&] {
         for (int i = 0; i < 8 && t.page() != "TopRoot"; ++i) t.press({t.page() == "ConfirmDialog" ? menu::Key::Accept : menu::Key::Cancel});
