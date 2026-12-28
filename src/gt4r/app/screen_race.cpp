@@ -3114,6 +3114,7 @@ public:
     }
     // The replay again from its first step, as it began (the views chosen kept, nothing heard).
     void seek_restart() {
+        mod_camera_cut_ = true;
         if (!rerun_from_start()) return;
         begin_replay_count();
         keep_keyframe();
@@ -3121,6 +3122,7 @@ public:
     // One step of the replay, unheard. False at its end.
     bool seek_step() {
         const size_t before = replay_at_;
+        mod_camera_cut_ = true; // (a camera mod's view starts again where the seek lands)
         seeking_ = true;
         step({}, false);
         seeking_ = false;
@@ -4745,7 +4747,7 @@ public:
         overlay::Camera c;
         c.view = mod_view_;
         c.mode = replaying_ ? overlay::Mode::Replay : watched_ || demonstrating() ? overlay::Mode::Watch : overlay::Mode::Drive;
-        c.cut = mod_camera_cut_ || view_cut_;
+        c.cut = mod_camera_cut_ || view_cut_; // (a new shot or view, a seek, the race again)
         mod_camera_cut_ = false;
         // The picture's time: the step shown, less the part of a step still to come.
         const double hz = std::max(1, steps_a_second());
@@ -4756,6 +4758,8 @@ public:
         c.body = v.body_matrix(me);
         c.box_lo = v.bounds_min(), c.box_hi = v.bounds_max();
         c.velocity = {me.velocity.x, me.velocity.y, me.velocity.z};
+        c.has_wheels = true;
+        for (size_t i = 0; i < 4; ++i) c.wheels[i] = {me.wheels[i].travel, me.wheels[i].on_ground};
         overlay::CameraPose out;
         if (app_->overlays.camera(c, out)) pose.eye = out.eye, pose.view = out.view, pose.fov = out.fov;
     }
@@ -5617,6 +5621,7 @@ void Race::capture_keyframe() {
 bool Race::restore_keyframe(const ReplayKeyframe& k) {
     if (!keeps_keyframes() || !k.world || !k.screen || k.session != world_->session() || !world_->load_state(*k.world)) return false;
     const ReplayState& st = *k.screen;
+    mod_camera_cut_ = true;
 #define GT4R_REPLAY_LOAD(m) m = st.m;
     GT4R_REPLAY_STATE(GT4R_REPLAY_LOAD)
 #undef GT4R_REPLAY_LOAD
