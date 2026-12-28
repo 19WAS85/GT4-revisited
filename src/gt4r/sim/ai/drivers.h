@@ -442,7 +442,7 @@ public:
     // 0x3F4638: the proximity pass on the cars as they are (each car's follow set first by probe_set).
     void probe_proximity();
     // 0x46B480: line k's place at course distance s from point `hint`.
-    bool probe_place(int k, int hint, gt3r::ee::F s, gt3r::ee::F& x, gt3r::ee::F& y, gt3r::ee::F& h) const { return place(k, hint, s, x, y, h); }
+    bool probe_place(int k, int hint, gt3r::ee::F s, gt3r::ee::F& x, gt3r::ee::F& y, gt3r::ee::F& h) const { return lines_.place(k, hint, s, x, y, h); }
 
 private:
     void proximity();
@@ -467,11 +467,8 @@ private:
     gt3r::ee::F hold_speed(const Driver& d, gt3r::ee::F target) const;
     void traffic(Driver& d);
     bool request_line(Driver& d, int line, bool at_once);
-    // 0x46B480: line k's place at course distance s (any lap), from the span around point `hint`; false (the outputs
-    // kept) where the line has none.
-    bool place(int k, int hint, gt3r::ee::F s, gt3r::ee::F& x, gt3r::ee::F& y, gt3r::ee::F& h) const;
     // 0x464868: the aim on a line `look` metres on, at least 5 m from the car, relative to it; the look ahead used.
-    gt3r::ee::F target(const Driver& d, int line, gt3r::ee::F look, gt3r::ee::F& dx, gt3r::ee::F& dy) const;
+    gt3r::ee::F target(Driver& d, int line, gt3r::ee::F look, gt3r::ee::F& dx, gt3r::ee::F& dy) const;
     // 0x4649F0: the line's heading at course distance s.
     gt3r::ee::F line_heading(const Driver& d, int line, gt3r::ee::F s) const;
     gt3r::ee::F course_s(size_t car) const; // the car's course distance as the race has it (F +0x4A4)
