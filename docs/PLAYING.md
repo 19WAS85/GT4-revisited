@@ -392,11 +392,12 @@ the textures of the 3D models, the menus' pictures and the race display's pictur
 race display picture drawn larger than the original takes the original's place on screen. Mods' cars, events and liveries are
 below.
 
-**Lua overlays** draw on the live offline HUD or the enlarged Engine Curve page. Install the ZIP,
+**Lua overlays** draw on the live HUD or the enlarged Engine Curve page. Install the ZIP,
 open its page in *Settings → Mods*, keep the mod enabled and turn on *Run Lua overlay*. Only allow
 scripts from authors you trust. A changed script needs approval again. Its settings and any errors
-appear on that mod's page. Online races, replays, split screen and B-Spec skip the overlays.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/465485838c6357f47005015a7e497970f956882c/docs/OVERLAYS.md) includes the API and examples for a proximity
+appear on that mod's page. The host controls HUD access online. Engine Curve overlays stay offline.
+Replays, split screen and B-Spec skip the overlays.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/24d5a152e93a36ead4cf7f1090e834395cf1c9c2/docs/OVERLAYS.md) includes the API and examples for a proximity
 radar, shift gauge, lap delta and power and torque peak markers.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
@@ -904,6 +905,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    address with its port. If the host has several addresses, choose the one to share.
    The grid lists each driver's car, paint, ready state and connection. Below it, the pictures open *Course* and
    *Change car* when available. On touch, switch between *Race rules* and *Your car* and drag a list to scroll.
+   The host sets *HUD overlays* before guests ready up. *Off* (the default) disables Lua HUD scripts.
+   *Player only* allows local instruments and timing. *Full* adds opponent data for radar. Each player
+   still installs and approves their own scripts. Everyone sees the rule and it stays fixed through the race.
    The host sets the course, laps, connection limit for contact, tire wear and boost. Open *Course* to preview
    disc and installed mod courses. L2 or F opens *Find*. Accept the search to filter the list, then press Cross or
    *Use course* to apply the highlighted layout. Triangle or *Back* leaves the race unchanged.

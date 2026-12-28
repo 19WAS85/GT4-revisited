@@ -1250,7 +1250,7 @@ private:
         const auto* ext = app.overlays.find(id);
         if (!ext) return;
         App* a = &app;
-        rows_.heading(ext->hook == gt3r::overlay::Hook::Hud ? "Offline HUD overlay" : "Engine Curve overlay");
+        rows_.heading(ext->hook == gt3r::overlay::Hook::Hud ? "Race HUD overlay" : "Engine Curve overlay");
         for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
         if (!ext->available()) return;
         auto change = [a, id](int index, int choice) {

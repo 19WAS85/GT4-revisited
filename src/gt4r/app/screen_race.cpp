@@ -3609,7 +3609,8 @@ public:
 
     void draw_overlays(Ui& ui, const HudState& h, const RaceHud& hud) {
         namespace overlay = gt3r::overlay;
-        if (!app_->overlays.active(overlay::Hook::Hud) || net_ || watched_ || demonstrating() ||
+        if (!app_->overlays.active(overlay::Hook::Hud, net_ != nullptr) || watched_ || demonstrating() ||
+            (net_ && (net_->phase() != net::NetRace::Phase::Racing || net_->lost())) ||
             replaying_ || menu_scene_ || page_demo_ || flow_.player_finished() || h.opacity <= 0) return;
         const auto cars = shown();
         if (cars.empty()) return;
@@ -3618,6 +3619,7 @@ public:
             reset_overlays_ = false;
         }
         overlay::Hud frame;
+        frame.online = net_ != nullptr;
         frame.width = ui.width(), frame.height = ui.height(), frame.time = h.run_time;
         frame.speed = h.speed, frame.rpm = h.rpm, frame.redline = h.red_line;
         frame.gear = h.gear, frame.throttle = h.throttle, frame.brake = h.brake;
@@ -3625,6 +3627,7 @@ public:
         frame.lap_time = h.lap_ms * .001, frame.best_lap = h.best_ms * .001;
         if (lap_length() > 0) frame.progress = cars.front().course_v / lap_length();
         for (size_t i = 0; i < cars.size(); ++i) {
+            if (i && net_ && net_->car_gone(i)) continue;
             const auto& c = cars[i];
             overlay::Vehicle v{c.position.x, c.position.z, c.forward.x, c.forward.z, c.right.x, c.right.z};
             if (const auto* session = world_->session()) {
@@ -6599,7 +6602,7 @@ public:
             } else {
                 draw_overlay(ui);
             }
-            if (hud_ && (hud_->ready() || prologue_hud_) && !online_ && !paused_ && !quick_ &&
+            if (hud_ && (hud_->ready() || prologue_hud_) && !paused_ && !quick_ &&
                 !editor_ && !benchmark_ && !setup_.section && !pit_open_ && !results_shown())
                 race_->draw_overlays(ui, hud_state_, *hud_);
         }
