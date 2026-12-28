@@ -510,7 +510,15 @@ void RaceHud::set_course_logo(ByteSpan set) {
     Impl& m = *impl_;
     if (m.course_logo.texture) SDL_DestroyTexture(m.course_logo.texture), m.course_logo = {};
     try {
-        if (gt3r::Tex1::is_tex1(set)) m.course_logo = m.read_picture(set);
+        if (!gt3r::Tex1::is_tex1(set)) return;
+        const gt3r::Tex1 tex = gt3r::Tex1::parse(set);
+        if (tex.textures.empty()) return;
+        gt3r::GsMemory gs;
+        tex.upload(set, gs);
+        auto replacement = gt3r::texture_pack::pcsx2_ui_picture(tex, gs, 0);
+        const gt3r::Tex1::Image img = replacement ? std::move(*replacement) : tex.decode(gs, 0);
+        m.course_logo.texture = m.make_texture(img);
+        m.course_logo.w = float(img.layout_width()), m.course_logo.h = float(img.layout_height());
     } catch (const std::exception& e) {
         LOG_WARN("Race display: the course's logo: %s", e.what());
     }

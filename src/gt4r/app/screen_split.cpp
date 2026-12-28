@@ -108,8 +108,6 @@ Setup setup_from_env() {
     return s;
 }
 
-// The tires of a kind on an equipment, both axles (0x330650: the car's fitting parts, 0x44A048, set by 0x4468F8; kinds without a part leave
-// the axle as it is).
 // A game option's text (empty when it has none) and switch (`otherwise` when it has none).
 std::string option_text(const std::map<std::string, menu::OptionValue>& o, const char* name) {
     const auto it = o.find(name);
@@ -122,6 +120,8 @@ bool option_flag(const std::map<std::string, menu::OptionValue>& o, const char* 
     return v ? *v != 0 : otherwise;
 }
 
+// The tires of a kind on an equipment, both axles (0x330650: the car's fitting parts, 0x44A048, set by 0x4468F8; kinds without a part leave
+// the axle as it is).
 void fit_tires(App& app, sim::Equipment& eq, int kind) {
     if (kind < 0) return;
     gt3r::Vfs* vfs = app.vfs();

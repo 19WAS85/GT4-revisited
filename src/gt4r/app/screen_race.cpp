@@ -5354,62 +5354,6 @@ void Race::back_to_section_start() {
 class RaceScreen : public Screen {
 public:
     // (`env`: a race without the menus takes GT4R_RACE's set-up)
-    // The disc's cars and the courses it has, and the setup's car and course among them.
-    void read_catalog(App& app) {
-        if (db::SpecDb* sdb = app.db()) {
-            cars_ = sdb->cars();
-            for (db::CourseEntry& c : sdb->courses())
-                if (app.vfs()->exists("crs/" + c.label)) courses_.push_back(std::move(c));
-        }
-        if (cars_.empty() || courses_.empty()) throw FormatError("This disc's cars and courses are not read yet.");
-        for (size_t i = 0; i < courses_.size(); ++i)
-            if (courses_[i].label == setup_.course) course_sel_ = int(i);
-        for (size_t i = 0; i < cars_.size(); ++i)
-            if (!setup_.car.empty() && (cars_[i].label == setup_.car || cars_[i].model == setup_.car)) car_sel_ = int(i);
-    }
-    // Menus of the screen's own, booted as the game's (their data in `data_dir`).
-    void boot_own_menus(App& app, const std::string& data_dir) {
-        menu::Runtime::Config config;
-        gt3r::Vfs* vfs = app.vfs();
-        config.list = [vfs](const std::string& folder) { return vfs->list_dir(folder); };
-        if (Disc* disc = app.disc()) {
-            config.program_image = [disc] { return disc->program_image(); };
-            config.region = disc->info().region, config.language = disc->info().language, config.product = disc->info().product;
-        }
-        config.data_dir = data_dir;
-        own_menus_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
-        own_menus_->boot();
-        menus_ = own_menus_.get();
-    }
-    // The first view of a race of the menus: the options' (settings_.view), or the last race's own ([cameras] last_view)
-    // while the options' view is still the one it left: one of ours with all the views on ([cameras] race_views).
-    int first_view(App& app) const {
-        int view = race::DriveCamera::of_option(settings_.view);
-        const auto camera = [&](const char* key) { return gt3r::to_lower(app.config().get("cameras", key).value_or("")); };
-        const std::string last = camera("last_view");
-        const int own = last.empty() ? -1 : std::atoi(last.c_str());
-        const bool known = own == race::DriveCamera::kInCarNoMirror || own == race::DriveCamera::kBumper || own == race::DriveCamera::kFarChase;
-        if (camera("race_views") == "all" && known && settings_.view == race::DriveCamera::option(own)) view = own;
-        // (a camera of the player's: whatever the views; the race takes the in-car view when it is no longer enabled)
-        if (race::DriveCamera::custom(own) && settings_.view == race::DriveCamera::option(own)) view = own;
-        return view;
-    }
-    // The menus' painter, with the Analyzer's course map (RaceCourseMapFace): the course's map at the face's place, the tracks'
-    // marks at the middle once the analysis is done (display_main_point); ❓ the face's own drawing (its size, the span shown)
-    // is not read: the map at its picture's size from the face's top left.
-    void make_painter(App& app) {
-        painter_ = make_menu_painter(app);
-        painter_->course_map = [this](const menu::LiveWidget& face, const SDL_FRect& dst, float k, float opacity) {
-            if (!hud_ || !hud_->ready()) return;
-            std::vector<RaceHud::Mark> marks;
-            if (menu::face_value(face, "display_main_point").truthy())
-                for (int t = 0; t < 2; ++t) {
-                    const std::string n = t ? "logger_b" : "logger_a";
-                    if (face.get(n).truthy()) marks.push_back({face.get(n + "x").as_float(), face.get(n + "z").as_float(), t == 1});
-                }
-            hud_->draw_map_on_screen(dst.x, dst.y, k, marks, opacity);
-        };
-    }
     explicit RaceScreen(App& app, const RaceStart* chosen = nullptr, bool env = true, BenchmarkSession* benchmark = nullptr)
         : setup_(chosen || !env || benchmark ? Setup{} : setup_from_env()), app_(app), benchmark_(benchmark) {
         if (benchmark_) {
@@ -6661,6 +6605,63 @@ public:
     }
 
 private:
+    // The disc's cars and the courses it has, and the setup's car and course among them.
+    void read_catalog(App& app) {
+        if (db::SpecDb* sdb = app.db()) {
+            cars_ = sdb->cars();
+            for (db::CourseEntry& c : sdb->courses())
+                if (app.vfs()->exists("crs/" + c.label)) courses_.push_back(std::move(c));
+        }
+        if (cars_.empty() || courses_.empty()) throw FormatError("This disc's cars and courses are not read yet.");
+        for (size_t i = 0; i < courses_.size(); ++i)
+            if (courses_[i].label == setup_.course) course_sel_ = int(i);
+        for (size_t i = 0; i < cars_.size(); ++i)
+            if (!setup_.car.empty() && (cars_[i].label == setup_.car || cars_[i].model == setup_.car)) car_sel_ = int(i);
+    }
+    // Menus of the screen's own, booted as the game's (their data in `data_dir`).
+    void boot_own_menus(App& app, const std::string& data_dir) {
+        menu::Runtime::Config config;
+        gt3r::Vfs* vfs = app.vfs();
+        config.list = [vfs](const std::string& folder) { return vfs->list_dir(folder); };
+        if (Disc* disc = app.disc()) {
+            config.program_image = [disc] { return disc->program_image(); };
+            config.region = disc->info().region, config.language = disc->info().language, config.product = disc->info().product;
+        }
+        config.data_dir = data_dir;
+        own_menus_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
+        own_menus_->boot();
+        menus_ = own_menus_.get();
+    }
+    // The first view of a race of the menus: the options' (settings_.view), or the last race's own ([cameras] last_view)
+    // while the options' view is still the one it left: one of ours with all the views on ([cameras] race_views).
+    int first_view(App& app) const {
+        int view = race::DriveCamera::of_option(settings_.view);
+        const auto camera = [&](const char* key) { return gt3r::to_lower(app.config().get("cameras", key).value_or("")); };
+        const std::string last = camera("last_view");
+        const int own = last.empty() ? -1 : std::atoi(last.c_str());
+        const bool known = own == race::DriveCamera::kInCarNoMirror || own == race::DriveCamera::kBumper || own == race::DriveCamera::kFarChase;
+        if (camera("race_views") == "all" && known && settings_.view == race::DriveCamera::option(own)) view = own;
+        // (a camera of the player's: whatever the views; the race takes the in-car view when it is no longer enabled)
+        if (race::DriveCamera::custom(own) && settings_.view == race::DriveCamera::option(own)) view = own;
+        return view;
+    }
+    // The menus' painter, with the Analyzer's course map (RaceCourseMapFace): the course's map at the face's place, the tracks'
+    // marks at the middle once the analysis is done (display_main_point); ❓ the face's own drawing (its size, the span shown)
+    // is not read: the map at its picture's size from the face's top left.
+    void make_painter(App& app) {
+        painter_ = make_menu_painter(app);
+        painter_->course_map = [this](const menu::LiveWidget& face, const SDL_FRect& dst, float k, float opacity) {
+            if (!hud_ || !hud_->ready()) return;
+            std::vector<RaceHud::Mark> marks;
+            if (menu::face_value(face, "display_main_point").truthy())
+                for (int t = 0; t < 2; ++t) {
+                    const std::string n = t ? "logger_b" : "logger_a";
+                    if (face.get(n).truthy()) marks.push_back({face.get(n + "x").as_float(), face.get(n + "z").as_float(), t == 1});
+                }
+            hud_->draw_map_on_screen(dst.x, dst.y, k, marks, opacity);
+        };
+    }
+
     // ---- B-spec's Race Monitor (menu/common/racemonitor.strb, R1): the program fills the movie's named
     // instances (0x3D8DB8 each frame: 0x3DAF60 the current car, the lap and the total; 0x3DBF90 the rows and
     // the map's letters; 0x3DC5D8). Here: the followed car's name and pace, the total time, the lap, a row

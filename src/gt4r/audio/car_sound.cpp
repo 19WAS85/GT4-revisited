@@ -31,7 +31,6 @@ std::optional<u32> part(db::SpecDb& db, const std::string& car, const char* tabl
 
 namespace {
 
-// The files the four parts' rows name (an empty row: no such part).
 // The banks of the sound number f.id in the variant `variant` (CarSoundFiles::variant_name): its folder's name, the engine's
 // and the exhaust's paths.
 void set_banks(CarSoundFiles& f, int variant) {
@@ -42,6 +41,7 @@ void set_banks(CarSoundFiles& f, int variant) {
     f.exhaust = "sound/" + f.variant + "/" + name;
 }
 
+// The files the four parts' rows name (an empty row: no such part).
 CarSoundFiles files_of(ByteSpan engine, ByteSpan muffler, ByteSpan turbine, ByteSpan gear) {
     CarSoundFiles f;
     if (engine.size() < kEngineSoundId + 2) return f;
