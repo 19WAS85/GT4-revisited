@@ -339,11 +339,7 @@ TEST(mod_car_package) {
 
     // Through the lobby: the second machine fetches, checks and installs it; its database read again builds the same car.
     const sim::Program program = sim::Program::load(*disc);
-    gt3r::Volume* vol = &disc->volume();
-    const sim::FileReader read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const sim::FileReader read = test::reader(*disc);
     net::CarBuilder owner_cars(*owner, program, read);
     Session::set_advertise_lan(false);
     Machine a, b;

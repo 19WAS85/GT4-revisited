@@ -217,10 +217,7 @@ TEST(ai_demo_coffee_break_on_its_recorded_time) {
     if (!run) return;
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     gt3r::Volume* vol = &disc->volume();
-    const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, test::reader(*disc));
     const std::optional<db::RaceEvent> event = events.event("usl0c0001");
     CHECK(event.has_value());
     if (!event) return;

@@ -30,10 +30,7 @@ struct Builder {
     sim::Program program;
     net::CarBuilder builder;
     explicit Builder(Disc& d)
-        : db(sim::ai::open_specdb(d)), program(sim::Program::load(d)), builder(db, program, [&d](const std::string& path) -> std::optional<Bytes> {
-              const gt3r::Volume::Entry* e = d.volume().find(path);
-              return e ? std::optional<Bytes>(d.volume().read(*e)) : std::nullopt;
-          }) {}
+        : db(sim::ai::open_specdb(d)), program(sim::Program::load(d)), builder(db, program, test::reader(d)) {}
     void give(net::Lobby& l) {
         l.digest_car = [this](const net::CarChoice& c) { return builder.digest(c); };
         l.check_car = [this](const net::CarChoice& c, const net::LobbyLimits& limits) { return net::limits_problem(builder, c, limits); };
@@ -145,10 +142,7 @@ TEST(disc_net_online_lobby_garage_car) {
     }
     sim::Equipment stock;
     CHECK(sim::stock_car(cars.db, cars.program, c.label, stock));
-    for (const sim::FittingPart& p : sim::fitting_parts([&](const std::string& path) -> std::optional<Bytes> {
-             const gt3r::Volume::Entry* e = disc->volume().find(path);
-             return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-         }, cars.db, stock.part(sim::Equipment::Car)))
+    for (const sim::FittingPart& p : sim::fitting_parts(test::reader(*disc), cars.db, stock.part(sim::Equipment::Car)))
         if (db::part_table(p.part) == u32(db::PartTable::Muffler) && p.part != stock.part(sim::Equipment::Muffler)) {
             c.equipment.set_part(sim::Equipment::Muffler, p.part);
             c.digest = cars.builder.digest(c);
@@ -340,10 +334,7 @@ TEST(disc_online_lobby_pictures) {
     for (const std::unique_ptr<Disc>& d : test::discs()) {
         if (d->info().game != Game::GT4) continue; // (Prologue has no online races)
         ++tried;
-        const auto read = [&d](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = d->volume().find(path);
-            return e ? std::optional<Bytes>(d->volume().read(*e)) : std::nullopt;
-        };
+        const auto read = test::reader(*d);
         const auto picture = [&](const std::string& path) {
             const std::optional<Bytes> f = read(path);
             return f && gt3r::Tex1::is_tex1(*f) && !gt3r::Tex1::parse(*f).textures.empty();

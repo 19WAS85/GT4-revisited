@@ -373,10 +373,7 @@ TEST(disc_menu_load_best_lap_list) {
 TEST(disc_best_lap_icon) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    const save::GameSave::Reader reader = [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    };
+    const save::GameSave::Reader reader = test::reader(*disc);
     const std::filesystem::path card = std::filesystem::temp_directory_path() / "gt4r-best-lap-icon";
     std::filesystem::remove_all(card);
     std::vector<u32> picture(size_t(save::kIconPicture) * save::kIconPicture);

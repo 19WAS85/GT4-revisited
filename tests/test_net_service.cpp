@@ -19,14 +19,6 @@ using gt4r::net::ServiceEvent;
 
 namespace {
 
-sim::FileReader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 // A kind the pit has a part for on `axle` other than the one fitted (-1: none), the softest (or the hardest).
 int other_kind(const sim::PitTires& t, int axle, bool hardest = false) {
     const int lo = int(t.least[size_t(axle)]), hi = int(t.most[size_t(axle)]);
@@ -74,11 +66,11 @@ Result pit_race(World& w, const Link& link, bool service, bool hardest, int seco
     owner->field = sim::ai::Field::open(*w.disc, w.course, *m0.session, computer);
     owner->field->set_bspec(0);
     sim::ai::PitHooks h = sim::ai::session_pit_hooks(*m0.session);
-    sim::ai::add_tire_change(h, *m0.session, w.db, w.program, reader(*w.disc));
+    sim::ai::add_tire_change(h, *m0.session, w.db, w.program, test::reader(*w.disc));
     const std::pair<int, int> fitted = h.tires(0);
     {
         sim::Equipment eq = m0.session->equipment(0);
-        const sim::PitTires t = sim::pit_tires(w.db, w.program, eq, sim::fitting_parts(reader(*w.disc), w.db, eq.part(sim::Equipment::Car)));
+        const sim::PitTires t = sim::pit_tires(w.db, w.program, eq, sim::fitting_parts(test::reader(*w.disc), w.db, eq.part(sim::Equipment::Car)));
         owner->want = other_kind(t, 0, hardest);
     }
     // (the hooks as the race screen's: the player's car's service logged by the race's clock; before the step its start's,
@@ -117,7 +109,7 @@ Result pit_race(World& w, const Link& link, bool service, bool hardest, int seco
     r.machines[1]->drive = weaving(0.9f, 0.2f, 1.3);
     r.machines[1]->take_service = service;
     // (the other machine's predictions change tires as the program does)
-    for (auto& m : r.machines) m->field->set_tire_change(gt4r::net::tire_change_on(w.db, w.program, reader(*w.disc)));
+    for (auto& m : r.machines) m->field->set_tire_change(gt4r::net::tire_change_on(w.db, w.program, test::reader(*w.disc)));
 
     Result out;
     out.kinds_before = fitted.first;

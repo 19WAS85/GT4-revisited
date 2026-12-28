@@ -19,10 +19,7 @@ TEST(disc_arcade_difficulty_sets_no_driver) {
     CHECK(f.boot_to_title());
     script::Vm& vm = f.rt->vm();
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
-    const db::RaceEvents events(sdb, [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, test::reader(*disc));
     int with = 0, total = 0, differ = 0;
     for (const db::CarEntry& c : sdb.cars()) {
         ++total;

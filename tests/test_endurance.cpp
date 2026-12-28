@@ -26,10 +26,7 @@ TEST(endurance_time_limited_events) {
         if (d->info().game == Game::GT4) disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const auto read = test::reader(*disc);
     db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
     const db::RaceEvents events(db, read);
     std::map<std::string, std::pair<int, int>> timed; // label: minutes, laps
@@ -328,10 +325,7 @@ TEST(endurance_long_events_laps) {
         if (d->info().game == Game::GT4 && d->info().region == "us") disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 US disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const auto read = test::reader(*disc);
     db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
     const db::RaceEvents events(db, read);
     const std::optional<db::RaceEvent> suzuka = db::find_event(events, "en_suzuka1000_0001", disc->info().region);

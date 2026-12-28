@@ -5,9 +5,11 @@
 
 #include "gt4r/disc/disc.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +48,28 @@ inline Disc* spec_ii_disc() {
     for (const auto& d : discs())
         if (spec_ii(*d)) return d.get();
     return nullptr;
+}
+
+// A reader of the disc's files by path: none for a path the disc does not have (the disc keeps its volume while it is open).
+inline std::function<std::optional<Bytes>(const std::string&)> reader(Disc& disc) {
+    gt3r::Volume* vol = &disc.volume();
+    return [vol](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = vol->find(path);
+        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+    };
+}
+// The names under a folder of the disc in the disc's own order, each once: a file's, and a folder's with its slash.
+inline std::function<std::vector<std::string>(const std::string&)> lister(Disc& d) {
+    return [&d](const std::string& folder) {
+        std::vector<std::string> out;
+        for (const gt3r::Volume::Entry& e : d.volume().entries()) {
+            if (e.path.compare(0, folder.size(), folder) != 0) continue;
+            const size_t slash = e.path.find('/', folder.size());
+            std::string name = e.path.substr(folder.size(), slash == std::string::npos ? slash : slash + 1 - folder.size());
+            if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
+        }
+        return out;
+    };
 }
 
 struct Registrar {

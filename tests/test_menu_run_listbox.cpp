@@ -3,6 +3,7 @@
 // focus_callback(new, old), the update countdown, the keys after the script. Layouts made up here.
 
 #include "test_framework.h"
+#include "menu_script.h"
 
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/runtime_internal.h"
@@ -15,10 +16,6 @@ using namespace gt4r;
 using script::Value;
 
 namespace {
-
-menu::FileReader no_files() {
-    return [](const std::string&) -> std::optional<Bytes> { return std::nullopt; };
-}
 
 const char* kLayout = R"(Project {
 	name string {"TestProject"}
@@ -33,11 +30,6 @@ const char* kLayout = R"(Project {
 	}
 })";
 
-Value call(script::Vm& vm, const Value& of, const char* method, std::vector<Value> args = {}) { return vm.call(vm.attribute(of, method), args); }
-void assign(script::Vm& vm, const Value& of, const char* member, const Value& v) { vm.member(of, member)->set(vm, v); }
-Value native(std::function<Value(script::Vm&, script::Args)> fn) {
-    return script::Vm::native("test", [fn](script::Vm& vm, const Value&, script::Args a) { return fn(vm, a); });
-}
 std::string indexes(const Value& v) {
     std::string out;
     if (const std::vector<Value>* items = v.items())

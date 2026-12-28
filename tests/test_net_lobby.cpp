@@ -523,11 +523,7 @@ TEST(net_cpu_skill) {
     for (const std::unique_ptr<Disc>& disc : test::discs()) {
         if (disc->info().game != Game::GT4) continue;
         db::SpecDb db = sim::ai::open_specdb(*disc);
-        gt3r::Volume* vol = &disc->volume();
-        const std::array<net::CpuDriver, net::kCpuSkills> all = net::cpu_drivers(db::RaceEvents(db, [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        }));
+        const std::array<net::CpuDriver, net::kCpuSkills> all = net::cpu_drivers(db::RaceEvents(db, test::reader(*disc)));
         for (int k = 0; k < net::kCpuSkills; ++k)
             std::printf("  %s: throttle %d %d %d %d, braking %d %d %d %d, arcs %d %d %d %d\n", net::cpu_skill_name(k), all[size_t(k)].throttle[0], all[size_t(k)].throttle[1], all[size_t(k)].throttle[2],
                         all[size_t(k)].throttle[3], all[size_t(k)].brake[0], all[size_t(k)].brake[1], all[size_t(k)].brake[2], all[size_t(k)].brake[3], all[size_t(k)].corner[0], all[size_t(k)].corner[1],
@@ -828,11 +824,7 @@ struct DiscCars {
         if (!disc) return;
         db = std::make_unique<db::SpecDb>(sim::ai::open_specdb(*disc));
         program = sim::Program::load(*disc);
-        gt3r::Volume* vol = &disc->volume();
-        read = [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        };
+        read = test::reader(*disc);
         builder = std::make_unique<net::CarBuilder>(*db, program, read);
     }
 };

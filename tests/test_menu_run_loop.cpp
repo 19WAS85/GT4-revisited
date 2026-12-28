@@ -691,10 +691,7 @@ TEST(disc_gt_mode_loop_championship_tuning_car_grand_prix_taken_up_again) {
     db::SpecDb* sdb = n ? n->db().db.get() : nullptr;
     CHECK(sdb != nullptr);
     if (!sdb) return;
-    const db::RaceEvents events(*sdb, [disc](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(p);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    });
+    const db::RaceEvents events(*sdb, test::reader(*disc));
     const sim::Program program = sim::Program::load(*disc);
     // The grid's entries as the race side gives them: each opponent with the event's parts (draw_grid), the player as sold.
     auto entries_of = [&](const std::vector<std::string>& cars, const std::string& race) {
@@ -1318,10 +1315,7 @@ TEST(disc_mod_event_two_race_championship) {
                 if (sdb) {
                     const std::string next = race::championship_race_code(g.series.label, g.series.races_run + 1);
                     CHECK(next == "am_x_copa_calle_copa_calle_0202");
-                    const db::RaceEvents events(*sdb, [disc](const std::string& p) -> std::optional<Bytes> {
-                        const gt3r::Volume::Entry* e = disc->volume().find(p);
-                        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-                    });
+                    const db::RaceEvents events(*sdb, test::reader(*disc));
                     const std::optional<db::RaceEvent> row1 = events.event("am_x_copa_calle_copa_calle_0201"), row2 = events.event(next);
                     CHECK(row1 && row1->course == "tsukuba" && row1->laps == 1);
                     CHECK(row2 && row2->course == "mini" && row2->laps == 2);

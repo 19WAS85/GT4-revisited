@@ -3,6 +3,7 @@
 // are the widgets' own rectangles in drawing order (the app's come from its drawer).
 
 #include "menu_run_flow.h"
+#include "menu_script.h"
 
 #include "gt4r/app/menu_pointer.h"
 #include "gt4r/menu/faces_car.h"
@@ -17,10 +18,6 @@ using namespace gt4r;
 using script::Value;
 
 namespace {
-
-menu::FileReader no_files() {
-    return [](const std::string&) -> std::optional<Bytes> { return std::nullopt; };
-}
 
 void add_boxes(const std::shared_ptr<menu::LiveWidget>& w, std::vector<menu::DrawnBox>& out) {
     if (!w->visible()) return;
@@ -125,7 +122,6 @@ const char* kList = R"(Project {
 	}
 })";
 
-Value call(script::Vm& vm, const Value& of, const char* method, std::vector<Value> args = {}) { return vm.call(vm.attribute(of, method), args); }
 int focus_index(script::Vm& vm, const std::shared_ptr<menu::LiveWidget>& list) { return int(vm.attribute(menu::widget_value(list), "focus_index").as_float()); }
 
 } // namespace

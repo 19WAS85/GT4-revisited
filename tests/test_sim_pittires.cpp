@@ -26,17 +26,9 @@ Disc* gt4_disc() {
     return nullptr;
 }
 
-sim::FileReader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 db::SpecDb open_db(Disc& disc) {
     gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(reader(disc), [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    return db::SpecDb(test::reader(disc), [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
 }
 
 // A kind the pit has a part for on `axle` other than the one fitted (-1: none).
@@ -58,7 +50,7 @@ TEST(sim_pittires_change_on_the_block) {
     int changed = 0;
     for (size_t i = 0; i < labels.size(); ++i) {
         const sim::Equipment& eq = session->equipment(i);
-        const std::vector<sim::FittingPart> parts = sim::fitting_parts(reader(*disc), db, eq.part(sim::Equipment::Car));
+        const std::vector<sim::FittingPart> parts = sim::fitting_parts(test::reader(*disc), db, eq.part(sim::Equipment::Car));
         sim::PitTires t = sim::pit_tires(db, program, eq, parts);
         std::printf("  %s: front kind %u (%u .. %u), rear %u (%u .. %u), %zu fitting parts\n", labels[i].c_str(), t.fitted[0], t.least[0], t.most[0], t.fitted[1],
                     t.least[1], t.most[1], parts.size());
@@ -145,7 +137,7 @@ TEST(ai_pits_bspec_tire_change_on_our_session) {
     auto field = sim::ai::Field::open(*disc, "tsukuba", *session, computer);
     field->set_bspec(0);
     sim::ai::PitHooks hooks = sim::ai::session_pit_hooks(*session);
-    sim::ai::add_tire_change(hooks, *session, db, program, reader(*disc));
+    sim::ai::add_tire_change(hooks, *session, db, program, test::reader(*disc));
     const std::pair<int, int> fitted = hooks.tires(0);
     const int want = fitted.first == 3 ? 5 : 3;
     sim::ai::PitStops pits(*field, program, 2, hooks);

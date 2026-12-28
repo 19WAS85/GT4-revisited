@@ -17,14 +17,6 @@ using namespace gt4r;
 
 namespace {
 
-db::SpecDb::Reader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 size_t grid_places(const db::SpecDb::Reader& read, const std::string& course) {
     const std::optional<Bytes> file = read("crs/" + course);
     if (!file) return 0;
@@ -41,7 +33,7 @@ TEST(disc_every_event_can_be_raced) {
         const sim::Program program = sim::Program::load(*d);
         if (!program.known()) continue;
         any = true;
-        const db::SpecDb::Reader read = reader(*d);
+        const db::SpecDb::Reader read = test::reader(*d);
         db::SpecDb sdb = sim::ai::open_specdb(*d);
         const db::RaceEvents events(sdb, read);
         const db::Table* allow = sdb.table("ALLOW_ENTRY");

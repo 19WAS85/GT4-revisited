@@ -25,14 +25,6 @@ Disc* wear_disc() {
     return nullptr;
 }
 
-db::SpecDb::Reader wear_reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 // The wear rules a race of the event runs with (0x35E108's bytes, then 0x367C90).
 sim::rules::WearRules event_rules(const db::RaceEvent& e, const sim::Program& program) {
     u8 block[0x80] = {};
@@ -69,7 +61,7 @@ TEST(sim_disc_event_wear_rules) {
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
-    const db::RaceEvents ev(sdb, wear_reader(*disc));
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     // The original's Family Cup at Tsukuba and Tuning Car Grand Prix race 1 (its saved states' conductor + 4): new tires at
     // -10,000 losing 5 % of their grip, full grip from 0 to 40,000, then down 5 % to 50,000 and to 40 % at 80,000; new tires
     // wanted under 88 %; the sliding measure at most 1, a driven or braked wheel's slip doubling it.
@@ -97,7 +89,7 @@ TEST(sim_disc_long_race_wear) {
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
-    const db::RaceEvents ev(sdb, wear_reader(*disc));
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     const std::optional<db::RaceEvent> e = ev.event("pr_tuning_0500");
     CHECK(e.has_value());
     if (!e) return;
