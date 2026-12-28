@@ -220,8 +220,6 @@ int whole_step(Disc& disc, const std::string& course, const std::string& car, in
                         double(b.cw.host()), b.hint, int(b.wall_hit));
             std::printf("    ours: im %08X ii %08X wk %d wseg %d u %08X %08X ts %08X s %08X %08X %08X sh %08X v %08X %08X w %08X\n", b.im.bits, b.ii.bits, b.wk, b.wseg, b.ux.bits, b.uy.bits,
                         b.ts.bits, b.sx.bits, b.sy.bits, b.sz.bits, b.sh.bits, b.vx.bits, b.vy.bits, b.w.bits);
-            const u32 body = ee.r32(r.car(0) + 0xD0);
-            (void)body;
             for (int k = 0; k < 8; ++k) std::printf("      edge %d %08X %08X point %08X %08X\n", k, b.e[size_t(k)].sx.bits, b.e[size_t(k)].sy.bits, b.p[size_t(k)].lx.bits, b.p[size_t(k)].ly.bits);
         } else if (std::getenv("GT4R_SHOW_COLLIDE") && i < from + 5) {
             const sim::collide::Body& b = session->body(0);

@@ -260,11 +260,10 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
             if (!have[n]) {
                 have[n] = 1;
                 all_scenery_nodes_.push_back(n);
-                if (n > max_scenery_node_) max_scenery_node_ = n;
             }
         };
         for (const scene::Mesh& m : scenery.meshes) add_node(m.node);
-        proxy_info_.resize(size_t(max_scenery_node_) + 1);
+        proxy_info_.resize(std::max<size_t>(have.size(), 1));
         for (const scene::Mesh& m : scenery.meshes) {
             if (m.node < 0 || size_t(m.node) >= proxy_info_.size()) continue;
             ProxyNodeInfo& info = proxy_info_[size_t(m.node)];
@@ -404,7 +403,6 @@ CourseScene::CourseScene(render::GpuContext& ctx, ByteSpan course_file, const st
         for (auto& color : lights_.specular)
             for (float& c : color)
                 if (c < 0 && c > -1e-3f) c = 0;
-        has_lights_ = true;
     }
     LOG_INFO("Course %s: %zu scenery models, %zu triangles, %zu textures; far %.0f m, fog %.0f / %.2f, color scale %.2f", name.c_str(),
              stats_.models, stats_.triangles, stats_.textures, env_.far_clip, env_.fog_a, env_.fog_b, color_scale_);
@@ -1081,7 +1079,7 @@ const std::vector<u16>* CourseScene::cull_unlimited(const std::vector<u16>* node
 void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, View view,
                             const gt3r::race::SceneryFade* fade, const std::vector<u16>* nodes_override,
                             float gadget_distance) const {
-    const render::ItemLights* lights = has_lights_ ? &lights_ : nullptr;
+    const render::ItemLights* lights = env_.has_env ? &lights_ : nullptr;
     const bool mirror = view == View::Mirror || view == View::HalfMirror;
     // The sky is drawn round the camera with the view's translation taken off.
     const render::GpuModel* sky = mirror && mirror_sky_ ? mirror_sky_.get() : sky_.get();
@@ -1238,7 +1236,7 @@ void CourseScene::add_reflection_sky_items(std::vector<render::DrawItem>& items,
 void CourseScene::add_after_items(std::vector<render::DrawItem>& items) const {
     if (!after_) return;
     render::DrawItem it{after_.get(), {}, 0};
-    it.lights = has_lights_ ? &lights_ : nullptr;
+    it.lights = env_.has_env ? &lights_ : nullptr;
     it.sphere_map = true;
     items.push_back(it);
 }

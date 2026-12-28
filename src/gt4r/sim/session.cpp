@@ -672,14 +672,12 @@ void Session::place(size_t i, const course::Runway::Place& at, bool by_front, s3
     axes();
     c.pos.z = c.ground_pos.z + c.up.z * c.p.cog_height;
     rules::hub_offsets(c, prologue_cars_[i].layout);
-    c.lag_heading = c.heading, c.lag_pitch = c.pitch;
     rules::view_start(c, gx_[i].feel.view); // (0x3455F0)
     prologue::standing_start(c, prologue_cars_[i]); // (0x3C8E10)
     prologue::tyres_start(c, prologue_cars_[i], race_.prep.wear); // (0x3C8878)
     rules::step_length(c); // (0x3C9F00)
     c.best_lap = 0x157529FF;
     c.rank = gt3r::s8(i + 1);
-    c.x16d1 = 1;
     c.dist_total = k0;
     // (0x3B41E8, 0x3C8E10: the view's lags, the torque's share and the steering force's byte at rest)
     c.lag_heading = c.lag_pitch = k0, c.steer_force = 0, c.x16d0 = 1, c.x16d1 = 0;

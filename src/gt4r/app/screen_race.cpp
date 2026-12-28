@@ -6128,7 +6128,6 @@ public:
         setup_.bspec_course_marks = v.bspec_course_marks;
         setup_.bspec_course_known = v.bspec_course_known != 0;
         setup_.limit_seconds = v.limit_minutes > 0 ? v.limit_minutes * 60 : 0;
-        for (int k = 0; k < 3; ++k) setup_.targets[k] = v.license_targets[size_t(k)];
         setup_.player.automatic = v.manual == 0;
         setup_.player.asm_on = v.assist_asm != 0;
         setup_.player.tcs_on = v.assist_tcs != 0;

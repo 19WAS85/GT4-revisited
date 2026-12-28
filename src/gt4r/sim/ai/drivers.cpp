@@ -2040,8 +2040,7 @@ void Field::incidents_after(Driver& d) {
     const ex::Car& c = session_->record(d.car);
     // Walls and cars against the body's ends (the collision step's front and rear flags are not public).
     const float fx = st.forward.x, fz = st.forward.z;
-    const ex::Car& rc = c;
-    const float front = rc.p.body_front.host(), rear = rc.p.body_rear.host(), half = rc.p.body_width.host() * 0.5f;
+    const float front = c.p.body_front.host(), rear = c.p.body_rear.host(), half = c.p.body_width.host() * 0.5f;
     d.hit_front = d.hit_rear = false;
     bool wall = false, car = false;
     const Vec3 cog{c.pos.x.host(), c.pos.z.host(), -c.pos.y.host()};
