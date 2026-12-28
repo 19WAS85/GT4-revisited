@@ -583,7 +583,7 @@ std::string App::open_disc(const std::string& path) {
     vfs_->set_wheel_dirs({"wheel/lod/", "wheel/menu/"}); // (mod wheels' rims served where the disc keeps its: formats/db/mod_wheels.h)
     vfs_->set_course_recipes(course::mod_course_recipes(&disc_->volume())); // (the mods' course recipes at crs/<label>: formats/course/course_recipe.h)
     vfs_->scan_mods(mods_dir(), &config_);
-    apply_mod_shaders(); // (compiled on a thread: the Building shaders page counts them)
+    apply_mod_effects(); // (compiled on a thread: the Building shaders page counts them)
     pcsx2_relister_.start(*vfs_);
     gt3r::ui_font::set_borrowed_font(disc_letters(*vfs_, disc_->info().language));
     use_texture_packs();

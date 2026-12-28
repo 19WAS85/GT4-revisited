@@ -832,6 +832,7 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
     }
 }
 
+SDL_Texture* RaceHud::tire_diagram() const { return impl_->picture("tire_wear").texture; }
 bool RaceHud::ready() const { return impl_->layout.valid() && impl_->pack && !impl_->font_by_name.empty(); }
 bool RaceHud::split_ready() const { return ready() && impl_->split[0].valid() && impl_->split[1].valid(); }
 bool RaceHud::mph() const { return impl_->mph; }

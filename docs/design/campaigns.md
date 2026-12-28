@@ -292,6 +292,11 @@ first, with the ID breaking ties. The template spaces entries ten apart.
   is five in a championship and 31 in a single race. GT Mode uses full courses.
   `prizes` lists up to six places. Write payouts and championship `bonus` in whole hundreds
   of credits. Per-round payouts take precedence over the ticket's defaults.
+- Put [offline rules](../PLAYING.md#mods) on the source event's numbered rounds. For example,
+  `[race2.car2]` with `ballast_kg = 25` adds 25 kg to the first opponent for round two.
+  Rules belong to that round, including after resuming a championship. A listed grid can
+  use `place = 2` to start the player second. Later championship grids follow the standings.
+  Use `game = gt4` in `[event]` for GT4-only definitions.
 - A disc reference keeps the original ticket and banner. New events get a ticket and
   banner with the campaign and event names. Generated art takes no space in the ZIP.
   To replace the banner or ticket, set `picture` or `icon` to a relative PNG path.

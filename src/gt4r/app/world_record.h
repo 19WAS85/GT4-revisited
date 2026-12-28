@@ -29,6 +29,7 @@ struct WorldRecord {
     static constexpr u32 kVersion = 1;
     static constexpr u32 kVersionTireWear = 2;
     static constexpr u32 kVersionFuelUsage = 3;
+    static constexpr u32 kEventVersion = 4; // wear, fuel and offline event rules
     Bytes encode() const;
     // Throws FormatError.
     static WorldRecord decode(ByteSpan b);

@@ -143,6 +143,7 @@ public:
     // False when the disc's program is not the one the places were read from, or a file is
     // missing: nothing is drawn.
     bool ready() const;
+    SDL_Texture* tire_diagram() const; // borrowed for the overlay renderer
     void draw(Ui& ui, const HudState& s);
     // Only a license test's three target times with their trophies (over its results page).
     void draw_license_targets(Ui& ui, const HudState& s);

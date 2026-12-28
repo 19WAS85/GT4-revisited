@@ -287,6 +287,29 @@ TEST(disc_mod_event_entry_limits_and_time_limit) {
         CHECK(enters("lim_no", entry).rfind("refused", 0) == 0);
 }
 
+TEST(disc_mod_event_offline_rule_scope) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    ModEventFlow m(*disc, "stints",
+                   "[event]\ntitle=Stints\nleague=r/pro/pro\n[field]\nopponents=civic_sir2_92\n"
+                   "[race1]\ncourse=tsukuba\nlaps=2\ngrid=listed\nplace=2\ntire_wear_scale=2x\nfuel_usage_scale=4x\n"
+                   "[race1.rules]\nmandatory_stops=1\n"
+                   "refuel_dl_s=50\n[race1.car2]\ndriver=One\nrelief=Two\nchange_at=1\nballast_kg=50\n"
+                   "[race2]\ncourse=tsukuba\nlaps=2\n");
+    CHECK(m.f->gt_mode_with_a_car());
+    const auto& events = menu::natives_of(*m.f->rt)->db().db->mod_events();
+    const auto* first = events.rules("pr_x_m_stints_0001");
+    const auto* second = events.rules("pr_x_m_stints_0002");
+    CHECK(first && first->behavior && first->grid == 1 && first->place == 2);
+    CHECK(first && first->tire_wear == TireWearSetting::Two && first->fuel_usage == FuelUsageSetting::Four);
+    CHECK(second && !second->behavior && second->tire_wear == TireWearSetting::Default &&
+          second->fuel_usage == FuelUsageSetting::Default);
+    if (first && first->behavior) {
+        CHECK(first->behavior->refuel_dl_s == 50 && first->behavior->required(1) == 1);
+        CHECK(first->behavior->driver(1, 1) == "Two" && first->behavior->cars[1].ballast_kg == 50);
+    }
+}
+
 // The entry rules in this game's numbering (getNeedDrivetrain 1 FR, 2 FF; no R license), the league's hall, and a single
 // race's win kept (wonRace), as a championship's are.
 TEST(disc_mod_event_rules_and_single_race_record) {
@@ -471,6 +494,19 @@ TEST(disc_mod_event_opponents_and_race_rules) {
     CHECK(r1.size() > 0x6A && r1[0x4F] == 0 && std::all_of(r1.begin() + 0x65, r1.begin() + 0x6B, [](u8 b) { return b == 0; }));
     const db::ModRaceRules* rules = sdb.mod_events().rules("pr_x_m_opp_0001");
     CHECK(rules && rules->start == 1 && rules->grid == 1 && rules->place == 1);
+    if (field.size() == 3) {
+        menu::RaceRequest q;
+        q.race = "pr_x_m_opp_0001", q.car = "civic_sir2_92";
+        for (const u32 seed : {1u, 0x7bcb7u, 0x15544u}) {
+            const auto grid = sim::ai::grid_for(events, q, seed);
+            CHECK(grid.size() == 6 && grid.back().player);
+            for (size_t i = 0; i + 1 < grid.size(); ++i) {
+                const auto& o = field[i % field.size()];
+                CHECK(grid[i].car == o.car && grid[i].paint == o.paint);
+                CHECK(grid[i].enemy == o.enemy && grid[i].parts == o.parts && grid[i].param == o.param);
+            }
+        }
+    }
     const db::ModRaceRules* plain = sdb.mod_events().rules("pr_x_m_opp_0003");
     CHECK(plain && plain->start == -1 && plain->grid == 0 && plain->place == 0);
     // `cars = 0`: a grid of the player alone; without `cars`, the game's six.
@@ -1185,6 +1221,7 @@ TEST(mod_event_creator_keeps_level_and_languages) {
                                                      "description.gb = British\nlevel = hard\nleague = rally\n"
                                                      "[race1]\ncourse = grandcanyon\nlaps = 1\n";
     std::ofstream(dir / "events" / "plain.ini") << "[event]\ntitle = Plain\n[race1]\ncourse = grandcanyon\nlaps = 1\n";
+    std::ofstream(dir / "events" / "sprint.ini") << "[event]\ngame=tt\ntitle=Sprint\n[race1]\ncourse=tt_tsukuba\nlaps=2\n";
     const auto defs = db::read_mod_event_folder(dir.string());
     CHECK(defs.size() == 2);
     for (const gt3r::data::ModEventDef& d : defs) {

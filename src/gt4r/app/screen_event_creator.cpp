@@ -627,9 +627,12 @@ private:
             choice("Tire wear", kTireWearChoices, ed_.tire_wear, tire_wear_label, true);
             choice("Fuel usage", kFuelUsageChoices, ed_.fuel_usage, fuel_usage_label, false);
         }
-        if (race.cars != 0) {
+        if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Grid order", {"Game default", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
-            r.choice("Player start position", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
+            std::vector<std::string> places{"Last", "1st (pole)"};
+            for (int n = 2; n <= opponents; ++n) places.push_back(ordinal(n));
+            r.choice("Player start position", places, race.place > 0 && race.place <= opponents ? size_t(race.place) : 0,
+                     [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
         }
         r.heading("");
         put_back_row(r);

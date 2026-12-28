@@ -703,6 +703,10 @@ RaceWorld::~RaceWorld() {
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
+    if (setup_.behavior && (setup_.lan_wear >= 0 || setup_.players != 1 || setup_.rail || setup_.split_screen ||
+        setup_.conductor != race::Conductor::Other || setup_.entries.size() > gt3r::rules::Book::kCars ||
+        std::any_of(setup_.entries.begin(), setup_.entries.end(), [](const auto& e) { return e.remote; })))
+        setup_.behavior.reset();
     const sim::StepRate::Scope at_rate(setup_.rate);
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
@@ -741,6 +745,7 @@ void RaceWorld::build_simulation() {
                 entries[i].automatic = we.automatic, entries[i].pedal_style = we.pedal_style;
                 entries[i].asm_on = we.asm_on, entries[i].tcs_on = we.tcs_on, entries[i].wheel_aid = we.wheel_aid;
                 entries[i].driver = we.driver;
+                if (setup_.behavior) entries[i].event_ballast = setup_.behavior->cars[i].ballast_kg;
                 entries[i].control = players_car(i) ? 0 : i == 0 ? 1 : 2;
                 // An event's race counts fuel (0x35E108 sets the rule block's +0x4C to 80; vf26 0x34CA20 clears it on a course
                 // whose row's +0x14 is 0, a loose course and in a run alone, 0x3F7058 a training's and a mission's); a run
@@ -879,6 +884,7 @@ void RaceWorld::build_simulation() {
                     pitted_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
+                    if (setup_.behavior) pits_->set_refuel_rate(u8(setup_.behavior->refuel_dl_s));
                     open_pit_scene();
                 } catch (const std::exception& e) {
                     if (!noted_) LOG_WARN("Drive: no computer drivers (%s); the simple driver drives", e.what());
@@ -888,6 +894,10 @@ void RaceWorld::build_simulation() {
             if (!noted_) LOG_WARN("Drive: the simulation could not be set up (%s); the cars follow the road's line", e.what());
             session_.reset();
         }
+    }
+    if (setup_.behavior && (!pits_ || !pits_->available())) {
+        for (size_t i = 0; i < setup_.entries.size(); ++i)
+            if (setup_.behavior->required(int(i))) throw FormatError("Mandatory stops require a course with pit service");
     }
     if (!sim_) {
         std::vector<race::RailCar> rails;
@@ -1069,6 +1079,18 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     if (field_) {
         driven.assign(inputs.begin(), inputs.end());
         driven.resize(car_visuals_.size());
+        if (const auto* book = setup_.behavior.get(); book && session_) {
+            // Run inside the world step so re-simulation sees the same decisions without
+            // extra log operations. The human player's shadow driver keeps its usual plan.
+            for (size_t i = 0; i < session_->cars().size(); ++i) {
+                const int stops = pit_stops(i);
+                const bool drive = !hold && !players_car(i) && field_->kind(i) < 2 && (i >= ended_.size() || !ended_[i]);
+                field_->set_event_profile(i, drive ? book->profile(int(i), session_->cars()[i].course_v, stops)
+                                                   : gt3r::rules::Driving{}, soft_);
+                if (drive && pits_ && book->due(int(i), stops, session_->crossings(i), setup_.laps))
+                    pits_->request(i);
+            }
+        }
         if (!hold && pits_) pits_->before(*field_, driven); // (a stop's timing, 0x35C0B8: the car standing in its box held)
         // B-spec: the driver's shift speeds into the gearbox (0x3F1E30, control source 1).
         if (computer_player_ && session_) session_->set_shift_factor(0, field_->shift_factor(0));
@@ -1293,6 +1315,8 @@ void RaceWorld::apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice
 void RaceWorld::install_suspension(const WorldRecord& rec, const sim::suspend::RaceSnapshot& state) {
     if (rec.setup.entries.empty() || rec.setup.entries.size() != state.cars.size())
         throw FormatError("suspend: the record's cars disagree with the snapshot");
+    for (const auto& car : state.flow.cars)
+        if (car.steward.has_value() != bool(rec.setup.behavior)) throw FormatError("suspend: inconsistent event rules");
     if (rec.setup.course != setup_.course) throw FormatError("suspend: the checkpoint's course is not this race's");
     if (state.global.gt4_rules != 1 || state.global.step_rate_fifty != (rec.setup.rate.fifty() ? 1 : 0))
         throw FormatError("suspend: the snapshot's rules or step rate disagree with the record");

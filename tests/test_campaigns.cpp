@@ -782,7 +782,10 @@ TEST(campaign_two_round_championship_resume_and_finish) {
     f.put(m.root + "/definitions/tour.ini", "[event]\ntitle = Track Tour\nchampionship = yes\nprizes = 2000, 1000\nbonus = 5000\n"
           "prize_cars = a112_abarth_79:0\n[field]\nopponents = civic_sir2_92:1, civic_sir2_92:0, civic_sir2_92:2\n"
           "[liveries]\nfield.1 = civic_sir2_92, team/red\nfield.2 = civic_sir2_92, team/blue\n"
-          "[race1]\nid = east\ncourse = tsukuba\nlaps = 1\ncars = 3\ngrid = listed\n[race2]\nid = west\ncourse = mini\nlaps = 2\ncars = 3\n");
+          "[race1]\nid = east\ncourse = tsukuba\nlaps = 1\ncars = 3\ngrid = listed\nplace = 2\n"
+          "tire_wear_scale = 2x\n[race1.car2]\nballast_kg = 15\n"
+          "[race2]\nid = west\ncourse = mini\nlaps = 2\ncars = 3\nfuel_usage_scale = 4x\n"
+          "[race2.car2]\nballast_kg = 30\n");
     const std::string root = f.dir + "/game";
     const bool retail = !test::online_test(*disc);
     f.put(m.root + "/events/tour.ini", event_reference("tour", "local:tour", "beginner", 1) + (retail ? "requires_win = opening\n" : ""));
@@ -846,6 +849,9 @@ TEST(campaign_two_round_championship_resume_and_finish) {
     auto first = *request;
     first.race = menu::championship_session_race(rt, request->race);
     CHECK(first.race == cup.rounds[0].code);
+    const auto* east = n->db().db->mod_events().rules(first.race);
+    CHECK(east && east->place == 2 && east->behavior && east->behavior->cars[1].ballast_kg == 15);
+    CHECK(east && east->tire_wear == TireWearSetting::Two && east->fuel_usage == FuelUsageSetting::Default);
     const auto grid = sim::ai::grid_for(races, first, 1u);
     CHECK(grid.size() == 4);
     if (grid.size() != 4) return;
@@ -886,6 +892,9 @@ TEST(campaign_two_round_championship_resume_and_finish) {
                 auto restored = *request;
                 restored.race = menu::championship_session_race(rt, request->race);
                 CHECK(restored.race == cup.rounds[1].code);
+                const auto* west = n->db().db->mod_events().rules(restored.race);
+                CHECK(west && west->behavior && west->behavior->cars[1].ballast_kg == 30);
+                CHECK(west && west->tire_wear == TireWearSetting::Default && west->fuel_usage == FuelUsageSetting::Four);
                 CHECK(menu::resumed_championship_field(rt, restored));
                 CHECK(restored.entry_paints == expected);
                 CHECK(restored.entries.size() == 4 && restored.entries[1] == restored.entries[2] && restored.entries[2] == restored.entries[3]);
@@ -937,9 +946,10 @@ TEST(campaign_long_championship_ticket) {
     if (!disc) SKIP("set GT4R_DISC");
     CampaignDisc f(*disc, "long_championship");
     const auto m = f.make("marathon", Template::Empty);
-    std::string def = "[event]\ntitle = Marathon\nchampionship = yes\n";
+    std::string def = "[event]\ngame = gt4\ntitle = Marathon\nchampionship = yes\n";
     for (int i = 1; i <= 99; ++i)
         def += "[race" + std::to_string(i) + "]\ncourse = mini\nlaps = 1\n";
+    def += "[race99.rules]\nspeed_pct = 96\n[race99.corner1]\nfrom_m = 40\nto_m = 150\nspeed_pct = 90\n";
     f.put(m.root + "/definitions/tour.ini", def);
     f.put(m.root + "/events/tour.ini", event_reference("tour", "local:tour", "beginner", 1));
     auto c = f.read(m);
@@ -947,6 +957,10 @@ TEST(campaign_long_championship_ticket) {
     const auto* e = c->event("tour");
     CHECK(e && e->rounds.size() == 99);
     if (!e || e->rounds.size() != 99) return;
+    CHECK(e->def.races.size() == 99);
+    if (e->def.races.size() != 99) return;
+    const auto& last = e->def.races.back().rules;
+    CHECK(!e->def.races[97].rules && last && last->profile(1, 20, 0).speed == 96 && last->profile(1, 70, 0).speed == 90);
     Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
     CHECK(campaign_game(flow));
     auto& rt = *flow.rt;
@@ -1313,6 +1327,12 @@ TEST(campaign_rejects_bad_edits_with_actionable_fields) {
     f.put(settings, defaults + "transfer = always\n");
     CHECK(f.read(m, false)->error().find("transfer") != std::string::npos);
     f.put(settings, defaults);
+    const auto local = m.root + "/definitions/foreign.ini";
+    f.put(m.root + "/events/start.ini", event_reference("start", "local:foreign", "beginner", 1));
+    f.put(local, "[event]\ngame=tt\ntitle=Sprint\n[race1]\ncourse=tsukuba\nlaps=2\n");
+    CHECK(f.read(m, false)->error().find("for tt") != std::string::npos);
+    f.put(local, "[event]\ntitle=Tour\n[race1]\ncourse=tsukuba\nlaps=2\n[race1.car2]\nballast_kg=500\n");
+    CHECK(f.read(m, false)->error().find("ballast_kg") != std::string::npos);
     const auto good = event_reference("start", "disc:am_sunday_0000", "beginner", 1);
     const auto path = m.root + "/events/start.ini";
     const auto reject = [&](const std::string& text, const std::string& field) {

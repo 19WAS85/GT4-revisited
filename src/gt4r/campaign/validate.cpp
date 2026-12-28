@@ -1,4 +1,5 @@
 #include "gt4r/campaign/resolve_internal.h"
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/specdb.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ void Resolver::schema(const Ini& ini, const std::string& file, bool definition) 
             else if (kind == "offer") check({"price"}, true);
         } else if (section == "event") {
             if (definition) {
-                check({"title", "description", "level", "picture", "icon", "league", "base", "championship",
+                check({"game", "title", "description", "level", "picture", "icon", "league", "base", "championship",
                        "prize_car", "prize_cars", "prize_paint", "prizes", "bonus", "points"}, false, true);
                 if (const auto value = ini.get(section, "championship")) flag(*value, "championship");
             } else {
@@ -84,12 +85,15 @@ void Resolver::schema(const Ini& ini, const std::string& file, bool definition) 
         else if (kind == "tune") check({"car", "parts"});
         else if (section.starts_with("race")) {
             if (definition) {
+                // The shared event reader checks the full rule section against its numbered round.
+                if (gt3r::data::mod_event_rule_section(section)) continue;
                 const auto n = number(section.substr(4), section, 1, 99);
                 if (section != "race" + std::to_string(n) || (n > 1 && !ini.find("race" + std::to_string(n - 1))))
                     issue(section, "Number rounds consecutively from race1");
             }
             check({"id", "course", "laps", "time_limit", "opponents", "cars", "skill", "start", "grid", "place",
-                   "tire_wear", "catch_up", "section", "section_start", "section_finish", "prizes"});
+                   "tire_wear", "tire_wear_scale", "fuel_usage_scale", "catch_up", "section", "section_start",
+                   "section_finish", "prizes"});
             if (!definition && ini.get(section, "id")) issue(section, "A placement keeps the source's round IDs");
             if (const auto value = ini.get(section, "section")) flag(*value, section + " section");
             if (const auto value = ini.get(section, "time_limit"); value && *value == "0")

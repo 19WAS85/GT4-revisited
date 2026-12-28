@@ -343,6 +343,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         }
         const auto* def = entry ? &entry->def : &*parsed;
         const bool reference = entry && entry->from_disc();
+        if (!def->game.empty() && def->game != "gt4") continue;
         // The difficulty label is a rally ticket's: another hall's page has none to show.
         std::string event_level = def->level;
         if (!event_level.empty() && mod_event_hall(def->league) != ModEventHall::Rally) {
@@ -634,8 +635,8 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             out.labels_.emplace_back(code, race_id);
             if (!pool.bytes.empty()) out.pools_[race_id] = pool.bytes;
             for (const auto& [slot, paint] : pool.paints) out.liveries_[{race_id, slot}] = paint;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, def->race_tire_wear(race),
-                                            def->race_fuel_usage(race)};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place,
+                                            def->race_tire_wear(race), def->race_fuel_usage(race), r.rules};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);
@@ -890,6 +891,7 @@ std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::
         std::string error;
         std::optional<EventDefinition> def = parse_event(
             std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
+        if (def && !def->game.empty() && def->game != "gt4") continue;
         if (def) out.push_back(std::move(*def));
         else if (failed) failed->push_back(name + ": " + error);
     }
