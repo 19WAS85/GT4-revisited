@@ -57,9 +57,7 @@ std::string this_release_asset() {
 }
 
 void VersionCheck::start(const std::string& server, const GameVersion& ours, RvPlatform platform, int timeout_ms) {
-    rv::GameTag tag = game_tag();
-    tag.version = ours;
-    check_.start(server, ours, platform, timeout_ms, std::move(tag));
+    check_.start(server, ours, platform, timeout_ms, rv::GameTag{kGameId, ours});
 }
 
 std::optional<VersionCheck::Result> VersionCheck::take() {

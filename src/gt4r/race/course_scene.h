@@ -264,7 +264,6 @@ private:
     std::array<gt3r::course::Visibility, 5> vis_; // slot 1's lists per View
     gt3r::course::Visibility env_vis_;            // slot 5's
     std::vector<u16> all_scenery_nodes_;
-    u16 max_scenery_node_ = 0;
     mutable bool proxy_table_built_ = false;
     mutable std::vector<ProxyNodeInfo> proxy_info_;
     mutable CourseProxyFilter proxy_filter_;
@@ -279,7 +278,6 @@ private:
     gt3r::race::Occluder occluder_;
     std::future<void> occluder_job_; // builds its tree; occluder() waits for it (after occluder_: it ends first)
     render::ItemLights lights_;
-    bool has_lights_ = false;
     Stats stats_;
     float horizon_[3] = {0.62f, 0.70f, 0.80f}, sky_rgb_[3] = {0.35f, 0.55f, 0.85f}, ground_[3] = {0.18f, 0.17f, 0.16f};
 };

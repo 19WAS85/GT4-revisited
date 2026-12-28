@@ -376,8 +376,7 @@ struct StrobePlayer::Impl {
         return a.to_number() == b.to_number();
     }
     static bool strict_equal(const Value& a, const Value& b) {
-        const auto ka = a.kind == Value::Bool ? Value::Number : a.kind, kb = b.kind == Value::Bool ? Value::Number : b.kind;
-        if (a.kind != b.kind && !(ka == kb && a.kind != Value::Bool && b.kind != Value::Bool)) return false;
+        if (a.kind != b.kind) return false;
         return loose_equal(a, b);
     }
 

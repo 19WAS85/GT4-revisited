@@ -778,7 +778,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                     lay = menu::layout_menu_text_in(cut + "...", st, bx, by, bw, bh, align);
                     if (lay.width <= bw) break;
                 }
-                words = cut + "...";
             }
             SDL_Texture*& atlas = m.atlases[{f.font, f.variant}];
             if (!atlas) atlas = m.make_texture(menu::shown_atlas(*f.font, f.variant));
@@ -862,7 +861,6 @@ void RaceHud::Impl::draw_targets(const HudState& s) {
 
 void RaceHud::draw_license_targets(Ui&, const HudState& s) {
     if (!ready()) return;
-    impl_->cur = &impl_->layout;
     impl_->draw_targets(s);
 }
 

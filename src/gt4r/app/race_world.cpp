@@ -1090,9 +1090,8 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     else if (hold && session_) session_->hold_once(inputs);
     else if (hold) {
         // The stand-in has no hold: the cars stand on their brakes.
-        std::vector<race::CarInput> held(inputs.begin(), inputs.end());
-        held.resize(car_visuals_.size());
-        for (race::CarInput& in : held) in = {}, in.brake = 1;
+        std::vector<race::CarInput> held(car_visuals_.size());
+        for (race::CarInput& in : held) in.brake = 1;
         sim_->step(held, setup_.rate.length());
     } else sim_->step(inputs, setup_.rate.length());
     if (field_ && session_) taken_ = std::move(driven); // (the drivers' decisions written in)
