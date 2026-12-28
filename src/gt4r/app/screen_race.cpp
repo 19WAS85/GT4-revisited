@@ -2600,7 +2600,11 @@ public:
         l.velocity = velocity ? *velocity : opening || (course && tv_valid_) ? race::Vec3{} : cars[heard].velocity;
         l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
         const sim::Session* rerun = replaying_ && rerun_ ? world_->session() : nullptr; // (the race run again: its hits, wheels, torques)
-        world_->present(cars, &l, int(heard), live, rerun ? rerun : replaying_ && behind_ ? &behind_->session() : nullptr);
+        const sim::Session* playback = rerun ? rerun : replaying_ && behind_ ? &behind_->session() : nullptr;
+        world_->present(cars, &l, int(heard), live, playback);
+        // Once per race step, independent of the HUD and display rate. Pose-only replays have no contact geometry.
+        if (mod_visuals_allowed_ && !net_ && !setup_.online && !menu_scene_ && !page_demo_ && !setup_.section && !setup_.eye)
+            world_->step_mod_effects(live ? world_->session() : playback);
     }
     void pause_sound(bool paused) {
         world_->pause_sound(paused);
@@ -4736,7 +4740,7 @@ public:
     // change is the picture's only: the cameras' own state and the simulation never see it.
     void mod_camera(race::ViewPose& pose, std::span<const race::CarState> cars, float blend) {
         namespace overlay = gt3r::overlay;
-        if (!app_ || !mod_camera_allowed_ || net_ || setup_.online || menu_scene_ || page_demo_ || setup_.eye || cars.empty() ||
+        if (!app_ || !mod_visuals_allowed_ || net_ || setup_.online || menu_scene_ || page_demo_ || setup_.eye || cars.empty() ||
             !app_->overlays.camera_active()) {
             mod_camera_cut_ = true;
             return;
@@ -4764,8 +4768,8 @@ public:
         if (app_->overlays.camera(c, out)) pose.eye = out.eye, pose.view = out.view, pose.fov = out.fov;
     }
     // The screen's camera editor, free photo mode and benchmark keep the game's own views.
-    void allow_mod_camera(bool on) { mod_camera_allowed_ = on; }
-    bool mod_camera_cut_ = true, mod_camera_allowed_ = false;
+    void allow_mod_visuals(bool on) { mod_visuals_allowed_ = on; }
+    bool mod_camera_cut_ = true, mod_visuals_allowed_ = false;
     const char* mod_view_ = "other"; // (current_pose's view for the mods: overlay::Camera::view)
 
     // The camera now: the opening shots, the replay cameras, or the car's view.
@@ -6334,7 +6338,7 @@ public:
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
             race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off");
-            race_->allow_mod_camera(!editor_ && !free_photo_ && !benchmark_);
+            race_->allow_mod_visuals(!editor_ && !free_photo_ && !benchmark_);
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";

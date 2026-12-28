@@ -437,9 +437,14 @@ lens and eye slightly in offline races and replays: the driving views widen with
 just enough to keep the whole car in view. *Race Report* offers *Save race results* after
 offline races. Each finish replaces the previous report. Split screen keeps the original display.
 
+*Collision Sparks* adds short bursts on hard impacts and a trail when bodywork scrapes a wall or another car.
+Copy [the example folder](../engine/gt3r/examples/mods/collision_sparks) into `mods`, then turn on *Allow particle effects*
+in *Settings → Mods → Collision Sparks*. Adjust *Spark intensity* there. It works in offline GT4 races and replays
+with a running simulation. Turning it off leaves the original underbody sparks in place.
+
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/de836bde62089d97dc8193fafe5b766f9266cd81/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks and cameras.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/e283220b5e9b6db9a2e0c0a2baeab31bca2ea804/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the

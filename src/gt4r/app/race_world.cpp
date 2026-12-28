@@ -258,6 +258,8 @@ struct RaceWorld::Impl {
     render::CinemaFluidFrame fluid_frame;
     bool smoke_fog = false; // the course's fog thins the smoke (Env0 +0x10 bit 18)
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
+    std::unique_ptr<race::RaceParticles> mod_particles;
+    std::vector<gt3r::overlay::Contact> contacts;
     bool leaf_ground = false;                       // the road has ground with leaves on it
     race::RoadReflection wet; // the road reflection (GT4's blur and composite over the shared engine's picture)
     race::ReflectionStreaks streaks; // the cars' lamp streaks in it
@@ -688,7 +690,15 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         m.particles = std::make_unique<race::RaceParticles>(prologue);
         const ByteSpan pictures = course_->section(course::kSlotParticles);
         if (prologue) m.particles->load(gpu, app.vfs()->read("race/particle.img"));
-        else if (!pictures.empty()) m.particles->load(gpu, Bytes(pictures.begin(), pictures.end()));
+        else if (!pictures.empty()) {
+            const std::optional<Bytes> image(std::in_place, pictures.begin(), pictures.end());
+            m.particles->load(gpu, image);
+            // Prepare the separate streak history and GPU buffers before the first collision.
+            if (app.overlays.effects_active()) {
+                m.mod_particles = std::make_unique<race::RaceParticles>();
+                m.mod_particles->load_sparks(gpu, image);
+            }
+        }
         for (const course::Runway::Triangle& t : course_->road().triangles) m.leaf_ground |= (t.kind & 0x20) != 0;
     }
     LOG_INFO("Drive: %zu lamps, %zu billboards, sun %s", m.lamps.count(), m.billboards.count(), m.sun.params().enabled ? "on" : "off");
@@ -2268,6 +2278,18 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     if (want_vol_spray) m.vol_spray.end_step(setup_.rate.length());
 }
 
+void RaceWorld::step_mod_effects(const sim::Session* simulation) {
+    Impl& m = *impl_;
+    if (!m.mod_particles) return;
+    if (!simulation || !simulation->gt4_rules() || !app_.overlays.effects_active()) {
+        if (m.mod_particles->particles().active()) m.mod_particles->clear();
+        return;
+    }
+    race::effect_contacts(simulation->bodies(), simulation->hits(), m.contacts);
+    for (const auto& e : app_.overlays.contacts(m.contacts)) m.mod_particles->emit(e, course_->road());
+    m.mod_particles->update();
+}
+
 Bytes RaceWorld::particles_payload() const {
     return impl_->particles ? photo::film::particles_payload(impl_->particles->particles()) : photo::film::no_particles();
 }
@@ -2275,6 +2297,7 @@ Bytes RaceWorld::particles_payload() const {
 void RaceWorld::restore_particles(const std::optional<Bytes>& payload) {
     if (!impl_->particles) return;
     impl_->particles->clear();
+    if (impl_->mod_particles) impl_->mod_particles->clear();
     if (payload && !photo::film::read_particles(*payload, impl_->particles->particles())) LOG_WARN("Photo: the film's particles do not read");
 }
 
@@ -2282,6 +2305,7 @@ void RaceWorld::clear_effects() {
     impl_->smoke.clear();
     impl_->vol_spray.clear();
     if (impl_->particles) impl_->particles->clear();
+    if (impl_->mod_particles) impl_->mod_particles->clear();
 }
 
 void RaceWorld::quiet() {
@@ -2703,6 +2727,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     m.detail.finish(m.items);
     if (!split) course_->add_after_items(m.items);
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
+    if (!split && m.mod_particles && !lens_)
+        m.mod_particles->add_items(m.items, pose.view, effects_blend_, false, env, 1);
     if (!split && m.particles)
         m.particles->add_items(m.items, pose.view, effects_blend_, lens_.has_value(), env, race::engine_multiplies_picture() ? course_->color_scale() : 1.0f);
     if (m.smoke.loaded()) {
