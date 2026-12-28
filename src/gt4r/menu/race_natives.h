@@ -102,6 +102,10 @@ void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars)
 // for a championship not kept, one whose request already names its opponents, or one with no opponents kept.
 // For the championship sequence alone (the caller's to know: the menus' own request, GameState::race, names no sequence).
 bool resumed_championship_field(Runtime& rt, RaceRequest& request);
+// The championship's race now: the series' label with the race's number (the races run + 1) for its last two digits, the
+// session's code the sequence sets (0x3EF388, 0x3BB440); its RACE row's pool enters the field and its drivers race it. The
+// series' label as given when the database has no such row.
+std::string championship_session_race(Runtime& rt, const std::string& series);
 // The race menus' work as a sequence makes it anew (0x127E60, then its own fill): what its pages show before a run.
 enum class QuickStart { NewSequence, ResumeRun };
 void start_quick_work(Runtime& rt, const RaceRequest& request, QuickStart start = QuickStart::NewSequence);

@@ -9,6 +9,7 @@
 
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime_internal.h"
 
@@ -121,6 +122,7 @@ void add_prize_cars(GameNatives& n, Runtime& rt) {
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
     Database& d = n.db();
     if (!d.db || d.db->prologue() || !d.rt) return;
+    if (n.config.campaign) return campaign_lists(n);
     Runtime& rt = *d.rt;
     std::map<std::string, std::string> base_titles;
     std::map<std::string, std::map<std::string, std::string>> base_localized;

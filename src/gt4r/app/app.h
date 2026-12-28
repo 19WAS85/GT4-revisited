@@ -56,6 +56,7 @@ using gt3r::PadButton;
 using gt3r::Ui;
 namespace colors = gt3r::colors;
 
+namespace campaign { struct Session; struct Resolved; }
 class App;
 namespace net {
 struct PresenceText; // net/presence_text.h
@@ -215,6 +216,9 @@ public:
     // Where the open disc's are: that folder, but for a disc whose games would stand in another's place (Gran Turismo 4 Spec II
     // has the online public test's product code): a folder of its own in it.
     std::string games_dir() const;
+    campaign::Session& campaigns();
+    const std::shared_ptr<const campaign::Resolved>& playing_campaign() const { return playing_campaign_; }
+    void play_campaign(std::shared_ptr<const campaign::Resolved> campaign);
     void show_disc_notice();
     bool save_dir_chosen() const;
     // Another folder (empty: the data folder again): what the new one does not have of the saves is copied there first. An error
@@ -491,6 +495,8 @@ private:
     std::unique_ptr<gt3r::Vfs> vfs_;
     race::CourseAhead course_ahead_; // (reads vfs_, builds for gpu_: forgotten before either goes or changes)
     std::unique_ptr<db::SpecDb> db_;
+    std::shared_ptr<campaign::Session> campaigns_;
+    std::shared_ptr<const campaign::Resolved> playing_campaign_;
     std::unique_ptr<audio::AppSound> sound_; // (after audio_ and vfs_: gone before them)
     audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
     bool music_access_ = true;
@@ -526,6 +532,7 @@ private:
     std::string start_;                 // --screen cars | courses: the hub's item opened at start
     std::string shot_path_;             // --shot: a picture of one frame, then quit
     int shot_frame_ = 30;               // --shot-frame
+    std::vector<int> shot_frames_;      // --shot-frames
     bool paced_ = true;                 // --shot's frames held to 60 a second (--fast: as fast as they come)
     std::vector<std::string> keys_;     // --keys: scripted menu presses (tests, pictures)
     size_t key_ = 0;

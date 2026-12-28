@@ -1,5 +1,6 @@
 #include "gt4r/save/save_edit.h"
 
+#include "gt4r/save/campaign_files.h"
 #include "gt4r/save/card_image.h"
 #include "gt4r/save/codec.h"
 #include "gt4r/save/host_files.h"
@@ -28,6 +29,7 @@ using menu::GameState;
 namespace {
 
 constexpr size_t kHeader = 0x40;
+constexpr const char* kCampaign = "This is a campaign save. Open it from Saved games to keep its progress and garage together.";
 
 u32 get32(const u8* p) { return u32(p[0]) | u32(p[1]) << 8 | u32(p[2]) << 16 | u32(p[3]) << 24; }
 void put32(u8* p, u32 v) { p[0] = u8(v), p[1] = u8(v >> 8), p[2] = u8(v >> 16), p[3] = u8(v >> 24); }
@@ -144,6 +146,8 @@ std::optional<Bytes> replace_in_card(ByteSpan image, const std::string& folder, 
     const u32 count = get32(d.data() + at(first[0], 0) + 4);
     const auto dir = count <= 4096 ? find(root, count, folder, 0x20) : std::nullopt;
     if (!dir || dir->length > 4096) return set_why(why, "the card holds no " + folder), std::nullopt;
+    if (find(dir->cluster, dir->length, folder + ".campaign", 0x10) || find(dir->cluster, dir->length, folder + ".pending", 0x10))
+        return set_why(why, kCampaign), std::nullopt;
     const auto f = find(dir->cluster, dir->length, file, 0x10);
     if (!f) return set_why(why, folder + " holds no " + file), std::nullopt;
     if (f->length != data.size()) return set_why(why, file + " has another length on the card"), std::nullopt;
@@ -196,6 +200,7 @@ std::optional<EditFiles> read_files(const EditPlace& place, const std::string& p
     const bool prologue = is_prologue(product);
     EditFiles out;
     if (place.kind == EditPlace::Kind::Folder) {
+        if (has_campaign_files((fs::path(place.path) / name).string())) return set_why(why, kCampaign), std::nullopt;
         const std::optional<Bytes> game = read_file(fs::path(place.path) / name);
         const std::optional<Bytes> garage = prologue ? Bytes{} : read_file(fs::path(place.path) / "garage");
         if (!game) return set_why(why, "The save's file " + name + " cannot be read."), std::nullopt;
@@ -209,6 +214,7 @@ std::optional<EditFiles> read_files(const EditPlace& place, const std::string& p
     try {
         for (const gt3r::ps2::McDir& d : gt3r::ps2::read_card(*image)) {
             if (d.name != name) continue;
+            if (has_campaign_files(d)) return set_why(why, kCampaign), std::nullopt;
             bool game = false, garage = prologue;
             for (const gt3r::ps2::McFile& f : d.files) {
                 if (f.name == name) out.game = f.data, game = true;
@@ -228,6 +234,7 @@ bool write_files(const EditPlace& place, const std::string& product, const EditF
     const std::string name = folder_of(product);
     const bool prologue = is_prologue(product);
     if (place.kind == EditPlace::Kind::Folder) {
+        if (has_campaign_files((fs::path(place.path) / name).string())) return set_why(why, kCampaign);
         // As the program saves: the garage first, then the game data.
         if (!prologue && read_file(fs::path(place.path) / "garage") != files.garage && !write_file(fs::path(place.path) / "garage", files.garage, why)) return false;
         return write_file(fs::path(place.path) / name, files.game, why);
