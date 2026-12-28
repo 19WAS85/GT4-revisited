@@ -69,15 +69,14 @@ bool is_tune(const ModEventCar& c) { return c.label.rfind("tune:", 0) == 0; }
 
 // One of an event's pictures (the banner or the ticket): its saved file, a new one not written yet, or none.
 struct EventPicture {
-    int w, h;
     const char* suffix;        // pictures/<id><suffix>.png
     std::string saved;         // the host path of the saved file ("" none)
-    std::optional<Bytes> png;  // a new one (w x h), written at the next save
+    std::optional<Bytes> png;  // a new one (db::kModEventPictureW x H, kModEventIconW x H), written at the next save
     bool removed = false;
     SDL_Texture* tex = nullptr;
     bool tex_dirty = true;
 
-    EventPicture(int w_, int h_, const char* s) : w(w_), h(h_), suffix(s) {}
+    explicit EventPicture(const char* s) : suffix(s) {}
     EventPicture(const EventPicture&) = delete;
     EventPicture& operator=(const EventPicture&) = delete;
     ~EventPicture() { drop_texture(); }
@@ -247,13 +246,10 @@ private:
             }
         if (!max_prize_) max_prize_ = 100000;
         if (!max_bonus_) max_bonus_ = 100000;
-        // The first race of each hall: a new event's opponents.
-        for (int h = 0; h < 3; ++h) {
-            const char* code = h == 0 ? "am_sunday_0001" : h == 1 ? "pr_clubman_0001" : "ex_gtallstar_1001";
-            if (std::optional<db::RaceEvent> e = rows.event(code))
-                for (const db::Opponent& o : rows.pool(*e))
-                    if (!o.enemy.empty() && cars_->find(o.car)) hall_field_[h].push_back({o.enemy, o.paint < 0 ? 0xFFFFFFFFu : u32(o.paint)});
-        }
+        // The Beginner hall's first race: a new event's opponents.
+        if (std::optional<db::RaceEvent> e = rows.event("am_sunday_0001"))
+            for (const db::Opponent& o : rows.pool(*e))
+                if (!o.enemy.empty() && cars_->find(o.car)) new_field_.push_back({o.enemy, o.paint < 0 ? 0xFFFFFFFFu : u32(o.paint)});
         if (const db::Table* t = app.db()->table("ALLOW_ENTRY")) list_room_ = t->row_size() / 8;
     }
 
@@ -917,7 +913,7 @@ private:
         for (u32& p : ed_.prizes) p = std::min(p, max_prize_);
         ed_.bonus = std::min<u32>(10000, max_bonus_);
         ed_.races.push_back(first_race());
-        ed_.field = hall_field_[0];
+        ed_.field = new_field_;
         if (ed_.field.empty()) ed_.field.push_back({cars_->cars().front().label, 0xFFFFFFFFu});
         id_.clear();
         banner_.open({}), ticket_.open({});
@@ -1048,7 +1044,7 @@ private:
     std::vector<gt3r::PickerCourse> courses_;
     std::map<std::string, std::vector<Version>> versions_;    // per car: the disc's versions of it
     std::map<std::string, std::string> enemy_car_;            // an ENEMY_CARS label's car
-    std::array<std::vector<ModEventCar>, 3> hall_field_;      // each hall's first race's opponents
+    std::vector<ModEventCar> new_field_;                      // the Beginner hall's first race's opponents
     std::map<std::string, bool> fits_;
     std::unique_ptr<menu::Runtime> menus_;
     u32 max_prize_ = 0, max_bonus_ = 0;
@@ -1064,8 +1060,8 @@ private:
     PageQuestion question_;
     gt3r::MenuScroll details_;
     std::string note_;
-    EventPicture banner_{db::kModEventPictureW, db::kModEventPictureH, ""};
-    EventPicture ticket_{db::kModEventIconW, db::kModEventIconH, "_icon"};
+    EventPicture banner_{""};
+    EventPicture ticket_{"_icon"};
     bool picking_icon_ = false;
     FileWindow picture_window_, export_window_;
 

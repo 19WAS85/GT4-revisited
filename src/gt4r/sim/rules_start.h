@@ -32,11 +32,6 @@ struct StartExtra {
     u8 x4b4 = 0, x4b6 = 0;    // F + 0x4B4 / + 0x4B6: cleared by the set-up (0x363528 clears + 0x4B6) ❓
     u8 x5c2 = 0, x632 = 0;    // F + 0x5C2 / + 0x632: cleared by the set-up ❓ (0x35DF80 reads + 0x632: no messages when set)
     u32 x4dc = 0, x614 = 0;   // F + 0x4DC / + 0x614: cleared by the set-up ❓
-    // The fuel's block as 0x354AF8 starts it (F + 0x4BD 1, + 0x4BE, + 0x4C0 the least fuel, + 0x4C4, + 0x4C8; the step's
-    // fuel routines rewrite them, 0x354B78: not ported, so they have no place here; the fuel's own port places them).
-    u8 fuel_on = 0;
-    u16 x4be = 0;
-    F fuel_least, x4c4, x4c8;
     u8 x6c4 = 0;              // car + 0x6C4 (0x3F3360) ❓
 };
 template <class X, class V> void start_fields(X& x, V&& v) {

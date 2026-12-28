@@ -628,7 +628,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
             tex.upload(set, gs);
             auto replacement = gt3r::texture_pack::pcsx2_ui_picture(tex, gs, 0);
             gt3r::Tex1::Image img = replacement ? std::move(*replacement) : tex.decode(gs, 0);
-            const float squeeze = shape::squeeze_of(img); // (before the padding below)
             // The fill matrices map the movie's size of the picture (a power of two: 128 x 64); the set's
             // texture is the picture's own size (99 x 34) at its top left. (A texture pack's picture: both
             // at its scale.)
@@ -645,7 +644,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                 }
             }
             t = m.make_texture(img);
-            shape::mark(t, squeeze);
         } catch (const std::exception& e) {
             LOG_WARN("Race movie: picture %zu: %s", i, e.what());
         }

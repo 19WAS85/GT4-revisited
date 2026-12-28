@@ -225,10 +225,6 @@ private:
         std::vector<std::array<u8, 3>> rgb; // [paints]: a row each in place of the body car's
         std::map<std::string, std::vector<u32>> names; // their names' texts by VARIATION<language> table
     };
-    struct Names {
-        u32 car_id = 0;
-        std::string name;
-    };
     struct TirePictures;
     std::shared_ptr<TirePictures> tires_;
     std::vector<ModCarStatus> statuses_;
@@ -238,7 +234,6 @@ private:
     std::map<std::string, std::vector<std::string>> strings_;                      // by pool
     std::map<std::string, size_t> pool_sizes_;                                     // the pools' own sizes (where the added strings start)
     std::vector<PaintGroup> paint_groups_;                                         // VARIATION<language>
-    std::vector<Names> names_;                                                     // CAR_NAME_<language>, CAR_VARIATION_<language>
     std::map<u64, Bytes> car_files_;
     std::map<u32, Bytes> race_files_; // by RACE row
     // What each car added (by label): its rows and labels by table, its paint group's id, its CARS/ file, its ENEMY_CARS rows.

@@ -118,7 +118,7 @@ void LicenseScene::place_men(int index) {
 void LicenseScene::start(const std::vector<course::Runway::Place>& places, const CarSizes& car, Height height) {
     places_ = places, car_ = car, height_ = std::move(height);
     on_ = !places_.empty();
-    result_ = 0, state_ = was_ = 0, clock_ = 0;
+    result_ = 0, state_ = 0, clock_ = 0;
     brightness_ = 1, fade_rate_ = 0;
     camera_sequence_ = -1, camera_time_ = 0;
     shot_on_ = shot_before_on_ = false;
@@ -158,7 +158,7 @@ bool LicenseScene::step(float dt) {
         if (size_t(m.sequence) < seqs.size()) m.time = advance(seqs[size_t(m.sequence)], m.time, dt);
     }
     bool arrived = false;
-    was_ = state_;
+    const int was = state_;
     if (result_ != 0) {
         if (state_ == 0) {
             clock_ += dt;
@@ -182,8 +182,8 @@ bool LicenseScene::step(float dt) {
             if (kFadeIn <= clock_) state_ = 3, clock_ = 0;
         }
         // The race's picture (0x3BC6E0): fading out over 2 s as state 1 begins, in over 1 s as state 2 begins.
-        if (state_ == 1 && was_ != 1) fade_rate_ = -1 / kFadeOut;
-        if (state_ == 2 && was_ != 2) fade_rate_ = 1 / kFadeIn;
+        if (state_ == 1 && was != 1) fade_rate_ = -1 / kFadeOut;
+        if (state_ == 2 && was != 2) fade_rate_ = 1 / kFadeIn;
     }
     brightness_ = std::clamp(brightness_ + fade_rate_ * dt, 0.0f, 1.0f);
     step_camera(dt);

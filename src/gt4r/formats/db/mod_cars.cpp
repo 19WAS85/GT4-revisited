@@ -1481,7 +1481,6 @@ void ModCars::merge(ModCars&& more) {
     }
     for (const auto& [pool, size] : more.pool_sizes_) pool_sizes_.emplace(pool, size);
     paint_groups_.insert(paint_groups_.end(), more.paint_groups_.begin(), more.paint_groups_.end());
-    names_.insert(names_.end(), more.names_.begin(), more.names_.end());
     for (auto& [code, f] : more.car_files_) car_files_[code] = std::move(f);
     for (auto& [race, f] : more.race_files_) race_files_[race] = std::move(f); // (made on these)
     for (auto& [label, o] : more.owned_) owned_[label] = std::move(o);
