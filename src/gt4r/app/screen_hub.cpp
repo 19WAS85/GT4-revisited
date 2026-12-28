@@ -182,8 +182,7 @@ private:
                 if (active.empty()) {
                     if (saves.holds_game(saves.current()))
                         if (db::SpecDb* db = app.db())
-                            for (const auto& game : saves.games(save::database_codes(*db)))
-                                if (game.current && game.readable) player = game.name;
+                            if (const auto game = saves.current_game(save::database_codes(*db)); game && game->readable) player = game->name;
                 } else {
                     player = active;
                     for (const auto& m : app.campaigns().installed()) if (m.id == active) player = m.name;
