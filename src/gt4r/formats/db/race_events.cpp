@@ -1,5 +1,7 @@
 #include "gt4r/formats/db/race_events.h"
 
+#include "gt4r/formats/db/mod_events.h"
+
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/db/specdb_prologue.h"
 
@@ -89,6 +91,12 @@ std::optional<Opponent> RaceEvents::opponent(u32 enemy_id) const {
     o.param_id = rd32(r, 0x14) == 0xFFFFFFFFu ? 0xFFFFFFFFu : rd32(r, 0x10);
     o.param = label_of(*db_, "DEFAULT_PARAM", o.param_id);
     return o;
+}
+
+bool RaceEvents::listed_grid(const RaceEvent& e) const {
+    if (!(e.id & 0x40000000u)) return false;
+    const auto* rules = db_->mod_events().rules(e.label);
+    return rules && rules->grid;
 }
 
 std::vector<Opponent> RaceEvents::pool(const RaceEvent& e) const {

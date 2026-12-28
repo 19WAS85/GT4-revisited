@@ -86,8 +86,24 @@ std::vector<GridEntry> draw_pool(const std::vector<db::Opponent>& pool, int plac
     return out;
 }
 
+// Select before assigning equipment or driver slots. Reordering an already
+// random draw loses entries, and sorting by model mixes two tunes of one car.
+static std::vector<GridEntry> event_grid(const db::RaceEvents& events, const db::RaceEvent& event, int count,
+                                         RaceRandom& random, const std::string& skip = {}) {
+    const auto pool = events.pool(event);
+    if (!events.listed_grid(event) || pool.empty()) return draw_pool(pool, count, random, skip);
+    std::vector<GridEntry> out;
+    for (int i = 0; i < count; ++i) {
+        random.next(); // spend the same draw for each place as the original race
+        const auto& o = pool[size_t(i) % pool.size()];
+        auto& g = out.emplace_back();
+        g.car = o.car, g.paint = o.paint, g.parts = o.parts, g.param = o.param, g.enemy = o.enemy;
+    }
+    return out;
+}
+
 std::vector<GridEntry> preview_grid(const db::RaceEvents& events, const db::RaceEvent& event, RaceRandom& random) {
-    std::vector<GridEntry> out = draw_pool(events.pool(event), event.grid, random);
+    std::vector<GridEntry> out = event_grid(events, event, event.grid, random);
     out.erase(std::remove_if(out.begin(), out.end(), [](const GridEntry& g) { return g.car.empty(); }), out.end());
     return out;
 }
@@ -98,7 +114,7 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
     const std::optional<db::RaceEvent> event = request.race.empty() ? std::nullopt : events.event(request.race);
     const int places = event ? grid_places(events, *event, request) : 0;
     // The event's pool, drawn for every opponent place.
-    if (event) out = draw_pool(events.pool(*event), places - 1, random, skip_player_car ? request.car : std::string());
+    if (event) out = event_grid(events, *event, places - 1, random, skip_player_car ? request.car : std::string());
     GridEntry me;
     me.car = request.car, me.paint = request.paint, me.player = true;
     if (drawn) {

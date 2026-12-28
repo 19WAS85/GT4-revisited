@@ -486,6 +486,19 @@ TEST(disc_mod_event_opponents_and_race_rules) {
     CHECK(r1.size() > 0x6A && r1[0x4F] == 0 && std::all_of(r1.begin() + 0x65, r1.begin() + 0x6B, [](u8 b) { return b == 0; }));
     const db::ModRaceRules* rules = sdb.mod_events().rules("pr_x_m_opp_0001");
     CHECK(rules && rules->start == 1 && rules->grid == 1 && rules->place == 1);
+    if (field.size() == 3) {
+        menu::RaceRequest q;
+        q.race = "pr_x_m_opp_0001", q.car = "civic_sir2_92";
+        for (const u32 seed : {1u, 0x7bcb7u, 0x15544u}) {
+            const auto grid = sim::ai::grid_for(events, q, seed);
+            CHECK(grid.size() == 6 && grid.back().player);
+            for (size_t i = 0; i + 1 < grid.size(); ++i) {
+                const auto& o = field[i % field.size()];
+                CHECK(grid[i].car == o.car && grid[i].paint == o.paint);
+                CHECK(grid[i].enemy == o.enemy && grid[i].parts == o.parts && grid[i].param == o.param);
+            }
+        }
+    }
     const db::ModRaceRules* plain = sdb.mod_events().rules("pr_x_m_opp_0003");
     CHECK(plain && plain->start == -1 && plain->grid == 0 && plain->place == 0);
     // `cars = 0`: a grid of the player alone; without `cars`, the game's six.

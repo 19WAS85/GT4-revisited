@@ -9206,26 +9206,11 @@ private:
         const db::ModRaceRules* m = sdb->mod_events().rules(code);
         if (!m || (!m->grid && !m->place)) return;
         const size_t n = setup_.opponents.size();
-        std::vector<size_t> order(n);
-        for (size_t i = 0; i < n; ++i) order[i] = i;
-        if (m->grid) try {
-                gt3r::Vfs* vfs = app.vfs();
-                const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-                std::vector<db::Opponent> pool;
-                if (const std::optional<db::RaceEvent> e = events.event(code)) pool = events.pool(*e);
-                auto at = [&](const std::string& car) {
-                    for (size_t k = 0; k < pool.size(); ++k)
-                        if (pool[k].car == car) return k;
-                    return pool.size();
-                };
-                std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return at(setup_.opponents[a]) < at(setup_.opponents[b]); });
-            } catch (const std::exception& e) {
-                LOG_WARN("Drive: the mod event's grid: %s", e.what());
-            }
+        // grid_for has already chosen the listed opponents in entry order.
         setup_.grid_slots.assign(n + 1, 0);
         const int player = m->place > 0 ? std::min(m->place - 1, int(n)) : int(n);
         setup_.grid_slots[0] = player;
-        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (int(k) >= player);
+        for (size_t k = 0; k < n; ++k) setup_.grid_slots[k + 1] = int(k) + (int(k) >= player);
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its
