@@ -164,6 +164,9 @@ void attitude(ex::Car& c, BodyExtra& x, const ChassisExtra& ch, const TireExtra&
 void bump_nudge(ex::Car& c, const BodyExtra& x, const WheelLayout& l, const BodyGlobals& g);
 // 0x36A690: wheel w's half track at a travel (signed by side), shortened by its swing arm's arc.
 F wheel_half_track(const ex::Car& c, const WheelLayout& l, int w, F travel);
+// 0x3457B0: the hubs' heights from the body's axes (the engine's hub_offsets_z on the wheel layout); `geometry_mask` on each
+// wheel's geometry index (Prologue's 0x3B4390 keeps its low bit).
+void hub_heights(ex::Car& c, const WheelLayout& l, u32 geometry_mask = ~0u);
 // 0x36A578: wheel w's camber at a travel, with the steering's share on a wheel ahead of the center of gravity.
 F wheel_camber(const ex::Car& c, const WheelLayout& l, int w, F steer, F travel);
 

@@ -147,16 +147,7 @@ struct PrologueHud::Impl {
     double clock = 0, step = 0;
     Uint64 last_ns = 0;
 
-    SDL_Texture* make_texture(const gt3r::Tex1::Image& img) {
-        if (!img.width || !img.height) return nullptr;
-        SDL_Texture* t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(img.width), int(img.height));
-        if (!t) return nullptr;
-        SDL_UpdateTexture(t, nullptr, img.rgba.data(), int(img.width * 4));
-        shape::mark(t, img);
-        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
-        return t;
-    }
+    SDL_Texture* make_texture(const gt3r::Tex1::Image& img) { return shape::make_texture(r, img); }
     const Picture& picture(const std::string& name) const {
         static const Picture kNone;
         const auto it = pictures.find(name);
