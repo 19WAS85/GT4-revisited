@@ -2387,7 +2387,11 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
     const Uint64 start = SDL_GetTicksNS();
     // (The passes with a history, the trail, the optional passes and the shader mods, take in every picture.)
     const bool history = trail_ > 0 || lens_ || effect_settings_.use_engine_passes() || CachedCinemaEnv::get().active || (app_.gpu() && app_.gpu()->mod_shaders());
-    const bool drawn = covered_.next(covered, needed || history || snapshot_, keep_last_);
+    // (A view's first picture at a size makes its targets: drawn under the cover, as the ones after it use them.)
+    std::array<int, 3> size{0, 0, int(std::lround(app_.gpu()->render_scale() * 1000))};
+    SDL_GetRenderOutputSize(ui.renderer(), &size[0], &size[1]);
+    const bool resized = size != std::exchange(view_size_, size);
+    const bool drawn = covered_.next(covered, needed || history || snapshot_ || resized, keep_last_);
     Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h, drawn);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)

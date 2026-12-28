@@ -884,6 +884,7 @@ private:
     float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
     race::CoveredPicture covered_;
+    std::array<int, 3> view_size_{}; // the last picture's pixels and 3D resolution
     int export_width_ = 0, export_height_ = 0;
     std::unique_ptr<Impl> impl_;
 };
