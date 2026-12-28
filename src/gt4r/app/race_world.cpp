@@ -260,6 +260,7 @@ struct RaceWorld::Impl {
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
     bool leaf_ground = false;                       // the road has ground with leaves on it
     race::RoadReflection wet; // the road reflection (GT4's blur and composite over the shared engine's picture)
+    SDL_GPUTexture* wet_picture = nullptr; // its last picture (null: it failed)
     race::ReflectionStreaks streaks; // the cars' lamp streaks in it
     std::vector<std::vector<race::StreakLamp>> streak_lamps; // per car, this view's
     std::vector<race::ReflectionStreaks::Car> streak_cars;
@@ -2825,7 +2826,13 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The road's reflection: the mirrored scenery and its sky drawn into a small picture, which
     // goes on the road (where the road's mask lets it) after the scenery and before the cars.
     size_t wet_items = 0;
-    if (scene.drawn && scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye)) {
+    const bool wet = scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye);
+    if (wet && !scene.drawn && m.wet_picture) {
+        // (Under a cover its quads are still chosen: one made for a lens serves the lenses next to it, so the next picture's
+        // depends on the ones before.)
+        std::vector<render::DrawItem> unused;
+        m.wet.add_frame_items(unused, pose.view, frustum, m.wet_picture, pose.near);
+    } else if (wet && scene.drawn) {
         m.wet_items.clear();
         course_->add_reflection_sky_items(m.wet_items, pose.eye);
         const size_t sky_end = m.wet_items.size();
@@ -2861,7 +2868,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         render::DrawOptions wo = draw_options(*course_, far, !app_.db()->prologue());
         race::draw_below_picture_scale(wo, course_->color_scale());
         view3d.begin_batch();
-        SDL_GPUTexture* wet_t = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo);
+        SDL_GPUTexture* const wet_t = m.wet_picture = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo);
         if (wet_t) {
             std::vector<render::DrawItem> frame;
             m.wet.add_frame_items(frame, pose.view, frustum, wet_t, pose.near);
