@@ -149,8 +149,9 @@ struct CarHandle {
 struct GameNatives;
 // The MCarGarage object. Its members are over a hundred, and the pages that list the garage make an object for every car in
 // it: they are made when the first is asked for. What they answer does not depend on when that is, as each reads the handle,
-// the database and the options as it is called; the car's own values are in the handle from the start.
-struct CarObject : Object {
+// the database and the options as it is called; the car's own values are in the handle from the start. (Making them reads none
+// of these: tests/test_menu_garage_cars.cpp makes them with all of it blank.)
+struct CarObject final : Object {
     const std::shared_ptr<CarHandle> car;
     CarObject(GameNatives& n, std::shared_ptr<CarHandle> c) : Object("MCarGarage"), car(std::move(c)), natives(&n) {}
     std::shared_ptr<script::Reference> member(script::Vm& vm, const script::Value& self, const std::string& name) override;
@@ -158,6 +159,9 @@ struct CarObject : Object {
     bool members_made() const { return !natives; }
 
 private:
+    // The members are reached through member() only: these would find none before the first is asked for.
+    using Object::fields, Object::set, Object::get, Object::number, Object::method, Object::property;
+    friend void add_car_members(GameNatives& n, CarObject* car);
     GameNatives* natives; // what the members are made with (null once they are); it lives as long as the menus' runtime
 };
 CarHandle* car_handle(const script::Value& v);

@@ -18,7 +18,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <utility>
 
 namespace gt4r::menu {
 
@@ -362,6 +361,8 @@ bool supercharged(Database& d, const CarHandle& c) {
     return (row.size() > 0x17 && row[0x17] != 0) || equipped(d, c.record().active(), 28) == 1;
 }
 int aspiration(Database& d, const CarHandle& c) { return turbocharged(d, c) ? 1 : supercharged(d, c) ? 2 : 0; }
+
+} // namespace
 
 void add_car_members(GameNatives& n, CarObject* car) {
     const std::shared_ptr<CarHandle> c = car->car;
@@ -1169,8 +1170,6 @@ void add_car_members(GameNatives& n, CarObject* car) {
     car->method("getRedLine", engine_speed(0x110));
 }
 
-} // namespace
-
 // The sheet's DRIVETRAIN row, +0x0F 1 and +0x10 the kind, as the catalog's (a drivetrain part fitted, Spec II's VCD controller,
 // makes it that row's); a sheet without one, the catalog's.
 std::string drivetrain_name(Database& d, const CarHandle& c) {
@@ -1184,7 +1183,7 @@ std::string drivetrain_name(Database& d, const CarHandle& c) {
 Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) { return object_value(std::make_shared<CarObject>(n, std::move(c))); }
 
 std::shared_ptr<script::Reference> CarObject::member(Vm& vm, const Value& self, const std::string& name) {
-    if (natives) add_car_members(*std::exchange(natives, nullptr), this);
+    if (natives) add_car_members(*natives, this), natives = nullptr; // (all of them, or made again)
     return Object::member(vm, self, name);
 }
 
