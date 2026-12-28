@@ -624,6 +624,6 @@ TEST(disc_prologue_title_timeout) {
         CHECK(seen[2] == "replay/JP/demo_gt40_as/demo_gt40_as" && seen[3] == "prologue_opening" && seen[4] == "replay/JP/demo_ny_gtr/demo_ny_gtr");
     }
     timeout(true); // the list goes on where it was; a key ends the time-out
-    CHECK(seen.size() == 1 && !seen.empty() && seen[0] == "prologue_opening");
+    CHECK(seen.size() == 1 && seen[0] == "prologue_opening");
     CHECK(f.clean());
 }

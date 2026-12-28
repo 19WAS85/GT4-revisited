@@ -79,10 +79,11 @@ TEST(photo_folder_letters) {
     }
     CHECK(!save::folder_id("abc") && !save::folder_id("abc*efg"));
     save::PhotoInfo i;
-    i.car = 0x18F00000004ull, i.course = 0x2200000098ull, i.name = "P0007", i.course_file = "ss_times", i.car_name = "A car", i.portrait = true;
+    i.car = 0x18F00000004ull, i.course = 0x2200000098ull, i.name = "P0007", i.course_file = "ss_times", i.car_name = "A car", i.portrait = true, i.mode = 13;
     const Bytes rec = i.encode();
     const auto back = save::PhotoInfo::decode(rec);
-    CHECK(rec.size() == save::kInfoSize && back && back->car == i.car && back->course == i.course && back->name == i.name && back->portrait);
+    CHECK(rec.size() == save::kInfoSize && back && back->car == i.car && back->course == i.course && back->name == i.name && back->portrait &&
+          back->course_file == i.course_file && back->car_name == i.car_name && back->mode == i.mode);
 }
 
 TEST(photo_jpeg) {
@@ -234,7 +235,6 @@ TEST(disc_photo_locations) {
         const photo::PhotoCourse c = photo::PhotoCourse::parse(section);
         photo::Vec2 p = c.camera_start;
         const int cell = c.cell_at(p, 0.5f);
-        CHECK(cell >= 0);
         CHECK(cell >= 0 && c.car_shape_at(c.car_start, cell) >= 0);
         CHECK(gt3r::has_magic(section.subspan(c.map_offset), "MDLS"));
         ++found;

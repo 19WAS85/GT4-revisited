@@ -141,6 +141,7 @@ TEST(quick_tune_on_the_player_car) {
         }
     }
     std::printf("  %d cars as sold have a gearbox the slider sets\n", made);
+    CHECK(made > 0);
 
     // Driven: full throttle from Tsukuba's grid, 8 s; the tuned car is further and faster.
     const std::optional<Bytes> data = read("crs/tsukuba");

@@ -376,10 +376,13 @@ TEST(disc_menu_text_layout) {
         // Centred lines each by itself.
         st.align = gt3r::text::HAlign::Center;
         const menu::TextLayout two = menu::layout_menu_text("Wide line here\nNo", st, 300, 0);
-        float min_second = 1e9f;
-        for (const menu::PlacedGlyph& g : two.glyphs)
-            if (g.y > two.glyphs.front().y + 5) min_second = std::min(min_second, g.x);
-        CHECK(min_second > two.glyphs.front().x + 20);
+        CHECK(!two.glyphs.empty());
+        if (!two.glyphs.empty()) {
+            float min_second = 1e9f;
+            for (const menu::PlacedGlyph& g : two.glyphs)
+                if (g.y > two.glyphs.front().y + 5) min_second = std::min(min_second, g.x);
+            CHECK(min_second < 1e9f && min_second > two.glyphs.front().x + 20);
+        }
         // The program's button colours.
         const gt3r::CoreImage core = gt3r::CoreImage::decode(disc->read_program());
         const std::optional<std::array<menu::TextColor, 4>> buttons = menu::find_button_colors(core.program);
@@ -434,10 +437,9 @@ TEST(disc_menu_flash_movies) {
         CHECK(!first.empty());
         if (!first.empty()) CHECK(near(first.front().x0, 0) && near(first.front().x1, 640) && first.front().u0 >= 0 && first.front().u1 <= 1.01f);
         // The upper picture fades out between frames 61 and 239.
-        float early = -1, late = -1;
-        for (const menu::FlashQuad& q : m.at(10.0f / 60)) early = q.a;
-        for (const menu::FlashQuad& q : m.at(200.0f / 60)) late = q.a;
-        CHECK(early > late);
+        const std::vector<menu::FlashQuad> early = m.at(10.0f / m.rate), late = m.at(200.0f / m.rate);
+        CHECK(!early.empty() && !late.empty());
+        if (!early.empty() && !late.empty()) CHECK(early.back().image == late.back().image && early.back().a > late.back().a && late.back().a >= 0);
         CHECK(m.at(float(m.frames) / m.rate + 1).empty());
     }
     if (!any) SKIP("set GT4R_DISC to the US disc");

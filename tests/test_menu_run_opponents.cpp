@@ -83,12 +83,14 @@ TEST(disc_menu_arcade_opponents) {
         for (int k = 0; k < 40; ++k) {
             const Value got = vm.call(pick, args);
             std::set<std::string> one;
+            bool pairs = got.items() && got.items()->size() == 5;
             if (got.items())
                 for (const Value& p : *got.items()) {
                     const std::vector<Value>* pair = p.items();
+                    pairs = pairs && pair && pair->size() == 2;
                     if (pair && pair->size() == 2) one.insert((*pair)[0].to_string());
                 }
-            fives = fives && one.size() == 5 && !one.count(label);
+            fives = fives && pairs && one.size() == 5 && !one.count(label);
             seen.insert(one.begin(), one.end());
         }
         return fives;

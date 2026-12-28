@@ -10,6 +10,7 @@
 #include "gt4r/save/prologue_data.h"
 
 #include "formats/ps2/memcard.h"
+#include "base/file.h"
 #include "game/gt_save.h"
 
 #include <algorithm>
@@ -244,6 +245,12 @@ TEST(disc_earlier_gt3_transfer_on_the_status_page) {
     put(gt3r / "saves" / "Done.sav", gt3r_save(946'020, all(0), "Done"));
     put(gt3r / "saves" / "Started.sav", gt3r_save(2'650, {2, 1, 2}, "Started"));
     put(gt3r / "saves" / "current.txt", std::string("Started.sav\n"));
+    const auto read_saves = [&] {
+        std::vector<std::optional<Bytes>> v;
+        for (const char* name : {"Done.sav", "Started.sav", "current.txt"}) v.push_back(::gt3r::read_host_file((gt3r / "saves" / name).string()));
+        return v;
+    };
+    const std::vector<std::optional<Bytes>> saves = read_saves();
     StatusFlow f(*disc, dir, gt3r.string());
     CHECK(f.to_map() && f.to_status());
     menu::set_transfer_chooser(*f.rt, true);
@@ -289,8 +296,8 @@ TEST(disc_earlier_gt3_transfer_on_the_status_page) {
     f.answer_all();
     CHECK(!menu::take_transfer_choice(*f.rt) && f.dialogs.size() == 2 && f.rt->game().money == money + 100'000 && f.clean());
     for (const std::string& d : f.dialogs) std::printf("  again: %s\n", d.c_str());
-    // Nothing read from GT3 Revisited's folder was written.
-    CHECK(std::filesystem::file_size(gt3r / "saves" / "current.txt") == 12);
+    // The files read from GT3 Revisited's folder as they were.
+    CHECK(saves[0] && saves[1] && saves[2] && read_saves() == saves);
     fs::remove_all(dir), fs::remove_all(gt3r);
 }
 

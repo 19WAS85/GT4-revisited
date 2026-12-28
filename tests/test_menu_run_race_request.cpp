@@ -80,6 +80,7 @@ TEST(disc_race_request_odometer_moves) {
     Flow f(*disc);
     CHECK(ask_for_a_run(f));
     menu::GameState& g = f.rt->game();
+    CHECK(g.riding_car >= 0 && g.garage[size_t(g.riding_car)].record);
     if (g.riding_car < 0 || !g.garage[size_t(g.riding_car)].record) return;
     const menu::CarRecord& rec = *g.garage[size_t(g.riding_car)].record;
     const u32 odometer = rec.odometer();
@@ -91,6 +92,7 @@ TEST(disc_race_request_odometer_moves) {
     f.rt->race_finished(r);
     script::Vm& vm = f.rt->vm(); // (the garage's list as its page reads it: the riding car's entry refreshed)
     const script::Value garage = vm.attribute(vm.lookup("game"), "garage");
+    CHECK(garage.p);
     if (garage.p) vm.call(vm.attribute(garage, "pickup"), {});
     std::printf("  odometer %u -> %u, engine %.0f -> %.0f; the list's %u -> %u\n", odometer, rec.odometer(), double(engine), double(rec.condition(1)),
                 came_with, g.garage[size_t(g.riding_car)].odometer);
@@ -133,7 +135,7 @@ TEST(disc_race_request_bspec_book_not_spoiled) {
     (*below.bspec_record)[0] = 10, (*below.bspec_record)[1] = 0;
     f.rt->race_finished(below);
     std::printf("  won with a record below the book: 777 -> %d\n", int(g.bspec_book[kCell]));
-    CHECK(g.bspec_book[kCell] <= 777);
+    CHECK(g.bspec_book == saved);
 }
 
 // Whose car a race takes, by its sequence (0x10F948 the garage's driven car in every Gran Turismo mode sequence, 0x10F880 /
