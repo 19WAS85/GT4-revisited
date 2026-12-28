@@ -292,7 +292,8 @@ TEST(disc_mod_event_offline_rule_scope) {
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     ModEventFlow m(*disc, "stints",
                    "[event]\ntitle=Stints\nleague=r/pro/pro\n[field]\nopponents=civic_sir2_92\n"
-                   "[race1]\ncourse=tsukuba\nlaps=2\ngrid=listed\nplace=2\n[race1.rules]\nmandatory_stops=1\n"
+                   "[race1]\ncourse=tsukuba\nlaps=2\ngrid=listed\nplace=2\ntire_wear_scale=2x\nfuel_usage_scale=4x\n"
+                   "[race1.rules]\nmandatory_stops=1\n"
                    "refuel_dl_s=50\n[race1.car2]\ndriver=One\nrelief=Two\nchange_at=1\nballast_kg=50\n"
                    "[race2]\ncourse=tsukuba\nlaps=2\n");
     CHECK(m.f->gt_mode_with_a_car());
@@ -300,7 +301,9 @@ TEST(disc_mod_event_offline_rule_scope) {
     const auto* first = events.rules("pr_x_m_stints_0001");
     const auto* second = events.rules("pr_x_m_stints_0002");
     CHECK(first && first->behavior && first->grid == 1 && first->place == 2);
-    CHECK(second && !second->behavior);
+    CHECK(first && first->tire_wear == TireWearSetting::Two && first->fuel_usage == FuelUsageSetting::Four);
+    CHECK(second && !second->behavior && second->tire_wear == TireWearSetting::Default &&
+          second->fuel_usage == FuelUsageSetting::Default);
     if (first && first->behavior) {
         CHECK(first->behavior->refuel_dl_s == 50 && first->behavior->required(1) == 1);
         CHECK(first->behavior->driver(1, 1) == "Two" && first->behavior->cars[1].ballast_kg == 50);

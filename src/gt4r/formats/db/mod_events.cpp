@@ -635,8 +635,8 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             out.labels_.emplace_back(code, race_id);
             if (!pool.bytes.empty()) out.pools_[race_id] = pool.bytes;
             for (const auto& [slot, paint] : pool.paints) out.liveries_[{race_id, slot}] = paint;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place, r.rules,
-                                            tire_wear_from_scale(r.tire_wear_scale), fuel_usage_from_scale(r.fuel_usage_scale)};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place,
+                                            def->race_tire_wear(race), def->race_fuel_usage(race), r.rules};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);

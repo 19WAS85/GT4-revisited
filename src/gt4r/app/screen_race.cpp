@@ -115,6 +115,7 @@
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/menu/game_settings.h"
+#include "gt4r/menu/grid_rows.h"
 #include "gt4r/menu/logger.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
@@ -6466,7 +6467,8 @@ public:
                     if (m.horizontal()) result_->key(m.horizontal() < 0 ? 0x25 : 0x27);
                     if (m.pressed(PadButton::Triangle)) result_->key(0x1B);
                 }
-                if (m.pressed(PadButton::Cross) && !online_) result_->key(0x20);
+                if (race_->car_count() > size_t(menu::kGridRows) && !is_license(sequence_) && !online_) turn_results(m.pressed(PadButton::Cross), m.horizontal(), dt);
+                else if (m.pressed(PadButton::Cross) && !online_) result_->key(0x20);
                 result_->advance(float(dt));
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
@@ -6902,6 +6904,7 @@ public:
                                          if (e.name.rfind("_EXT_CARICON", 0) == 0) {
                                              if (e.opacity > 0) result_rows_up_ = true;
                                              int row = std::atoi(e.name.c_str() + 12) - 1;
+                                             if (row >= 0) row += result_first_;
                                              // (a points page's row: the car whose name it shows)
                                              if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
                                              if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity, false, false, e.h});
@@ -8362,6 +8365,7 @@ private:
             w.set("canSaveGhost", 1), w.set("CanLogger", 1);
         }
         last_can_replay_ = can_replay;
+        grid_time_ = 0;
         menus_->game().during_quick_menu = true;
         try {
             menus_->start_project(menu::quick_project(sequence_));
@@ -8386,7 +8390,7 @@ private:
             row.car = race_->entry(i).label, row.paint = int(race_->entry(i).paint);
             row.tire = q.tire;
         }
-        w.set("numberOfEntries", s32(n));
+        w.set("numberOfEntries", s32(n)); // (more than the page's six rows are shown in turn: menu/grid_rows.h)
         w.set("playerGridNumber", places[0]);
         w.set("canReplay", can_replay);
         w.course_label = setup_.course;
@@ -8784,6 +8788,7 @@ private:
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
             options_tiles_.tidy(*menus_); // (drawn as ours after the page's own changes this picture)
+            menu::turn_grid_rows(*menus_, grid_time_ += dt);
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
             else if (tile == OptionsTiles::Tile::Controller) return app.push(make_controls_screen(app, 0, true, ControlsSection::Top, running_game_options(menus_->game())));
         } catch (const std::exception& e) {
@@ -9441,13 +9446,21 @@ private:
     }
 
     void open_results(App& app) {
-        result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
+        result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear(), results_page_ = 0;
+        result_first_ = 0, result_page_ = -1, result_turns_ = 0, result_time_ = 0, result_pressed_ = false;
+        if (hud_)
+            hud_->number_movie([this](const std::string& owner) { // (ours: the rows of a bigger field's other places, R1 .. R6)
+                RaceHud::MovieNumber n;
+                if (result_first_ > 0 && result_ && owner.size() > 5 && owner[0] == 'R' && owner.compare(owner.size() - 5, 5, ".RANK") == 0) {
+                    const int row = result_first_ + std::atoi(owner.c_str() + 1) - 1;
+                    // (in a championship's ranking the player's row is the one that shows his car)
+                    const int car = points_phase_ >= 2 && size_t(row) < ranking_shown_.size() ? int(ranking_shown_[size_t(row)]) : row;
+                    n.number = row + 1, n.lit = car == race_->board().player_row();
+                }
+                return n;
+            });
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
-        if (race_->board().rows().size() > 6) {
-            results_page_ = 0;
-            return;
-        }
         const bool ahead = results_read_.valid();
         if (ahead) { // (read while the race ran: waited for here only if it is still reading)
             const ResultMovies read = results_read_.get();
@@ -9488,7 +9501,7 @@ private:
             std::string n = name;
             for (char& c : n) c = char(std::toupper(static_cast<unsigned char>(c)));
             race::ResultBoard& board = race_->board();
-            const int i = args.empty() ? -1 : args[0].to_int(-1);
+            const int i = args.empty() ? -1 : args[0].to_int(-1) + result_first_; // (a bigger field's six rows shown in turn: turn_results)
             const race::ResultBoard::Row* row = i >= 0 && size_t(i) < board.rows().size() ? &board.rows()[size_t(i)] : nullptr;
             // A championship's points pages (result.strb from frame 31; docs/formats/strobe.md): Drivers Point, each row's
             // points for its place (getPoint("R1") .. "R6": "+10 pt"); past the first race (isStage1) the Point Ranking,
@@ -9523,17 +9536,20 @@ private:
                 // ResultChampionship::vf17 (0x40C940): no entrant brought points into this race.
                 if (n == "ISSTAGE1") return V::boolean(std::all_of(g.series.entrants.begin(), g.series.entrants.end(), [](const auto& e) { return e.points == 0; }));
                 if (n == "TOPOINTDISP") points_phase_ = 1;
-                if (n == "TOPOINTADDPHASE") points_phase_ = 2, board.touch(); // (the rows read again for this part)
-                if (n == "TOPOINTRANKINGPHASE") points_phase_ = 3, board.touch();
+                // (the rows read again for this part, from the first place)
+                if (n == "TOPOINTADDPHASE") points_phase_ = 2, result_first_ = 0, board.touch();
+                if (n == "TOPOINTRANKINGPHASE") points_phase_ = 3, result_first_ = 0, board.touch();
                 if (n == "GETPOINT") {
                     // (a row's point text: "+10 pt" by its place; once the points are added the totals, in the order before
                     // this race)
                     const std::string at = args.empty() ? std::string() : args[0].to_string();
-                    const int r = at.size() > 1 && (at[0] == 'R' || at[0] == 'r') ? std::atoi(at.c_str() + 1) - 1 : -1;
+                    const int r = at.size() > 1 && (at[0] == 'R' || at[0] == 'r') ? std::atoi(at.c_str() + 1) - 1 + result_first_ : -1;
                     if (r < 0 || size_t(r) >= board.rows().size()) return V::string({});
                     if (points_phase_ >= 2) return V::string(point_text(' ', total_of(ranking(false)[size_t(r)])));
                     return V::string(point_text('+', menus_->points_for_place(r)));
                 }
+                // (ours: a bigger field's row read again as Drivers Point comes up shows its points too)
+                if (points_phase_ == 1 && row && board.rows().size() > size_t(menu::kGridRows) && n == "CB_GETTIME") return V::string(point_text('+', menus_->points_for_place(i)));
                 if (points_phase_ >= 2 && i >= 0 && size_t(i) < board.rows().size()) {
                     const size_t r = ranking(points_phase_ == 3)[size_t(i)];
                     if (n == "CB_GETNAME") {
@@ -9549,13 +9565,13 @@ private:
                 if (points_phase_ >= 2 && n == "CB_PLAYERRANK") {
                     const std::vector<size_t> order = ranking(points_phase_ == 3);
                     for (size_t k = 0; k < order.size(); ++k)
-                        if (int(order[k]) == board.player_row()) return V::number(double(k));
+                        if (int(order[k]) == board.player_row()) return V::number(double(k) - result_first_);
                 }
             }
             // (docs/formats/race_flow.md "The results": the program's callbacks over its rows.)
             if (n == "CB_ISVISIBLE") return V::boolean(row != nullptr);
             if (n == "CB_STABLE") return V::boolean(row && board.take_changed(size_t(i)));
-            if (n == "CB_PLAYERRANK") return V::number(board.player_row());
+            if (n == "CB_PLAYERRANK") return V::number(board.player_row() - result_first_);
             if (n == "CB_GETNAME") return V::string(row && row->car >= 0 ? race_->car_short_name(size_t(row->car)) : std::string());
             if (n == "CB_GETTIME") return V::string(row ? row->time : std::string());
             if (n == "CB_ENABLEEXIT") return V::number(1);
@@ -9650,6 +9666,37 @@ private:
         race_->begin_run();
     }
 
+    // The results of a field bigger than the movie's six rows (ours): each of the movie's pages (race::kResultPages: a race's one, a
+    // championship's times and ranking) shows its places six at a time in turn, 1 to 6, 7 to 12, ... and from the first again, its rows coming in
+    // each time as they first did. A press while they come is kept for then, and leaves the page as in the original. `way`: left and
+    // right turn the places at once.
+    void turn_results(bool press, int way, double dt) {
+        constexpr double kFirst = 5.6, kTurn = 5.5; // (seconds from the rows' coming in)
+        constexpr double kShort = 3.5;              // (with more than two turns)
+        const int cars = int(race_->board().rows().size()), turns = (cars + menu::kGridRows - 1) / menu::kGridRows, frame = result_->frame();
+        const auto* const page = std::find_if(std::begin(race::kResultPages), std::end(race::kResultPages), [&](const race::ResultPage& p) { return frame >= p.rows && frame <= p.wait; });
+        if (page == std::end(race::kResultPages)) { // (between the pages: the button as the movie takes it)
+            if (press) result_->key(0x20);
+            return;
+        }
+        const bool rows_in = frame == page->wait;
+        if (page->wait != result_page_) result_page_ = page->wait, result_turns_ = 0, result_time_ = 0, result_pressed_ = false;
+        result_time_ += dt;
+        if (press && !result_pressed_ && (rows_in || result_turns_ > 0)) result_pressed_ = true, result_time_ = 1;
+        if (result_pressed_) { // (once; again if the page is still there a second later)
+            if (rows_in && result_time_ >= 1) result_->key(0x20), result_time_ = 0;
+            return;
+        }
+        if (!rows_in && result_turns_ == 0) way = 0; // (the page still opening)
+        if (way == 0 && result_time_ < (result_turns_ == 0 ? kFirst : turns > 2 ? kShort : kTurn)) return;
+        result_time_ = 0, ++result_turns_;
+        result_first_ += way < 0 ? -menu::kGridRows : menu::kGridRows;
+        if (result_first_ < 0) result_first_ = (turns - 1) * menu::kGridRows;
+        else if (result_first_ >= cars) result_first_ = 0;
+        race_->board().touch(); // (the rows asked again)
+        result_->go_to(page->rows), result_->play();
+    }
+
     // The results: each car's place, name and time, the player's row marked. (A plain page in place of
     // the game's results movie.)
     void draw_results(Ui& ui) {
@@ -9728,9 +9775,11 @@ private:
             race::row_start(setup_.event_row, setup_.start, setup_.start_seconds);
         try {
             load_test(app, setup_, menus_ && !setup_.demo_run && !setup_.world_record ? menus_->game().race.race : setup_.race);
-            const std::string wear_code = menus_ && sequence_ == "championship" ? championship_race() : setup_.race;
-            run_tire_wear_ = race_tire_wear(app, setup_, wear_code);
-            run_fuel_usage_ = race_fuel_usage(app, setup_, wear_code);
+            // The request keeps the championship label. Use the same round for wear, fuel and offline rules.
+            const auto race_code = menus_ && sequence_ == "championship"
+                ? menu::championship_session_race(*menus_, setup_.race) : setup_.race;
+            run_tire_wear_ = race_tire_wear(app, setup_, race_code);
+            run_fuel_usage_ = race_fuel_usage(app, setup_, race_code);
             if (setup_.penalty_given && !setup_.event_row.empty()) race::arcade_rules(setup_.event_row, setup_.penalty_option, setup_.tire_damage);
             // An endurance race of a time limit (RACE +0x18 minutes, its laps +0x43 0): no number of laps, the time ends it.
             if (!setup_.online && race::row_time_limit_ms(setup_.event_row) > 0 && setup_.event_row.size() > 0x43 && setup_.event_row[0x43] == 0) setup_.laps = 0;
@@ -9744,9 +9793,7 @@ private:
                 run.tire_wear = run_tire_wear_;
                 run.fuel_usage = run_fuel_usage_;
                 run.laps = run_laps();
-                // The championship request keeps the series label across rounds. Each race can set its own rules.
-                const auto code = menus_ && sequence_ == "championship" ? menu::championship_session_race(*menus_, run.race) : run.race;
-                race_ = std::make_unique<Race>(app, run, cars_, code);
+                race_ = std::make_unique<Race>(app, run, cars_, race_code);
             }
             { // a recent event: the kind of run (the Discord status's words), its course and the player's car
                 net::RacePresence r;
@@ -10018,6 +10065,9 @@ private:
     bool results_asked_ = false;
     std::unique_ptr<race::StrobePlayer> result_;
     bool result_tried_ = false, result_exit_ = false;
+    int result_first_ = 0, result_page_ = -1, result_turns_ = 0; // a bigger field's results: the first of the six places shown, the movie's page (its `wait`), its turns so far
+    double result_time_ = 0;                  // since the last turn
+    bool result_pressed_ = false;             // the page's button pressed: no more turns
     size_t results_page_ = 0;
     int points_phase_ = 0; // a championship's results movie: 0 the times, 1 Drivers Point, 2 the points added, 3 Point Ranking
     std::vector<size_t> ranking_shown_; // the finishing row each row of the points pages names
@@ -10086,6 +10136,7 @@ private:
     }
     menu::Runtime* menus_ = nullptr;    // the race's menus run on these (from the menus that asked)
     OptionsTiles options_tiles_;        // the Options' Screen and Settings tiles there
+    double grid_time_ = 0;              // since the race's page opened: a bigger field's rows shown in turn (menu/grid_rows.h)
     std::unique_ptr<menu::Runtime> own_menus_; // a scripted run's
     std::string sequence_;              // the race sequence ("single_race")
     std::unique_ptr<MenuPainter> painter_;

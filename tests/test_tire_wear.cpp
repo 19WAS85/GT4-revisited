@@ -86,9 +86,9 @@ TEST(world_record_tire_wear_versions) {
     w.setup.tire_wear = TireWearSetting::Two;
     const Bytes v2 = w.encode();
     std::memcpy(&version, v2.data() + 8, 4);
-    CHECK(version == WorldRecord::kScaleVersion && WorldRecord::decode(v2).setup.tire_wear == TireWearSetting::Two);
+    CHECK(version == 2 && WorldRecord::decode(v2).setup.tire_wear == TireWearSetting::Two);
     Bytes bad = v2;
-    bad[8] = 4;
+    bad[8] = 3;
     bool refused = false;
     try {
         (void)WorldRecord::decode(bad);

@@ -115,7 +115,8 @@ void put_setup(ByteWriter& w, const WorldSetup& s, u32 version) {
         else w.str(std::get<std::string>(value));
     }
     w.u8v(s.your_music), w.u8v(s.remember_song);
-    if (version >= WorldRecord::kScaleVersion) w.u8v(u8(s.tire_wear)), w.u8v(u8(s.fuel_usage));
+    if (version >= WorldRecord::kVersionTireWear) w.u8v(u8(s.tire_wear));
+    if (version >= WorldRecord::kVersionFuelUsage) w.u8v(u8(s.fuel_usage));
 }
 WorldSetup get_setup(ByteReader& r, u32 version) {
     WorldSetup s;
@@ -155,12 +156,12 @@ WorldSetup get_setup(ByteReader& r, u32 version) {
         else throw FormatError("race record: an option of a kind not known");
     }
     s.your_music = r.u8v(), s.remember_song = r.u8v();
-    if (version >= WorldRecord::kScaleVersion) {
+    if (version >= WorldRecord::kVersionTireWear) {
         const u8 setting = r.u8v();
         if (setting > u8(TireWearSetting::Four)) throw FormatError("race record: a tire wear setting not known");
         s.tire_wear = TireWearSetting(setting);
     }
-    if (version >= WorldRecord::kScaleVersion) {
+    if (version >= WorldRecord::kVersionFuelUsage) {
         const u8 setting = r.u8v();
         if (setting > u8(FuelUsageSetting::Four)) throw FormatError("race record: a fuel usage setting not known");
         s.fuel_usage = FuelUsageSetting(setting);
@@ -173,9 +174,10 @@ constexpr char kMagic[] = "GT4RWREC";
 } // namespace
 
 Bytes WorldRecord::encode() const {
-    const u32 version = setup.tire_wear != TireWearSetting::Default || setup.fuel_usage != FuelUsageSetting::Default ? kScaleVersion
-                        : setup.behavior                                                                          ? kEventVersion
-                                                                                                                  : kVersion;
+    const u32 version = setup.behavior ? kEventVersion
+                        : setup.fuel_usage != FuelUsageSetting::Default ? kVersionFuelUsage
+                        : setup.tire_wear != TireWearSetting::Default ? kVersionTireWear
+                                                                    : kVersion;
     ByteWriter w;
     put_setup(w, setup, version);
     w.u32v(u32(overrides.size()));
@@ -195,8 +197,8 @@ Bytes WorldRecord::encode() const {
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
     w.u32v(u32(log.size())), w.bytes(log);
-    // After the step rate, v2 has a length-prefixed event definition (v3 always, empty for none). Every
-    // version can end with livery references for the initial grid and replacements.
+    // Version 4 adds the event definition after the step rate. All versions
+    // can end with livery references for the initial grid and replacements.
     ByteWriter paints;
     auto remember = [&](size_t i, const WorldEntry& e) {
         if (auto p = db::installed_event_paint(e.label, int(e.paint))) {
@@ -206,8 +208,8 @@ Bytes WorldRecord::encode() const {
     for (size_t i = 0; i < setup.entries.size(); ++i) remember(i, setup.entries[i]);
     for (size_t i = 0; i < overrides.size(); ++i)
         if (overrides[i]) remember(i + 32, *overrides[i]);
-    if (setup.rate.hz != 60 || version != kVersion || !paints.b.empty()) w.u8v(u8(setup.rate.hz));
-    if (version != kVersion) w.str(setup.behavior ? setup.behavior->source.serialize() : std::string());
+    if (setup.rate.hz != 60 || setup.behavior || !paints.b.empty()) w.u8v(u8(setup.rate.hz));
+    if (setup.behavior) w.str(setup.behavior->source.serialize());
     if (!paints.b.empty()) w.bytes(paints.b);
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
@@ -222,7 +224,7 @@ Bytes WorldRecord::encode() const {
 WorldRecord WorldRecord::decode(ByteSpan b) {
     if (b.size() < 20 || std::memcmp(b.data(), kMagic, 8) != 0) throw FormatError("race record: not one");
     const u32 version = rd32(b, 8);
-    if (version != kVersion && version != kEventVersion && version != kScaleVersion) throw race::ReplayTooOld(race::kReplayTooOld);
+    if (version < kVersion || version > kEventVersion) throw race::ReplayTooOld(race::kReplayTooOld);
     const u32 size = rd32(b, 12), packed = rd32(b, 16);
     if (size > (1u << 30) || 20 + u64(packed) > b.size() || packed < 6) throw FormatError("race record: bad sizes");
     // (zlib: a two-byte header, the raw stream, the checksum.)
@@ -259,13 +261,11 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
         w.setup.rate.hz = r.u8v();
         if (w.setup.rate.hz != 50 && w.setup.rate.hz != 60) throw FormatError("race record: a step rate not known");
     }
-    if (version != kVersion) {
-        if (r.at >= r.d.size()) throw FormatError("race record: no offline rules");
+    if (version == kEventVersion) {
         std::string error;
-        const std::string rules = r.str(128 * 1024);
-        w.setup.behavior = gt3r::rules::read(gt3r::IniDocument::parse(rules), "", error);
-        if ((!w.setup.behavior && (version == kEventVersion || !rules.empty())) || (w.setup.behavior &&
-            (w.setup.lan_wear >= 0 || w.setup.players != 1 || w.setup.split_screen || w.setup.rail || w.setup.conductor != race::Conductor::Other)))
+        w.setup.behavior = gt3r::rules::read(gt3r::IniDocument::parse(r.str(128 * 1024)), "", error);
+        if (!w.setup.behavior || w.setup.lan_wear >= 0 || w.setup.players != 1 ||
+            w.setup.split_screen || w.setup.rail || w.setup.conductor != race::Conductor::Other)
             throw FormatError("race record: invalid offline rules " + error);
     }
     while (r.at < r.d.size()) {

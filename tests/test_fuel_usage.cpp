@@ -74,11 +74,11 @@ TEST(world_record_fuel_usage_versions) {
     w.setup.tire_wear = TireWearSetting::Two;
     const Bytes v2 = w.encode();
     std::memcpy(&version, v2.data() + 8, 4);
-    CHECK(version == WorldRecord::kScaleVersion && WorldRecord::decode(v2).setup.fuel_usage == FuelUsageSetting::Default);
+    CHECK(version == 2 && WorldRecord::decode(v2).setup.fuel_usage == FuelUsageSetting::Default);
     w.setup.fuel_usage = FuelUsageSetting::Four;
     const Bytes v3 = w.encode();
     std::memcpy(&version, v3.data() + 8, 4);
-    CHECK(version == WorldRecord::kScaleVersion && WorldRecord::decode(v3).setup.fuel_usage == FuelUsageSetting::Four &&
+    CHECK(version == 3 && WorldRecord::decode(v3).setup.fuel_usage == FuelUsageSetting::Four &&
           WorldRecord::decode(v3).setup.tire_wear == TireWearSetting::Two);
     Bytes bad = v3;
     bad[8] = 4;
