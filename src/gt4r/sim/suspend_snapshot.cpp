@@ -728,7 +728,7 @@ void write_flow(xs::Writer& w, const FlowSnapshot& f) {
     w.s32v(f.finishers);
     w.u8v(f.step_rate_fifty);
     w.s32v(f.player_finish_steps), w.s32v(f.started_steps);
-    if (!f.cars.empty() && f.cars.front().steward) {
+    if (std::any_of(f.cars.begin(), f.cars.end(), [](const auto& c) { return bool(c.steward); })) {
         w.u32v(0x31545645); // EVT1. Absent on ordinary races.
         for (const auto& c : f.cars) {
             need(c.steward.has_value(), "missing event state");

@@ -1286,6 +1286,7 @@ public:
         prev_cars_.clear();
         const sim::StepRate::Scope at_rate(world_->step_rate());
         flow_.begin(flow_setup(), world_->cars());
+        apply_event(flow_, world_->cars(), false); // include the grid in a checkpoint before the first step
         world_->begin_animations(float(flow_.hold_total()) / float(steps_a_second()));
         for (size_t i = 0; i < world_->car_count(); ++i) world_->set_crossings(i, flow_.car(i).counter), world_->set_back_crossings(i, flow_.car(i).back), world_->set_rank(i, flow_.place(i));
         // A recorded free run starts at its lap's line (the recorder's state: the clock two steps on, its times from the line, 0x359D40).
