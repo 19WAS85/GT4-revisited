@@ -1186,6 +1186,12 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
     --shot-frame 1200 --shot out.png --stats stats.txt
 ```
 
+To check several points in the same script, use `--shot-frames 30,90,120 --shot menu.png`.
+The app saves `menu-30.png`, `menu-90.png` and `menu-120.png` and exits on the last frame.
+Give increasing positive frame numbers separated by commas. The list takes precedence over
+`--shot-frame`. Captures do not consume key presses or wait steps. Add `--fast` for static
+menus. Leave it out to check real-time playback, including menu movies.
+
 - `--keys`: presses (`cross`, `down`, `start`, ...), `waitN` (N frames), `shot:<name>` (a
   picture beside `--shot`'s), `quit`; the mouse on the app's pages (`click:x:y`, `move:x:y`, `back:x:y`,
   `wheel:turns:x:y`, `drag:x:y:x:y`), `drop:<file>`, `f12`, `type:<text>` (typed on a keyboard;
