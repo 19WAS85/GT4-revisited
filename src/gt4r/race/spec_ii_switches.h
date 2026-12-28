@@ -11,7 +11,7 @@ struct SpecIISwitches {
     // The views the view button reaches after the bumper and the chase one, in its order: bonnet, roof, interior, raised.
     bool bonnet_view = true, roof_view = true, interior_view = true, raised_view = false;
     bool loose_chase = false;      // the chase view swings wide of the car's heading (toggleGT3Cam, "Loose Chase Camera")
-    bool trigger_pressure = false; // the buttons' pressure read over a trigger's whole travel (toggleTriggerSensitivity)
+    bool trigger_pressure = false; // toggleTriggerSensitivity: kept for the scripts; the triggers read their whole travel anyway
     enum class Gauges : signed char { ByView = -1, Analog = 0, Digital = 1 };
     Gauges gauges = Gauges::ByView; // toggleGaugeMode
     int transmission_volume = 2;    // 0 .. 3 (setTransmissionVolume)

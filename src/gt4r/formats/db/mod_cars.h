@@ -1,6 +1,7 @@
 #pragma once
 
-// Mod cars: new cars a mod defines in small text files, mods/<id>/cars/<label>.ini (docs/MODDING.md "Adding cars").
+// Mod cars: new cars a mod defines in small text files, mods/<id>/cars/<label>.ini (the engine's docs/MODDING.md "Adding
+// cars"; docs/PLAYING.md for this game's limits).
 //
 // A file names a donor, a car on the player's disc, and what is different: dimensions, weight, engine, gearing, drive,
 // tires, price, maker. The car is made of the donor's rows of Gran Turismo 4's own tables: every row its parts as sold and

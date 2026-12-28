@@ -61,7 +61,7 @@ concurrency:
 # Secrets: only the release APKs' signing key (jobs
 # package-android and package-quest: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD; docs/BUILDING.md "Making a
 # release"). The engine is the engine/gt3r submodule, fetched from its public repository, so the
-# submodule commit must be pushed there. SDL 3.4.12, zlib and libchdr are fetched by CMake
+# submodule commit must be pushed there. SDL, zlib and libchdr are fetched by CMake
 # (engine/gt3r/cmake/Dependencies.cmake). Shaders are the engine's committed ones, so no shader
 # tools are needed.
 #

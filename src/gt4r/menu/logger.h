@@ -37,7 +37,7 @@ struct LoggerLap {
 struct LoggerTrackInfo {
     bool has = false;  // a lap there (a recorder's +0x1D0 0)
     std::string car;   // the car's label (getCarName)
-    int power = -1;    // its power, PS (getPower: -1 "----")
+    int power = -1;    // its power, PS (getPower; negative: the catalog's; "----" when none or hidden)
     s64 ms = -1;       // the lap's time (+0x290)
 };
 

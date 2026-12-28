@@ -1297,7 +1297,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
                 const std::string* t = rec->text(lang_from + "_StrDB", get32(b, 4 * k));
                 put32(b, 4 * k, pool_index(lang_to + "_StrDB", !d.name.empty() && k == 0 ? d.name : t ? *t : d.name));
             }
-            // The description stays the car's while the mod keeps its name (every release's packs number them alike).
+            // A car given a name (every mod file gives one) has no description: its number is 0, even when the name is the donor's.
             if (!d.name.empty()) put32(b, 0x0C, 0);
         } else if (p == "CAR_VARIATION_") {
             put32(b, 0, group);

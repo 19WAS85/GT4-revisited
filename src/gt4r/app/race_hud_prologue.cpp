@@ -760,7 +760,7 @@ void PrologueHud::Impl::draw_simple(const HudState& s, const Extra& e, float opa
     }
 }
 
-// 0x390480: a message's text centered, fitted to the row's width.
+// 0x390480: a message's text, centered on x.
 void PrologueHud::Impl::draw_message(float x, float y, const FontSpec& f, u32 color, float opacity, const std::string& s) {
     text(f, x - width(f, s) / 2, y, color, opacity, s);
 }

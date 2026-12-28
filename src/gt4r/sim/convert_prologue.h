@@ -7,7 +7,7 @@
 //
 // The block is Gran Turismo 3's (the shared engine's ParamImage, 0xEB0 bytes) with each tire record 4 bytes longer (0x1B8:
 // its +0x1B4 .. +0x1B6 the record's kind bytes), what follows the six records 24 bytes on, 20 bytes more after the
-// aerodynamics (+0xE84 .. +0x97: an aerodynamic device's switch, speeds, rate and downforce) and so what follows 44 bytes on.
+// aerodynamics (+0xE84 .. +0xE97: an aerodynamic device's switch, speeds, rate and downforce) and so what follows 44 bytes on.
 
 #include "gt4r/base/types.h"
 #include "gt4r/sim/car_spec.h"

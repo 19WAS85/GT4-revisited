@@ -169,7 +169,7 @@ void RaceFreePhoto::update(App& app, const MenuInput& m, double dt) {
         closed_ = true;
         return;
     }
-    // The pad's own buttons for the D-pad, L3 and Select, not the menus': those count the left stick as a D-pad too.
+    // The pad's own buttons for the D-pad, L3 and Start, not the menus': those count the left stick as a D-pad too.
     const u16 buttons = app.input().pad(0).buttons, edge = u16(buttons & ~buttons_), let_go = u16(buttons_ & ~buttons);
     buttons_ = buttons;
     auto pressed = [&](PadButton b) { return (edge & (1u << unsigned(b))) != 0; };

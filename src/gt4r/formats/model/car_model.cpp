@@ -92,7 +92,7 @@ Extent extent(const gt3r::scene::Model& m) {
 }
 
 // Puts a part in place: scaled along x and across it, turned half round about y for the
-// right side, then moved (column-major matrix; mesh.transform is applied after the mesh's own).
+// right side, then moved: its vertices' positions and normals themselves, no mesh matrix.
 void place(gt3r::scene::Model& m, float sx, float sr, bool right, float x, float y, float z) {
     for (gt3r::scene::Mesh& mesh : m.meshes) {
         for (gt3r::scene::Vertex& v : mesh.vertices) {

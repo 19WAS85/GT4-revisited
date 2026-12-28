@@ -1995,7 +1995,7 @@ void Field::hold(std::span<race::CarInput> inputs) {
 void Field::incidents_after(Driver& d) {
     const race::CarState& st = session_->state(d.car);
     const ex::Car& c = session_->record(d.car);
-    // Walls and cars against the body's ends (the collision step's front and rear flags are not public).
+    // Walls and cars against the body's ends (the collision step's own flags take their place below where the cars give them).
     const float fx = st.forward.x, fz = st.forward.z;
     const ex::Car& rc = c;
     const float front = rc.p.body_front.host(), rear = rc.p.body_rear.host(), half = rc.p.body_width.host() * 0.5f;

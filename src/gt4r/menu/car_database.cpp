@@ -213,7 +213,7 @@ void CarDatabase::read_cars() {
         cars_.push_back(std::move(c));
     }
     // A tuner without a name the app can draw (the Japanese discs' are in kana): the words its cars' names begin with, all of
-    // them (the database's names are "<maker> <model>"); a tuner of one car: its name less the short name (CAR_NAME's second).
+    // them (the database's names are "<maker> <model>"); a tuner of one car: the first word of its name (else its key, or --).
     std::map<int, std::vector<size_t>> by_tuner;
     for (const auto& [i, t] : tuner) by_tuner[t].push_back(i);
     for (const auto& [t, list] : by_tuner) {

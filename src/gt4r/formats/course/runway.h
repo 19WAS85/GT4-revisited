@@ -74,7 +74,7 @@ struct Runway {
     u32 lamps_per_list = 0;
     std::vector<WallVertex> wall_vertices;
     // The walls are chains of `wall_vertices` in order. A chain's first vertex has its length in
-    // the tag's low 16 bits, its last vertex minus (length - 1) there (the link back to the first:
+    // the tag's low 16 bits, its last vertex minus its length there (the link back to the first:
     // the chains are closed); bit 16 marks a few vertices (not yet understood).
     std::vector<s16> wall_indices; // wall vertices by lookup cell (not yet understood)
     // The walls' segments as pairs of wall vertices.

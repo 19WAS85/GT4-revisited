@@ -181,7 +181,7 @@ struct CarPart {
     // it moves and the rear downforce it adds; no car of the disc has one.
     u8 part_kind = 0;
     F part_lo, part_hi, part_rate, part_lift;
-    // The hybrid's box (gearbox kind 3; car +0x5DC): its state, the fuel used (+0x8) and the kilometers per liter (+0xC, by
+    // The hybrid's box (gearbox kind 3; car +0x5DC): its state, the fuel used (+0x8) and the kilometers per liter (+0xC, in tenths, by
     // 0x3CC298 each 30th step: F +0x4A0 the steps left, +0x3B0 / +0x3B4 the fuel and the odometer at the last one).
     rules::HybridState hybrid;
     F hybrid_fuel, hybrid_fuel_mark, hybrid_odo_mark;
@@ -227,7 +227,7 @@ void standing_start(ex::Car& c, CarPart& x);
 // command (0x3B5898, wheel_angle_by), its offset (with the steering mode 2 its angle), camber and half track.
 void pose_wheels(ex::Car& c, CarPart& x, const Tables& t);
 F wheel_angle_by(const ex::Car& c, const CarPart& x, int w, F delta);
-// 0x3CC298: the kilometers per liter of a fuel mass (g) over a distance (m): 0 under a millimeter, at most 999.
+// 0x3CC298: the kilometers per liter, in tenths, of a fuel mass (g) over a distance (m): 0 under a millimeter, at most 999.
 u16 mileage(F fuel, F distance);
 // 0x3DC1C8 (phase 14): which cars are near which: for each pair that sees the other (0x3DBD10: neither a ghost, both on or
 // both off a pit lane, within 100 m and the other's height + 5 m) the drivers' zone cells of the cars around (0x4281E8: at
@@ -285,7 +285,8 @@ void class_grip(ex::Car& c, const rules::WheelLayout& l, const ex::ClassGrip& gr
 // 0x3BBFE0 (phase 10): the engine's phase (brakes and clutch, rolling resistance, tire curves, the class grip, the
 // longitudinal force, wheel torques, vectoring, axles, wheel speeds, engine speed and gearbox, the hold: each equal to
 // Prologue's at every call) with Gran Turismo 4's tire slip force (0x3BB138; its steering mode 1, the wheels' offsets
-// the drive block's +0x1C, the mean slip angle the record's F +0x420) and forward step (0x3BAC98), and its lateral forces.
+// the drive block's +0x1C, the mean slip angle the record's F +0x424, the engine's x420) and forward step (0x3BAC98), and its
+// lateral forces.
 void dynamics(ex::Car& c, CarPart& x, const ex::Statics& s, const ex::GearSettings& g, const ex::ClassGrip& grip, const Tables& t);
 
 // 0x3B5898: wheel w's steer angle (the layout's kinds but 1): a wheel ahead of the center of gravity the command times the
@@ -357,7 +358,8 @@ void query_points(ex::Car& c, const CarPart& x);
 void road_bumps(ex::Car& c, const CarPart& x, const ex::SurfaceBumps& b);
 // 0x3754D8: the query points, the course's query of all four (Gran Turismo 3's 0x18FB58 = Prologue's 0x3882D0, the engine's
 // CourseGround), then for each wheel on the road its ground height, surface index (0x3B46C8 = the engine's surface_index),
-// triangle bytes and bump; the road segment hint; F +0x535 bit 4 with a wheel on a pit-lane triangle and `mark_flagged`.
+// triangle bytes and bump; the road segment hint; F +0x539 bit 4 (the engine's +0x535) with a wheel on a pit-lane triangle
+// and `mark_flagged`.
 ex::GroundCounts ground_contact(ex::Car& c, const CarPart& x, const ex::CourseGround& course, const ex::SurfaceBumps& b, bool mark_flagged);
 // 0x375D00: the terrain factor (Gran Turismo 4's: the ground's up axis . the body's), the places (susp_coords) and the mask
 // of the wheels past their bump stop (0x375B88, by the wheel layout).

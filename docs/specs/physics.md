@@ -908,7 +908,7 @@ What it showed past the list above:
   surface's factor 0x620984 x the weight and the downforces) and the drag; 50 m/s for a one-speed box. A stepless box of
   kind 1's hold speed (D +0x30) is the lower of the peak power's rpm (0x34F3F8) and the up-shift speed less 500.
 - **P +0x10DC** (0x3F3278): by the spec's kind +0x120 and a turbo, from the table 0x622320's two powers (x 10 PS): 0 below
-  the first, 0.75 from the second, 0.25 .. 0.75 between. **P +0xFE0** (0x3F86E8): the fourth root of the base grip
+  the first, 0.75 from the second, 0.25 .. 0.75 between. **P +0xFE0** (0x3F86E8): the eighth root of the base grip
   squared x the (peak power + the motors' extra)² x the square root of the peak torque over the mass^1.5, x the downforce's
   half less the drag plus 1, x the axle grips' mean, / 2.5, within 0.01 .. 1.
 - **The engine condition's limits** (0x350678, the program's 0x620320 ..): L0 = -(byte +0xD0 x 100,000), L1 = +0xD1 x 0.001,

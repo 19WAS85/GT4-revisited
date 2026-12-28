@@ -1167,8 +1167,6 @@ public:
         }
     }
 
-    // The cars on the grid and the start's hold from the beginning; `watched`: the computer drives the
-    // player's car too (B-spec).
     void set_bspec_book(const std::array<u16, 3 * 64>& book, const std::array<u8, 8>& marks) { world_->set_bspec_book(book, marks); }
     // The player's garage car's condition block from the next run on (each run of a sequence starts from the riding car's,
     // 0x10F948, as the last run left it, 0x10FA58).
@@ -1238,6 +1236,8 @@ public:
         }
         return fs;
     }
+    // The cars on the grid and the start's hold from the beginning; `watched`: the computer drives the
+    // player's car too (B-spec).
     // `shown`: the time trial's and free run's Demonstration (race mode 4): the player's car driven by the computer, shown as a
     // replay is (race_flow.md "The time trial's and free run's Demonstration").
     void begin_run(bool watched = false, bool demo = false, bool shown = false) {
@@ -2942,8 +2942,6 @@ public:
         if (ms > 0 && (best_run_.total_ms <= 0 || ms < best_run_.total_ms)) best_run_.total_ms = ms;
     }
 
-    // `page`: behind a license test's page (stand), again from its start when it ends, not heard (🔎 the original's page is
-    // quiet next to its menus' music; whether the replay's own sound plays under it is not read).
     // The replay's states up to the step after the one shown, run from the record (the world a step ahead), those before the
     // step shown let go.
     void extend_replay() {
@@ -2998,6 +2996,8 @@ public:
         replaying_ = false;
         start_replay();
     }
+    // `page`: behind a license test's page (stand), again from its start when it ends, not heard (🔎 the original's page is
+    // quiet next to its menus' music; whether the replay's own sound plays under it is not read).
     void start_replay(bool page = false) {
         if (replaying_ && !page_replay_) return;
         // The run's race built again from its record and run a step ahead of the step shown (extend_replay).
@@ -5387,7 +5387,7 @@ public:
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
             if (chosen->online) {
-                const Setup env = setup_from_env(); // (a scripted run: `drive`, `view`, `skip`, `hud`, `pit`)
+                const Setup env = setup_from_env(); // (a scripted run: `drive`, `view`, `hud`, `pit`)
                 setup_.auto_drive = setup_.auto_drive || env.auto_drive, setup_.view = env.view, setup_.hud = env.hud, setup_.pit = env.pit;
                 online_set_up(setup_, chosen->online);
                 setup_.playlist = chosen->playlist;
@@ -7480,7 +7480,7 @@ private:
     // R3 opens photo mode. A tap or click on its hint does the same.
     // (Ours: in either photo mode of the Replay Theater and the photo drive, the same button switches to the other one; none
     // where there is no other, `pad_text` null.) In the free photo mode over a replay that can be filmed (`video`), "Video
-    // export" beside it: a button for a tap or a click alone, with no pad button.
+    // export" beside it: Triangle+Right, or a tap or a click on it.
     // (`alpha`: in our photo mode, its own UI's fade: RaceFreePhoto::ui_alpha.)
     void draw_free_photo_hint(const App& app, Ui& ui, const char* pad_text = "{R3} photo mode", const char* touch_text = "Photo mode",
                               bool video = false, float alpha = 1.0f) const {
@@ -8943,8 +8943,6 @@ private:
         app.pop();
     }
 
-    // A championship's race now: the series' label ("..._0500") with the race's number for its last
-    // two digits (the races run + 1).
     // A mod event's race's grid (db::ModRaceRules): the opponents in their pool's order from the front, the player on pole or
     // behind them; a championship's first race only (the later ones line up by the standings).
     void mod_event_grid(App& app, const menu::RaceRequest& q) {
@@ -8996,6 +8994,8 @@ private:
         return field;
     }
 
+    // A championship's race now: the series' label ("..._0500") with the race's number for its last
+    // two digits (the races run + 1).
     std::string championship_race() const {
         const menu::GameState& g = menus_->game();
         return race::championship_race_code(g.race.race, g.series.races_run + 1);
@@ -9020,7 +9020,7 @@ private:
         return word(key, "License " + cls + "-") + std::to_string(std::atoi(code.c_str() + code.size() - 4));
     }
 
-    // Prologue's license record (prologue_natives.cpp) through the menus' script: the test's unit's method with a number.
+    // Prologue's license record (prologue_license.cpp) through the menus' script: the test's unit's method with a number.
     int license_call(const char* method, s32 arg) {
         if (!menus_) return -1;
         script::Vm& vm = menus_->vm();
@@ -9056,7 +9056,6 @@ private:
     // The race code that names the test's demonstration (the event's label).
     std::string license_code() const { return !menus_ || menus_->game().race.race.empty() ? setup_.race : menus_->game().race.race; }
 
-    // The license test's results page is up (its live inset of the race).
     // The race display's lap line and its gaps (the leader's lead as the second car crosses after the player's finish, among
     // them) go once the results page's rows are up: they stay over FINISH only, not over the rows.
     void clear_line_under_rows() {
@@ -9064,6 +9063,7 @@ private:
         HudState& h = hud_state_;
         h.event.clear(), h.event_opacity = 0, h.event_gap.clear(), h.event_gap_opacity = 0, h.event_gap_car = -1, h.event_gap_lead = false;
     }
+    // The license test's results page is up (its live inset of the race).
     bool license_page() const { return is_license(sequence_) && results_shown() && result_; }
 
     // The test's grade (the movie's PrizeLevel: 0 gold, 1 silver, 2 bronze, 3 failed) by the time
@@ -9408,8 +9408,8 @@ private:
             return;
         }
         prologue_test_start(app);
-        // The B-spec driver's book as it is now (race_finished keeps the request's up to date between a sequence's races).
         read_spec_ii(app);
+        // The B-spec driver's book as it is now (race_finished keeps the request's up to date between a sequence's races).
         if (menus_ && !sequence_.empty()) setup_.bspec_book = menus_->game().race.bspec_book, setup_.bspec_course_marks = menus_->game().race.bspec_course_marks;
         // A standing start's hold as the event's row gives it (the machine tests' 7 s; every other race's row but the tests'
         // says 10); a rolling start stays one (RaceBase::vf38), a test's start is its conductor's (load_test).

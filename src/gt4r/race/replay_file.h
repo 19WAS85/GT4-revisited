@@ -29,9 +29,10 @@ struct ReplayFile {
     // The game it was run in (a tagged section "GAME"; empty in a file that does not say).
     static constexpr const char *kGt4 = "gt4", *kPrologue = "prologue";
     std::string game;
-    // The Replay Theater's row (a tagged section "INFO" after the steps, "PICT" the picture): the title the player gave, the
-    // run's time (0: none), whether the B-spec driver drove it, the race's mode by the program's name (0x6A0020:
-    // "GTMODE_EVENT_RACE") and its number within it (-1 none), and a 64 x 64 picture (RGBA8; empty: none).
+    // The Replay Theater's row (a tagged section "INFO" after "GAME", "PICT" the picture; the steps are in the record's
+    // section): the title the player gave, the run's time (0: none), whether the B-spec driver drove it, the race's mode
+    // by the program's name (0x6A0020: "GTMODE_EVENT_RACE") and its number within it (-1 none), and a 64 x 64 picture
+    // (RGBA8; empty: none).
     std::string title, mode;
     int submode = -1;
     u32 time_ms = 0;

@@ -422,7 +422,7 @@ void driveline(Ctx& c, u32 Dv, u32 E) {
         default: p.set(o + 0x14, ini * k001), p.set(o + 0x1C, acc * k001), p.set(o + 0x24, dec * k001); break;
         }
     }
-    // (0x3DF1C8 generates the gear words when the spec's +0xCA and +0xCB are set; Prologue's builder leaves them 0)
+    // (0x3DF1C8 generates the gear words when the spec's +0xCA and +0xCB are set; Prologue's builder leaves +0xCA 0)
     const u8 gears = s.b(0xC8);
     p.set8(Dv + 2, gears);
     const u8 kind = s.b(0xE1);

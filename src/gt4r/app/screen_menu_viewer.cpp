@@ -1021,11 +1021,11 @@ private:
         const Way w = way();
         return w == Way::Keys || w == Way::Display || w == Way::Online;
     }
-    // Select does what the button does where the page's scripts do nothing with it.
     // The opening movie's page (the boot project's MovieRoot, demo_movie's at the title's time-out).
     bool opening_movie_page() const {
         return runtime_ && !runtime_->finished() && runtime_->current_page() && runtime_->current_page()->name == "MovieRoot";
     }
+    // Select does what the button does where the page's scripts do nothing with it.
     bool select_is_ours() const {
         const auto [project, page] = page_id();
         return menu::select_is_app_button(project, page, in_ring(), quick_menu());

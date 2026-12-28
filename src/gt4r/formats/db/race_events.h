@@ -23,7 +23,7 @@ struct RaceEvent {
     int laps = 0;               // +0x43
     int grid = 0;               // +0x3E the cars on the grid, the player's included
     u8 x44 = 0;                 // +0x44 (the race keeps it with the laps) ❓
-    int time_limit = 0;         // +0x18 u16 (getLimitTime) ❓ unit
+    int time_limit = 0;         // +0x18 u16 (getLimitTime): minutes; 0 none
     // +0x76 / +0x78 / +0x7A minutes, +0x77 / +0x79 / +0x7B seconds, +0x1A / +0x1C / +0x1E u16 milliseconds: the gold,
     // silver and bronze times (licenses and missions); 0: none.
     std::array<u32, 3> target_ms{};

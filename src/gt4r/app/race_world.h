@@ -175,8 +175,8 @@ public:
     // The game's computer drivers drive the cars (false: the caller's inputs, e.g. the stand-in's
     // simple driver, for every car).
     bool computer_drivers() const { return field_ != nullptr; }
-    // One simulation step of 1/60 s. `hold`: the start's hold (the engines answer the throttle, the
-    // cars stay).
+    // One simulation step at the race's rate (WorldSetup::rate). `hold`: the start's hold (the engines
+    // answer the throttle, the cars stay).
     // `player_by_computer`: when the computer drivers were set up for the player's car too, they drive
     // it this step (else its input is the caller's: a rolling start handed over).
     // `hold_left`: the hold's steps left in this step (the race information's +0xBC).
@@ -649,9 +649,6 @@ public:
     // The signs' states of a car (RaceDisplay::vf2 0x39E280): the aids' (the greater of ASCC's and TCS's status: on 1, acting 3), the
     // handbrake past 0.25 (2), the oil past its distance (2).
     std::array<int, 3> signs(size_t i) const;
-    // The car's gearbox is a stepless one (0x3F1F78).
-    // The race display's G meter (RaceDisplay::vf2 0x39E1E0 into RaceSimplePanel::vf27): the car's follower of its
-    // lateral acceleration (F +0x560, 0x35DE20) over -9.81, in g: false off Gran Turismo 4's rules.
     // A car's odometer as the race display reads it (RaceDisplay::vf2 0x39E234: the car's condition block, +0x6DC, whose
     // first word the step adds each step's distance to, 0x35DD00), in meters: none off Gran Turismo 4's rules.
     std::optional<u32> odometer(size_t i) const {
@@ -661,6 +658,8 @@ public:
         std::memcpy(&m, c.data(), sizeof m);
         return m;
     }
+    // The race display's G meter (RaceDisplay::vf2 0x39E1E0 into RaceSimplePanel::vf27): the car's follower of its
+    // lateral acceleration (F +0x560, 0x35DE20) over -9.81, in g: false off Gran Turismo 4's rules.
     bool meter_g(size_t i, float& g) const {
         if (!session_ || !session_->gt4_rules() || i >= session_->cars().size()) return false;
         g = -session_->gt4_record(i).speeds.g_follow.host() / 9.81f;
@@ -673,6 +672,7 @@ public:
         if (in.steer_kind != 0 && in.steer_kind != 3) return std::nullopt;
         return in.steer_view.host();
     }
+    // The car's gearbox is a stepless one (0x3F1F78).
     bool stepless(size_t i) const { return session_ && i < car_visuals_.size() && session_->gt4_record(i).drive.d.kind == 1; }
     // A car's fuel left as a share of its tank (1 without a tank).
     float fuel_share(size_t i) const;

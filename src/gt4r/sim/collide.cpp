@@ -515,8 +515,8 @@ void reset_hit(Body& b) {
     b.sensor = 0;
 }
 
-// 0x45D8E0: the walls of the box of the body's start and end points, then its earliest point or corner crossing (a
-// point first on a tie).
+// 0x45D8E0: the walls of the box of the body's start and end points, then its earliest point or corner crossing (on a
+// tie the first in the scan: point k, edge k, then point k + 1).
 bool wall_sweep(Body& b, const Walls& walls) {
     F xmin = b.p[0].sx, xmax = xmin, ymin = b.p[0].sy, ymax = ymin;
     for (size_t k = 0; k < 8; ++k) {

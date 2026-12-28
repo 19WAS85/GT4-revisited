@@ -60,7 +60,7 @@ struct ModEventSeries {
     std::map<std::string, std::string> titles, descriptions; // localized by uppercase lang code
     std::string level;               // optional difficulty level: "easy", "normal", "hard", or ""
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
-    std::string item;                // the code the league's list gets: the championship's, else the first race's
+    std::string item;                // the code the league's list gets: the championship's, a single race's, or <series>_0000
     std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
     std::string flyer_disc;          // stand-in disc flyer for size and fallback: the base race's ("piece/event_flyer/am_sunday.img")
     std::vector<std::string> races;  // the race codes, in order

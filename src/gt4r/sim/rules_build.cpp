@@ -147,7 +147,7 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
                 if (!(share == F())) d.awd_k = kOne / ((share * F::raw(0x42C80000)) * F::raw(0x3C8EFA34));
                 d.awd_capacity = capacity(15);
                 break;
-            case 5: d.layout = 7; break; // (0x355978: the motors' set-up, not ported)
+            case 5: d.layout = 7; break; // (0x355978: the motors' set-up, the motor tables: rules_motors.h)
             case 6: d.layout = 9, d.driven_axle = 0; break;
             case 7: d.layout = 8; break;
             default: d.layout = 10; break;
@@ -296,8 +296,9 @@ void gt4_extras(const Spec& s, const Program& program, Record& r) {
         t.tire_index[0][sf] = k, t.tire_index[1][sf] = u8(k + 3);
     }
     // The records (0x361570 / 0x3613D8): the block of the record's own index, or with spec +0x1E0 0 the
-    // front's for the rear too. The curves are the engine's converter's (the same rules); the grips,
-    // the wear's floor and the three kind bytes from the block.
+    // front's for the rear too. Curves C and D and the slips are the engine's converter's (the same rules); curves A
+    // and B, the load curve (B and the load curve the converter's where the block has none), the grips, the wear's floor
+    // and the three kind bytes from the block.
     for (int k = 0; k < 6; ++k) {
         rules::Tire& o = t.tire[size_t(k)];
         const gt3r::sim::exact::TireRecord& e = p.tire[size_t(k)];

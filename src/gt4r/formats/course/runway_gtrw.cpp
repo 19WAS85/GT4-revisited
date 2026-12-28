@@ -15,8 +15,9 @@ struct Box {
     float lo[3], hi[3];
 };
 
-// The tree over the triangles: x and z split by turns at the place nearest the middle of the
-// triangles' centres, a leaf listing every triangle whose box meets its cell (in x and z).
+// The tree over the triangles: each node splits its cell's longer side, x or z (x on a tie), at the
+// place nearest the upper median of its triangles' box midpoints (the cell's middle when it has
+// none), a leaf listing every triangle whose box meets its cell (in x and z).
 struct TreeBuilder {
     const Runway& r;
     std::vector<Box> boxes; // per triangle
