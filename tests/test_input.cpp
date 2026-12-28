@@ -356,11 +356,11 @@ TEST(input_feedback_models) {
     const gt3r::PadRumble pad = f.rumble(false, false), sense = f.rumble(false, true);
     CHECK(pad.large > 150 && pad.small > 0 && pad.small < pad.large && sense.small > pad.small);
     CHECK(f.force(on).jolt == 1);
-    // A quarter of a second later it is over.
+    // A third of a second later it is over.
     c.impact = c.impulse = 0;
     for (int i = 0; i < 20; ++i) f.step(c, 1 / 60.0f);
     CHECK(f.rumble(false, false).large == 0);
-    // Off the road; a slide; locked wheels: the tires lean on the small motor.
+    // Off the road; a slide: the tires lean on the small motor.
     c.offroad = true;
     f.step(c, 1 / 60.0f);
     CHECK(f.rumble(false, false).large > f.rumble(false, false).small && f.rumble(false, false).small > 0);
@@ -404,7 +404,7 @@ TEST(input_feel_from_a_drive) {
         if (brake > 0) p.buttons |= gt3r::u16(1u << unsigned(PadButton::Square)), p.pressure[size_t(PadButton::Square)] = u8(brake * 255);
         return p;
     };
-    // Half and full throttle: proportional. A standing start at full throttle takes the driven tires a little past their best:
+    // 40 % and full throttle: proportional. A standing start at full throttle takes the driven tires a little past their best:
     // the throttle's buzz faint; at 40 % nothing.
     float half_traction = 0, full_traction = 0;
     const float half = drive(300, [&](int) { return pedals(0.4f, 0, 0); }, [&](int, const CarFeel& f) { half_traction = std::max(half_traction, f.traction); });

@@ -1064,7 +1064,7 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
                     std::printf("delay t %.2f car %d counter %u hold %u speed %.2f km/h\n", step / 60.0, dc, ee.r32(o.cond + cond_off(0xCBFC) + 4 * u32(dc)),
                                 ee.r8(o.car(dc) + car_off(kF + 0x4BC)), double(ee.rf(o.car(dc) + car_off(kF + kSpeed))) * 3.6);
             }
-            // GT4R_AI_PAD=<car>: that car the pad's (control source 0, a steady part throttle, no steering): its own driver plans
+            // GT4R_AI_PAD=<car>: that car the pad's (control source 0, the pad's inputs as below): its own driver plans
             // and the input phase gives it the suggested gear (0x469E58, checked with GT4R_AI_CHECK).
             if (const char* pe = std::getenv("GT4R_AI_PAD")) {
                 const int pc = std::atoi(pe);

@@ -69,7 +69,7 @@ TEST(disc_menu_replay_theater) {
     for (const auto& line : f.rt->log())
         if (line.find("script error") != std::string::npos) std::printf("  %s\n", line.c_str());
     CHECK(f.rt->project() && f.rt->project()->name() == "labomode" && f.page() == "ReplayTheaterRoot");
-    // The list shows the replay: its course and car as the database names them.
+    // The list shows the replay: with no title, by its file's name.
     CHECK(f.text_of("title") == "tsukuba-20261124-101500");
     // Right to the list, Accept chooses the replay, right to Play, Accept: the replay is loaded
     // and the theater's project ends asking for it to be shown.
@@ -216,7 +216,7 @@ TEST(disc_prologue_replay_theater) {
     std::filesystem::remove_all(dir);
 }
 
-// The Demo tab: its list, a demo chosen and played: the race side shows the disc's recorded race, then the theater comes back.
+// The Demo tab: its list, a demo chosen and played: the theater's project ends asking for the disc's recorded race.
 TEST(disc_menu_replay_theater_demo) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");

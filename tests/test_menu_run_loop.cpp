@@ -553,7 +553,7 @@ Sequence start_cup(Flow& f, const std::string& label) {
 }
 Sequence start_roadster_cup(Flow& f) { return start_cup(f, "jp_mazda_roadster_0500"); }
 
-// The game saved and loaded again (leaving for GT4R's own menu and coming back: menu::autosave, then the save read anew).
+// The game's bytes written and read back in memory (save::write_game, save::read_game): the kept championship and series.
 void save_and_load(Flow& f) {
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
     if (!n) return;
@@ -991,9 +991,9 @@ TEST(disc_gt_mode_license_after_next_test_own_car) {
     CHECK(!race->car.empty() && race->car != before.car && g.race.car == race->car);
 }
 
-// A license test's page visited and left without a run is a day gone by, with nothing in the
-// diary (the sequence's end, 0x110800; the original's calendar moves a day for each visit); a run
-// passed is that day's license run.
+// A license test's page visited and left is a day gone by (the sequence's end, 0x110800; the
+// original's calendar moves a day for each visit): after a failed run only, nothing in the diary;
+// after graded runs, that day's license run.
 TEST(disc_gt_mode_license_visit_is_a_day) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
