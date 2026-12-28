@@ -1,6 +1,9 @@
 #include "gt4r/campaign/resolve_internal.h"
 #include "gt4r/campaign/authoring.h"
 
+#include "gt4r/formats/db/mod_events.h"
+#include "game/data/mod_events.h"
+
 #include <algorithm>
 
 namespace gt4r::campaign::detail {
@@ -34,6 +37,33 @@ Gate Resolver::gate(const Ini& ini, const std::string& section, const Gate& inhe
         }
     }
     return g;
+}
+
+void Resolver::race_defaults(const Ini& ini) {
+    auto& d = out.rules.races;
+    if (const auto source = ini.get("progression", "source")) {
+        const auto [type, id] = parts(*source);
+        const auto it = parents.find(id); // (rules() reports a missing parent)
+        if (type == "campaign" && it != parents.end() && it->second->playable()) d = it->second->rules.races;
+    }
+    const auto value = [&](const char* key) -> std::optional<std::string> {
+        auto v = ini.get("races", key);
+        if (v && gt3r::to_lower(std::string(gt3r::trim(*v))) == "default") v = std::string();
+        return v;
+    };
+    if (const auto v = value("cars")) d.cars = v->empty() ? -1 : number(*v, "races cars", 1, db::mod_race_opponent_room(false));
+    if (const auto v = value("place")) d.place = v->empty() ? 0 : number(*v, "races place", 1, db::mod_race_opponent_room(false) + 1);
+    if (const auto v = value("laps_scale")) {
+        std::string n = gt3r::to_lower(*v);
+        if (n.ends_with('x')) n.pop_back();
+        d.laps = v->empty() ? 1 : number(n, "races laps_scale", 1, 8);
+    }
+    for (auto [key, scale] : {std::pair{"tire_wear_scale", &d.tire_wear}, {"fuel_usage_scale", &d.fuel_usage}})
+        if (const auto v = value(key)) {
+            if (v->empty()) *scale = 0;
+            else if (const auto n = gt3r::data::mod_event_scale(*v)) *scale = *n;
+            else issue(std::string("races ") + key, "Expected default, 1x, 2x or 4x, got '" + *v + "'");
+        }
 }
 
 void Resolver::rules(const Ini& input) {
@@ -166,7 +196,7 @@ void Resolver::rules(const Ini& input) {
                 if (!value.empty() && value != "none") car(value, key);
                 r.award_changes[key] = value;
             }
-        } else if (!name.empty() && name != "progression" && name != "world" && name != "ending" && type != "license" && type != "mission")
+        } else if (!name.empty() && name != "progression" && name != "races" && name != "world" && name != "ending" && type != "license" && type != "mission")
             issue(name, "Unknown progression section");
     }
 }

@@ -1,6 +1,7 @@
 #include "gt4r/app/campaign_creator.h"
 #include "gt4r/app/screen_campaign_creator.h"
 
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/formats/db/specdb.h"
@@ -218,7 +219,7 @@ void Creator::event_changes(PageRows& r, const Event& event) {
 Creator::RaceLength Creator::race_length(const Event& event, const DiscEvent* base, size_t index) {
     // A disc reference only stores the race length when the author changes it.
     const auto section = "race" + std::to_string(index + 1);
-    if (base && index < base->rounds.size() && !event.overrides(section, "laps") && !event.overrides(section, "time_limit"))
+    if (base && index < base->rounds.size() && !event.sets(section, "laps") && !event.sets(section, "time_limit"))
         return {base->rounds[index].laps, base->rounds[index].minutes};
     return {event.def.races[index].laps, event.def.limits.time_limit(index)};
 }
@@ -227,6 +228,32 @@ void Creator::event_pages(Panel& p) {
     auto& r = p.rows;
     const auto& c = *career_;
     if (p.page == Page::Halls) {
+        // The race settings for every event ([races] in progression.ini); a placement's own value comes first.
+        const RaceDefaults& d = c.rules.races;
+        const auto races = [this](const char* key) {
+            return [this, key](const std::string& value) {
+                // (a campaign built on another writes "default" to drop the parent's setting)
+                const bool child = document(kProgress).get("progression", "source").has_value();
+                set(kProgress, "races", key, !value.empty() ? std::optional(value) : child ? std::optional<std::string>("default") : std::nullopt);
+            };
+        };
+        const Options own{{"", "Event's own"}};
+        r.heading("All races");
+        Options cars = own, places = own, laps = own, scales = own;
+        for (int n = 1; n <= db::mod_race_opponent_room(false); ++n) cars.emplace_back(std::to_string(n), std::to_string(n));
+        for (int n = 1; n <= db::mod_race_opponent_room(false) + 1; ++n) {
+            const int tens = n % 100 / 10, ones = n % 10;
+            const char* th = tens == 1 || ones > 3 || ones == 0 ? "th" : ones == 1 ? "st" : ones == 2 ? "nd" : "rd";
+            places.emplace_back(std::to_string(n), n == 1 ? "Pole" : std::to_string(n) + th);
+        }
+        for (int n = 2; n <= 8; ++n) laps.emplace_back(std::to_string(n) + "x", std::to_string(n) + "x");
+        for (int n : {1, 2, 4}) scales.emplace_back(gt3r::data::mod_event_scale_key(n), gt3r::data::mod_event_scale_key(n));
+        r.pick("Opponents", cars, d.cars >= 0 ? std::to_string(d.cars) : "", races("cars"));
+        r.pick("Starting place", places, d.place > 0 ? std::to_string(d.place) : "", races("place"));
+        r.pick("Laps", laps, d.laps > 1 ? std::to_string(d.laps) + "x" : "", races("laps_scale"));
+        r.pick("Tire wear", scales, d.tire_wear ? gt3r::data::mod_event_scale_key(d.tire_wear) : "", races("tire_wear_scale"));
+        r.pick("Fuel usage", scales, d.fuel_usage ? gt3r::data::mod_event_scale_key(d.fuel_usage) : "", races("fuel_usage_scale"));
+        r.heading("Halls");
         bool dealers = false;
         std::map<std::string, int> count;
         for (const auto& e : c.events) ++count[e.hall];
@@ -305,6 +332,17 @@ void Creator::event_pages(Panel& p) {
                 write(file, doc);
             });
         });
+        if (const auto* applied = e->defaults.find(sec); applied && !applied->entries.empty()) {
+            std::vector<std::string> parts;
+            for (const auto& [key, value] : applied->entries) {
+                if (key == "cars") parts.push_back(value + (value == "1" ? " opponent" : " opponents"));
+                else if (key == "place") parts.push_back(value == "1" ? "pole" : "start " + value);
+                else if (key == "laps") parts.push_back(value + " laps");
+                else if (key == "tire_wear_scale") parts.push_back("tire wear " + value);
+                else if (key == "fuel_usage_scale") parts.push_back("fuel usage " + value);
+            }
+            r.info("All races", join(parts));
+        }
         auto payouts = e->def.prizes;
         if (base && index < base->rounds.size() && !e->overrides("event", "prizes")) {
             const auto& prizes = base->rounds[index].prizes;

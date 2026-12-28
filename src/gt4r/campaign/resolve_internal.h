@@ -34,6 +34,8 @@ struct Resolver {
     void dealer(const Ini& ini);
     void used(const Ini& ini, int week);
     void rules(const Ini& ini);
+    void race_defaults(const Ini& ini);
+    void apply_race_defaults(Event& e, const DiscEvent* original, Ini& definition);
     void build();
 };
 

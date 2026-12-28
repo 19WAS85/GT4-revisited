@@ -43,6 +43,7 @@ void Resolver::schema(const Ini& ini, const std::string& file, bool definition) 
                 check({"source", "preset", "used", "garage", "transfer", "starting_credits", "missions", "licenses", "required_missions",
                        "required_licenses", "world", "ending"});
             else if (kind == "reward") check({"car", "paint", "repeat", "remove"}, true);
+            else if (section == "races") check({"cars", "place", "laps_scale", "tire_wear_scale", "fuel_usage_scale"});
             else if (section != "awards") {
                 check({}, true);
                 if (kind == "license" && !out.catalog->licenses.count(id)) issue(section, "Unknown license category");
@@ -92,7 +93,8 @@ void Resolver::schema(const Ini& ini, const std::string& file, bool definition) 
                     issue(section, "Number rounds consecutively from race1");
             }
             check({"id", "course", "laps", "time_limit", "opponents", "cars", "skill", "start", "grid", "place",
-                   "tire_wear", "catch_up", "section", "section_start", "section_finish", "prizes"});
+                   "tire_wear", "tire_wear_scale", "fuel_usage_scale", "catch_up", "section", "section_start", "section_finish",
+                   "prizes"});
             if (!definition && ini.get(section, "id")) issue(section, "A placement keeps the source's round IDs");
             if (const auto value = ini.get(section, "section")) flag(*value, section + " section");
             if (const auto value = ini.get(section, "time_limit"); value && *value == "0")
