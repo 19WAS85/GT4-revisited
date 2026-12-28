@@ -423,6 +423,18 @@ void CourseScene::restart_animations() {
     animated_.pose_dirty = true, animated_.fast_cache.valid = false;
     animated_sky_.pose_dirty = true, animated_sky_.fast_cache.valid = false;
 }
+void CourseScene::begin_again() {
+    restart_animations();
+    std::vector<gt3r::ClutPlayer> colors = clut_animations_.state();
+    for (gt3r::ClutPlayer& c : colors) c.reset();
+    clut_animations_.set_state(colors);
+    for (AnimatedSet* a : {&animated_, &animated_sky_}) {
+        a->made.assign(a->made.size(), 0), a->frame_used.assign(a->frame_used.size(), 0);
+        a->all = false, a->prune_counter = 0;
+    }
+    gadget_bodies_ = nullptr, line_shown_ = false;
+    if (!line_in_mirror_) line_.reset(); // (Prologue's is the course's own)
+}
 void CourseScene::animate(float seconds, std::span<const CarState> cars) { animated_.models.tick(seconds, cars), animated_sky_.models.tick(seconds, cars); }
 void CourseScene::restart_colors(float countdown) { clut_animations_.restart(countdown); }
 void CourseScene::animate_colors(float seconds) { clut_animations_.animate(seconds); }

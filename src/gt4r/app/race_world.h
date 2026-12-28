@@ -8,6 +8,7 @@
 
 #include "gt4r/formats/replay/demonstration.h"
 #include "gt4r/app/app.h"
+#include "gt4r/app/race_parts.h"
 #include "base/ee_float.h"
 #include "gt4r/race/glow_filter.h"
 #include "gt4r/race/car_visual.h"
@@ -130,9 +131,12 @@ class RaceWorld {
 public:
     // The B-spec driver's book and the course's marks the next run's driver starts from (a run again in the same sequence).
     void set_bspec_book(const std::array<u16, 3 * 64>& book, const std::array<u8, 8>& marks);
-    // Throws FormatError (no such course, a car without a race model).
-    RaceWorld(App& app, const WorldSetup& setup);
+    // Throws FormatError (no such course, a car without a race model). `kept`: another world's (take_parts), used where this one
+    // would load the same, else let go before it loads its own.
+    RaceWorld(App& app, const WorldSetup& setup, RaceParts kept = {});
     ~RaceWorld();
+    // The course and the cars, for the next world. This one is only to be destroyed after, and before they are used.
+    RaceParts take_parts();
 
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
@@ -770,6 +774,7 @@ private:
 
     App& app_;
     WorldSetup setup_;
+    RaceParts::Source source_; // what the course and the cars were made from
     std::unique_ptr<race::CourseScene> course_;
     std::vector<race::CarVisual*> car_visuals_;
     std::vector<std::string> names_, short_names_;

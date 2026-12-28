@@ -145,6 +145,11 @@ public:
     AnimationState animation_state() const;
     void set_animation_state(const AnimationState& s);
 
+    // The course as it was built, for another race on it: undoes what a race changes. The animations and colors go back to
+    // their start (their pictures with the next upload_animations), no model is shaped, no cones are moved, no license
+    // test's line is loaded.
+    void begin_again();
+
     // The road reflection's sets (slots 9 and 13 with their lists 10 and 14) as a course file in
     // the shared engine's layout, for its own reflection pass; empty when the course has neither slot 9 nor slot 50
     // (race::road_reflection_course).
