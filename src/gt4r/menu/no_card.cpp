@@ -1,4 +1,5 @@
 #include "gt4r/menu/no_card.h"
+#include "gt4r/campaign/library.h"
 
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/save/codec.h"
@@ -116,6 +117,18 @@ u32 print_of(GameNatives& n) {
     const s64 money = s.money;
     const u8* m = reinterpret_cast<const u8*>(&money);
     all.insert(all.end(), m, m + sizeof money);
+    // Campaign progress, prize claims and add-on event results live beside the card.
+    for (const auto& [key, value] : s.mod_race_units) {
+        if (value == 0x0000FFF0u) continue;
+        all.insert(all.end(), key.begin(), key.end());
+        all.push_back(0);
+        for (int i = 0; i < 4; ++i) all.push_back(u8(value >> (8 * i)));
+    }
+    if (s.suspended)
+        for (const auto& e : s.series.entrants) {
+            all.insert(all.end(), e.livery.begin(), e.livery.end());
+            all.push_back(0);
+        }
     return save::crc32(all) | 1u;
 }
 
@@ -288,10 +301,11 @@ void autosave(Runtime& rt) {
 
 std::optional<ActiveSaveHandle> active_save_handle(Runtime& rt, const std::string& card_id) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
-    if (!n || rt.config().console_card || rt.data_dir().empty()) return std::nullopt;
+    if (!n || rt.config().console_card || rt.config().campaign_test || rt.data_dir().empty()) return std::nullopt;
     save::GameSave& card = n->card();
     const auto name = [&](const std::string& path) {
-        return std::filesystem::path(path).lexically_relative(rt.data_dir()).generic_string();
+        const auto prefix = rt.config().campaign ? campaign::card_prefix(*rt.config().campaign) : std::string();
+        return prefix + std::filesystem::path(path).lexically_relative(rt.data_dir()).generic_string();
     };
     const std::string current = name(card.card());
     if (card_id.empty() || card_id == current) return ActiveSaveHandle{n->card_save, n->codes(), current};

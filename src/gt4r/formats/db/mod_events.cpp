@@ -1,6 +1,7 @@
 #include "gt4r/formats/db/mod_events.h"
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_makers.h"
 
 #include "base/config.h"
@@ -140,6 +141,37 @@ std::string resolve_mod_asset(const std::string& ini_file, const std::string& re
     return mod_folder_of(ini_file, "events") + rel;
 }
 
+// Preserve every byte of the referenced row except fields actually named in
+// the placement. The ordinary builder supplies conversions and bounds.
+void overlay_prizes(Bytes& row, const campaign::Event& entry, size_t round) {
+    if (const auto prizes = entry.changes.get("race" + std::to_string(round + 1), "prizes")) {
+        const auto by_place = campaign::values(*prizes);
+        for (size_t k = 0; k < 6; ++k) put16(row, 0x20 + 2 * k, k < by_place.size() ? u32(std::atoi(by_place[k].c_str()) / 100) : 0);
+    }
+}
+
+void overlay_race(Bytes& row, const Bytes& changed, const campaign::Event& entry, std::optional<size_t> round) {
+    auto copy = [&](size_t at, size_t n = 1) {
+        if (at + n <= row.size() && at + n <= changed.size()) std::copy_n(changed.begin() + at, n, row.begin() + at);
+    };
+    if (entry.overrides("event", "prizes")) copy(0x20, 12);
+    if (entry.overrides("event", "bonus")) copy(0x2C, 2);
+    if (entry.overrides("entry", "allowed")) copy(0x08, 8);
+    if (entry.overrides("entry", "years")) copy(0x38, 4);
+    for (const auto& [key, at] : {std::pair{"license", 0x45}, {"drivetrain", 0x46}, {"aspiration", 0x48}, {"cars", 0x49},
+                                  {"tires", 0x4A}, {"min_power", 0x92}, {"max_weight", 0x94}, {"max_length", 0x95}, {"country", 0x96}})
+        if (entry.overrides("entry", key)) copy(size_t(at));
+    if (!round) return;
+    const auto section = "race" + std::to_string(*round + 1);
+    if (entry.overrides(section, "course")) copy(0x00, 8);
+    if (entry.overrides(section, "laps") || entry.overrides(section, "time_limit")) copy(0x18, 2), copy(0x43);
+    if (entry.overrides(section, "cars")) copy(0x3E);
+    if (entry.overrides(section, "tire_wear")) copy(0x4F);
+    if (entry.overrides(section, "skill")) copy(0x57, 12);
+    if (entry.overrides(section, "catch_up")) copy(0x65, 6);
+    overlay_prizes(row, entry, *round);
+}
+
 const char* level_suffix(const std::string& level) {
     if (level == "easy") return "_e";
     if (level == "normal") return "_n";
@@ -268,15 +300,24 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         return flyer;
     };
 
-    for (size_t at = 0; at < list.size();) {
-        size_t end = list.find('\n', at);
-        if (end == std::string_view::npos) end = list.size();
-        const std::string_view line = list.substr(at, end - at);
-        at = end + 1;
-        const size_t tab = line.find('\t');
-        if (tab == std::string_view::npos) continue;
-        const std::string mod(line.substr(0, tab)), file(line.substr(tab + 1));
-        if (!mod_file_in(file, "events")) continue;
+    struct Source {
+        std::string mod, file;
+        const campaign::Event* entry = nullptr;
+    };
+    std::vector<Source> sources;
+    if (const auto& c = db.campaign()) {
+        // The unchanged disc entries keep their existing rows and artwork.
+        for (const auto& e : c->events)
+            if (!e.uses_original_codes()) sources.push_back({c->manifest.mod, e.file, &e});
+    } else {
+        for (const auto line : gt3r::split(list, '\n')) {
+            const auto tab = line.find('\t');
+            if (tab == line.npos) continue;
+            std::string file(line.substr(tab + 1));
+            if (mod_file_in(file, "events")) sources.push_back({std::string(line.substr(0, tab)), std::move(file)});
+        }
+    }
+    for (const auto& [mod, file, entry] : sources) {
         ModEventStatus st;
         st.mod = mod, st.file = file;
         const size_t slash = mod_file_name_at(file), dot = file.rfind(".ini");
@@ -285,18 +326,22 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             st.error = why;
             out.statuses_.push_back(st);
         };
-        const std::optional<Bytes> text = gt3r::read_host_file(file);
-        if (!text) {
-            fail("the file is not read");
-            continue;
+        std::optional<EventDefinition> parsed;
+        if (!entry) {
+            const auto text = gt3r::read_host_file(file);
+            if (!text) {
+                fail("the file is not read");
+                continue;
+            }
+            std::string error;
+            parsed = parse_event(std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
+            if (!parsed) {
+                fail(error);
+                continue;
+            }
         }
-        std::string error;
-        const std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(
-            std::string_view(reinterpret_cast<const char*>(text->data()), text->size()), id, &error, &st.warnings);
-        if (!def) {
-            fail(error);
-            continue;
-        }
+        const auto* def = entry ? &entry->def : &*parsed;
+        const bool reference = entry && entry->from_disc();
         // The difficulty label is a rally ticket's: another hall's page has none to show.
         std::string event_level = def->level;
         if (!event_level.empty() && mod_event_hall(def->league) != ModEventHall::Rally) {
@@ -320,7 +365,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                     st.warnings.push_back("league = dealer:" + key + ": no car of this game is of that maker; no dealer lists the event");
             }
         }
-        st.series = series_stem(def->league, mod, id, event_level);
+        st.series = entry ? entry->series : series_stem(def->league, mod, id, event_level);
         // The codes (and a levelled event's title name, its series less the level) are the event's in the save and the
         // menus' texts: a later file that comes out the same is refused, the first keeping them. Levelled events of one
         // base (`edge_e`, `edge_h`) share its title name.
@@ -340,6 +385,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         if (def->license > 5) st.warnings.push_back("this game has no R license: the event asks for the S license");
         // The base race: the file's, else the default template.
         std::optional<u32> base = races->id(def->base);
+        if (!base && entry && !def->base.empty()) throw FormatError(file + " missing base race " + def->base);
         if (!base) {
             if (!def->base.empty()) st.warnings.push_back("this disc has no race " + def->base + ": using the default base race");
             if (const ModEventHall h = mod_event_hall(def->league); h == ModEventHall::Endurance || h == ModEventHall::Rally)
@@ -395,7 +441,12 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         }
 
         // A lineup's pool: u32 count, u32 0, then {ENEMY_CARS row, table 38, paint + 1, -1} each; none of its cars: empty.
+        struct Pool {
+            Bytes bytes;
+            std::map<u32, EventPaint> paints;
+        };
         auto pool_of = [&](const std::vector<gt3r::data::ModEventCar>& lineup) {
+            Pool result;
             std::vector<std::pair<u32, u32>> entries; // ENEMY_CARS row, paint + 1
             for (const gt3r::data::ModEventCar& c : lineup) {
                 if (entries.size() >= kMaxPool) break;
@@ -411,29 +462,36 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                     st.warnings.push_back("opponent not found: " + c.label);
                     continue;
                 }
-                entries.emplace_back(*enemy, c.color == 0xFFFFFFFFu ? 0xFFFFFFFFu : c.color + 1);
+                const EventPaint* ref = def->paint(c.color);
+                if (ref) result.paints.emplace(u32(entries.size()), *ref);
+                const u32 color = ref ? u32(ref->finish) : c.color;
+                entries.emplace_back(*enemy, color == 0xFFFFFFFFu ? 0xFFFFFFFFu : color + 1);
             }
-            Bytes pool;
-            if (entries.empty()) return pool;
+            Bytes& pool = result.bytes;
+            if (entries.empty()) return result;
             pool.assign(8 + 16 * entries.size(), 0);
             put32(pool, 0, u32(entries.size()));
             for (size_t i = 0; i < entries.size(); ++i) {
                 put32(pool, 8 + 16 * i, entries[i].first), put32(pool, 12 + 16 * i, kEnemyTable);
                 put32(pool, 16 + 16 * i, entries[i].second), put32(pool, 20 + 16 * i, 0xFFFFFFFFu);
             }
-            return pool;
+            return result;
         };
-        Bytes base_pool;
-        if (const std::optional<Bytes> f = db.race_file(*base)) base_pool = *f;
-        const Bytes field_pool = pool_of(def->field);
-        if (field_pool.empty() && !def->field.empty()) st.warnings.push_back("none of its [field] cars is found: the base race's opponents race");
+        Pool base_pool;
+        if (const std::optional<Bytes> f = db.race_file(*base)) base_pool.bytes = *f;
+        const Pool field_pool = pool_of(def->field);
+        if (field_pool.bytes.empty() && !def->field.empty()) st.warnings.push_back("none of its [field] cars is found: the base race's opponents race");
 
         ModEventSeries s;
         s.series = st.series, s.mod = mod, s.title = def->title.empty() ? id : def->title, s.description = def->description;
         s.titles = def->titles, s.descriptions = def->descriptions, s.level = event_level;
         s.league = def->league, s.championship = def->championship;
-        s.picture = resolve_mod_asset(file, def->picture);
-        s.icon = resolve_mod_asset(file, def->icon);
+        s.picture = entry ? def->picture : resolve_mod_asset(file, def->picture);
+        s.icon = entry ? def->icon : resolve_mod_asset(file, def->icon);
+        if (reference) {
+            s.original = entry->original.substr(0, entry->original.size() - 5);
+            s.title = def->title;
+        }
         s.flyer_disc = base_flyer(races->label(*base));
         if (s.flyer_disc.empty()) s.flyer_disc = league_standin_flyer(def->league);
         if (s.championship) s.points = def->points;
@@ -527,16 +585,36 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         const size_t rows_before = out.rows_.size(), labels_before = out.labels_.size();
         bool ok = true;
         std::vector<Bytes> built;
-        std::vector<Bytes> pools;
-        for (const gt3r::data::ModEventRace& r : def->races) {
+        std::vector<Pool> pools;
+        auto original_row = [&](const std::string& label) {
+            const auto id = races->id(label);
+            const auto raw = id ? race_table->row(*id) : ByteSpan{};
+            if (raw.size() != base_row.size()) throw FormatError(file + " missing race " + label);
+            return Bytes(raw.begin(), raw.end());
+        };
+        for (size_t i = 0; i < def->races.size(); ++i) {
+            const auto& r = def->races[i];
             std::optional<Bytes> row = make_row(r, &why);
             if (!row) {
                 ok = false;
                 break;
             }
-            built.push_back(std::move(*row));
-            Bytes own = s.championship || r.opponents.empty() ? Bytes() : pool_of(r.opponents);
-            pools.push_back(!own.empty() ? std::move(own) : !field_pool.empty() ? field_pool : base_pool);
+            Pool own = s.championship || r.opponents.empty() ? Pool() : pool_of(r.opponents);
+            if (reference) {
+                const auto& source = entry->rounds.at(i).original;
+                Bytes inherited = original_row(source);
+                overlay_race(inherited, *row, *entry, i);
+                built.push_back(std::move(inherited));
+                if (own.bytes.empty() && field_pool.bytes.empty()) {
+                    if (const auto f = db.race_file(*races->id(source))) own.bytes = *f;
+                    pools.push_back(std::move(own));
+                    continue;
+                }
+            } else {
+                if (entry) overlay_prizes(*row, *entry, i);
+                built.push_back(std::move(*row));
+            }
+            pools.push_back(!own.bytes.empty() ? std::move(own) : !field_pool.bytes.empty() ? field_pool : base_pool);
         }
         if (!ok) {
             out.rows_.resize(rows_before), out.labels_.resize(labels_before);
@@ -546,11 +624,12 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail(why);
             continue;
         }
-        auto add = [&](const std::string& code, const Bytes& row, const Bytes& pool, const gt3r::data::ModEventRace& r) {
+        auto add = [&](const std::string& code, const Bytes& row, const Pool& pool, const gt3r::data::ModEventRace& r) {
             const u32 race_id = free_id(mod_row_id(code, "RACE", 0), taken, race_table);
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
-            if (!pool.empty()) out.pools_[race_id] = pool;
+            if (!pool.bytes.empty()) out.pools_[race_id] = pool.bytes;
+            for (const auto& [slot, paint] : pool.paints) out.liveries_[{race_id, slot}] = paint;
             out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0};
         };
         char code[96];
@@ -558,7 +637,15 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         const size_t prefix = s.championship ? count : 0;
         if (s.championship) {
             std::snprintf(code, sizeof code, "%s_%02zu00", s.series.c_str(), count);
-            add(code, built.front(), pools.front(), def->races.front());
+            if (reference) {
+                Bytes title = original_row(entry->original);
+                // A championship has a row of its own, distinct from round one.
+                overlay_race(title, built.front(), *entry, std::nullopt);
+                Pool title_pool = pools.front();
+                if (field_pool.bytes.empty())
+                    if (auto f = db.race_file(*races->id(entry->original))) title_pool.bytes = std::move(*f);
+                add(code, title, title_pool, def->races.front());
+            } else add(code, built.front(), pools.front(), def->races.front());
             s.item = code;
         }
         for (size_t k = 0; k < count; ++k) {
@@ -570,6 +657,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             std::snprintf(code, sizeof code, "%s_0000", s.series.c_str());
             s.item = count > 1 ? std::string(code) : s.races.front();
         }
+        if (entry) s.item = entry->item;
         codes.emplace(s.series, file);
         if (!title_name.empty()) title_names.emplace(title_name, file);
         out.series_.push_back(std::move(s));
@@ -600,6 +688,19 @@ void ModEvents::extend(const std::string& table, Labels& l) const {
         if (!l.id(label) && !l.label(id)) l.entries.emplace_back(label, id);
 }
 
+// Both the menu and the race can build their database before the app has loaded the
+// paint packs. Resolve a reference when the pool is drawn, with the actual model.
+bool ModEvents::adds_opponent(const std::string& label) const {
+    return std::any_of(enemy_labels_.begin(), enemy_labels_.end(), [&](const auto& entry) { return entry.first == label; });
+}
+
+int ModEvents::opponent_paint(u32 row, u32 place, const std::string& car, int fallback) const {
+    const auto it = liveries_.find({row, place});
+    if (it == liveries_.end() || car != it->second.car) return fallback;
+    const int pick = it->second.pick();
+    return pick < 0 ? fallback : pick;
+}
+
 std::optional<Bytes> ModEvents::race_file(u32 race_row) const {
     const auto it = pools_.find(race_row);
     if (it == pools_.end()) return std::nullopt;
@@ -624,8 +725,9 @@ std::optional<ModPicture> ModEvents::picture(std::string_view path) const {
     for (const ModEventSeries& s : series_) {
         if (path == "piece/event_flyer/" + s.series + ".img" || path == "piece/event_flyer/ts_" + s.series + ".img")
             return ModPicture{s.flyer_disc, s.picture};
-        if (!s.icon.empty() && (path == "image/gtmode/event/ticket/" + s.series + ".png" ||
-                                path == "image/gtmode/event/ticket/ts_" + s.series + ".png")) return ModPicture{"", s.icon};
+        if (!s.icon.empty() || !s.original.empty())
+            for (const std::string prefix : {"image/gtmode/event/ticket/", "image/gtmode/event/ticket/ts_"})
+                if (path == prefix + s.series + ".png") return ModPicture{s.original.empty() ? "" : prefix + s.original + ".png", s.icon};
     }
     return std::nullopt;
 }
@@ -754,7 +856,7 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
     return gt3r::encode_png(u32(w), u32(h), out);
 }
 
-Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optional<Bytes>& picture,
                     const std::optional<Bytes>& icon) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
@@ -766,12 +868,12 @@ Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const st
     std::string mod = "[mod]\nname = " + (def.title.empty() ? id : def.title) + "\n";
     if (!def.description.empty()) mod += "description = " + def.description + "\n";
     files.emplace_back(id + "/mod.ini", text(mod));
-    files.emplace_back(id + "/events/" + id + ".ini", text(gt3r::data::format_mod_event(def)));
+    files.emplace_back(id + "/events/" + id + ".ini", text(format_event(def)));
     return gt3r::write_zip(files);
 }
 
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
-    std::vector<gt3r::data::ModEventDef> out;
+std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed) {
+    std::vector<EventDefinition> out;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/events")) {
         const std::string& name = e.name;
         if (e.dir || name.size() < 5) continue;
@@ -781,7 +883,7 @@ std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& di
         const std::optional<Bytes> b = gt3r::read_host_file(dir + "/events/" + name);
         if (!b) continue;
         std::string error;
-        std::optional<gt3r::data::ModEventDef> def = gt3r::data::parse_mod_event(
+        std::optional<EventDefinition> def = parse_event(
             std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
         if (def) out.push_back(std::move(*def));
         else if (failed) failed->push_back(name + ": " + error);
