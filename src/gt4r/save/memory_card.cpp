@@ -170,7 +170,8 @@ void GameSave::write_mod_courses(const GameState& s) const {
     }
     if (out.empty()) return void(host::remove_all(path));
     std::snprintf(hex, sizeof hex, "key %08X\n", s.garage_key);
-    host::write_text(path, std::string("GT4R mod course records\n") + hex + out);
+    out = std::string("GT4R mod course records\n") + hex + out;
+    host::write_safely(path, ByteSpan(reinterpret_cast<const u8*>(out.data()), out.size()));
 }
 
 void GameSave::read_mod_courses(GameState& s) const {

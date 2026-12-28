@@ -57,12 +57,7 @@ const std::vector<Value>* entry_of(const std::vector<Value>* list, const std::st
 
 } // namespace
 
-const Course* mod_course(Database& d, const std::string& label) {
-    if (!d.db) return nullptr;
-    for (const Course& c : d.db->mod_courses())
-        if (c.id && c.label == label) return &c;
-    return nullptr;
-}
+const Course* mod_course(Database& d, const std::string& label) { return d.db ? d.db->mod_course(label) : nullptr; }
 
 std::string mod_course_mark(const std::string& label) { return "course:" + label; }
 
