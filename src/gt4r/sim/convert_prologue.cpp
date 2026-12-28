@@ -160,9 +160,8 @@ F boost(const Ctx& c, u32 E, s32 rpm0, s32 rpm1) {
     return sum + k1;
 }
 
-// 0x3B7DC8: the boost, capped at 1 + E +0xBC.
-F boost_capped(const Ctx& c, u32 E, s32 rpm0, s32 rpm1) {
-    F b = boost(c, E, s16(rpm0), s16(rpm1));
+// 0x3B7DC8: the boost (b), capped at 1 + E +0xBC.
+F boost_capped(const Ctx& c, u32 E, F b) {
     const F cap = c.p.f(E + 0xBC) + k1;
     if (cap < b) b = cap;
     return b;
@@ -244,8 +243,8 @@ void engine(Ctx& c, u32 E, s32 cap) {
     turbo(c, E);
     for (s32 i = 0; i < p.sh(E); ++i) {
         const s32 rpm = s16(s32(s.b(0x72 + u32(i))) * 100);
-        F f = boost_capped(c, E, rpm, rpm);
-        f = f / boost(c, E, rpm, rpm);
+        const F raw = boost(c, E, rpm, rpm);
+        const F f = boost_capped(c, E, raw) / raw;
         p.set(E + 0x4C + 4 * u32(i), p.f(E + 0x4C + 4 * u32(i)) * f);
     }
     p.set8(E + 0x9B, 0);
@@ -431,9 +430,9 @@ void driveline(Ctx& c, u32 Dv, u32 E) {
     else if (kind == 3) {
         if (gears != 1) p.set8(Dv + 2, 1);
     } else if (kind == 1 && p.b(Dv + 2) < 2) p.set8(Dv + 0x12, 0);
+    const F fd = cvt(s.sh(0xC6)) * kMilli;
     for (u32 g = 0; g <= p.b(Dv + 2); ++g) {
         const F r = cvt(s.sh(0xB6 + 2 * g)) * kMilli;
-        const F fd = cvt(s.sh(0xC6)) * kMilli;
         p.set(Dv + 0x3C + 4 * g, r * fd);
     }
     p.set(Dv + 0x3C, -p.f(Dv + 0x3C));
@@ -460,7 +459,6 @@ void driveline(Ctx& c, u32 Dv, u32 E) {
     for (u32 a = 0; a < 2; ++a) {
         F shaft = cvt(s.sh(0xCE + 2 * a)) * k001;
         if (p.b(Dv + 1) != 0 && a != p.b(Dv + 3)) shaft = shaft * (p.f(Dv + 0x7C + 4 * u32(p.b(Dv + 3))) / p.f(Dv + 0x7C + 4 * a));
-        const F fd = cvt(s.sh(0xC6)) * kMilli;
         p.set(Dv + 0xA8 + 4 * a, (shaft * fd) + (spin[a] + spin[a]));
     }
     p.set(Dv + 0xB0, k1 / (p.f(Dv + 0xA8) + p.f(Dv + 0xAC)));

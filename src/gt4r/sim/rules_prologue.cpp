@@ -26,6 +26,13 @@ const F kHalfPi = F::raw(0x3FC90FD9);
 
 F speed_of(u8 kmh) { return gt3r::ee::int_to_f(kmh ? kmh : 50) * kKmh; }
 F f_of(u32 v) { return gt3r::ee::int_to_f(s32(v)); }
+// 0x3DDC40: the steering command's percentage of 15 degrees, within +-100 (truncated).
+s32 steer_pct_of(F cmd) {
+    F x = cmd * F::raw(0x43BEFC68);
+    if (F::raw(0x42C80000) < x) x = F::raw(0x42C80000);
+    else if (x < F::raw(0xC2C80000)) x = F::raw(0xC2C80000);
+    return gt3r::ee::to_int(x);
+}
 } // namespace
 
 void pad_hud(ex::Car& c, const ex::PadFrame& f) {
@@ -40,12 +47,7 @@ void pad_hud(ex::Car& c, const ex::PadFrame& f) {
         c.full_throttle = 0;
 }
 
-void ai_steer_pct(ex::Car& c) {
-    F x = c.steer_cmd * F::raw(0x43BEFC68); // (100 % at 15 degrees, 0x3DDC40)
-    if (F::raw(0x42C80000) < x) x = F::raw(0x42C80000);
-    else if (x < F::raw(0xC2C80000)) x = F::raw(0xC2C80000);
-    c.steer_pct = gt3r::s8((s32(c.steer_pct) + 2 * gt3r::ee::to_int(x)) / 3);
-}
+void ai_steer_pct(ex::Car& c) { c.steer_pct = gt3r::s8((s32(c.steer_pct) + 2 * steer_pct_of(c.steer_cmd)) / 3); }
 
 void clear_hit(ex::Car& c) {
     if (gt3r::s8(c.hit_kind) != 2) c.feedback = 0;
@@ -120,6 +122,8 @@ Tables tables(const Program& program) {
         std::array<u8, kControlBytes> c{};
         for (u32 k = 0; k < kControlBytes; ++k) c[k] = program.b(PrologueProgram::kController + k);
         t.controls = controls(c.data());
+        t.pedal_ramps = c[0x11] != 0;
+        t.gears = {c[8], c[9], c[0xA], c[0xB]};
     }
     { // 0x3B14A8
         const auto b = [&](u32 k) { return gt3r::ee::int_to_f(s32(program.b(PrologueProgram::kKind7Tire + k))); };
@@ -131,7 +135,6 @@ Tables tables(const Program& program) {
     }
     for (u32 r = 0; r < 3; ++r) t.lean_gain[r] = F::raw(program.w(PrologueProgram::kSpecialBodies + 0x78 * r + 0x30));
     t.hybrid = rules::hybrid_tables(program, 0x504560, 0x5045B0, 0x504638, 0x504648);
-    t.pedal_ramps = program.b(PrologueProgram::kController + 0x11) != 0;
     t.throttle_up = t.controls.throttle_up, t.throttle_down = t.controls.throttle_down;
     t.brake_up = t.controls.brake_up, t.brake_down = t.controls.brake_down;
     t.pitch_radius = program.b(s + 0xD9), t.normal_mode = program.b(s + 0xE0);
@@ -148,11 +151,6 @@ Tables tables(const Program& program) {
         const auto rate = [&](u32 o) { return f_of(program.b(PrologueProgram::kStepless + o)) * F::raw(0x3C23D70A); };
         t.stepless.full = rate(0), t.stepless.none = rate(1), t.stepless.down = rate(0xC), t.stepless.up = rate(0xD);
     }
-    t.rolling_n = program.b(s + 0x0B);
-    for (u32 k = 0; k < 8 && k < t.rolling_n; ++k) {
-        t.rolling_x[k] = f_of(u32(program.b(s + 0x0C + k)) << 1) * F::raw(0x3E8E38E3);
-        t.rolling_y[k] = f_of(program.b(s + 0x14 + k)) * F::raw(0x3A83126E);
-    }
     for (u32 k = 0; k < 16; ++k) {
         t.bumps.amp[k] = f_of(program.b(s + 0x1C + k)) * F::raw(0x3A83126E);
         t.bumps.freq[k] = F::raw(0x40C90FDA) / (f_of(program.b(s + 0x4C + k)) * F::raw(0x3DCCCCCC));
@@ -164,8 +162,6 @@ Tables tables(const Program& program) {
         for (u32 k = 0; k < rules::kWheelLayoutSize; ++k) t.wheel_layouts[r][k] = program.b(PrologueProgram::kWheelLayouts + rules::kWheelLayoutSize * r + k);
     t.convert = convert_data(program);
     t.asm_keep = program.b(PrologueProgram::kAsmKeep);
-    t.gears = {program.b(PrologueProgram::kController + 8), program.b(PrologueProgram::kController + 9),
-               program.b(PrologueProgram::kController + 0xA), program.b(PrologueProgram::kController + 0xB)};
     { // 0x3B8720
         const u32 e = PrologueProgram::kEffects + 0x1E0;
         const F hundred = F::raw(0x42C80000), ten = F::raw(0x41200000);
@@ -174,9 +170,13 @@ Tables tables(const Program& program) {
     }
     t.wear_slip_cap = program.b(s + 0x8E);
     t.drive.awd = t.awd3, t.drive.stepless = t.stepless, t.drive.gears = t.gears, t.drive.hybrid = t.hybrid;
-    { // 0x3C5BC0
-        t.road.rolling_curve.n = gt3r::s16(t.rolling_n);
-        for (u32 k = 0; k < 8 && k < t.rolling_n; ++k) t.road.rolling_curve.x[k] = t.rolling_x[k], t.road.rolling_curve.y[k] = t.rolling_y[k];
+    { // 0x504428 with 0x5043E8 / 0x504408, then 0x3C5BC0
+        ex::Table<8>& r = t.road.rolling_curve;
+        r.n = gt3r::s16(program.b(s + 0x0B));
+        for (u32 k = 0; k < 8 && k < u32(r.n); ++k) {
+            r.x[k] = f_of(u32(program.b(s + 0x0C + k)) << 1) * F::raw(0x3E8E38E3);
+            r.y[k] = f_of(program.b(s + 0x14 + k)) * F::raw(0x3A83126E);
+        }
         for (u32 k = 0; k < 16; ++k)
             t.road.rolling_mu[k] = gt3r::ee::int_to_f(s32(gt3r::s16(program.h(s + 0x2C + 2 * k)))) * F::raw(0x3C23D70A);
     }
@@ -270,7 +270,8 @@ void race_rules(ex::RaceInputs& r, const Tables& t, const u8* c, bool wear_on) {
 void statics(ex::Statics& s, const Tables& t) {
     if (!t.found) return;
     s.awd3 = t.awd3, s.stepless = t.stepless;
-    for (u32 k = 0; k < 8 && k < t.rolling_n; ++k) s.rolling_curve.x[k] = t.rolling_x[k], s.rolling_curve.y[k] = t.rolling_y[k];
+    const ex::Table<8>& r = t.road.rolling_curve;
+    for (u32 k = 0; k < 8 && k < u32(r.n); ++k) s.rolling_curve.x[k] = r.x[k], s.rolling_curve.y[k] = r.y[k];
 }
 
 void race_inputs(ex::RaceInputs& r, const Tables& t) {
@@ -788,17 +789,7 @@ F wheel_angle(const ex::Car& c, const CarPart& x, const Tables& t, int w) {
         const F lean = gt3r::ee::cos(c.roll - c.ground_roll);
         return c.steer_cmd * (gain * (F::raw(0x40400000) - (lean + lean)));
     }
-    const F delta = c.steer_cmd;
-    F a = F();
-    const u8 side = l.side[i];
-    if (steered) {
-        a = delta;
-        if (side < 2) a = a * c.p.steer_ratio[F() <= delta ? side : 1u - side];
-    }
-    const F toe = c.p.toe[w < l.count ? l.axle[i] & 1u : 0];
-    if (side == 0) a = a - toe;
-    else if (side == 1) a = a + toe;
-    return a;
+    return wheel_angle_by(c, x, w, c.steer_cmd);
 }
 
 void wheel_steer(ex::Car& c, CarPart& x, const Tables& t) {
@@ -867,16 +858,15 @@ void pad_steering(ex::Car& c, const ex::PadFrame& f, u8 course_kind, const rules
     // The steered wheels' (ahead of the center of gravity) mean slip direction and least surface class.
     F mean = F();
     int steered = 0;
-    for (int w = 0; w < n; ++w)
-        if (gt3r::s8(l.fore_aft[size_t(w)]) > 0) mean = mean + c.w[size_t(w)].slip_dir, ++steered;
-    mean = mean / gt3r::ee::int_to_f(steered);
     u8 cls = 2;
     for (int w = 0; w < n; ++w)
         if (gt3r::s8(l.fore_aft[size_t(w)]) > 0) {
+            mean = mean + c.w[size_t(w)].slip_dir, ++steered;
             const u8 s = c.w[size_t(w)].surface;
             const u8 v = s < k.surface_class.size() ? k.surface_class[s] : 0;
             if (v < cls) cls = v;
         }
+    mean = mean / gt3r::ee::int_to_f(steered);
     if (cls >= 2) cls = 0;
     const bool dirt = course_kind == 2;
     int rate = dirt ? 1 : 0;
@@ -938,13 +928,8 @@ void pad_steering(ex::Car& c, const ex::PadFrame& f, u8 course_kind, const rules
         if (f.steer != 0) c.steer_class = f.kind == 3 ? 1 : 2;
         steer_follow(c, k.follow, rate, c.steer_class == 1 ? 0 : 1, target, mean);
     }
-    // The HUD's steering percentage for the followed kinds (0x3DDC40: of 15 degrees, within +-100).
-    if (c.steer_class == 1 || c.steer_class == 2) {
-        F x = c.steer_cmd * F::raw(0x43BEFC68);
-        if (F::raw(0x42C80000) < x) x = F::raw(0x42C80000);
-        else if (x < F::raw(0xC2C80000)) x = F::raw(0xC2C80000);
-        c.steer_pct = gt3r::s8(gt3r::ee::to_int(x));
-    }
+    // The HUD's steering percentage for the followed kinds.
+    if (c.steer_class == 1 || c.steer_class == 2) c.steer_pct = gt3r::s8(steer_pct_of(c.steer_cmd));
 }
 
 ex::PadFrame prefilter(ex::Car& c, const ex::PadFrame& in, const Controls& k, u8 special_row) {
