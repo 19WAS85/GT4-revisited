@@ -4002,7 +4002,8 @@ public:
 
     // Whether the next frame may cut to another view with a dissolve, from this frame's picture: under the opening shots, while a
     // car is in the pits (their cameras come and go with one, and the views may be put on that car), and as the car gets to the
-    // end of a shot of the course's cameras.
+    // end of a shot of the course's cameras. A cut not foreseen here dissolves from a picture at most
+    // race::CoveredPicture::kEvery frames old.
     bool dissolve_near() const {
         if (start_camera_.active() || opening_tv() || pit_shows_ != PitView::None) return true;
         for (size_t i = 0; i < world_->car_count(); ++i)

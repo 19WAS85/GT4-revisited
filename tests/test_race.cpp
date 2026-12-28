@@ -977,22 +977,28 @@ TEST(replay_script) {
     CHECK(threw);
 }
 
-// The Race Monitor covers the race's picture: it is drawn when it is seen, or when a later one is made from it. A dissolve
-// whose cut comes unannounced has no picture to start from, until the next cut.
+// The Race Monitor covers the race's picture: it is drawn when it is seen, when another is made from it, and one in kEvery
+// whatever is asked. So a view that keeps its pictures for a dissolve always has one, never older than that.
 TEST(covered_picture) {
+    constexpr int kEvery = race::CoveredPicture::kEvery;
+    race::CoveredPicture first;
+    CHECK(first.drawn() && !first.next(true, false, false) && first.next(true, false, true)); // (the first kept)
     race::CoveredPicture p;
+    CHECK(p.next(false, false, true) && p.next(false, false, true));
     int drawn = 0;
-    CHECK(p.next(false, false, false) && p.drawn());
-    for (int i = 0; i < 600; ++i) drawn += p.next(true, false, false);
-    CHECK(drawn == 0 && !p.drawn());
-    CHECK(p.next(true, true, false) && p.drawn());                 // a cut is near
-    CHECK(p.next(true, false, true) && p.frozen());                // the cut: the picture before it was drawn
-    CHECK(!p.next(true, false, false) && p.frozen());              // under the dissolve
-    CHECK(p.next(false, false, false) && p.drawn() && p.frozen()); // seen again within it
-    CHECK(!p.next(true, false, false));
-    CHECK(p.next(false, false, true) && !p.frozen());              // seen again at a cut nothing announced
-    CHECK(p.next(false, false, false) && !p.frozen());
-    CHECK(p.next(false, false, true) && p.frozen());
+    for (int i = 0; i < 20 * kEvery; ++i) drawn += p.next(true, false, true);
+    CHECK(drawn == 20);
+    unsigned seed = 1;
+    bool covered = false, kept = true, holds = true;
+    for (int i = 0, age = 0; i < 100000; ++i) {
+        const unsigned r = (seed = seed * 1103515245u + 12345u) >> 16;
+        covered ^= r % 128 == 0, kept ^= r / 128 % 16 == 0;
+        const bool needed = r / 2048 % 24 == 0, now = p.next(covered, needed, kept);
+        CHECK(now == p.drawn() && (now || (covered && !needed)));
+        if (now) age = 0, holds = kept;
+        else ++age;
+        CHECK(age < kEvery && (holds || !kept));
+    }
 }
 
 // The end of a shot that ends with a dissolve is known before the car gets there.

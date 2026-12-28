@@ -2387,7 +2387,7 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
     const Uint64 start = SDL_GetTicksNS();
     // (The passes with a history, the trail, the optional passes and the shader mods, take in every picture.)
     const bool history = trail_ > 0 || lens_ || effect_settings_.use_engine_passes() || CachedCinemaEnv::get().active || (app_.gpu() && app_.gpu()->mod_shaders());
-    const bool drawn = covered_.next(covered, needed || history, snapshot_);
+    const bool drawn = covered_.next(covered, needed || history || snapshot_, keep_last_);
     Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h, drawn);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)
@@ -2936,7 +2936,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     o.overlay = &m.overlay;
     o.post_grade = grade_;
     race::apply_glow(o, glow_);
-    o.snapshot = snapshot_ && covered_.frozen(), o.dissolve = covered_.frozen() ? dissolve_ : 0.0f, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
+    o.snapshot = snapshot_, o.dissolve = dissolve_, o.keep_last = keep_last_ || trail_ > 0, o.trail = trail_;
     o.cinema.wet_road = setup_.course.find("wet") != std::string::npos || setup_.course.find("rain") != std::string::npos;
     o.cinema.night_course = gt3r::race::night_course(m.lamps.count(), night_, m.sun.params().enabled, o.light_diffuse, o.light_ambient);
     if (const gt3r::race::SunParams& env = course_->env(); env.has_shadow && !o.cinema.night_course) {

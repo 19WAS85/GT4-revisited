@@ -75,9 +75,10 @@ every change made to the race (`race/race_log.*`), `app/world_record.*` keeps th
 replay restarts the race from it and steps it by the log (docs/formats/race_flow.md "Saved replays").
 
 B-spec's Race Monitor covers the whole race view. While it is up, `RaceWorld::render` steps what goes on from frame to frame
-(the scenery's fades, the lamps, the light occlusion) and draws nothing, unless a later picture is made from this one
-(`race/covered_picture.h`): shortly before a cut that dissolves, and with the motion trail, the optional lighting and spray
-passes or shader mods on. Car detail and dynamic resolution do not judge the frames without a scene.
+(the scenery's fades, the lamps, the light occlusion) and draws only the pictures a later one is made from
+(`race/covered_picture.h`): shortly before a cut that dissolves, one in 30 in any case, so that a dissolve always
+has a recent picture to start from, and all of them with the motion trail, the optional lighting and spray passes or shader
+mods on. Car detail and dynamic resolution do not judge the frames without a scene.
 
 ## Loading a race
 
