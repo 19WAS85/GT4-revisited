@@ -95,11 +95,7 @@ void moving_start(ex::Car& c, DriveExtra& x, F v, bool computer) {
     if (!(e.boost_max == k0)) {
         c.turbo_lag[0] = c.rpm;
         if (k0 < e.turbo_peak[1]) c.turbo_lag[1] = c.rpm;
-        F sum = k0;
-        for (int st = 0; st < 2; ++st)
-            if (!(e.turbo_peak[size_t(st)] == k0)) sum = sum + turbo_boost(e, c.rpm, st);
-        c.intake = sum + k1;
-        if (e.boost_max + k1 < c.intake) c.intake = e.boost_max + k1;
+        c.intake = boost_capped(e, c.rpm, c.rpm);
         c.turbo_load = k1;
         c.turbo_pitch = gt3r::u16(c.rpm);
         c.blowoff = k0;

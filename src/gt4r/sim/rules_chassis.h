@@ -34,6 +34,9 @@ struct AeroGlobals {
 };
 constexpr u32 kAeroGlobals = 0x62230C;
 AeroGlobals aero_globals(const Program& program);
+// 0x3F3090's slipstream filter (F + 0x5A0) toward the target (F + 0x59C): down at `down` a second with no target, else up
+// at the target x `up`, within 0 .. 1; the share it leaves open (1 - the filter).
+F slip_open(ex::Car& c, F up, F down);
 // 0x3F3090 (phase 4): the slipstream's filter (F + 0x5A0) toward the target (F + 0x59C); the drag, its share a slipstream
 // takes off (x 20 in the mode F + 0x5C3 = 2); the downforce with the same, faded out with the flow's angle to the body
 // (atan2 of the velocity along the body's up axis over the speed) from 5 to 10 degrees; then the part that changes with
