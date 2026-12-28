@@ -428,7 +428,7 @@ below.
 
 **Race display mods** start off. Install the ZIP, open the mod in *Settings → Mods* and turn on
 the feature you want. For *TV Timing* and radar, choose *Show during races*. *Engine Curve Peaks*
-uses *Show on Engine Curve* in car settings. A pack with other content also has a *Status* switch.
+uses *Show on Engine Curve* on the car database’s Power tab and in the enlarged graph in car settings. A pack with other content also has a *Status* switch.
 You can use its cars or events while leaving the optional feature off.
 
 *Race Director* asks you to *Allow camera changes* during offline B-Spec and replays.
@@ -437,7 +437,7 @@ offline races. Each finish replaces the previous report. Split screen keeps the 
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/1109fd379fde3a1e4d9147e7d4deb9c897d5d319/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/8d3e0683faf668d06ddd86b9bfbebe18a341e4f5/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
@@ -537,7 +537,7 @@ why one is not in the game, and what of its file this game does otherwise.
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (the player's starting position, from 1 on pole to `last`).
 
-**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/1109fd379fde3a1e4d9147e7d4deb9c897d5d319/docs/EVENT_RULES.md)
+**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/8d3e0683faf668d06ddd86b9bfbebe18a341e4f5/docs/EVENT_RULES.md)
 covers required pit service, changing the displayed driver and AI profile, the refuel rate, ballast,
 time penalties and corner-by-corner driving settings. Install *Two Stints (GT4)* and select *Two Stints*
 in Beginner Events for a short example. Other events keep their usual settings.

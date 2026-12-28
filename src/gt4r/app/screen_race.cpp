@@ -53,6 +53,7 @@
 #include "base/flight_recorder.h"
 #include "base/log.h"
 #include "gt4r/formats/db/mod_events.h"
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
@@ -3751,6 +3752,7 @@ public:
         r.online = net_ != nullptr;
         r.course = setup_.course;
         r.laps = f.setup().laps;
+        r.time_limit = double(f.setup().limit_ms) * .001;
         r.length = lap_length();
         r.focus = int(focus() + 1);
         r.can_direct = can_direct_overlay();
@@ -9241,12 +9243,8 @@ private:
         const std::string code = sequence_ == "championship" ? championship_race() : q.race;
         const db::ModRaceRules* m = sdb->mod_events().rules(code);
         if (!m || (!m->grid && !m->place)) return;
-        const size_t n = setup_.opponents.size();
         // grid_for has already chosen the listed opponents in entry order.
-        setup_.grid_slots.assign(n + 1, 0);
-        const int player = m->place > 0 ? std::min(m->place - 1, int(n)) : int(n);
-        setup_.grid_slots[0] = player;
-        for (size_t k = 0; k < n; ++k) setup_.grid_slots[k + 1] = int(k) + (int(k) >= player);
+        setup_.grid_slots = gt3r::data::mod_event_places(setup_.opponents.size(), m->place);
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its
