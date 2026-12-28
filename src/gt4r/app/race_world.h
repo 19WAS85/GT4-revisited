@@ -26,6 +26,7 @@
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
+#include "gt4r/sim/start_grid.h"
 #include "gt4r/sim/step_rate.h"
 #include "gt4r/sim/suspend_snapshot.h"
 
@@ -778,6 +779,8 @@ private:
     race::Simulation* sim_ = nullptr;
     std::unique_ptr<race::RailSimulation> rail_; // the stand-in, when the simulation is not running
     std::unique_ptr<sim::Session> session_;
+    std::shared_ptr<const course::Runway> session_road_; // the course's road, and the grid extended on it: every restart's
+    sim::KeptStartGrid start_grid_;
     std::vector<sim::Entry> entries_;
     std::unique_ptr<sim::ai::Field> field_; // the computer drivers, on the game's simulation
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops

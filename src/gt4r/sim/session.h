@@ -38,6 +38,8 @@ namespace suspend {
 struct SessionAccess; // (sim/suspend_snapshot.cpp: the suspend checkpoint's capture and install)
 }
 
+class KeptStartGrid; // (sim/start_grid.h)
+
 // A car of the session.
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)
@@ -103,6 +105,7 @@ public:
     struct Options {
         int hold_steps = kHoldSteps; // the constructor's countdown (0: the caller's own hold, from the set-up's state)
         std::array<u8, 0x80> rules{}; // the race's rule block (race::event_rule_block: the proximity rule and the computer cars' axle grips)
+        KeptStartGrid* start_grid = nullptr; // the race's extended grid, kept for its next session on the same road
         bool skip_module = false; // gt4r_diff runs the disc program before Spec II's module changes the tables
     };
 

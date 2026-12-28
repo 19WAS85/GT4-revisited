@@ -761,9 +761,11 @@ void RaceWorld::build_simulation() {
             }
             sim::Session::Options options;
             if (setup_.own_hold) options.hold_steps = 0;
+            if (!session_road_) session_road_ = std::make_shared<const course::Runway>(course_->road());
+            options.start_grid = &start_grid_;
             options.rules = race::event_rule_block(setup_.event_row);
             if (!setup_.event_row.empty()) options.rules[0x40] = u8(entries.size() - 1); // (the cars on the grid less one: 5 of six, 1 of two in the original's states)
-            session_ = std::make_unique<sim::Session>(*app_.db(), program, std::make_shared<const course::Runway>(course_->road()), entries,
+            session_ = std::make_unique<sim::Session>(*app_.db(), program, session_road_, entries,
                                                       sim::course_row(*app_.db(), setup_.course), &options);
             session_->set_loose_chase(setup_.spec_ii && setup_.spec_ii->loose_chase);
             if (!noted_)

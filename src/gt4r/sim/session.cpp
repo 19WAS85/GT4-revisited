@@ -275,7 +275,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             req.needed = needed;
             req.car_half_width = max_half_width;
             req.car_length = max_length;
-            extended = build_start_grid(req).places;
+            extended = options && options->start_grid ? options->start_grid->places(road_, req) : build_start_grid(req).places;
         }
     }
     // Place each car: its own place first, then the road's grid, then the validated extension.
