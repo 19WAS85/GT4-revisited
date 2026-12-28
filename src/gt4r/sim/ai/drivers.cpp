@@ -40,6 +40,7 @@ struct Field::Driver {
     int index = 0;          // the car's grid index
     int drive_class = 0;
     Params p;
+    CourseLines::DistanceSample line_sample; // scratch for one decision, independent of the saved driver state
     // The plan (the driver object D, 0x463C00 ..).
     int line = 6, prev_line = 6, next = 0, mode = 0, next_kind = 0; // +0x1C / +0x21 / +0x1D / +0x1E / +0x1F
     F v_cur, v_next;        // +0x24 / +0x28
@@ -901,9 +902,7 @@ static F angle_between(F a, F b) {
 
 F Field::course_s(size_t car) const { return prologue_ || !tables_.known ? F(session_->state(car).course_v) : session_->record(car).f3e4; }
 
-bool Field::place(int line, int hint, F s, F& x, F& y, F& h) const { return lines_.place(line, hint, s, x, y, h); }
-
-F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
+F Field::target(Driver& d, int line, F look, F& ox, F& oy) const {
     const ex::Car& c = session_->record(d.car);
     const F s = course_s(d.car);
     F x = c.pos.x, y = c.pos.y, h = c.pos.z, dx, dy;
@@ -911,8 +910,8 @@ F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
     const int tries = tables_.online_test && look == F() ? 1 : 10;
     const bool along = tables_.online_test && d.p.along_line;
     for (int i = 0; i < tries;) {
-        if (along) lines_.place_along(line, d.next, s, look, x, y, h);
-        else place(line, d.next, s + look, x, y, h);
+        if (along) lines_.place_along(line, d.next, s, look, x, y, h, &d.line_sample);
+        else lines_.place(line, d.next, s + look, x, y, h, &d.line_sample);
         dx = x - c.pos.x, dy = y - c.pos.y;
         if (k::five <= gt3r::ee::sqrt(dx * dx + dy * dy)) break;
         if (i < tries - 1) look = look + k::one;
@@ -925,11 +924,12 @@ F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
 F Field::line_heading(const Driver& d, int line, F s) const {
     const ex::Car& c = session_->record(d.car);
     F x0 = c.pos.x, y0 = c.pos.y, h0 = c.pos.z;
-    place(line, d.next, s, x0, y0, h0);
+    auto sample = d.line_sample;
+    lines_.place(line, d.next, s, x0, y0, h0, &sample);
     F x1 = x0, y1 = y0, h1 = h0, dx, dy;
     for (int i = 0; i < 10; ++i) {
         s = s + k::half;
-        place(line, d.next, s, x1, y1, h1);
+        lines_.place(line, d.next, s, x1, y1, h1);
         dx = x1 - x0, dy = y1 - y0;
         if (F::raw(0x3E4CCCCC) <= gt3r::ee::sqrt(dx * dx + dy * dy)) break;
     }
@@ -973,7 +973,7 @@ void Field::pd_steer(Driver& d, F dir, F rd, F r, F amax, F ky) {
     // The line's heading and place at the car's distance (0x4649F0).
     const F s = course_s(d.car);
     F px = c.pos.x, py = c.pos.y, ph = c.pos.z;
-    place(d.line, d.next, s, px, py, ph);
+    lines_.place(d.line, d.next, s, px, py, ph, &d.line_sample);
     const F hd = line_heading(d, d.line, s);
     const F travel = ai::atan2(-c.vel.x, c.vel.y);
     const F a1 = angle_between(hd, travel), a2 = angle_between(hd, c.heading);
@@ -1571,6 +1571,7 @@ void Field::traffic(Driver& d) {
 // ---- the decision (0x465078) -------------------------------------------------------------------------------------
 
 void Field::decide(Driver& d) {
+    d.line_sample = {};
     const ex::Car& c = session_->record(d.car);
     const Near& z = near_[d.car];
     const Tuning& t = tables_.tuning;
