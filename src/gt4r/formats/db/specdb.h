@@ -17,6 +17,8 @@
 #include <string_view>
 #include <vector>
 
+namespace gt4r::campaign { struct Resolved; }
+
 namespace gt4r::db {
 
 // A table: rows by id, every row `row_size` bytes. Rows are stored packed (a Huffman code per
@@ -197,6 +199,9 @@ public:
     const ModWheels& mod_wheels();
     // The mods' events (mod_events.h): their RACE rows and labels and their pools of opponents.
     const ModEvents& mod_events();
+    // Selected before the first table is read. Other databases keep their usual add-on events.
+    void set_campaign(std::shared_ptr<const campaign::Resolved> c) { campaign_ = std::move(c); }
+    const std::shared_ptr<const campaign::Resolved>& campaign() const { return campaign_; }
     // The mods' cars the reader lists now that are not in yet (a mod installed since they were worked out), added to every table
     // read and to come; the labels added. The ones in stay as they are (a removed mod's car stays until the database is made
     // again), and so do the tables, label lists and pools already handed out (rows are added to them).
@@ -238,6 +243,7 @@ private:
     void extend_courses(const std::string& name, Table& t) const;
     void extend_courses(const std::string& name, Labels& l) const;
     std::unique_ptr<ModEvents> events_;
+    std::shared_ptr<const campaign::Resolved> campaign_;
     void read_mod_makers(bool more);
     std::string dealer_lists_;
     void warn_dealers(); // the mods' cars' dealer warnings (set_dealer_lists)

@@ -11,6 +11,7 @@
 #include "gt4r/menu/logger.h"
 
 #include "gt4r/menu/no_card.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/runtime_internal.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/save/memory_card.h"
@@ -533,6 +534,12 @@ std::shared_ptr<Project> Runtime::load_project_files(const std::string& name, co
     auto project = std::make_shared<Project>(read_, name, language);
     project->set_face_alpha(is_prologue());
     if (!config_.console_card) reword_card_texts(*project, language);
+    if (name == "gtmode" && config_.campaign && !config_.campaign->rules.transfer && !config_.online_test()) {
+        project->reword("GTmodeProject::TopRoot", "NOTICE|Home_firstday", "Check the event halls for\nthis campaign's races and\nentry requirements.");
+        const auto* tip = project->text().find("GTmodeProject::StatusRoot", "TOOLTIP|StatusRoot");
+        if (tip && tip->find("%Ba") != std::string::npos)
+            project->reword("GTmodeProject::StatusRoot", "TOOLTIP|StatusRoot", tip->substr(0, tip->find("%Ba")));
+    }
     return project;
 }
 
@@ -1127,6 +1134,7 @@ void Runtime::update() {
     step_frame_objects();
     if (!transition_defers_focus(vm_->attribute(render_context_, "transition"))) queue_focus_events();
     pump();
+    if (config_.campaign && running_.empty() && events_.empty()) campaign_page(*this);
     if (autosave_due_ && !suspend_exit_ && running_.empty() && events_.empty()) {
         autosave_due_ = false;
         // (Gran Turismo 4's scripts save the game where the program saves it, as often and no more: the map with something to
@@ -1424,6 +1432,9 @@ void Runtime::dispatch_key(Key pressed, const std::shared_ptr<LiveWidget>& to) {
     const std::shared_ptr<LiveWidget> page = pages_.empty() ? nullptr : pages_.back();
     if (!page) return;
     const std::shared_ptr<LiveWidget> focus = to ? to : page->focus.lock();
+    if (config_.campaign && pressed == Key::Start && page->name == "StatusRoot" && project_name() == "gtmode" &&
+        !config_.campaign->rules.transfer && !config_.online_test()) return;
+    if (config_.campaign && focus && pressed == Key::Accept && campaign_blocked(*this, *page, *focus)) return;
     std::vector<std::shared_ptr<LiveWidget>> chain;
     for (LiveWidget* w = focus ? focus.get() : page.get(); w; w = w->parent_widget()) {
         chain.push_back(w->self());

@@ -4,6 +4,12 @@
 #include "test_framework.h"
 
 #include "gt4r/menu/game_settings.h"
+#include "gt4r/campaign/library.h"
+#include "gt4r/race/suspend_career.h"
+#include "gt4r/menu/runtime.h"
+#include "gt4r/save/campaign_files.h"
+#include "gt4r/save/host_files.h"
+#include "gt4r/save/save_library.h"
 #include "gt4r/save/card_image.h"
 #include "gt4r/save/codec.h"
 #include "gt4r/save/game_data.h"
@@ -516,4 +522,177 @@ TEST(save_japan_earlier_format) {
     CHECK(card.save(t) == save::Result::Ok); // (written over now, as any save of the release)
     CHECK(save::GameSave(dir.string(), codes, {}, "BISCPS-17001").load(t) == save::Result::Ok && t.money == 54'321);
     std::filesystem::remove_all(dir);
+}
+
+TEST(campaign_save_generation_identity_and_recovery) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_save_recovery").string();
+    host::remove_all(root);
+    save::SaveLibrary library(root, "BASCUS-97328");
+    auto catalog = std::make_shared<campaign::Catalog>();
+    catalog->disc.key = "SCUS-97328";
+    auto c = std::make_shared<campaign::Resolved>();
+    c->manifest.id = "cup", c->manifest.name = "Cup Days", c->fingerprint = "1234", c->catalog = catalog;
+    auto codes = made_up_codes();
+    codes.campaign = c;
+    const auto path = library.new_card(), base = library.game_file(path);
+    auto card = library.open(path, codes);
+    auto s = a_game();
+    s.mod_race_units["round:final/01"] = 0x00500002;
+    s.mod_race_units["claim:starter"] = 1;
+    s.series.entrants.resize(2);
+    s.series.entrants[1].livery = "team/sunset";
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    const auto stamp = save::campaign_stamp(base);
+    CHECK(stamp && stamp->name == "Cup Days" && stamp->serial == s.garage_serial && stamp->key == s.garage_key && stamp->championship);
+    menu::GameState t;
+    CHECK(card.load(t) == save::Result::Ok);
+    CHECK(t.mod_race_units == s.mod_race_units && t.money == s.money);
+    CHECK(t.series.entrants.size() > 1 && t.series.entrants[1].livery == "team/sunset");
+    // Another save and a file dropped on the editor can reach the game
+    // file directly, without going through the campaign-aware list.
+    const auto mark = library.change_mark(path);
+    auto original = library.open(path, made_up_codes());
+    CHECK(original.load(t) == save::Result::DifferentMemoryCard);
+    CHECK(original.save_new(t, "Overwrite") == save::Result::DifferentMemoryCard);
+    CHECK(original.remove() == save::Result::DifferentMemoryCard);
+    std::string why;
+    const auto place = save::edit_place(base, library.product(), &why);
+    CHECK(place && !save::SaveDocument::open(*place, made_up_codes(), library.product(), &why));
+    CHECK(why.find("campaign") != why.npos);
+    CHECK(place && !save::write_files(*place, library.product(), {}, &why));
+    CHECK(save::export_card(path, std::nullopt, &why).empty() && why.find("campaign") != why.npos);
+    CHECK(library.change_mark(path) == mark);
+    c->fingerprint = "5678";
+    CHECK(card.load(t) != save::Result::Ok);
+    c->fingerprint = "1234";
+    s.suspended = 0;
+    CHECK(card.save(s) == save::Result::Ok);
+    c->fingerprint = "5678";
+    CHECK(card.load(t) == save::Result::Ok && t.mod_race_units == s.mod_race_units);
+    c->manifest.id = "other";
+    CHECK(card.load(t) != save::Result::Ok && card.save(s) != save::Result::Ok);
+    c->manifest.id = "cup", c->manifest.save_version = 2;
+    CHECK(card.load(t) != save::Result::Ok && card.save_new(s, "") != save::Result::Ok);
+    c->manifest.save_version = 1;
+    const auto prev = host::read(base + ".campaign");
+    CHECK(prev);
+    const auto before = library.change_mark(path);
+    CHECK(host::remove(base + ".campaign") && library.change_mark(path) != before);
+    t.money = 5;
+    CHECK(card.load(t) != save::Result::Ok && t.money == 5 && card.save(s) != save::Result::Ok);
+    CHECK(prev && host::write(base + ".campaign", *prev));
+    // Block publication of the second file after the garage was committed.
+    CHECK(host::make_dirs(base + ".new"));
+    s.money = 2400;
+    s.mod_race_units["claim:next"] = 1;
+    CHECK(card.save(s) == save::Result::DeviceError);
+    CHECK(host::is_file(base + ".pending"));
+    CHECK(host::remove_all(base + ".new"));
+    CHECK(host::remove(base + ".campaign")); // the journal alone holds the next generation
+    CHECK(original.load(t) == save::Result::DifferentMemoryCard);
+    CHECK(place && !save::SaveDocument::open(*place, made_up_codes(), library.product(), &why));
+    CHECK(library.open(path, codes).load(t) == save::Result::Ok && t.money == 2400 && t.mod_race_units == s.mod_race_units);
+    CHECK(!host::exists(base + ".pending"));
+    CHECK(prev && host::write(base + ".campaign", *prev));
+    CHECK(card.load(t) != save::Result::Ok); // old companion with a new garage
+    CHECK(library.remove(path) && !host::exists(base + ".campaign"));
+    CHECK(host::remove_all(root));
+}
+
+TEST(campaign_card_transfers_preserve_both_saves) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_card_image").string();
+    host::remove_all(root);
+    save::SaveLibrary library(root, "BASCUS-97328");
+    const auto card = library.new_card();
+    auto game = a_game();
+    CHECK(library.open(card, made_up_codes()).save_new(game, "Original") == save::Result::Ok);
+    const auto image = save::export_card(card, std::nullopt);
+    auto folders = gt3r::ps2::read_card(image);
+    CHECK(folders.size() == 1);
+    if (folders.empty()) return;
+    const auto name = folders.front().name;
+    folders.front().files.push_back({name + ".campaign", Bytes{1, 2, 3}});
+    const auto with_companion = gt3r::ps2::make_card(folders);
+    const auto mark = library.change_mark(card);
+    CHECK(!save::import_card(with_companion, card).ok);
+    CHECK(save::export_card(card, ByteSpan(with_companion)).empty());
+    CHECK(!save::replace_in_card(with_companion, name, folders[0].files[0].name, folders[0].files[0].data));
+    const auto file = root + "/other.ps2";
+    CHECK(host::write(file, with_companion));
+    CHECK(!save::read_files({save::EditPlace::Kind::Image, file}, library.product()));
+    CHECK(library.change_mark(card) == mark);
+    // A transfer cannot replace a slot in the middle of a campaign save.
+    CHECK(host::write(library.game_file(card) + ".pending", Bytes{4, 5, 6}));
+    const auto pending = library.change_mark(card);
+    CHECK(!save::import_card(image, card).ok);
+    CHECK(library.change_mark(card) == pending && pending != mark);
+    CHECK(host::remove_all(root));
+}
+
+TEST(campaign_separate_libraries_and_suspended_slot) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_save_slots").string();
+    host::remove_all(root);
+    auto catalog = std::make_shared<campaign::Catalog>();
+    auto& d = catalog->disc;
+    d.key = "SCUS-97328", d.product = "BASCUS-97328";
+    campaign::Libraries books(root, d);
+    CHECK(books.folder("") == root && books.folder("../outside").empty());
+    CHECK(books.active().empty());
+    std::vector<std::string> cards;
+    for (std::string id : {"", "club", "club", "open"}) {
+        auto library = books.library(id);
+        auto codes = made_up_codes();
+        if (!id.empty()) {
+            auto c = std::make_shared<campaign::Resolved>();
+            c->catalog = catalog, c->manifest.id = id, c->manifest.name = "Career " + id, c->fingerprint = "123";
+            codes.campaign = c;
+        }
+        auto s = a_game();
+        s.suspended = 0, s.series = {}, s.suspended_racecode.clear();
+        s.money = 9000 + int(cards.size());
+        auto path = library.new_card();
+        auto game = library.open(path, codes);
+        CHECK(game.save_new(s, "Game Data") == save::Result::Ok);
+        CHECK(books.check(path, codes).empty() && books.select(id, path));
+        CHECK(books.active() == id && books.library(id).current() == path);
+        cards.push_back(path);
+        if (cards.size() != 3) continue;
+        sim::suspend::LaunchShell launch;
+        launch.save_card_id = campaign::card_prefix(*codes.campaign) + "games/0002";
+        menu::RaceRequest req;
+        req.race = "round_one", req.sequence = "solo_event", req.garage_slot = 0;
+        s.mod_race_units["round:club/one"] = 0x50002;
+        s.mod_race_units["claim:club"] = 1;
+        std::string problem;
+        CHECK(race::suspend::fill_career_capture(launch, req, game, s, codes, &problem));
+        auto other = library.open(cards[1], codes);
+        menu::GameState live;
+        CHECK(!race::suspend::restore_career(launch, other, codes, live));
+        CHECK(race::suspend::restore_career(launch, game, codes, live));
+        CHECK(live.mod_race_units == s.mod_race_units);
+        auto changed = launch;
+        changed.save_card_id = "campaign/club/changed/games/0002";
+        CHECK(!race::suspend::restore_career(changed, game, codes, live));
+        CHECK(game.save(s) == save::Result::Ok && !race::suspend::career_unchanged(launch, game));
+    }
+    CHECK(!books.select("club", cards[0]) && books.active() == "open");
+    CHECK(books.select("club", cards[1]));
+    // Reload with no installed campaigns. Keep each slot's name and balance.
+    campaign::Libraries restart(root, d);
+    const auto slots = restart.games(made_up_codes());
+    CHECK(slots.size() == 4);
+    int current = 0;
+    for (const auto& slot : slots) {
+        CHECK(slot.readable);
+        if (!slot.campaign_id.empty()) CHECK(slot.campaign_name == "Career " + slot.campaign_id);
+        if (slot.current) { CHECK(slot.money == 9001 && slot.campaign_id == "club"); ++current; }
+    }
+    CHECK(current == 1);
+    CHECK(restart.select("", cards[0]) && books.active().empty());
+    d.key = "SCUS-97436";
+    campaign::Libraries beta(root, d);
+    d.mod = DiscMod::SpecII, d.key += "-SPEC-II";
+    campaign::Libraries spec(root, d);
+    CHECK(beta.folder("club") != spec.folder("club") && beta.folder("") != spec.folder(""));
+    CHECK(host::remove_all(root));
 }
