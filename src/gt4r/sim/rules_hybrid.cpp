@@ -193,7 +193,6 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
     bool stopped = false;                         // s6
     bool driving = !braking && k0 < motor;        // sp+0x10
     bool running = false;                         // sp+0x14
-    bool regen = motor < k0 && !no_request;       // fp
     const F top = engine_top(d);                  // f21
     F f22 = k0, f2 = k0, f29 = k0;
     if (c.gear == 1) f2 = c.throttle;
@@ -343,14 +342,13 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
     }
     if (cruise) {
         if (!braking && k0 < motor_power) driving = true;
-        if (motor_power < k0 && !no_request) regen = true;
     }
     if (engine_stall) engine_on = false;
     h.flags = 0;
     if (braking) h.flags = 1;
     else if (engine_on && !stopped && k0 < engine_torque_v && k0 < wanted) driving = true, h.flags = 1;
     if (braking || driving) h.flags = u8(h.flags | 4);
-    else if (regen && wanted < k0) h.flags = u8(h.flags | 2);
+    else if (wanted < k0 && motor_power < k0 && !no_request) h.flags = u8(h.flags | 2); // regenerating (wanted is below 0 only in cruise)
     if (running || h.mode != 0) h.flags = u8(h.flags | 8);
     if (k0 < charge) h.flags = u8(h.flags | 0x10);
     else if (charge < k0) h.flags = u8(h.flags | 0x20);

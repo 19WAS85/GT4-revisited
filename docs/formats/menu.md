@@ -1453,9 +1453,8 @@ transformed) makes the sides black, as beside the menus' own pages: the quick pr
 {1 -1}` puts y up), `type` "line" (a strip) or "break_line" (pairs, the default), `line_width`
 (2) across each segment after the transforms (0x218430), `color`'s first. The settings pages'
 curves come from `MCarData.buildEngineCurveData()` (0x148B60): [power points, torque points,
-peak PS, peak kgf·m, lowest rpm, highest rpm]; here from the spec's engine points (speeds
-+0xC0, torques +0xD8 with the output factors), x the speed from the first point's to the
-last's, y over the curve's own peak. ❓ The program's highest rpm and which points it keeps
+peak PS, peak kgf·m, lowest rpm, highest rpm]; here from `sim::Showroom::charts` (the
+settings pages' charts above). ❓ The program's highest rpm and which points it keeps
 past the rev limit; `buildGearRatioData` is not written.
 
 #### Flash (`FlashFace`; `menu/faces_flash.*`)

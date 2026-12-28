@@ -458,7 +458,6 @@ const Field::Driver* Field::driver(size_t car) const { return car < drivers_.siz
 const Params& Field::params(size_t car) const { return drivers_.at(car)->p; }
 const Incidents& Field::incidents(size_t car) const { return drivers_.at(car)->inc; }
 int Field::line(size_t car) const { return drivers_.at(car)->line; }
-int Field::recovery(size_t car) const { return drivers_.at(car)->state; }
 float Field::time_scale(size_t car) const { return car < scale_.size() ? scale_[car].host() : 1.0f; }
 u32 Field::time_scale_bits(size_t car) const { return car < scale_.size() ? scale_[car].bits : 0x3F800000u; }
 

@@ -52,9 +52,6 @@ std::vector<gt3r::render::Mat4> link_frames(const CarState& s, const CarSpec& sp
 // step, not back across a whole turn where the angle was taken back within one); the rest is `b`'s.
 CarState blend_states(const CarState& a, const CarState& b, float t, float step = 1.0f / 60);
 
-// Whether a wheel shows its turning pictures: it turns more than 5 degrees in a simulation step.
-bool wheel_turning(const WheelState& w, float step);
-
 // Where one car's wheel centres were on the race's main view's screen (normalised device coordinates), and the frame
 // of that view each was taken in, for the wheel blur's camera term. One per car: cars of one model, paint and wheels
 // share a CarVisual, and the twins' wheels would read each other's places.

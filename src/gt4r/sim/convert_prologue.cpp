@@ -747,28 +747,21 @@ void top_speed(Ctx& c) {
     }
 }
 
-// 0x3B8478's power peak: the speed (rpm) of the engine's greatest power, in 100 rpm steps from the curve's first point.
+// 0x3B8478's power peak: the speed (rpm) of the engine's greatest power, in 100 rpm steps from the curve's first point
+// (rounded, as a half word) up to the rev limit (the program scans on to the curve's last point; those speeds change nothing).
 s32 power_peak_rpm(const Ctx& c) {
     const Img& p = c.p;
     const u32 E = 0x138;
-    std::array<s16, 16> pts{};
-    s32 m = 0;
-    for (s32 i = 0; i < p.sh(E) && i < s32(pts.size()); ++i) {
-        const s32 rpm = to_int((p.f(E + 0xC + 4 * u32(i)) * k60) / kTwoPi);
-        const s32 r = (rpm + 50) / 100 * 100;
-        if (m <= 0 || pts[size_t(m - 1)] < r) pts[size_t(m++)] = s16(r);
-    }
-    if (m == 0) return 0;
+    if (p.sh(E) <= 0) return 0;
+    const s32 first = s16((to_int((p.f(E + 0xC) * k60) / kTwoPi) + 50) / 100 * 100);
     const s32 rev = p.h(E + 0x8C);
-    const s32 top = std::max<s32>(rev, pts[size_t(m - 1)]);
     F best = k0;
     s32 at = 0;
-    for (s32 rpm = pts[0]; rpm <= top; rpm += 100) {
+    for (s32 rpm = first; rpm <= rev; rpm += 100) {
         const F n = cvt(rpm);
         const F w = n * kRpm;
         const F kgfm = capped_torque(c, E, torque_at(c, E, w), w) / kG;
         const F ps = (kgfm * n) / k7162;
-        if (rev < rpm) continue;
         if (best < ps) best = ps, at = rpm;
     }
     return at;

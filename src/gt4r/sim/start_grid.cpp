@@ -275,7 +275,6 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
         const float measured = course_step(prev_v, prev_center_v, length, way);
         if (measured >= min_long) row_step = measured;
     }
-    (void)prev_center_pos;
 
     float lane_lat[2] = {last_row[0].lat, columns == 2 ? last_row[1].lat : 0.0f};
     float lane_ref_width[2] = {last_row[0].width, columns == 2 ? last_row[1].width : last_row[0].width};

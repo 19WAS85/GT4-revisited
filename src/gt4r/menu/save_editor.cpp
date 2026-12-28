@@ -111,7 +111,6 @@ void SaveEditor::start(const GameState& loaded) {
             // (the settings pages' names then read as their keys)
         }
         started_ = true, started_zone_ = zone;
-        natives().db();
         read_cars(), read_wheels(), read_licenses(), read_events(), read_missions(), read_presents(), read_courses();
     }
     const auto options = state().options;

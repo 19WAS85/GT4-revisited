@@ -995,7 +995,6 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             if (gt4_rules_ && gx_[i].drive.d.kind == 4) c.clutch_req = one;
             else if (gt4_rules_ && (c.race_hold != 0 || c.hold != 0)) {} // (kept)
             else if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) c.clutch_req = F();
-            else if (!gt4_rules_) c.clutch_req = one;
             else if (c.clutch == 0) c.clutch_req = s32(c.rpm) > ((s32(gx_[i].drive.d.up_rpm) * 3) >> 2) ? one : F();
             else c.clutch_req = s32(c.rpm) < s32(c.p.e.idle) ? F() : one;
             // (a hybrid one-speed box's: 0x348368)
@@ -1284,11 +1283,6 @@ void Session::publish(size_t i) {
         const F d = course_query_->progress(c.pos.x, c.pos.z, -c.pos.y, c.road_seg);
         cars_[i].f3e4 = d;
         v = d.host(), along = d.bits != 0;
-    } else {
-        along = ground_->distance_along(cog, v, &x.checkpoint);
-        // Only this lookup needs wrapping. The program's course_distance keeps a reading
-        // exactly at the lap length on the old lap until the car moves past the line.
-        if (along && road_->length > 0 && v >= road_->length) v -= road_->length;
     }
     if (along) {
         if (x.has_v && road_->length > 0) {
@@ -1304,7 +1298,6 @@ void Session::publish(size_t i) {
                 if (was <= s) rate = (was + lap * kHalf < s ? s - (was + lap) : s - was) * hz;
                 else rate = (s + lap * kHalf < was ? (s + lap) - was : s - was) * hz;
             }
-            if ((!gt4_rules_ || prologue_) && !course_query_) cars_[i].f3e4 = F(v);
             if (!gt4_rules_ || prologue_) gx_[i].near.course_rate = rate;
         }
         // A start place behind the line: the first lap begins when the car crosses it.

@@ -1118,7 +1118,6 @@ void widget_set_index(Runtime& rt, LiveWidget& w, int index, bool notify) {
         // the script hears nothing (onValueChanged comes from the open list's accept).
         if (const int at = option_sensitive(w, index, true); at >= 0) w.set_property("index", Value::integer(option_clamp(w, at)));
         arrange_option_menu(w);
-        (void)rt, (void)notify;
         return;
     }
     if (w.is("SliderBar") || w.is("ScaleBar")) {
@@ -1126,7 +1125,6 @@ void widget_set_index(Runtime& rt, LiveWidget& w, int index, bool notify) {
         bar_init(w);
         if (w.is("SliderBar")) bar_seti(w, "index", std::clamp(index, int(w.data.number("min")), int(w.data.number("max"))));
         else bar_set(w, "value", std::clamp(float(index), bar_num(w, "min", 0), bar_num(w, "max", 100)));
-        (void)rt, (void)notify;
         return;
     }
     w.set_property("index", Value::integer(index));

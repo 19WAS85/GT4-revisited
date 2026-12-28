@@ -345,7 +345,6 @@ Value int_array(std::initializer_list<s32> v) {
 Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     auto car = std::make_shared<CarObject>();
     car->car = c;
-    Database* d = n.database.get();
     GameNatives* np = &n;
     GameState* st = &n.state();
     auto db = [np]() -> Database& { return np->db(); };
@@ -560,7 +559,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("getGarageIndex", [c](Vm&, const Value&, Args) { return number(c->garage_slot); });
     car->property("rideHistory", [c] { return number(c->ride_history); });
     car->method("dump", [](Vm&, const Value&, Args) { return Value{}; });
-    car->method("copyFrom", [c, np](Vm& vm, const Value&, Args a) {
+    car->method("copyFrom", [c](Vm&, const Value&, Args a) {
         if (a.empty()) return Value{};
         if (const std::shared_ptr<CarObject> o = std::dynamic_pointer_cast<CarObject>(a[0].p)) {
             const CarHandle& from = *o->car;
@@ -569,7 +568,6 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
             c->weight = from.weight, c->power100 = from.power100, c->torque100 = from.torque100, c->day = from.day;
             c->ride_history = from.ride_history, c->garage_slot = from.garage_slot;
         }
-        (void)vm, (void)np;
         return Value{};
     });
 
@@ -697,7 +695,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     // removable type (0x44A250: 13, 18, 19, 20, 22, 23, 27, 28) that has none takes it off the sheet in use (0x446AE0).
     // The parts that cannot be undone (8, 15, 16, 17), the wheel and the wing go on all three sheets, the others on the sheet
     // in use with their settings' defaults from the part's row.
-    auto set_parts = [rec, parts, db, update](Vm&, const Value&, Args a) {
+    auto set_parts = [rec, parts, db](Vm&, const Value&, Args a) {
         const int t = arg_int(a, 0), cat = arg_int(a, 1);
         const PartsType* p = type_of(t);
         if (!p) return Value{};
@@ -1169,8 +1167,6 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("getRevLimit", engine_speed(0xBD));
     car->method("getShiftLimit", engine_speed(0xBE));
     car->method("getRedLine", engine_speed(0x110));
-
-    (void)d;
     return object_value(car);
 }
 

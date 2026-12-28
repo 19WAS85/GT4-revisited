@@ -105,8 +105,6 @@ float hub_moved(HubTrack& track, int w, int frame, const Mat4& view_proj, const 
     return seen ? moved : 0.0f;
 }
 
-bool wheel_turning(const WheelState& w, float step) { return std::fabs(w.spin_rate * step) * (180.0f / kPi) > 5.0f; }
-
 namespace {
 Vec3 mix(const Vec3& a, const Vec3& b, float t) { return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t}; }
 float dot3(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }

@@ -391,7 +391,6 @@ private:
         bool release = false;                      // a Key let go
         bool repeat = false;                       // a Key still held
         int priority = 0;                          // mEvent +0x14: lower runs first (0 default, 10 visible/focus, 20 update)
-        u64 seq = 0;                               // mEvent +0x10: FIFO within equal priority
         std::weak_ptr<LiveWidget> widget;          // mEvent +0x1C: target widget (0x28EA70)
         bool targeted = false;                     // queued with a target widget
         script::Value value;                       // an MScriptEvent / MFunctionEvent
@@ -446,7 +445,6 @@ private:
     std::vector<std::shared_ptr<LiveWidget>> pages_;
     script::Value render_context_, update_context_;
     std::deque<Event> events_;
-    u64 next_event_seq_ = 0;
     std::vector<Running> running_; // the event thread's calls: the last is the one running
     std::vector<std::weak_ptr<script::Heap>> actors_;
     std::vector<std::shared_ptr<Object>> watchers_;

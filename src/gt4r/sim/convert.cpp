@@ -788,32 +788,23 @@ struct EnginePeak {
     s32 power_rpm = 0, torque_rpm = 0;
 };
 // 0x34F3F8: the engine's peak power (PS) and torque (kgf m) every 100 rpm from the curve's first point (rounded) to the
-// higher of the rev limit and its last point, counting the speeds up to the rev limit.
+// higher of the rev limit and its last point, counting the speeds up to the rev limit (the speeds past it change nothing).
 EnginePeak engine_peak(const ParamBlock& p, F factor) {
     EnginePeak e;
-    std::vector<s32> rpms;
-    const s32 n = p.sh(kE);
-    for (s32 i = 0; i < n; ++i) {
-        const F w = (p.f(kE + 0x0C + 4 * u32(i)) * kSixty) / kTwoPi;
-        const s32 r = ((to_int(w) + 50) / 100) * 100;
-        if (rpms.empty() || rpms.back() < r) rpms.push_back(r);
+    s32 rpm = 0; // (no point: the program reads a half word it did not write, 0 in a fresh frame)
+    if (p.sh(kE) > 0) {
+        const F w = (p.f(kE + 0x0C) * kSixty) / kTwoPi;
+        rpm = ((to_int(w) + 50) / 100) * 100;
     }
     const s32 limit = p.h(kE + 0xCC);
-    s32 top = limit;
-    const s32 last = rpms.empty() ? 0 : rpms.back();
-    if (top < last) top = last;
-    s32 rpm = rpms.empty() ? 0 : rpms.front();
-    if (rpms.empty()) rpm = 0; // (the program reads a half word it did not write: 0 in a fresh frame)
     F best_t = kZero, best_p = kZero;
-    for (; !(top < rpm); rpm += 100) {
+    for (; !(limit < rpm); rpm += 100) {
         const F r = int_to_f(rpm);
         const F omega = r * kRpm;
         const F t = power_capped(p, full_torque(p, omega, factor), omega) / kG;
         const F ps = (t * r) / F::raw(0x44330CCC);
-        if (!(limit < rpm)) {
-            if (best_t < t) best_t = t, e.torque_rpm = rpm;
-            if (best_p < ps) best_p = ps, e.power_rpm = rpm;
-        }
+        if (best_t < t) best_t = t, e.torque_rpm = rpm;
+        if (best_p < ps) best_p = ps, e.power_rpm = rpm;
     }
     e.ps = best_p, e.kgfm = best_t;
     return e;

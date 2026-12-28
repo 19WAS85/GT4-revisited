@@ -53,7 +53,6 @@ struct Driver {
     // Power on with a card that holds no game (the European disc's language chosen first): no to making one, on past what cannot be saved,
     // the opening movie skipped: the title. The online public test goes no further without a game (its No only asks again): it is made here.
     bool boot_to_title() {
-        rt.boot();
         rt.start_project(rt.first_project());
         rt.settle();
         // (the European disc asks for the language first: the one the page focuses, the menus')

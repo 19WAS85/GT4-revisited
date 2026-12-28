@@ -29,7 +29,7 @@ namespace gt4r::race {
 //   ray_tracing = off | shadows | standard | full (default off; requires lighting_shading = full)
 //   tire_spray = original | volumetric (default original)
 struct ReplayEffectSettings {
-    bool haze = false, vignette = true, trail = true;
+    bool haze = false, vignette = true;
     enum class MotionBlur { Off, Trail, Shutter } motion_blur = MotionBlur::Shutter;
     enum class DepthOfField { Off, Standard, High } depth_of_field = DepthOfField::High;
     enum class LightingShading { Original, Hdr, Full } lighting_shading = LightingShading::Original;

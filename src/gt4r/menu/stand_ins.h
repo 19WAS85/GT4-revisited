@@ -11,7 +11,7 @@
 namespace gt4r::menu {
 
 struct KnownStandIn {
-    const char* name; // as script::Vm::stub_uses counts it; a name ending in '*' covers every name it begins
+    const char* name; // as script::Vm::stub_uses counts it
     const char* why;
 };
 
