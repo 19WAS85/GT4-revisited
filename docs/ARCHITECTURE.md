@@ -107,7 +107,9 @@ main thread hands them to the GPU, a car's equal pictures once, and decodes cars
 one it needs is not ready. The course's triangles for the
 sight tests are sorted on a thread of their own (`CourseScene::occluder`). What several parts
 of a race read is worked out once: the program unpacked (`Disc::program_image`, begun on a
-thread as the disc opens; every `sim::Program` of a disc holds that one image), the sound banks
+thread as the disc opens; every `sim::Program` of a disc holds that one image), which Prologue
+build that program is, or that it is none (`sim::PrologueProgram::of`, kept as long as the image;
+a restart asks it several times), the sound banks
 of the race's cars (`audio::EngineBanks`), the triangles of a road by cells of the ground for
 the heights beside it (`course::Runway::Cells`). A course's animated models are decoded a key of
 all of them at a time (`race/animated_models.cpp`). A `gtm1::Gtm1` points into the block it was
