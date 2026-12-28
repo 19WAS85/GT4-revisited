@@ -25,6 +25,8 @@
 #include "gt4r/menu/race_natives.h"
 
 #include <cmath>
+#include <span>
+#include <set>
 #include <limits>
 
 using namespace gt4r;
@@ -776,6 +778,31 @@ TEST(strobe_result_movie_disc) {
                 for (int i = 0; i < 20 && !exit; ++i) championship.advance(1.0f / movie->fps);
             }
             CHECK(exit && championship.frame() == (first ? 66 : 141));
+        }
+        // The pages a bigger field's places are shown on in turn (race::kResultPages): each stops where the table has it, asks its
+        // rows from there when put back to its first frame, and goes on with the button.
+        for (bool championship : {false, true}) {
+            exit = false;
+            std::set<int> asked;
+            race::StrobePlayer pages(movie, [&](const std::string& name, const auto& args) {
+                using V = race::StrobePlayer::Value;
+                if (name == "isChampionship") return V::boolean(championship);
+                if (name == "isStage1") return V::boolean(false);
+                if (name == "cb_stable" || name == "getPoint") asked.insert(args.empty() ? -1 : name == "getPoint" ? std::atoi(args[0].to_string().c_str() + 1) - 1 : args[0].to_int(-1));
+                return host(name, args);
+            });
+            for (const race::ResultPage& page : championship ? std::span(race::kResultPages).subspan(1) : std::span(race::kResultPages).first(1)) {
+                // (it waits there some 10 s, then goes on by itself; from the times to the ranking some 22 s)
+                for (int i = 0; i < 60 * 30 && pages.frame() != page.wait; ++i) pages.advance(1.0f / 60);
+                CHECK(pages.frame() == page.wait && !exit);
+                asked.clear();
+                pages.go_to(page.rows), pages.play();
+                pages.advance(3);
+                CHECK(pages.frame() == page.wait && asked.size() == 6);
+                pages.key(0x20);
+            }
+            pages.advance(3);
+            CHECK(exit);
         }
     }
     if (!movies) SKIP("no Gran Turismo 4 disc");

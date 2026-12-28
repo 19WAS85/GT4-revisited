@@ -131,7 +131,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    no opponents (you race alone) or up to 31 opponents (32 cars including you). The starting grid adapts to the
-   available space on the course. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
+   available space on the course. The race's own page and its results show six places at a time, in turn; left and right turn the
+   results. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
