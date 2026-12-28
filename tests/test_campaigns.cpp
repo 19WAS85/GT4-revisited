@@ -843,7 +843,10 @@ TEST(campaign_two_round_championship_resume_and_finish) {
     if (!request || request->sequence != "championship") return;
     CHECK(g.series.label == cup.item && g.series.race_count == 2);
     const db::RaceEvents races(*n->db().db, [&](const auto& path) { return f.vfs.read(path); });
-    const auto grid = sim::ai::grid_for(races, *request, 1u);
+    auto first = *request;
+    first.race = menu::championship_session_race(rt, request->race);
+    CHECK(first.race == cup.rounds[0].code);
+    const auto grid = sim::ai::grid_for(races, first, 1u);
     CHECK(grid.size() == 4);
     if (grid.size() != 4) return;
     CHECK(grid[0].paint == colors + 1 && grid[1].paint == colors && grid[2].paint == 2);
@@ -881,6 +884,8 @@ TEST(campaign_two_round_championship_resume_and_finish) {
                   g.series.entrants[2].points > g.series.entrants[1].points);
             auto verify = [&](const std::vector<int>& expected) {
                 auto restored = *request;
+                restored.race = menu::championship_session_race(rt, request->race);
+                CHECK(restored.race == cup.rounds[1].code);
                 CHECK(menu::resumed_championship_field(rt, restored));
                 CHECK(restored.entry_paints == expected);
                 CHECK(restored.entries.size() == 4 && restored.entries[1] == restored.entries[2] && restored.entries[2] == restored.entries[3]);
