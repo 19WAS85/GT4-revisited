@@ -73,7 +73,7 @@ struct ModEventSeries {
 struct ModRaceRules {
     int start = -1; // -1 the course's start, 0 a standing start, 1 a rolling start
     int grid = 0;   // 0 the game's grid; 1 the opponents in their pool's order from the front
-    int place = 0;  // 0 the player behind the opponents; 1 on pole
+    int place = 0;  // one-based player position (0 or beyond the field = last)
     gt3r::rules::Options behavior;
 };
 

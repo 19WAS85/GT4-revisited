@@ -91,6 +91,7 @@ class PitStops {
 public:
     PitStops(const Field& field, const Program& program, size_t cars, PitHooks hooks = {}, PitRace race = {});
 
+    bool available() const { return race_.pits && !line_.dist.empty(); }
     // B-spec's pit command (0x3F19E0 command 6) or any request: the car goes in at the pit lane's entry.
     void request(size_t car) { if (car < cars_.size()) cars_[car].flags |= 8; }
     // The pit command as the program takes it (0x3F19E0 command 6): not before the car's first crossing nor once its laps are run

@@ -882,6 +882,10 @@ void RaceWorld::build_simulation() {
             session_.reset();
         }
     }
+    if (setup_.behavior && (!pits_ || !pits_->available())) {
+        for (size_t i = 0; i < setup_.entries.size(); ++i)
+            if (setup_.behavior->required(int(i))) throw FormatError("Mandatory stops require a course with pit service");
+    }
     if (!sim_) {
         std::vector<race::RailCar> rails;
         for (const race::CarVisual* v : car_visuals_) rails.push_back(race::rail_car(v->spec()));

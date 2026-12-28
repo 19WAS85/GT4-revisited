@@ -297,6 +297,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail(error);
             continue;
         }
+        if (!def->game.empty() && def->game != "gt4") continue;
         // The difficulty label is a rally ticket's: another hall's page has none to show.
         std::string event_level = def->level;
         if (!event_level.empty() && mod_event_hall(def->league) != ModEventHall::Rally) {
@@ -551,7 +552,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.empty()) out.pools_[race_id] = pool;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, r.rules};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place, r.rules};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);

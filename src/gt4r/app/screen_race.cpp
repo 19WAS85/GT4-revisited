@@ -2380,9 +2380,7 @@ public:
         // ten minutes.
         if (!world_->recordable() && history_.size() < kStatesKept) {
             history_.push_back(std::vector<race::CarState>(world_->cars().begin(), world_->cars().end()));
-            std::vector<PitSample> stages(world_->car_count());
-            for (size_t i = 0; i < stages.size(); ++i) stages[i] = pit_sample(i, false);
-            pit_history_.push_back(std::move(stages));
+            record_pits();
         }
         if (!page_demo_) hear(world_->cars(), true);
     }
@@ -2967,9 +2965,7 @@ public:
                 break;
             }
             history_.push_back(std::vector<race::CarState>(world_->cars().begin(), world_->cars().end()));
-            std::vector<PitSample> stages(world_->car_count());
-            for (size_t i = 0; i < stages.size(); ++i) stages[i] = pit_sample(i, false);
-            pit_history_.push_back(std::move(stages));
+            record_pits();
         }
         if (rerun_) history_.keep_from(replay_at_ > 0 ? replay_at_ - 1 : 0), pit_history_.keep_from(replay_at_ > 0 ? replay_at_ - 1 : 0);
     }
@@ -3655,10 +3651,46 @@ public:
     // The replay world may be one step ahead of the displayed state. Keep the pit stage
     // and service count with that state, including in seek keyframes.
     struct PitSample { u8 stage = 0; u16 stops = 0; };
+    struct Supplies {
+        float fuel = 0, capacity = 0;
+        std::array<int, 4> wear{-128, -128, -128, -128};
+        int front = -1, rear = -1;
+    };
+    struct PitFrame {
+        std::vector<PitSample> pits;
+        std::vector<Supplies> supplies;
+    };
     PitSample pit_sample(size_t i, bool replay) const {
         if (!replay) return {u8(world_->pit_stage(i)), u16(world_->pit_stops(i))};
-        if (replay_at_ < pit_history_.size() && i < pit_history_[replay_at_].size()) return pit_history_[replay_at_][i];
+        if (replay_at_ < pit_history_.size() && i < pit_history_[replay_at_].pits.size()) return pit_history_[replay_at_].pits[i];
         return {};
+    }
+    Supplies supplies(size_t car, bool replay) const {
+        if (replay) {
+            if (replay_at_ < pit_history_.size() && car < pit_history_[replay_at_].supplies.size())
+                return pit_history_[replay_at_].supplies[car];
+            return {};
+        }
+        Supplies out;
+        if (world_->counts_fuel()) out.fuel = world_->fuel(car), out.capacity = world_->tank(car);
+        if (world_->wears_tires())
+            for (int w = 0; w < 4; ++w) out.wear[size_t(w)] = world_->tire_level(car, w);
+        out.front = world_->fitted_tire(car, 0);
+        out.rear = world_->fitted_tire(car, 1);
+        return out;
+    }
+    void record_pits() {
+        // During a re-simulation the live world is one step ahead of the picture.
+        // Keep supplies with the shown step, only in the short re-simulation window.
+        // State-only network replays have no corresponding fuel or tire recording.
+        PitFrame frame;
+        frame.pits.resize(world_->car_count());
+        for (size_t i = 0; i < frame.pits.size(); ++i) frame.pits[i] = pit_sample(i, false);
+        if (rerun_ && !net_ && !setup_.online && app_->overlays.broadcast(false)) {
+            frame.supplies.resize(frame.pits.size());
+            for (size_t i = 0; i < frame.supplies.size(); ++i) frame.supplies[i] = supplies(i, false);
+        }
+        pit_history_.push_back(std::move(frame));
     }
 
     bool outside(const race::CarState& c, bool pit) const {
@@ -3739,22 +3771,16 @@ public:
                 e.penalty = lap.steward ? lap.steward->seconds(*book, int(i)) : book->cars[i].penalty_s;
                 e.ballast = book->cars[i].ballast_kg;
             }
-            if (!replaying_) {
-                if (world_->counts_fuel() && world_->tank(i) > 0) e.fuel = world_->fuel(i), e.capacity = world_->tank(i);
-                if (world_->wears_tires()) {
-                    for (int w = 0; w < 4; ++w) {
-                        const int level = world_->tire_level(i, w);
-                        if (level >= -63) e.tires[size_t(w)] = 1.f - std::clamp(float(level) / 127.f, 0.f, 1.f);
-                    }
-                }
-                static constexpr const char* tires[] = {"N1", "N2", "N3", "S1", "S2", "S3", "R1", "R2", "R3", "R4", "R5", "Dirt", "Snow"};
-                const auto compound = [&](int axle) {
-                    const int kind = world_->fitted_tire(i, axle);
-                    return kind >= 0 && size_t(kind) < std::size(tires) ? tires[kind] : "";
-                };
-                e.front = compound(0);
-                e.rear = compound(1);
+            const auto supply = supplies(i, replaying_);
+            if (supply.capacity > 0) e.fuel = supply.fuel, e.capacity = supply.capacity;
+            for (size_t w = 0; w < e.tires.size(); ++w) {
+                const int level = supply.wear[w];
+                if (level >= -63) e.tires[w] = 1.f - std::clamp(float(level) / 127.f, 0.f, 1.f);
             }
+            static constexpr const char* tires[] = {"N1", "N2", "N3", "S1", "S2", "S3", "R1", "R2", "R3", "R4", "R5", "Dirt", "Snow"};
+            const auto compound = [](int kind) { return size_t(kind) < std::size(tires) ? tires[kind] : ""; };
+            e.front = compound(supply.front);
+            e.rear = compound(supply.rear);
             e.off_track = outside(c, e.pit);
         }
         app_->overlays.observe(std::move(r));
@@ -4140,8 +4166,7 @@ public:
     // Where the followed car is in a pit visit as the step shown has it (0x35BBD8: RaceWorld::pit_stage).
     int shown_pit_stage() const {
         const size_t f = focus() < world_->car_count() ? focus() : 0;
-        if (replaying_) return replay_at_ < pit_history_.size() && f < pit_history_[replay_at_].size() ? pit_history_[replay_at_][f].stage : 0;
-        return world_->pit_stage(f);
+        return pit_sample(f, replaying_).stage;
     }
 
     // B-spec's commands: the pace (-1 / +1, 1 .. 5), the overtake (on until it is asked off again: the
@@ -5320,7 +5345,7 @@ private:
     race::ScenicCamera scenic_;
     // A replay's states and pit stages (RaceWorld::pit_stage) about the step it shows; a film's frames whole.
     StepWindow<std::vector<race::CarState>> history_;
-    StepWindow<std::vector<PitSample>> pit_history_;
+    StepWindow<PitFrame> pit_history_;
     size_t ran_steps_ = 0; // the run's steps (its record's)
     // The run's record (a saved replay's, or the last run's once its replay is asked for) and whether a replay is running its
     // race again from it (a film's frames are states only).
@@ -9172,8 +9197,8 @@ private:
 
     // A championship's race now: the series' label ("..._0500") with the race's number for its last
     // two digits (the races run + 1).
-    // A mod event's race's grid (db::ModRaceRules): the opponents in their pool's order from the front, the player on pole or
-    // behind them; a championship's first race only (the later ones line up by the standings).
+    // A mod event's race's grid (db::ModRaceRules): the opponents in their pool's order from the front,
+    // leaving the player's requested place open; a championship's first race only (the later ones line up by the standings).
     void mod_event_grid(App& app, const menu::RaceRequest& q) {
         db::SpecDb* sdb = app.db();
         if (!sdb || !menus_ || setup_.opponents.empty()) return;
@@ -9198,8 +9223,9 @@ private:
                 LOG_WARN("Drive: the mod event's grid: %s", e.what());
             }
         setup_.grid_slots.assign(n + 1, 0);
-        setup_.grid_slots[0] = m->place ? 0 : int(n);
-        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (m->place ? 1 : 0);
+        const int player = m->place > 0 ? std::min(m->place - 1, int(n)) : int(n);
+        setup_.grid_slots[0] = player;
+        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (int(k) >= player);
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its

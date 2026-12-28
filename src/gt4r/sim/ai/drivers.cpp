@@ -839,9 +839,10 @@ F Field::braking(Driver& d) {
             const Near& z = near_[d.car];
             dist = dist + int_f(z.chain);
             if (d.cooldown == 0 && zero < z.contact) {
-                dist = dist + F(float(d.profile.care) * .1f);
+                dist = dist + (d.profile.care == 100 ? F::raw(0x41200000) : F(float(d.profile.care) * .1f));
                 // (+8 m when the car followed is itself in contact: its driver object's +0x44)
-                if (z.follow >= 0 && zero < near_[size_t(z.follow)].contact) dist = dist + F(float(d.profile.care) * .08f);
+                if (z.follow >= 0 && zero < near_[size_t(z.follow)].contact)
+                    dist = dist + (d.profile.care == 100 ? F::raw(0x41000000) : F(float(d.profile.care) * .08f));
             }
         }
         const F dx = F(q.x) - c.pos.x, dy = F(q.y) - c.pos.y;
