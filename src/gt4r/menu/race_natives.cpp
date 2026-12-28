@@ -4,6 +4,7 @@
 #include "gt4r/menu/race_natives.h"
 
 #include "gt4r/menu/prologue_license.h"
+#include "race/custom_paints.h"
 
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_internal.h"
@@ -68,10 +69,6 @@ using script::Vm;
 
 namespace {
 
-
-// The quick projects' grid pages have six rows (Arcade's field), and index them with the quick work's entry count and
-// the player's place. Larger port-only fields show the top six and mark the player only when in them.
-constexpr s32 kMenuGridRows = 6;
 
 // A time in ms as the quick pages write it: M'SS.mmm, with hours H:MM'SS.mmm; no time: the
 // font's dashes (character 0x7F).
@@ -203,8 +200,10 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 });
                 continue;
             }
+            // The scripts index their page's grid rows with the entry count and the player's place: no more than the page has
+            // (QuickWork::page_rows).
             if (n == "numberOfEntries") {
-                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), kMenuGridRows)); }, [work, n](const Value& v) {
+                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, [work, n](const Value& v) {
                     work().set(n, script::value_int(v));
                 });
                 continue;
@@ -212,7 +211,7 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             if (n == "playerGridNumber") {
                 o->property(n, [work] {
                     const s32 p = work().get("playerGridNumber");
-                    return number(p >= 0 && p < kMenuGridRows ? p : -1);
+                    return number(p >= 0 && p < work().page_rows ? p : -1);
                 }, [work, n](const Value& v) { work().set(n, script::value_int(v)); });
                 continue;
             }
@@ -256,10 +255,19 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         o->method("getColorChipInfo", [r, row](Vm& vm, const Value&, Args a) {
             const QuickRow* q = row(a);
             if (q && !q->car.empty()) {
-                const Value car = make_car_object(*r, q->car, q->paint);
-                const Value colors = vm.call(vm.attribute(car, "getColors"), {});
-                if (const std::vector<Value>* list = colors.items(); list && q->paint >= 0 && size_t(q->paint) < list->size())
-                    if (const Value chip = vm.attribute((*list)[size_t(q->paint)], "chip"); chip.items()) return chip;
+                // The grid uses a full paint index, including a hidden
+                // factory paint. A livery has its own swatch or the chip
+                // of the factory finish underneath it.
+                int paint = q->paint;
+                const auto paints = gt3r::race::custom_paints();
+                if (const auto* l = paints->at(gt3r::to_lower(q->car), paint)) {
+                    if (l->colour) return Value::array({number(s32(0x01000000u | (l->rgb & 0xFFFFFFu))), number(0), number(0), number(0)});
+                    paint = l->finish;
+                }
+                const Value car = make_car_object(*r, q->car, paint);
+                const Value colors = vm.call(vm.attribute(car, "getAllColors"), {});
+                if (const std::vector<Value>* list = colors.items(); list && paint >= 0 && size_t(paint) < list->size())
+                    if (const Value chip = vm.attribute((*list)[size_t(paint)], "chip"); chip.items()) return chip;
             }
             return Value::array(std::vector<Value>(4, number(0)));
         });

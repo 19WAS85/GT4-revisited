@@ -384,6 +384,7 @@ TEST(net_lobby_required_course) {
     b.change([](net::Member& m) { m.choice = some_choice(), m.sequence = 8; });
     gt3r::net::Settings st;
     st.course = "rain_cup";
+    st.hud_overlays = gt3r::net::HudPolicy::Player;
     st.course_mod = gt3r::net::CourseMod{std::string(64, 'a'), 2000, "Rain Cup"};
     p.a.session.set_settings(st);
     a.want_race(st.course);
@@ -397,6 +398,9 @@ TEST(net_lobby_required_course) {
         return ra && rb;
     }));
     CHECK(ra && rb && ra->course == st.course && rb->course == st.course);
+    // Publishing GT4's rules at Load preserves the host's HUD policy.
+    CHECK(p.a.session.settings().hud_overlays == st.hud_overlays);
+    CHECK(p.b.session.settings().hud_overlays == st.hud_overlays);
 }
 
 TEST(net_lobby_conditions) {

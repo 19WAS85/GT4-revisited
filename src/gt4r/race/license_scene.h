@@ -10,6 +10,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/model/mdls_skin.h"
 #include "gt4r/menu/model_motion.h"
+#include "gt4r/race/posed_figure.h"
 #include "render/gpu_model.h"
 #include "render/view3d.h"
 
@@ -90,6 +91,8 @@ public:
     const Man& man(int k) const { return men_[size_t(k)]; }
     int camera_sequence() const { return camera_sequence_; }
     float camera_time() const { return camera_time_; }
+    // How many times a man's or his shadow's vertices have been moved.
+    size_t skinned() const { return crew_.skin.made() + shadow_.skin.made(); }
 
     // Where the scene is (its state, clock, men and camera), to be put back (a replay's keyframes).
     struct Running {
@@ -127,11 +130,10 @@ private:
     struct Set {
         std::vector<mdls::Bone> bones;
         std::vector<mdls::Symbol> symbols;
-        mdls::SkinTable skin;
+        FigureSkin skin;
         int skinned = -1;
         std::vector<std::unique_ptr<gt3r::render::GpuModel>> models;
-        gt3r::scene::Model stored;
-        std::array<std::unique_ptr<gt3r::render::GpuModel>, kMen> posed;
+        std::array<PosedFigure, kMen> posed;
     };
     Set crew_, shadow_;
     void build_set(ByteSpan set, Set& out, const char* name);

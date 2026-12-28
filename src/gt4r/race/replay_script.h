@@ -112,17 +112,23 @@ private:
 class ReplayCamera {
 public:
     void reset() { record_ = nullptr; }
+    // The next pose still verifies the record covers the followed car and otherwise
+    // uses the ordinary course picker. Records belong to the camera's immutable script.
+    void request(const ReplayRecord& record) { record_ = &record; cut_ = true; }
     // The shot for the car this step (call once a step). False when the script has no shot there
     // (`out` untouched). `nearest`: the depth of the car's nearest point before a view, metres (its focus); none: the
     // car's origin.
     bool pose(const ReplayScript& script, const CarState& car, const gt3r::render::Mat4& body, ViewPose& out, const std::function<float(const gt3r::render::Mat4& view)>& nearest = {});
     // The replay's zoom (held Triangle: 1 to 4), for the shots to come.
     void set_zoom(float zoom) { zoom_ = zoom; }
+    float zoom() const { return zoom_; }
     const ReplayRecord* record() const { return record_; }
     // The step's shot is its first (after another shot, or after reset()): the pose does not go on from the last step's.
     bool cut() const { return first_; }
     // The step was a cut from one record to another: the ended record's dissolve, seconds (0 none).
     float cut_dissolve() const { return cut_dissolve_; }
+    // Whether the shot ends with a dissolve and the car is within `ahead` meters of its end or `back` of its start.
+    bool near_dissolve(const ReplayScript& script, const CarState& car, float ahead, float back) const;
 
 private:
     const ReplayRecord* record_ = nullptr;

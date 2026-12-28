@@ -11,6 +11,7 @@
 
 #include "formats/model/gltf.h"
 #include "race/car_lamp_list.h"
+#include "gt4r/formats/db/mod_car_cameras.h"
 #include "gt4r/formats/db/specdb.h"
 #include "game/data/mod_car_dealer.h"
 
@@ -100,6 +101,7 @@ struct ModCarDef {
     };
     std::vector<ExhaustSpec> exhausts; // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;      // [model] wing: fitted wing mount and width in glTF frame
+    ModCarCameras cameras; // [model] camera_<name>: camera places of a body of its own
     // The side the driver borrowed from the body car sits on in a body of the mod's own (true left): [model] driver, else
     // [car] driver_side (the other game's key, which this game reads the same way); unset: the body car's side.
     std::optional<bool> model_driver_left, car_driver_left;

@@ -400,6 +400,7 @@ struct GameState {
         struct Entrant {
             u64 code = ~u64(0);
             s32 paint = 0, points = 0;
+            std::string livery{}; // optional mod/folder, paint is then the factory fallback
         };
         std::vector<Entrant> entrants;
     } series;
