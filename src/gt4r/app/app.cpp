@@ -33,6 +33,7 @@
 #include "platform/mac_layer.h"
 #include "platform/render_scale.h"
 #include "vfs/mod_archive.h"
+#include "gt4r/app/shot_frames.h"
 #include "gt3r_version.h"
 #include "gt4r_version.h"
 
@@ -426,6 +427,12 @@ bool App::init(int argc, char** argv) {
         else if (a == "--shot" && has_value) shot_path_ = argv[++i];
         else if (a == "--screen" && has_value) start_ = argv[++i];
         else if (a == "--shot-frame" && has_value) shot_frame_ = std::atoi(argv[++i]);
+        else if (a == "--shot-frames") {
+            if (!has_value || (shot_frames_ = parse_shot_frames(argv[++i])).empty()) {
+                LOG_ERROR("--shot-frames needs increasing positive frame numbers separated by commas");
+                return false;
+            }
+        }
         else if (a == "--record" && has_value) recorder_ = std::make_unique<VideoRecorder>(argv[++i]);
         else if (a == "--record-frames" && has_value) record_frames_ = std::atoi(argv[++i]);
         else if (a == "--stats" && has_value) stats_path_ = argv[++i];
@@ -458,6 +465,10 @@ bool App::init(int argc, char** argv) {
     }
     if (scripted_) keep_pace_in_background();
     if (recorder_) apply_sound(); // (no music in a recording)
+    if (!shot_frames_.empty() && shot_path_.empty()) {
+        LOG_ERROR("--shot-frames requires --shot <out.png>");
+        return false;
+    }
 #if defined(SDL_PLATFORM_ANDROID)
     // Files may have returned to a fresh process. Its answer takes priority over the remembered disc.
     if (disc_path.empty() && !device_test) disc_picker_.take(disc_path, last_error_);
@@ -1023,7 +1034,12 @@ SDL_AppResult App::iterate() {
         if (recorder_->failed() || (record_frames_ > 0 && recorder_->frames() >= record_frames_)) quit_ = true;
     }
     if (!stats_path_.empty()) write_stats(std::max(0.0, wall_ms - gpu_wait_ms_));
-    if (!shot_path_.empty() && frame_ >= shot_frame_) {
+    if (!shot_frames_.empty()) {
+        if (std::binary_search(shot_frames_.begin(), shot_frames_.end(), frame_)) {
+            save_screenshot(shot_frame_path(shot_path_, frame_));
+            if (frame_ == shot_frames_.back()) quit_ = true;
+        }
+    } else if (!shot_path_.empty() && frame_ >= shot_frame_) {
         save_screenshot(shot_path_);
         quit_ = true;
     }

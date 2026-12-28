@@ -21,6 +21,8 @@
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/course_ahead.h"
 #include "gt4r/race/replay_effects.h"
+#include "gt4r/race/fuel_usage.h"
+#include "gt4r/race/tire_wear.h"
 #include "gt4r/settings/run_mode.h"
 #include "gt4r/settings/video.h"
 #include "input/input_manager.h"
@@ -536,6 +538,7 @@ private:
     std::string start_;                 // --screen cars | courses: the hub's item opened at start
     std::string shot_path_;             // --shot: a picture of one frame, then quit
     int shot_frame_ = 30;               // --shot-frame
+    std::vector<int> shot_frames_;      // --shot-frames
     bool paced_ = true;                 // --shot's frames held to 60 a second (--fast: as fast as they come)
     std::vector<std::string> keys_;     // --keys: scripted menu presses (tests, pictures)
     size_t key_ = 0;
@@ -665,6 +668,10 @@ struct RaceStart {
     std::shared_ptr<audio::RacePlaylist> playlist;
     // Each entry's start place (0 the front) by the entry's number, 0 the player's (Quick race's custom race); empty: the race's own.
     std::vector<int> grid_slots;
+    // The Quick Race tire wear choice (Default: the race's own rule, or a mod event's scale).
+    TireWearSetting tire_wear = TireWearSetting::Default;
+    // The Quick Race fuel usage choice (Default: the race's own rule, or a mod event's scale).
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default;
     // Launched from Quick race: nothing goes into the saved game (GLCH.is_quick_race = 1, never career_linked).
     bool quick_race = false;
 };

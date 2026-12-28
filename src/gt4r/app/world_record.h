@@ -23,9 +23,12 @@ struct WorldRecord {
     u32 steps = 0;
     std::vector<race::Vec3> end; // each car's place after the log's last step
 
-    // The layout's version: a record of another is refused (its race would not run the same).
+    // The layout's version: a record of another is refused (its race would not run the same). kEventVersion adds an offline
+    // mod event's rules after the step rate; kScaleVersion adds the tire wear and fuel usage settings after the setup's fields,
+    // and the step rate and the rules (empty: none) always. kVersion and kEventVersion records have Default wear and fuel.
     static constexpr u32 kVersion = 1;
-    static constexpr u32 kEventVersion = 2; // only for offline mod events with custom behavior
+    static constexpr u32 kEventVersion = 2;
+    static constexpr u32 kScaleVersion = 3;
     Bytes encode() const;
     // Throws FormatError.
     static WorldRecord decode(ByteSpan b);

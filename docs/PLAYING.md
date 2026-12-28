@@ -123,9 +123,11 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
    of Gran Turismo mode's event lists (a championship's races one at a time), mod events' single races, the license tests
    (the test, or a free run on its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
-   then the car (by maker or every car by name) and its color, the gearbox, the event's opponents or none (you race alone, with
-   the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
-   pages before and after it, and Exit there comes back to Quick race. The event's entry rules are not asked for, and every
+   then the car (by maker or every car by name) and its color, the gearbox, **Tire wear** (`Default`, `1x`, `2x` or
+   `4x`), **Fuel usage** (`Default`, `1x`, `2x` or `4x`), the event's opponents or none (you race alone, with the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
+   pages before and after it, and Exit there comes back to Quick race. `Default` keeps the race's own rule (including a mod event's
+   `tire_wear_scale` and `fuel_usage_scale`); a numeric choice forces wear or fuel use on for eligible races and scales its rate.
+   Dirt, snow and courses without pits stay without wear or fuel use under every choice. The event's entry rules are not asked for, and every
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
@@ -134,7 +136,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    available space on the course. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
-   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
+   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. The custom race has its own
+   **Tire wear** and **Fuel usage** choices (`Default`, `1x`, `2x` or `4x`); saved races keep them. *Save as...* keeps a race under a
    name. Confirm before replacing a setup with the same name. Saved races follow *Custom race*.
    Choose **…** on a saved race or press Square to review the deletion before removing it.
 
@@ -532,8 +535,11 @@ why one is not in the game, and what of its file this game does otherwise.
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
   you alone, 0 to 31 for a single race, or omitted for five opponents; a championship's races draw at most five, as the game's
   save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
-  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
-  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear_scale` (`default`, `1x`,
+  `2x` or `4x`: a numeric choice forces wear on and scales its rate, overriding `tire_wear`; absent or `default` keeps
+  the race's rule), `fuel_usage_scale` (`default`, `1x`, `2x` or `4x`: a numeric choice forces fuel use on and scales
+  its rate; absent or `default` keeps the race's rule), `tire_wear` (`league`, `off` or `on`: `off` zeroes the race's wear curve and `on` gives it the standard
+  curve; wear runs only on courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (the player's starting position, from 1 on pole to `last`).
 
@@ -554,7 +560,8 @@ race's room for opponents (none, or up to 31 for a single race and five for a ch
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
-the start, tire wear (on discs with a race that has it), the grid and your place on it. The editor saves changes as you work.
+the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
+wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
@@ -1208,6 +1215,12 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
     --shot-frame 1200 --shot out.png --stats stats.txt
 ```
 
+To check several points in the same script, use `--shot-frames 30,90,120 --shot menu.png`.
+The app saves `menu-30.png`, `menu-90.png` and `menu-120.png` and exits on the last frame.
+Give increasing positive frame numbers separated by commas. The list takes precedence over
+`--shot-frame`. Captures do not consume key presses or wait steps. Add `--fast` for static
+menus. Leave it out to check real-time playback, including menu movies.
+
 - `--keys`: presses (`cross`, `down`, `start`, ...), `waitN` (N frames), `shot:<name>` (a
   picture beside `--shot`'s), `quit`; the mouse on the app's pages (`click:x:y`, `move:x:y`, `back:x:y`,
   `wheel:turns:x:y`, `drag:x:y:x:y`), `drop:<file>`, `f12`, `type:<text>` (typed on a keyboard;
@@ -1230,8 +1243,9 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
-  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
-  the top of `src/gt4r/app/screen_quick_race.cpp`).
+  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
+  `fuel_usage=default|1x|2x|4x`; a custom race
+  `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`; the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another
   driver), leave the display to sleep, and read no key, mouse, touch, pen or controller but the script's (no controller is

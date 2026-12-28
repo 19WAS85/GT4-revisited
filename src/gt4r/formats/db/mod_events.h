@@ -76,6 +76,8 @@ struct ModRaceRules {
     int grid = 0;   // 0 the game's grid; 1 the opponents in their pool's order from the front
     int place = 0;  // one-based player position (0 or beyond the field = last)
     gt3r::rules::Options behavior;
+    TireWearSetting tire_wear = TireWearSetting::Default;    // the race's tire_wear_scale
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // the race's fuel_usage_scale
 };
 
 class ModEvents {
