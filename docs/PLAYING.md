@@ -123,18 +123,22 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
    of Gran Turismo mode's event lists (a championship's races one at a time), mod events' single races, the license tests
    (the test, or a free run on its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
-   then the car (by maker or every car by name) and its color, the gearbox, the event's opponents or none (you race alone, with
-   the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
-   pages before and after it, and Exit there comes back to Quick race. The event's entry rules are not asked for, and every
+   then the car (by maker or every car by name) and its color, the gearbox, **Tire wear** (`Default`, `1x`, `2x` or
+   `4x`), **Fuel usage** (`Default`, `1x`, `2x` or `4x`), the event's opponents or none (you race alone, with the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
+   pages before and after it, and Exit there comes back to Quick race. `Default` keeps the race's own rule (including a mod event's
+   `tire_wear_scale` and `fuel_usage_scale`); a numeric choice forces wear or fuel use on for eligible races and scales its rate.
+   Dirt, snow and courses without pits stay without wear or fuel use under every choice. The event's entry rules are not asked for, and every
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    no opponents (you race alone) or up to 31 opponents (32 cars including you). The starting grid adapts to the
-   available space on the course. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
+   available space on the course. The race's own page and its results show six places at a time, in turn; left and right turn the
+   results. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
-   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
+   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. The custom race has its own
+   **Tire wear** and **Fuel usage** choices (`Default`, `1x`, `2x` or `4x`); saved races keep them. *Save as...* keeps a race under a
    name. Confirm before replacing a setup with the same name. Saved races follow *Custom race*.
    Choose **…** on a saved race or press Square to review the deletion before removing it.
 
@@ -437,7 +441,7 @@ offline races. Each finish replaces the previous report. Split screen keeps the 
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/8d3e0683faf668d06ddd86b9bfbebe18a341e4f5/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/4d2288229d228d539aa1384660e283628f443861/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
@@ -532,12 +536,15 @@ why one is not in the game, and what of its file this game does otherwise.
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
   you alone, 0 to 31 for a single race, or omitted for five opponents; a championship's races draw at most five, as the game's
   save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
-  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
-  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear_scale` (`default`, `1x`,
+  `2x` or `4x`: a numeric choice forces wear on and scales its rate, overriding `tire_wear`; absent or `default` keeps
+  the race's rule), `fuel_usage_scale` (`default`, `1x`, `2x` or `4x`: a numeric choice forces fuel use on and scales
+  its rate; absent or `default` keeps the race's rule), `tire_wear` (`league`, `off` or `on`: `off` zeroes the race's wear curve and `on` gives it the standard
+  curve; wear runs only on courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (the player's starting position, from 1 on pole to `last`).
 
-**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/8d3e0683faf668d06ddd86b9bfbebe18a341e4f5/docs/EVENT_RULES.md)
+**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/4d2288229d228d539aa1384660e283628f443861/docs/EVENT_RULES.md)
 covers required pit service, changing the displayed driver and AI profile, the refuel rate, ballast,
 time penalties and corner-by-corner driving settings. Install *Two Stints (GT4)* and select *Two Stints*
 in Beginner Events for a short example. Other events keep their usual settings.
@@ -554,7 +561,8 @@ race's room for opponents (none, or up to 31 for a single race and five for a ch
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
-the start, tire wear (on discs with a race that has it), the grid and your place on it. The editor saves changes as you work.
+the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
+wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
@@ -644,6 +652,7 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; body with stays but without the stock spoiler. It replaces the default body with a GT Auto
 ; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
 ; Without that variant the default body and its poses are used in both cases.
+camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
 driver = left                ; optional (own GLB): left | right, the side its driver sits on (below)
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
@@ -679,6 +688,24 @@ changes gear with the hand on the lever's side. A co-driver changes seats too. T
 has it (on the car's centerline), and VR's *Match the car* seat follows the driver. A centered seat (single-seaters, the
 handlebar cockpits) has no side and stays. Without a body of the mod's own the key changes nothing and the log says
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
+
+The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions,
+unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the lens's
+angle as the car files give it (20 to 120 degrees; the picture shows more: 52, the roof view's, shows about 71 degrees across
+a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's when left out:
+
+| Key | View |
+|---|---|
+| `camera_driver` | the in-car view's eye (also VR's and the player's own cameras'), which looks straight ahead with its own lens |
+| `camera_driver_left`, `camera_driver_right` | a replay's look aside; at `camera_driver` when only that is given |
+| `camera_chase` | the chase view, which keeps its own angle and lens |
+| `camera_roof` | the roof view |
+| `camera_bonnet`, `camera_interior` | Gran Turismo 4 Spec II's bonnet and interior views; no use on the other discs |
+| `camera_front_bumper`, `camera_rear_bumper` | the bumpers |
+| `camera_roof_ahead`, `camera_roof_back` | replays: over the roof, looking ahead (not on Spec II, whose roof view has its place) and back |
+| `camera_side_left`, `camera_side_right` | replays: beside the cabin, looking back |
+| `camera_wheel_left_ahead`, `camera_wheel_right_ahead`, `camera_wheel_left_back`, `camera_wheel_right_back` | replays: low beside the car, looking at its wheels |
+| `camera_behind`, `camera_ahead` | replays: outside the car, behind (not on Spec II, whose interior view has its place) and ahead of it |
 
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
 Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
@@ -1208,6 +1235,12 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
     --shot-frame 1200 --shot out.png --stats stats.txt
 ```
 
+To check several points in the same script, use `--shot-frames 30,90,120 --shot menu.png`.
+The app saves `menu-30.png`, `menu-90.png` and `menu-120.png` and exits on the last frame.
+Give increasing positive frame numbers separated by commas. The list takes precedence over
+`--shot-frame`. Captures do not consume key presses or wait steps. Add `--fast` for static
+menus. Leave it out to check real-time playback, including menu movies.
+
 - `--keys`: presses (`cross`, `down`, `start`, ...), `waitN` (N frames), `shot:<name>` (a
   picture beside `--shot`'s), `quit`; the mouse on the app's pages (`click:x:y`, `move:x:y`, `back:x:y`,
   `wheel:turns:x:y`, `drag:x:y:x:y`), `drop:<file>`, `f12`, `type:<text>` (typed on a keyboard;
@@ -1230,8 +1263,9 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
-  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
-  the top of `src/gt4r/app/screen_quick_race.cpp`).
+  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
+  `fuel_usage=default|1x|2x|4x`; a custom race
+  `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`; the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another
   driver), leave the display to sleep, and read no key, mouse, touch, pen or controller but the script's (no controller is

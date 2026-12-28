@@ -173,6 +173,8 @@ public:
         ByteSpan brake_parts;
         // A mod car's body (mod_car_body.h): the model's stretched, or one of its own in its place. Null: the file's.
         std::shared_ptr<const ModCarBody> mod_body;
+        // Spec II's numbers for the mod body's camera places (formats/db/mod_car_cameras.h).
+        bool spec_ii_places = false;
         // Generate automatic LOD 1/2 for single-LOD high-poly glTF mod bodies ([video] generate_mod_lods).
         bool generate_mod_lods = false;
         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.
@@ -480,6 +482,7 @@ private:
     // The driver's models, and the figures (a co-driver's too) of a car whose driver sits still.
     std::unique_ptr<DriverModels> driver_models_;
     std::vector<std::unique_ptr<DriverFigure>> still_;
+    std::optional<render::Vec3> own_interior_eye_; // a mod body's own interior view's place ([model] camera_interior)
     std::vector<posture::Cockpit> cockpits_; // the driver's, a co-driver's
     bool moving_driver_ = false;
     void build_driver(ByteSpan file, const Options& opt, const std::string& name);
