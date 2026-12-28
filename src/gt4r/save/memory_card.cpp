@@ -371,11 +371,14 @@ Result GameSave::load_instance(GameState& into) const {
     return Result::Ok;
 }
 
-Result GameSave::load(GameState& s) { return load_game(s, false); }
+Result GameSave::load(GameState& s) { return load_game(s, Load::Full); }
 
-Result GameSave::load_for_resume(GameState& into) { return load_game(into, true); }
+Result GameSave::load_summary(GameState& s) { return load_game(s, Load::Summary); }
 
-Result GameSave::load_game(GameState& s, bool for_resume) {
+Result GameSave::load_for_resume(GameState& into) { return load_game(into, Load::Resume); }
+
+Result GameSave::load_game(GameState& s, Load what) {
+    bool for_resume = what == Load::Resume;
     if (!connected()) return Result::NoCard;
     if (codes_.campaign) {
         if (!recover_campaign(folder_ + name_)) return Result::DeviceError;
@@ -405,7 +408,8 @@ Result GameSave::load_game(GameState& s, bool for_resume) {
     if (!garage || garage->size() < kHeader || (for_resume && !complete_garage(garage->size(), layout_))) return Result::InvalidFile;
     GameState loaded = s;
     std::vector<int> wanted;
-    if (!read_release(*file_payload, loaded, codes_, layout_, &wanted)) return Result::InvalidFile;
+    const bool cars = what != Load::Summary || codes_.campaign; // (a campaign's save is refused for a slot that does not decode)
+    if (!read_release(*file_payload, loaded, codes_, layout_, cars ? &wanted : nullptr)) return Result::InvalidFile;
     if (!restore_records(loaded, *file, *garage)) return Result::InvalidFile;
     u8* h = garage->data();
     decode_header(h, loaded.garage_key);

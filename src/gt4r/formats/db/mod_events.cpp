@@ -3,6 +3,7 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_makers.h"
+#include "gt4r/race/start_rule.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -163,12 +164,12 @@ void overlay_race(Bytes& row, const Bytes& changed, const campaign::Event& entry
         if (entry.overrides("entry", key)) copy(size_t(at));
     if (!round) return;
     const auto section = "race" + std::to_string(*round + 1);
-    if (entry.overrides(section, "course")) copy(0x00, 8);
-    if (entry.overrides(section, "laps") || entry.overrides(section, "time_limit")) copy(0x18, 2), copy(0x43);
-    if (entry.overrides(section, "cars")) copy(0x3E);
-    if (entry.overrides(section, "tire_wear")) copy(0x4F);
-    if (entry.overrides(section, "skill")) copy(0x57, 12);
-    if (entry.overrides(section, "catch_up")) copy(0x65, 6);
+    if (entry.sets(section, "course")) copy(0x00, 8);
+    if (entry.sets(section, "laps") || entry.sets(section, "time_limit")) copy(0x18, 2), copy(0x43);
+    if (entry.sets(section, "cars")) copy(0x3E);
+    if (entry.sets(section, "tire_wear")) copy(0x4F);
+    if (entry.sets(section, "skill")) copy(0x57, 12);
+    if (entry.sets(section, "catch_up")) copy(0x65, 6);
     overlay_prizes(row, entry, *round);
 }
 
@@ -342,6 +343,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         }
         const auto* def = entry ? &entry->def : &*parsed;
         const bool reference = entry && entry->from_disc();
+        if (!def->game.empty() && def->game != "gt4") continue;
         // The difficulty label is a rally ticket's: another hall's page has none to show.
         std::string event_level = def->level;
         if (!event_level.empty() && mod_event_hall(def->league) != ModEventHall::Rally) {
@@ -565,7 +567,11 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                 const ByteSpan from = skill_rows[size_t(std::min(r.skill, 2))];
                 std::copy(from.begin() + 0x57, from.begin() + 0x63, row.begin() + 0x57);
             }
-            if (r.wear >= 0) row[0x4F] = r.wear ? wear_on : 0;
+            if (def->race_tire_wear(size_t(&r - def->races.data())) == TireWearSetting::Default) {
+                if (r.wear >= 0) row[0x4F] = r.wear ? wear_on : 0;
+                if (r.wear == 0 && row.size() >= 0x74) std::fill(row.begin() + 0x6B, row.begin() + 0x74, u8(0));
+                if (r.wear == 1) race::force_wear_curve(row);
+            }
             if (r.catch_up == 0) std::fill(row.begin() + 0x65, row.begin() + 0x6B, u8(0));
             return row;
         };
@@ -578,7 +584,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                 st.warnings.push_back(at + (s.championship ? "a championship has at most 5 opponents" : "a race has at most 31 opponents"));
             if (r.skill == 3) st.warnings.push_back(at + "skill 3: this game's hardest drivers are Arcade's Hard");
             if (r.catch_up == 1) st.warnings.push_back(at + "catch_up: no race of this game has catch-up; none");
-            if (r.wear == 1 && !wear_on) st.warnings.push_back(at + "tire_wear: this disc has no race with wear");
             if (s.championship && !r.opponents.empty()) st.warnings.push_back(at + "a championship's races all race the [field]");
         }
         std::string why;
@@ -624,13 +629,14 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail(why);
             continue;
         }
-        auto add = [&](const std::string& code, const Bytes& row, const Pool& pool, const gt3r::data::ModEventRace& r) {
+        auto add = [&](const std::string& code, const Bytes& row, const Pool& pool, const gt3r::data::ModEventRace& r, size_t race) {
             const u32 race_id = free_id(mod_row_id(code, "RACE", 0), taken, race_table);
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.bytes.empty()) out.pools_[race_id] = pool.bytes;
             for (const auto& [slot, paint] : pool.paints) out.liveries_[{race_id, slot}] = paint;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place,
+                                            def->race_tire_wear(race), def->race_fuel_usage(race), r.rules};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);
@@ -644,13 +650,13 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                 Pool title_pool = pools.front();
                 if (field_pool.bytes.empty())
                     if (auto f = db.race_file(*races->id(entry->original))) title_pool.bytes = std::move(*f);
-                add(code, title, title_pool, def->races.front());
-            } else add(code, built.front(), pools.front(), def->races.front());
+                add(code, title, title_pool, def->races.front(), 0);
+            } else add(code, built.front(), pools.front(), def->races.front(), 0);
             s.item = code;
         }
         for (size_t k = 0; k < count; ++k) {
             std::snprintf(code, sizeof code, "%s_%02zu%02zu", s.series.c_str(), prefix, k + 1);
-            add(code, built[k], pools[k], def->races[k]);
+            add(code, built[k], pools[k], def->races[k], k);
             s.races.push_back(code);
         }
         if (!s.championship) {
@@ -885,6 +891,7 @@ std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::
         std::string error;
         std::optional<EventDefinition> def = parse_event(
             std::string_view(reinterpret_cast<const char*>(b->data()), b->size()), name.substr(0, name.size() - 4), &error);
+        if (def && !def->game.empty() && def->game != "gt4") continue;
         if (def) out.push_back(std::move(*def));
         else if (failed) failed->push_back(name + ": " + error);
     }

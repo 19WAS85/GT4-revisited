@@ -1,6 +1,7 @@
 #include "gt4r/campaign/resolve_internal.h"
 #include "gt4r/campaign/authoring.h"
 
+#include "game/data/mod_events.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/save/host_files.h"
@@ -28,7 +29,7 @@ void assign_codes(Event& e, const DiscEvent* original, const Catalog& catalog) {
                         std::any_of(catalog.events.begin(), catalog.events.end(), [&](const auto& item) {
                             return item.code == e.original && item.placement == e.id && item.hall == e.hall;
                         });
-    const bool direct = original && linked && e.changes.sections().empty();
+    const bool direct = original && linked && e.changes.sections().empty() && e.defaults.sections().empty();
     if (direct) {
         e.item = original->code, e.series = e.item.substr(0, e.item.size() - 5);
         for (auto& r : e.rounds) r.code = r.original;
@@ -42,12 +43,62 @@ void assign_codes(Event& e, const DiscEvent* original, const Catalog& catalog) {
     if (original && !e.def.championship) e.item = e.series + original->code.substr(original->code.size() - 5);
 }
 
+bool yes(const std::optional<std::string>& v) {
+    const auto s = gt3r::to_lower(v.value_or(""));
+    return s == "yes" || s == "true" || s == "1";
+}
+
 bool event_meta(const std::string& key) {
     return key == "id" || key == "source" || key == "hall" || key == "order" || key == "optional" || key == "repeat" ||
            key.starts_with("requires_") || key == "require";
 }
 
 } // namespace
+
+// Placement changes come first, then the campaign's race settings, then the source's own values.
+void Resolver::apply_race_defaults(Event& e, const DiscEvent* original, Ini& definition) {
+    // An event from another campaign starts again from its source's values.
+    for (const auto& s : e.replaced.sections())
+        for (const auto& [key, value] : s.entries) {
+            if (e.overrides(s.name, key)) continue;
+            if (value.empty()) definition.remove(s.name, key);
+            else definition.set(s.name, key, value);
+        }
+    e.defaults = {}, e.replaced = {};
+    const RaceDefaults& d = out.rules.races;
+    if (!d.any()) return;
+    const int room = db::mod_race_opponent_room(yes(definition.get("event", "championship")));
+    for (size_t i = 0; i < e.rounds.size(); ++i) {
+        const auto sec = race_section(i);
+        const auto put = [&](const char* key, const std::string& value) {
+            e.replaced.set(sec, key, definition.get(sec, key).value_or(""));
+            definition.set(sec, key, value);
+            e.defaults.set(sec, key, value);
+        };
+        const DiscRound* disc = original && i < original->rounds.size() ? &original->rounds[i] : nullptr;
+        int own = -1; // the round's opponents (-1: as many as its pool has, at most 5)
+        if (const auto v = definition.get(sec, "cars")) own = std::atoi(v->c_str());
+        else if (disc) own = std::max(0, disc->grid - 1);
+        const bool alone = own == 0; // (a race alone stays alone)
+        if (!alone && d.cars >= 0 && !e.overrides(sec, "cars")) put("cars", std::to_string(std::min(d.cars, room)));
+        if (!alone && d.place > 0 && !e.overrides(sec, "place")) put("place", std::to_string(std::min(d.place, room + 1)));
+        if (d.laps > 1 && e.hall != "endurance" && !e.overrides(sec, "laps") && !e.overrides(sec, "time_limit")) {
+            int laps = 0;
+            if (disc) laps = disc->minutes ? 0 : disc->laps;
+            else if (std::atoi(definition.get(sec, "time_limit").value_or("0").c_str()) == 0)
+                laps = std::atoi(definition.get(sec, "laps").value_or("3").c_str());
+            if (laps > 0) put("laps", std::to_string(std::min(99, laps * d.laps)));
+        }
+        if (d.tire_wear && !e.overrides(sec, "tire_wear_scale") && !e.overrides(sec, "tire_wear")) {
+            put("tire_wear_scale", gt3r::data::mod_event_scale_key(d.tire_wear));
+            if (const auto wear = definition.get(sec, "tire_wear")) { // (the scale turns wear on)
+                e.replaced.set(sec, "tire_wear", *wear);
+                definition.remove(sec, "tire_wear");
+            }
+        }
+        if (d.fuel_usage && !e.overrides(sec, "fuel_usage_scale")) put("fuel_usage_scale", gt3r::data::mod_event_scale_key(d.fuel_usage));
+    }
+}
 
 void Resolver::event(const Ini& ini) {
     const auto id = get(ini, "event", "id"), source = get(ini, "event", "source");
@@ -176,10 +227,12 @@ void Resolver::event(const Ini& ini) {
     if (get(definition, "event", "prize_car") == "none") definition.set("event", "prize_car", "");
     if (get(definition, "event", "prize_cars") == "none") definition.set("event", "prize_cars", "");
     definition.set("event", "league", e.hall);
+    apply_race_defaults(e, original, definition);
     std::string error;
     std::vector<std::string> warnings;
     auto def = db::parse_event(definition.serialize(), id, &error, &warnings);
     if (!def) return issue("source", error);
+    if (!def->game.empty() && def->game != "gt4") return issue("game", "This event is for " + def->game);
     for (const auto& warning : warnings) issue("source", warning);
     if (def->races.size() != e.rounds.size()) return issue("source", "A round could not be read");
     if (!def->base.empty() && (!label("RACE", def->base) || db.mod_events().series_of(def->base)))
@@ -248,7 +301,8 @@ void Resolver::event(const Ini& ini) {
         if (r.skill == 3) issue(key + " skill", "The hardest drivers on this disc are Arcade Hard", true);
         if (def->championship && !r.opponents.empty()) issue(key, "Set championship opponents in [field]");
         if (r.section) issue(key, "Section races are unavailable in GT Mode");
-        if (r.place > 1) issue(key, "Player place must be 1 or last");
+        if (auto v = definition.get(section, "place"); v && gt3r::to_lower(*v) != "last")
+            number(*v, key + " place", 1, db::mod_race_opponent_room(def->championship) + 1);
         if (auto v = definition.get(section, "time_limit"); v && *v != "0" && e.overrides(section, "laps") && e.overrides(section, "time_limit"))
             issue(key, "Choose laps or a time limit");
         pool(key, r.opponents);
