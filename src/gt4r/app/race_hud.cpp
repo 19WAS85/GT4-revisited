@@ -183,7 +183,9 @@ struct RaceHud::Impl {
     // too little room beside the sideways G meter (ours; the shared engine's race display shrinks its meters the same way).
     Shrink lower_shrink[2]; // (0 left, 1 right)
 
-    SDL_Texture* make_texture(const gt3r::Tex1::Image& img) { return shape::make_texture(r, img); }
+    SDL_Texture* make_texture(const gt3r::Tex1::Image& img) {
+        return shape::make_texture(r, img);
+    }
 
     // A picture of the pack by its short name ("JP/lap"): the pack's entry image/<name>.png.
     const Picture& picture(const std::string& name) {
