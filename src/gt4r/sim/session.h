@@ -258,6 +258,7 @@ public:
     void load_prologue_part(size_t i, const prologue::CarPart& x) { prologue_cars_[i] = x; }
     // Prologue's collision step (collide_prologue.h; null on Gran Turismo 4's disc).
     const prologue::Collision* prologue_collision() const { return prologue_collide_.get(); }
+    std::span<const collide::Body> bodies() const { return bodies_; }
     collide::Body& body(size_t i) { return bodies_[i]; }
     const collide::Body& body(size_t i) const { return bodies_[i]; }
     const rules::WheelLayout& wheel_layout(size_t i) const { return layouts_[i]; }

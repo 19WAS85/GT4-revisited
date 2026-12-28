@@ -469,6 +469,7 @@ public:
     // The same with the cameras of a split screen's views, each about the car of its number.
     void present(std::span<const race::CarState> cars, std::span<const audio::SoundListener> cameras, bool live);
     void clear_effects();
+    void step_mod_effects(const sim::Session* simulation);
     // How far the cars given to `render` are from the last step (0) to this one (1): the sparks and leaves with them.
     void set_effects_blend(float t) { effects_blend_ = t; }
     // The race's sound stopped (a menu).
