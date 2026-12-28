@@ -24,6 +24,7 @@
 #include "race/custom_cameras.h"
 
 #include "app/frame_rate_choices.h"
+#include "app/overlay_settings.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -1171,7 +1172,7 @@ private:
     // --- Mods ---
 
     static std::string contents(const gt3r::ModInfo& m) {
-        std::string out = m.overlay ? "Lua overlay" : "";
+        std::string out = m.overlay ? gt3r::overlay::menu_labels(*m.overlay).section : "";
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "manufacturer", "manufacturers"));
@@ -1221,13 +1222,25 @@ private:
         for (const settings::ModPlace& place : places(app))
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
-                    PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
-                    r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
-                    if (const auto* e = app.overlays.find(m.id); e && m.enabled && !e->active)
-                        r.value = e->error.empty() ? "Script off" : "Overlay error";
-                    r.enabled = true;
-                    if (!m.for_disc) r.change = nullptr;
-                    r.press = [this, id = m.id] { mod_ = id, message_.clear(), list_row_ = rows_.selected, list_first_ = rows_.scroll.first, rows_.selected = 0, rows_.scroll.first = 0; }, r.press_hint = "open";
+                    const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
+                    auto open = [this, id = m.id] {
+                        mod_ = id;
+                        message_.clear();
+                        list_row_ = rows_.selected;
+                        list_first_ = rows_.scroll.first;
+                        rows_.selected = rows_.scroll.first = 0;
+                    };
+                    const auto* ext = app.overlays.find(m.id);
+                    const bool single = ext && gt3r::overlay::standalone(m);
+                    PageRow& r = single
+                        ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
+                        : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
+                    if (!single) {
+                        r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
+                        if (!m.for_disc) r.change = nullptr;
+                        r.press = open;
+                        r.press_hint = "open";
+                    }
                     r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "Remove mod";
                 }
     }
@@ -1246,25 +1259,29 @@ private:
         return nullptr;
     }
 
-    void overlay_rows(App& app, const std::string& id) {
-        const auto* ext = app.overlays.find(id);
+    void overlay_rows(App& app, const gt3r::ModInfo& mod, bool single) {
+        const auto* ext = app.overlays.find(mod.id);
         if (!ext) return;
-        App* a = &app;
-        rows_.heading(ext->hook == gt3r::overlay::Hook::Hud ? "Race HUD overlay" : "Engine Curve overlay");
+        const auto labels = gt3r::overlay::menu_labels(*ext);
+        if (!single) rows_.heading(labels.section);
         for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
         if (!ext->available()) return;
-        auto change = [a, id](int index, int choice) {
+        auto change = [a = &app, id = mod.id, single, enabled = mod.enabled](int index, int choice) {
             const auto* e = a->overlays.find(id);
             if (!e) return;
-            if (index < 0) e->allow(a->config(), choice != 0);
-            else e->set(a->config(), size_t(index), choice);
+            if (index < 0) {
+                const bool on = choice != 0;
+                e->allow(a->config(), on);
+                if (single && enabled != on) return a->set_mod_enabled(id, on);
+            } else e->set(a->config(), size_t(index), choice);
             a->save_config();
             a->overlays.reload(a->vfs(), a->config(), a->disc()->info().key);
         };
-        if (ext->broadcast) rows_.info(ext->permissions(), "");
-        rows_.choice("Run Lua overlay", {"Off", "Allowed"}, ext->approved, [change](size_t i) { change(-1, int(i)); });
-        if (!ext->approved) rows_.info("Only allow scripts from authors you trust.", "");
-        else if (!ext->active && ext->error.empty()) rows_.info("Enable this mod to use its overlay.", "");
+        const bool on = ext->approved && (!single || mod.enabled);
+        rows_.choice(labels.action, {"Off", "On"}, on, [change](size_t i) { change(-1, int(i)); });
+        rows_.info(ext->permissions(), "");
+        if (!on) rows_.info(gt3r::overlay::trust_notice, "");
+        else if (!mod.enabled) rows_.info("Enable the mod to use this feature.", "");
         for (size_t i = 0; i < ext->settings.size(); ++i) {
             const auto& s = ext->settings[i];
             if (s.toggle) rows_.choice(s.label, {"Off", "On"}, s.value, [change, i](size_t v) { change(int(i), int(v)); });
@@ -1285,13 +1302,15 @@ private:
         page_title_ = m->name;
         rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
         const std::string id = m->id;
-        if (m->for_disc) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
-        else {
+        const bool single = gt3r::overlay::standalone(*m);
+        if (m->for_disc) {
+            if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
+        } else {
             std::string discs;
             for (const std::string& d : m->discs) discs += (discs.empty() ? "" : ", ") + d;
             rows_.info("Compatible discs", discs);
         }
-        overlay_rows(app, id);
+        overlay_rows(app, *m, single);
         const std::vector<settings::ModPlace> all = places(app);
         size_t at = 0;
         for (size_t i = 0; i < all.size(); ++i)

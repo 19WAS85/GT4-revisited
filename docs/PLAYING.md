@@ -392,15 +392,18 @@ the textures of the 3D models, the menus' pictures and the race display's pictur
 race display picture drawn larger than the original takes the original's place on screen. Mods' cars, events and liveries are
 below.
 
-**Lua overlays** can draw on the race HUD or the enlarged Engine Curve page. Install a ZIP,
-open its page in *Settings → Mods*, keep the mod enabled and turn on *Run Lua overlay*. Only allow
-scripts from authors you trust. A change to the script or its camera or results permissions requires
-fresh approval. The mod's controls and errors appear on its own page.
+**Race display mods** start off. Install the ZIP, open the mod in *Settings → Mods* and turn on
+the feature you want. For *TV Timing* and radar, choose *Show during races*. *Engine Curve Peaks*
+uses *Show on Engine Curve* in car settings. A pack with other content also has a *Status* switch.
+You can use its cars or events while leaving the optional feature off.
 
-API 1 HUDs run while you drive. API 2 adds B-Spec and replays, live standings, gaps, race events
-and mod images. Split screen skips overlays. Try *TV Timing* for a running order, *Race Director*
-to follow battles in offline TV views, or *Race Report* to export the last offline result.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/00d263076952feb299322549b17f49acd47c4c48/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
+*Race Director* asks you to *Allow camera changes* during offline B-Spec and replays.
+Use the game’s camera controls to take over. *Race Report* offers *Save race results* after
+offline races. Each finish replaces the previous report. Split screen keeps the original display.
+
+These features run code from the mod. Only turn them on if you trust the author. If the code or
+the requested permissions change, review the mod again. Its settings and errors are on its own page.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/ff95b0fd08d3a756788bb39d26b2de896ba94c8e/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
@@ -494,7 +497,7 @@ why one is not in the game, and what of its file this game does otherwise.
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (the player's starting position, from 1 on pole to `last`).
 
-**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/00d263076952feb299322549b17f49acd47c4c48/docs/EVENT_RULES.md)
+**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/ff95b0fd08d3a756788bb39d26b2de896ba94c8e/docs/EVENT_RULES.md)
 covers required pit service, changing the displayed driver and AI profile, the refuel rate, ballast,
 time penalties and corner-by-corner driving settings. Install *Two Stints (GT4)* and select *Two Stints*
 in Beginner Events for a short example. Other events keep their usual settings.
@@ -912,9 +915,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    address with its port. If the host has several addresses, choose the one to share.
    The grid lists each driver's car, paint, ready state and connection. Below it, the pictures open *Course* and
    *Change car* when available. On touch, switch between *Race rules* and *Your car* and drag a list to scroll.
-   The host sets *HUD overlays* before guests ready up. *Off* (the default) disables Lua HUD scripts.
+   The host sets *Race display mods* before guests ready up. *Off* (the default) keeps them off for everyone.
    *Player only* allows local instruments and timing. *Full* adds opponent data for radar and timing towers. Each player
-   still installs and approves their own scripts. Everyone sees the rule and it stays fixed through the race.
+   still turns on their own mods. Everyone sees the rule and it stays fixed through the race.
    Camera cuts, results export and offline event rules remain disabled in online races.
    The host sets the course, laps, connection limit for contact, tire wear and boost. Open *Course* to preview
    disc and installed mod courses. L2 or F opens *Find*. Accept the search to filter the list, then press Cross or
