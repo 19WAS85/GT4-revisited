@@ -46,14 +46,9 @@ std::string this_release_asset() {
 #else
     constexpr bool vr = false;
 #endif
-#if defined(__aarch64__) || defined(_M_ARM64)
-    return release_asset(rv::this_platform(), true, vr);
-#elif defined(__x86_64__) || defined(_M_X64)
-    return release_asset(rv::this_platform(), false, vr);
-#else
-    (void)vr; // no release package for other architectures (32-bit ARM builds, for example)
-    return "";
-#endif
+    const rv::CpuArch arch = rv::this_arch();
+    if (arch == rv::CpuArch::Other) return ""; // no release package for other architectures (32-bit ARM, for example)
+    return release_asset(rv::this_platform(), arch == rv::CpuArch::Arm64, vr);
 }
 
 void VersionCheck::start(const std::string& server, const GameVersion& ours, RvPlatform platform, int timeout_ms) {
