@@ -38,21 +38,40 @@ void print_stubs(Flow& f) {
     for (const auto& [what, n] : f.rt->vm().stub_uses) std::printf("  stand-in: %s (%u)\n", what.c_str(), n);
 }
 
-// A widget of the page shown by its name (depth first).
-std::shared_ptr<menu::LiveWidget> widget(Flow& f, const std::string& name) {
-    std::function<std::shared_ptr<menu::LiveWidget>(const std::shared_ptr<menu::LiveWidget>&)> find = [&](const std::shared_ptr<menu::LiveWidget>& w) {
-        if (w->name == name) return w;
-        for (const auto& c : w->children)
-            if (auto found = find(c)) return found;
-        return std::shared_ptr<menu::LiveWidget>();
-    };
-    return f.rt->current_page() ? find(f.rt->current_page()->self()) : nullptr;
-}
-
 // The prize page has counted its prize into the credits: its OK shows.
 bool prize_counted(Flow& f) {
     const std::shared_ptr<menu::LiveWidget> ok = f.rt->current_page() ? f.rt->current_page()->child("OK") : nullptr;
     return ok && ok->visible() && f.focus() == "OK";
+}
+
+// The prize page once it has counted the prize into the credits (at most `updates` updates), accepted.
+void accept_prize(Flow& f, int updates = 8000) {
+    for (int i = 0; i < updates && !prize_counted(f); ++i) f.rt->update();
+    f.rt->settle();
+    f.press({menu::Key::Accept});
+}
+
+// The course of a race of the Mazda Roadster cup ("jp_mazda_roadster_05NN"): its RACE row's first code.
+std::string roadster_course(Flow& f, int race) {
+    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
+    const ByteSpan row = n ? n->db().row("RACE", "jp_mazda_roadster_050" + std::to_string(race)) : ByteSpan();
+    return row.size() >= 8 ? n->db().label(u64(row[0] | row[1] << 8 | row[2] << 16 | u32(row[3]) << 24) | u64(34) << 32) : std::string();
+}
+
+// The kept championship taken up again from the map (the Beginner Hall's "go on with it?", yes): the sequence's request.
+// `check_message`: its question names the Roadster cup (Japan's in its words), printed.
+std::optional<menu::RaceRequest> take_up_roadster_cup(Flow& f, bool check_message = false) {
+    f.map_focus("BeginnerHall");
+    f.press({menu::Key::Accept});
+    CHECK(f.page() == "ConfirmDialog");
+    if (check_message) {
+        CHECK(f.disc.info().region == "jp" || f.text_of("message").find("Roadster") != std::string::npos);
+        std::printf("  %s\n", f.text_of("message").c_str());
+    }
+    f.press({menu::Key::Accept});
+    for (int i = 0; i < 4 && !f.rt->finished() && f.page() == "ConfirmDialog" && f.focus() != "Yes"; ++i) f.press({menu::Key::Right});
+    f.press({menu::Key::Accept});
+    return f.rt->race_request();
 }
 
 // The race's menus after a race: the prize page counts the prize into the credits, then the
@@ -60,11 +79,7 @@ bool prize_counted(Flow& f) {
 bool after_race(Flow& f, Sequence& q) {
     f.rt->start_project(q.project);
     f.rt->settle();
-    if (f.page() == "PrizeRoot") {
-        for (int i = 0; i < 8000 && !prize_counted(f); ++i) f.rt->update();
-        f.rt->settle();
-        f.press({menu::Key::Accept});
-    }
+    if (f.page() == "PrizeRoot") accept_prize(f);
     if (f.page() != "AfterRoot" || !f.focus_on("Exit")) return false;
     f.press({menu::Key::Accept});
     return f.rt->finished() && q.work().take_command() == "COMMAND_EXIT";
@@ -240,8 +255,7 @@ TEST(disc_gt_mode_loop_championship) {
     menu::GameState& g = f.rt->game();
     // Fresh championship start resolves race 1's course even when a stale course was left in the request.
     if (const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt)) {
-        const ByteSpan race1 = n->db().row("RACE", "jp_mazda_roadster_0501");
-        const std::string race1_course = race1.size() >= 8 ? n->db().label(u64(race1[0] | race1[1] << 8 | race1[2] << 16 | u32(race1[3]) << 24) | u64(34) << 32) : std::string();
+        const std::string race1_course = roadster_course(f, 1);
         menu::RaceRequest fresh;
         fresh.sequence = "championship", fresh.race = "jp_mazda_roadster_0500", fresh.course = "mini";
         menu::complete_race_request(*f.rt, fresh);
@@ -281,11 +295,7 @@ TEST(disc_gt_mode_loop_championship) {
         total += paid;
         f.rt->start_project(q.project);
         f.rt->settle();
-        for (int pages_shown = 0; pages_shown < 2 && f.page() == "PrizeRoot"; ++pages_shown) {
-            for (int i = 0; i < 8000 && !prize_counted(f); ++i) f.rt->update();
-            f.rt->settle();
-            f.press({menu::Key::Accept});
-        }
+        for (int pages_shown = 0; pages_shown < 2 && f.page() == "PrizeRoot"; ++pages_shown) accept_prize(f);
         CHECK(f.page() == "AfterRoot");
         // Session Results' Pts and Total: the place's points and the points so far (0x11A168).
         if (k == 1) {
@@ -303,7 +313,7 @@ TEST(disc_gt_mode_loop_championship) {
             q.work().set("IsSessionFinished", 0), q.work().set("canReplay", 0);
         } else {
             // After the last race the page offers no Next: leaving ends the championship.
-            CHECK(widget(f, "Next") && !widget(f, "Next")->visible() && f.focus_on("Exit"));
+            CHECK(f.widget("Next") && !f.widget("Next")->visible() && f.focus_on("Exit"));
             f.press({menu::Key::Cancel});
             CHECK(f.rt->finished() && q.work().take_command() == "COMMAND_EXIT");
         }
@@ -478,9 +488,7 @@ TEST(disc_gt_mode_loop_championship_left) {
     q.ran(r);
     f.rt->start_project(q.project);
     f.rt->settle();
-    for (int i = 0; i < 8000 && !prize_counted(f); ++i) f.rt->update();
-    f.rt->settle();
-    f.press({menu::Key::Accept});
+    accept_prize(f);
     CHECK(f.page() == "AfterRoot");
     // Leaving before the last race: "leave for now?", yes; the sequence keeps the championship.
     f.press({menu::Key::Cancel});
@@ -490,22 +498,14 @@ TEST(disc_gt_mode_loop_championship_left) {
     g.suspend_series(true);
     CHECK(q.leave() && f.page() == "TopRoot" && g.suspended == 1 && g.suspended_racecode == "jp_mazda_roadster_0500" && g.suspended_session == 1);
     // The map says a championship is under way; an event hall offers to go on with it.
-    const std::shared_ptr<menu::LiveWidget> info = widget(f, "Info");
+    const std::shared_ptr<menu::LiveWidget> info = f.widget("Info");
     CHECK(info && info->shown());
-    f.map_focus("BeginnerHall");
-    f.press({menu::Key::Accept});
-    CHECK(f.page() == "ConfirmDialog" && (f.disc.info().region == "jp" || f.text_of("message").find("Roadster") != std::string::npos)); // (Japan's in its words)
-    std::printf("  %s\n", f.text_of("message").c_str());
-    f.press({menu::Key::Accept});
-    for (int i = 0; i < 4 && !f.rt->finished() && f.page() == "ConfirmDialog" && f.focus() != "Yes"; ++i) f.press({menu::Key::Right});
-    f.press({menu::Key::Accept});
-    const std::optional<menu::RaceRequest> again = f.rt->race_request();
+    const std::optional<menu::RaceRequest> again = take_up_roadster_cup(f, true);
     CHECK(again && again->sequence == "championship" && again->race == "jp_mazda_roadster_0500" && g.series.races_run == 1);
     if (again) std::printf("  asked again: %s %s on %s, %d of %d races run\n", again->sequence.c_str(), again->race.c_str(), again->course.c_str(), g.series.races_run, g.series.race_count);
     // It goes on with race 2: race 2's course, and the field that raced race 1 (its entrants, kept in the save).
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
-    const ByteSpan race2 = n ? n->db().row("RACE", "jp_mazda_roadster_0502") : ByteSpan();
-    const std::string race2_course = race2.size() >= 8 ? n->db().label(u64(race2[0] | race2[1] << 8 | race2[2] << 16 | u32(race2[3]) << 24) | u64(34) << 32) : std::string();
+    const std::string race2_course = roadster_course(f, 2);
     CHECK(again && !race2_course.empty() && again->course == race2_course);
     // Even if a prior mode left a stale course in the request, a championship always resolves its current session's course.
     if (again) {
@@ -530,13 +530,6 @@ TEST(disc_gt_mode_loop_championship_left) {
 }
 
 namespace {
-
-// The course of a race of the Mazda Roadster cup ("jp_mazda_roadster_05NN"): its RACE row's first code.
-std::string roadster_course(Flow& f, int race) {
-    const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*f.rt);
-    const ByteSpan row = n ? n->db().row("RACE", "jp_mazda_roadster_050" + std::to_string(race)) : ByteSpan();
-    return row.size() >= 8 ? n->db().label(u64(row[0] | row[1] << 8 | row[2] << 16 | u32(row[3]) << 24) | u64(34) << 32) : std::string();
-}
 
 // A championship started from its event page (or taken up again: "go on with it?", yes); the sequence's start names the
 // series (start_quick_work).
@@ -566,16 +559,6 @@ void save_and_load(Flow& f) {
     g.series = loaded.series;
 }
 
-// The kept championship taken up again from the map (the Beginner Hall's "go on with it?", yes): the sequence's request.
-std::optional<menu::RaceRequest> take_up_roadster_cup(Flow& f) {
-    f.map_focus("BeginnerHall");
-    f.press({menu::Key::Accept});
-    CHECK(f.page() == "ConfirmDialog");
-    f.press({menu::Key::Accept});
-    for (int i = 0; i < 4 && !f.rt->finished() && f.page() == "ConfirmDialog" && f.focus() != "Yes"; ++i) f.press({menu::Key::Right});
-    f.press({menu::Key::Accept});
-    return f.rt->race_request();
-}
 
 } // namespace
 
@@ -866,8 +849,7 @@ TEST(disc_gt_mode_riding_car) {
     const Value first[2] = {Value::integer(0), Value{}};
     vm.call(vm.attribute(garage, "changeRidingCar"), first);
     CHECK(g.riding_car == 0 && !g.riding_fresh && g.garage[1].record && g.garage[1].ride_rank == 1);
-    const Value to_demio[2] = {Value::integer(1), Value{}};
-    vm.call(vm.attribute(garage, "cancelRidingCar"), to_demio);
+    vm.call(vm.attribute(garage, "cancelRidingCar"), change); // (back to the Demio)
     CHECK(g.riding_car == 0 && g.garage[1].record);
     // The garage's lists by country: both countries in the order of their numbers, a country's cars.
     const Value countries = vm.call(vm.attribute(garage, "pickupCountry"), {});
@@ -1333,22 +1315,18 @@ TEST(disc_mod_event_two_race_championship) {
             f.rt->start_project(q.project);
             f.rt->settle();
             int pages_shown = 0;
-            for (; pages_shown < 2 && f.page() == "PrizeRoot"; ++pages_shown) {
-                for (int i = 0; i < 30000 && !prize_counted(f); ++i) f.rt->update();
-                f.rt->settle();
-                f.press({menu::Key::Accept});
-            }
+            for (; pages_shown < 2 && f.page() == "PrizeRoot"; ++pages_shown) accept_prize(f, 30000);
             if (k == 2) prize_pages_last = pages_shown;
             CHECK(f.page() == "AfterRoot");
             CHECK(f.clean());
-            CHECK(widget(f, "Grid6") && !widget(f, "Grid6")->visible());
+            CHECK(f.widget("Grid6") && !f.widget("Grid6")->visible());
             if (k < 2) {
-                CHECK(widget(f, "Next") && widget(f, "Next")->visible() && f.focus_on("Next"));
+                CHECK(f.widget("Next") && f.widget("Next")->visible() && f.focus_on("Next"));
                 f.press({menu::Key::Accept});
                 CHECK(f.rt->finished() && q.work().take_command() == "COMMAND_NEXT_RACE");
                 q.work().set("IsSessionFinished", 0), q.work().set("canReplay", 0);
             } else {
-                CHECK(widget(f, "Next") && !widget(f, "Next")->visible() && f.focus_on("Exit"));
+                CHECK(f.widget("Next") && !f.widget("Next")->visible() && f.focus_on("Exit"));
                 f.press({menu::Key::Accept});
                 CHECK(f.rt->finished() && q.work().take_command() == "COMMAND_EXIT");
                 g.suspend_series(false);

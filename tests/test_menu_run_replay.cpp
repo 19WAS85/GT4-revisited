@@ -38,6 +38,31 @@ std::string pages(Flow& f) {
     return out + "[" + f.focus() + "]";
 }
 
+// From the title: the Replay Theater's page.
+bool to_replay_theater(Flow& f) {
+    if (!test::title_item(*f.rt, "ReplayTheater")) return false;
+    f.press({menu::Key::Accept});
+    if (!f.rt->finished() || !f.rt->advance()) return false;
+    f.rt->settle();
+    return f.page() == "ReplayTheaterRoot";
+}
+
+// A replay shown (the app's part): the theater again, `frames` frames run on it, then Exit back to the title.
+void replay_shown_to_title(Flow& f, int frames = 0) {
+    menu::GameState& g = f.rt->game();
+    g.next_sequence.clear(), g.last_sequence = "replay";
+    CHECK(f.rt->advance());
+    f.rt->settle();
+    CHECK(f.page() == "ReplayTheaterRoot");
+    f.frames(frames);
+    CHECK(f.focus_on("Exit"));
+    f.press({menu::Key::Accept});
+    CHECK(f.rt->finished() && !f.rt->race_request() && f.rt->wanted_project() == "arcade");
+    CHECK(f.rt->advance());
+    f.rt->settle();
+    CHECK(f.page() == "TopRoot");
+}
+
 } // namespace
 
 TEST(disc_menu_replay_theater) {
@@ -81,19 +106,7 @@ TEST(disc_menu_replay_theater) {
     const std::optional<menu::RaceRequest> replay = f.rt->race_request();
     CHECK(f.rt->finished() && replay && replay->sequence == "replay");
     if (replay) CHECK(replay->replay_file == (dir / "replays" / "tsukuba-20261124-101500.gt4rrep").string());
-    // Shown (the app's part), the theater again.
-    menu::GameState& g = f.rt->game();
-    g.next_sequence.clear(), g.last_sequence = "replay";
-    CHECK(f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
-    // Exit: back to the title.
-    CHECK(f.focus_on("Exit"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->finished() && !f.rt->race_request() && f.rt->wanted_project() == "arcade");
-    CHECK(f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "TopRoot");
+    replay_shown_to_title(f);
     std::printf("  back at %s\n", pages(f).c_str());
     CHECK(f.clean());
 }
@@ -109,11 +122,7 @@ static void on_disc_menu_replay_theater_usb(Disc* beta) {
     const Bytes whole = gt3r::read_host_file((dir / "replays" / name).string()).value_or(Bytes{});
     Flow f(*beta, "US", dir.string());
     CHECK(f.boot_to_title());
-    CHECK(test::title_item(*f.rt, "ReplayTheater"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->finished() && f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
+    CHECK(to_replay_theater(f));
     // A command's questions and messages answered with the button that goes on, until the theater's page is back.
     auto command = [&](const char* button) {
         std::string seen;
@@ -224,11 +233,7 @@ TEST(disc_menu_replay_theater_demo) {
     std::filesystem::create_directories(dir);
     Flow f(*disc, "US", dir.string());
     CHECK(f.boot_to_title());
-    CHECK(test::title_item(*f.rt, "ReplayTheater"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
+    CHECK(to_replay_theater(f));
     f.press({menu::Key::Up, menu::Key::Accept});
     std::printf("  the theater: %s\n", pages(f).c_str());
     if (test::online_test(*disc)) { // (its disc has no recorded races: the tab's list is empty, and nothing plays)
@@ -440,11 +445,7 @@ TEST(disc_menu_replay_play_list) {
     std::filesystem::last_write_time(a, std::filesystem::last_write_time(b) - std::chrono::seconds(60)); // (b the newest: first)
     Flow f(*disc, "US", dir.string());
     CHECK(f.boot_to_title());
-    CHECK(test::title_item(*f.rt, "ReplayTheater"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
+    CHECK(to_replay_theater(f));
     // The first replay chosen, ToListMov: no list yet, the page asks to make one (and how much room it takes).
     f.press({menu::Key::Right, menu::Key::Accept});
     CHECK(f.focus_on("ToListMov"));
@@ -596,11 +597,7 @@ TEST(disc_menu_replay_theater_old_replay_no_script_error) {
 
     Flow f(*disc, "US", dir.string());
     CHECK(f.boot_to_title());
-    CHECK(test::title_item(*f.rt, "ReplayTheater"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->finished() && f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
+    CHECK(to_replay_theater(f));
     // Let the list run several frames so the old replay row schedules update_callback.
     for (int i = 0; i < 12; ++i) f.rt->update();
     f.press({menu::Key::Right, menu::Key::Accept, menu::Key::Right});
@@ -612,18 +609,7 @@ TEST(disc_menu_replay_theater_old_replay_no_script_error) {
     CHECK(f.rt->finished() && replay && replay->sequence == "replay");
     if (replay) CHECK(replay->replay_file == good_path.string());
     CHECK(f.clean());
-    // Return from the replay to Replay Theater, then exit to the title.
-    menu::GameState& g = f.rt->game();
-    g.next_sequence.clear(), g.last_sequence = "replay";
-    CHECK(f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "ReplayTheaterRoot");
-    for (int i = 0; i < 12; ++i) f.rt->update();
-    CHECK(f.focus_on("Exit"));
-    f.press({menu::Key::Accept});
-    CHECK(f.rt->finished() && f.rt->advance());
-    f.rt->settle();
-    CHECK(f.page() == "TopRoot");
+    replay_shown_to_title(f, 12); // (the list's rows run a while on the theater first)
     CHECK(f.clean());
     std::filesystem::remove_all(dir);
 }

@@ -120,16 +120,8 @@ TEST(disc_mod_wheels_stock) {
     menu::Runtime rt([v = vfs.get()](const std::string& path) { return v->read(path); }, menus_config(*disc));
     menu::GameState& game = rt.game();
     game.card.has_game_data = true, game.username = "Player", game.money = 500000;
-    rt.boot();
-    rt.start_project(rt.first_project());
-    rt.settle();
-    if (rt.current_page() && rt.current_page()->name == "MovieRoot") rt.key(menu::Key::Start), rt.settle();
-    CHECK(rt.finished() && rt.advance());
-    rt.settle();
-    CHECK(test::title_item(rt, "GTmode"));
-    rt.key(menu::Key::Accept), rt.settle();
-    CHECK(rt.finished() && rt.wanted_project() == "gtmode" && rt.advance());
-    rt.settle();
+    saved_game_to_title(rt);
+    title_to_gt_mode(rt);
     menu::Database& d = menu::natives_of(rt)->db();
     CHECK(d.db != nullptr);
     if (!d.db) return;

@@ -62,9 +62,7 @@ Trip trip(World& w, const sim::Entry& e) {
 } // namespace
 
 TEST(net_state_round_trip) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    World w(*disc, "tsukuba");
+    World w = tsukuba();
     // Every eighth car, and those with a layout or gearbox of their own: three wheels, stepless and hybrid boxes, motors.
     std::vector<std::string> cars{"mtr_gmv_04", "prius_g_02", "prius_g_touring_03", "acura_dnx_02", "nsx_r_02", "r34_gtr_v2_nur_02"};
     const std::vector<db::CarEntry>& all = w.db.cars();

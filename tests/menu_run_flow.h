@@ -8,6 +8,7 @@
 
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
+#include "gt4r/menu/stand_ins.h"
 
 #include <algorithm>
 #include <functional>
@@ -40,19 +41,36 @@ inline menu::RuntimeConfig editor_config(Disc& d) {
     return c;
 }
 
+// From power on with a game standing in for a saved one (card.has_game_data set): the game loaded, its opening skipped, the title.
+inline void saved_game_to_title(menu::Runtime& rt) {
+    rt.boot();
+    rt.start_project(rt.first_project());
+    rt.settle();
+    if (rt.current_page() && rt.current_page()->name == "MovieRoot") rt.key(menu::Key::Start), rt.settle();
+    CHECK(rt.finished() && rt.advance());
+    rt.settle();
+}
+// From the title: Gran Turismo mode's map.
+inline void title_to_gt_mode(menu::Runtime& rt) {
+    CHECK(test::title_item(rt, "GTmode"));
+    rt.key(menu::Key::Accept), rt.settle();
+    CHECK(rt.finished() && rt.wanted_project() == "gtmode" && rt.advance());
+    rt.settle();
+}
+
 struct Flow {
     Disc& disc;
     std::unique_ptr<menu::Runtime> rt;
 
     // `console_card`: with a console's memory card and its dialogs (the original's pages); else saves of their own (menu/no_card.h).
     // `region`: another region's lists than the disc's own (empty: the disc's). `files`: what the menus read (a file layer with
-    // mods); empty: the disc's files.
+    // mods); empty: the disc's files. `gt3r_dir`: where the Status page's transfer looks for saves ("": none).
     explicit Flow(Disc& d, const std::string& language = "US", const std::string& data_dir = {}, bool console_card = true, const std::string& new_card = {},
-                  const std::string& region = {}, menu::FileReader files = {})
+                  const std::string& region = {}, menu::FileReader files = {}, const std::string& gt3r_dir = {})
         : disc(d) {
         menu::Runtime::Config config;
         config.language = language;
-        config.data_dir = data_dir;
+        config.data_dir = data_dir, config.gt3r_dir = gt3r_dir;
         config.console_card = console_card, config.new_card = new_card;
         config.list = [&d](const std::string& folder) {
             std::vector<std::string> out;
@@ -267,15 +285,19 @@ struct Flow {
         } else press({menu::Key::Up, menu::Key::Left, menu::Key::Accept, menu::Key::Right, menu::Key::Down});
         return focus() == "key_enter";
     }
-    // A widget of the page shown by its name (depth first), focused.
-    bool focus_on(const std::string& name) {
+    // A widget of the page shown by its name (depth first).
+    std::shared_ptr<menu::LiveWidget> widget(const std::string& name) const {
         std::function<std::shared_ptr<menu::LiveWidget>(const std::shared_ptr<menu::LiveWidget>&)> find = [&](const std::shared_ptr<menu::LiveWidget>& w) {
             if (w->name == name) return w;
             for (const auto& c : w->children)
                 if (auto f = find(c)) return f;
             return std::shared_ptr<menu::LiveWidget>();
         };
-        const auto w = rt->current_page() ? find(rt->current_page()->self()) : nullptr;
+        return rt->current_page() ? find(rt->current_page()->self()) : nullptr;
+    }
+    // The same, focused.
+    bool focus_on(const std::string& name) {
+        const auto w = widget(name);
         if (w) rt->set_focus(*rt->current_page(), w);
         rt->settle();
         return w != nullptr;
@@ -300,6 +322,14 @@ struct Flow {
         rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child(place));
     }
 };
+
+// The stand-ins a flow reached that are not on the known list (menu/stand_ins.h).
+inline int unknown_stand_ins(Flow& f, const std::string& where) {
+    int n = 0;
+    for (const auto& [what, uses] : f.rt->vm().stub_uses)
+        if (!menu::known_stand_in(what)) ++n, std::printf("  %s: stand-in %s (%u)\n", where.c_str(), what.c_str(), uses);
+    return n;
+}
 
 // The race sequence's part around a race the menus asked for, as the program's sequence
 // routines run it (docs/formats/race_flow.md): the race's menus (the sequence's quick project)

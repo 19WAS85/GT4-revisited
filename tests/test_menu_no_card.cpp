@@ -62,8 +62,9 @@ struct NoCard : Flow {
         return dialogs.empty() && enter_name() && rt->game().valid_game_data;
     }
     // The same, then Gran Turismo mode's map.
-    bool first_boot_to_gt_mode() {
-        if (!first_boot()) return false;
+    bool first_boot_to_gt_mode() { return first_boot() && to_gt_mode(); }
+    // From the title: Gran Turismo mode's map.
+    bool to_gt_mode() {
         for (int i = 0; i < 6 && focus() != "GTmode"; ++i) press({menu::Key::Down});
         press({menu::Key::Accept});
         if (!rt->finished() || rt->wanted_project() != "gtmode" || !rt->advance()) return false;
@@ -131,12 +132,7 @@ TEST(disc_menu_no_card_new_game) {
         CHECK(named && f.rt->project()->name() == "arcade" && f.rt->game().username == "P");
         CHECK(fs::exists(dir / "memorycard" / (disc->info().product + "GAMEDATA") / (disc->info().product + "GAMEDATA")) && f.rt->game().valid_game_data);
         // Gran Turismo mode: its map at once, no name asked again.
-        for (int i = 0; i < 6 && f.focus() != "GTmode"; ++i) f.press({menu::Key::Down});
-        f.press({menu::Key::Accept});
-        CHECK(f.rt->finished() && f.rt->wanted_project() == "gtmode" && f.rt->advance());
-        f.rt->settle();
-        f.past_messages();
-        CHECK(f.page() == "TopRoot" && f.rt->project()->name() == "gtmode");
+        CHECK(f.to_gt_mode() && f.rt->project()->name() == "gtmode");
         CHECK(f.clean());
     }
     {

@@ -57,6 +57,26 @@ Disc* find_disc(bool prologue, const std::string& region = "us") {
     return nullptr;
 }
 
+// The Sunday Cup takes the Ka (its events `ka_events`); the FF Challenge does not take the front-engined rear-drive car `fr`
+// (its events `fr_events`), its drivetrain the rule broken.
+void check_sunday_and_ff(const Disc& d, const std::string& fr, const std::vector<menu::CarDatabase::Event>& ka_events,
+                         const std::vector<menu::CarDatabase::Event>& fr_events) {
+    auto find = [](const std::vector<menu::CarDatabase::Event>& events, const std::string& code) -> const menu::CarDatabase::Event* {
+        for (const menu::CarDatabase::Event& e : events)
+            if (e.code == code) return &e;
+        return nullptr;
+    };
+    const menu::CarDatabase::Event* sunday = find(ka_events, "am_sunday_0000");
+    CHECK(sunday && sunday->allowed);
+    const menu::CarDatabase::Event* ff = find(fr_events, "am_ff_0000");
+    CHECK(ff && !ff->allowed);
+    bool drivetrain = false;
+    if (ff)
+        for (const menu::CarDatabase::Row& r : ff->rules) drivetrain = drivetrain || (r.bad && r.label == "Drivetrain");
+    if (!drivetrain) std::printf("  %s: %s not refused for its drivetrain\n", d.info().serial.c_str(), fr.c_str());
+    CHECK(drivetrain);
+}
+
 } // namespace
 
 // The US disc: the dealers' spec sheet of the Daihatsu MOVE Custom RS Limited '02 and the Copen's strip as the original shows
@@ -121,24 +141,9 @@ TEST(disc_car_database_parts_and_events) {
         if (k.group == "Tires") tires = k.parts.size() >= 8;
     }
     CHECK(exhaust && tires);
-    // The Sunday Cup takes the Ka; the FF Challenge does not take an FR car, its drivetrain the rule broken.
-    auto find = [](const std::vector<menu::CarDatabase::Event>& events, const std::string& code) -> const menu::CarDatabase::Event* {
-        for (const menu::CarDatabase::Event& e : events)
-            if (e.code == code) return &e;
-        return nullptr;
-    };
     const auto ka_events = cdb.events(ka);
     CHECK(ka_events.size() > 50);
-    const menu::CarDatabase::Event* sunday = find(ka_events, "am_sunday_0000");
-    CHECK(sunday && sunday->allowed);
-    const auto fr_events = cdb.events(viper);
-    const menu::CarDatabase::Event* ff = find(fr_events, "am_ff_0000");
-    CHECK(ff && !ff->allowed);
-    if (ff) {
-        bool drivetrain = false;
-        for (const menu::CarDatabase::Row& r : ff->rules) drivetrain = drivetrain || (r.bad && r.label == "Drivetrain");
-        CHECK(drivetrain);
-    }
+    check_sunday_and_ff(*disc, viper, ka_events, cdb.events(viper));
 }
 
 // Every full disc's event check is the disc's own script: the Sunday Cup takes the Ka, the FF Challenge refuses a front-engined
@@ -153,22 +158,8 @@ TEST(disc_car_database_events_judged_by_the_disc) {
         std::string fr;
         for (const menu::CarDatabase::Car& c : cdb.cars())
             if (c.drivetrain == "FR" && c.power > 400 && fr.empty()) fr = c.label;
-        auto find = [](const std::vector<menu::CarDatabase::Event>& events, const std::string& code) -> const menu::CarDatabase::Event* {
-            for (const menu::CarDatabase::Event& e : events)
-                if (e.code == code) return &e;
-            return nullptr;
-        };
         const auto ka_events = cdb.events("ka_01");
-        const menu::CarDatabase::Event* sunday = find(ka_events, "am_sunday_0000");
-        CHECK(sunday && sunday->allowed);
-        const auto fr_events = cdb.events(fr);
-        const menu::CarDatabase::Event* ff = find(fr_events, "am_ff_0000");
-        CHECK(ff && !ff->allowed);
-        bool drivetrain = false;
-        if (ff)
-            for (const menu::CarDatabase::Row& r : ff->rules) drivetrain = drivetrain || (r.bad && r.label == "Drivetrain");
-        if (!drivetrain) std::printf("  %s: %s not refused for its drivetrain\n", d->info().serial.c_str(), fr.c_str());
-        CHECK(drivetrain);
+        check_sunday_and_ff(*d, fr, ka_events, cdb.events(fr));
         bool weight = false;
         for (const menu::CarDatabase::Event& e : cdb.events("ford_gt_05"))
             if (e.code.rfind("eurbritish_light", 0) == 0)

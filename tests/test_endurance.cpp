@@ -2,6 +2,7 @@
 // events that carry one (the RACE row's +0x18).
 
 #include "test_framework.h"
+#include "race_field.h"
 
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/db/race_events.h"
@@ -40,31 +41,6 @@ TEST(endurance_time_limited_events) {
         }
     CHECK(timed.size() == 8);
 }
-
-namespace {
-
-constexpr float kLap = 1000;
-
-// Cars moving along a lap at fixed speeds (metres a step), from `behind` metres before the line.
-struct Field {
-    std::vector<race::CarState> cars;
-    std::vector<float> speed, at;
-    Field(std::vector<float> speeds, float behind) : speed(std::move(speeds)) {
-        cars.resize(speed.size());
-        at.assign(speed.size(), -behind);
-        for (size_t i = 0; i < cars.size(); ++i) publish(i);
-    }
-    void publish(size_t i) {
-        const float d = at[i];
-        cars[i].course_v = std::fmod(std::fmod(d, kLap) + kLap, kLap);
-        cars[i].lap = int(std::floor(d / kLap));
-    }
-    void step() {
-        for (size_t i = 0; i < cars.size(); ++i) at[i] += speed[i], publish(i);
-    }
-};
-
-} // namespace
 
 TEST(endurance_time_limit_finish) {
     // No laps, a limit of 1 minute (3,600 steps): car 1 leads at 2 m a step (a lap every 500 steps), car 0 at 1.6, car 2 at 1.

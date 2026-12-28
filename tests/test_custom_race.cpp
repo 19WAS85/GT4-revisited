@@ -60,9 +60,8 @@ TEST(disc_arcade_difficulty_sets_no_driver) {
     if (e6) {
         for (int k = 0; k < 4; ++k) CHECK(e6->ai_throttle[size_t(k)] % 100 == 0 && e6->ai_brake[size_t(k)] % 100 == 0 && e6->ai_corner[size_t(k)] % 100 == 0);
         CHECK(e6->slow_pct == 0 && e6->fast_pct == 0); // (no rubber band)
+        std::printf("  sample_entry_6: grid %d laps %d start %d t%d b%d c%d\n", e6->grid, e6->laps, e6->bytes[0x40], e6->ai_throttle[0], e6->ai_brake[0], e6->ai_corner[0]);
     }
-    if (const std::optional<db::RaceEvent> e = events.event("sample_entry_6"))
-        std::printf("  sample_entry_6: grid %d laps %d start %d t%d b%d c%d\n", e->grid, e->laps, e->bytes[0x40], e->ai_throttle[0], e->ai_brake[0], e->ai_corner[0]);
 }
 
 // Prologue's arcade lists Quick race reads (main::prologue's ArcadeCarList, ArcadeCourseList; its dirt race and prefix).

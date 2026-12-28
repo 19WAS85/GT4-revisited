@@ -46,6 +46,18 @@ constexpr const char* kLayout = R"(Project {
     }
 })";
 
+// A project of three pages with their music: Dialog (keeps the music), Map and Shop.
+std::shared_ptr<menu::LiveWidget> dialog_map_shop(menu::Runtime& rt) {
+    return rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
+    name string {"TestProject"}
+    children [3] {
+        RootWindow { name string {"Dialog"} bgm string {"keep"} }
+        RootWindow { name string {"Map"} bgm string {"MAP"} }
+        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
+    }
+})")));
+}
+
 } // namespace menu_draw2_test
 
 using namespace menu_draw2_test;
@@ -213,14 +225,7 @@ TEST(menu_page_taken_from_its_stack) {
 TEST(menu_transition_holds_keys_and_music) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     script::Vm& vm = rt.vm();
-    const std::shared_ptr<menu::LiveWidget> project = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-    name string {"TestProject"}
-    children [3] {
-        RootWindow { name string {"Dialog"} bgm string {"keep"} }
-        RootWindow { name string {"Map"} bgm string {"MAP"} }
-        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
-    }
-})")));
+    const std::shared_ptr<menu::LiveWidget> project = dialog_map_shop(rt);
     auto music = [&rt] { return rt.sound_calls().empty() ? std::string() : rt.sound_calls().back().args.at(0).as_string(); };
     auto phase = [&] { return menu::transition_phase(vm.attribute(rt.context(), "transition")); };
     rt.open_page(project->child("Map"), true);
@@ -258,14 +263,7 @@ TEST(menu_transition_holds_keys_and_music) {
 TEST(menu_transition_holds_queued_events) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     script::Vm& vm = rt.vm();
-    const std::shared_ptr<menu::LiveWidget> project = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-    name string {"TestProject"}
-    children [3] {
-        RootWindow { name string {"Dialog"} bgm string {"keep"} }
-        RootWindow { name string {"Map"} bgm string {"MAP"} }
-        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
-    }
-})")));
+    const std::shared_ptr<menu::LiveWidget> project = dialog_map_shop(rt);
     auto phase = [&] { return menu::transition_phase(vm.attribute(rt.context(), "transition")); };
     int fired = 0;
     const std::shared_ptr<menu::LiveWidget> dialog = project->child("Dialog");

@@ -67,6 +67,13 @@ struct World {
     }
 };
 
+// Tsukuba's world on the first Gran Turismo 4 disc whose program is known (the test skipped without one).
+inline World tsukuba() {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    return World(*disc, "tsukuba");
+}
+
 // An input's fields as an analog pad's frame (as a session makes one of them).
 inline race::PadRecord pad_of(const race::CarInput& in) {
     gt3r::s8 shift = in.shift_up ? 1 : in.shift_down ? -1 : 0;

@@ -2,6 +2,7 @@
 // motions on the courses of GT4R_DISC.
 
 #include "test_framework.h"
+#include "race_field.h"
 
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
@@ -28,31 +29,6 @@
 #include <limits>
 
 using namespace gt4r;
-
-namespace {
-
-constexpr float kLap = 1000;
-
-// Cars moving along a lap at fixed speeds (metres a step), starting `behind` metres before the line.
-struct Field {
-    std::vector<race::CarState> cars;
-    std::vector<float> speed, at;
-    Field(std::vector<float> speeds, float behind) : speed(std::move(speeds)) {
-        cars.resize(speed.size());
-        at.assign(speed.size(), -behind);
-        for (size_t i = 0; i < cars.size(); ++i) publish(i);
-    }
-    void publish(size_t i) {
-        const float d = at[i];
-        cars[i].course_v = std::fmod(std::fmod(d, kLap) + kLap, kLap);
-        cars[i].lap = int(std::floor(d / kLap));
-    }
-    void step() {
-        for (size_t i = 0; i < cars.size(); ++i) at[i] += speed[i], publish(i);
-    }
-};
-
-} // namespace
 
 TEST(race_grid_places) {
     const std::vector<int> p = race::grid_places(6, 0);

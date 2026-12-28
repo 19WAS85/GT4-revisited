@@ -53,36 +53,33 @@ static void replay_theater_races(Disc* disc) {
             return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
         },
         [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-    for (const char* name : {"Rdemo0", "Rdemo3", "Rdemo7", "Rdemo8", "Rdemo9", "Rdemo10", "Rdemo11", "Rdemo15"}) {
+    // The replay `name` loaded and run 60 steps past its end, then `inspect`ed.
+    const auto play = [&](const char* name, const auto& inspect) {
         const gt3r::Volume::Entry* e = vol->find(std::string("replay/") + name + "/" + name);
         CHECK(e != nullptr);
-        if (!e) continue;
+        if (!e) return;
         std::string error;
         std::optional<sim::ai::DemoRun> run = sim::ai::DemoRun::load_replay(vol->read(*e), program, name, &error);
         CHECK(run.has_value());
-        if (!run) continue;
+        if (!run) return;
         race::RecordedRace race(*disc, sdb, std::move(*run));
         for (size_t k = race.run().steps() + 60; k > 0; --k) race.step();
-        std::printf("  %s: %lld ms (recorded %d) %s\n", name, race.laps().empty() ? -1LL : (long long)race.laps().front(), race.run().recorded_ms(), race.exact() ? "exact" : "");
-        CHECK(race.exact());
-    }
+        inspect(race);
+    };
+    for (const char* name : {"Rdemo0", "Rdemo3", "Rdemo7", "Rdemo8", "Rdemo9", "Rdemo10", "Rdemo11", "Rdemo15"})
+        play(name, [&](race::RecordedRace& race) {
+            std::printf("  %s: %lld ms (recorded %d) %s\n", name, race.laps().empty() ? -1LL : (long long)race.laps().front(), race.run().recorded_ms(), race.exact() ? "exact" : "");
+            CHECK(race.exact());
+        });
     // Races whose cars run as Japan's program runs them in the interpreter, bit for bit, to a lap the program ends on too
     // (neither on the file's time ❓): two B-spec races (the spreads' switches set after the set-up, the B-spec commands, the
     // skill after the set-up's plans) and the Dualnote's (layout 7: its motors' store full at the start).
     const std::pair<const char*, s64> program_laps[] = {{"Rdemo5", 90234}, {"Rdemo12", 93838}, {"Rdemo16", 110360}};
-    for (const auto& [name, ms] : program_laps) {
-        const gt3r::Volume::Entry* e = vol->find(std::string("replay/") + name + "/" + name);
-        CHECK(e != nullptr);
-        if (!e) continue;
-        std::string error;
-        std::optional<sim::ai::DemoRun> run = sim::ai::DemoRun::load_replay(vol->read(*e), program, name, &error);
-        CHECK(run.has_value());
-        if (!run) continue;
-        race::RecordedRace race(*disc, sdb, std::move(*run));
-        for (size_t k = race.run().steps() + 60; k > 0; --k) race.step();
-        std::printf("  %s: %lld ms (the program's %lld)\n", name, race.laps().empty() ? -1LL : (long long)race.laps().front(), (long long)ms);
-        CHECK(!race.laps().empty() && race.laps().front() == ms);
-    }
+    for (const auto& [name, ms] : program_laps)
+        play(name, [&](race::RecordedRace& race) {
+            std::printf("  %s: %lld ms (the program's %lld)\n", name, race.laps().empty() ? -1LL : (long long)race.laps().front(), (long long)ms);
+            CHECK(!race.laps().empty() && race.laps().front() == ms);
+        });
 }
 
 TEST(japan_demonstrations_on_japan_rules_disc) {
