@@ -694,6 +694,8 @@ computer drives the player's car), u32 the hold's steps left, u8 the cars, u32 a
 each such input (f32 steer, throttle, brake, steering command; u8 the switches; u8 the shift lock; u8 the control; with a
 pad frame its 32 bytes). `save=<n>` saves a run at its step n. The Drive screen (a card's own replay file too) plays one
 with `GT4R_RACE="replay_file=<path>"` through the course's replay cameras; each game's Replay Theater lists its own.
+Which game a file is of is read from its first 4 KB (`ReplayFile::decode_start`: `GAME` and `INFO` come before the picture and
+the recordings); a file whose start does not say, and in either game one that says it is Prologue's, is read whole.
 
 Save Replay in the race's menus (COMMAND_SAVE_REPLAY) opens `labomode` on its save page: the run is the list's new file
 (`GameState::pending_replay`; its title by the mode's name and number, as the page's script makes it), "Create new file" or a
