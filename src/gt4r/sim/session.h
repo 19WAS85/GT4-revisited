@@ -80,6 +80,7 @@ struct Entry {
     gt3r::s8 control = 0; // F + 0x466 at the set-up: 0 the player's pad, 1 B-spec, 2 the computer
     // The race uses fuel (its rule block's byte +0x4C): the tank filled at the start (the car's tank less the program's byte
     // 0x620E24), burnt by the engine's output, its weight in the mass. Off: no tank (the races seen).
+    int event_ballast = 0; // race-only kilograms, never written to the garage equipment
     bool fuel = false;
 };
 

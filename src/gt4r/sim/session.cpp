@@ -200,6 +200,10 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
         build_spec(db, program, e.equipment, course_kind_, specs_[i]);
+        if (e.event_ballast > 0) {
+            auto& spec = specs_[i];
+            spec.set_b(0x05, u32(std::min(255, int(spec.b(0x05)) + e.event_ballast)));
+        }
         const u8 assist = gt4_ready_ ? aid_switches(specs_[i], program, e.asm_on, e.tcs_on, e.wheel_aid, loose_) : 0;
         if (specs_[i].weight_kg() <= 0 || specs_[i].b(0xBF) == 0) throw std::runtime_error("session: a car without a chassis or an engine");
         ex::Spec spec;

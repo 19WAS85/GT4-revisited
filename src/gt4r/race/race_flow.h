@@ -6,6 +6,7 @@
 // docs/formats/race_flow.md.
 
 #include "gt4r/base/types.h"
+#include "game/data/event_rules.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/step_rate.h"
 
@@ -135,6 +136,7 @@ public:
         s64 last_lap_ms = -1, best_lap_ms = -1;
         float prev_v = 0;
         bool has_v = false;
+        std::optional<gt3r::rules::Steward> steward; // only offline mod events
     };
     // What a step brought.
     struct Events {
@@ -195,6 +197,10 @@ public:
     // A car's finish as its own machine has it (an online race): its time, now or when it is seen to finish here, and its best
     // lap (ms; -1 none). The finished cars' order follows their times then.
     void claim_finish(size_t car, s64 units, s64 best_ms);
+    struct Condition { int services = 0; bool off = false; };
+    // Account for service and incidents after the native step, once per car and crossing.
+    void apply_event(const gt3r::rules::Book& book, std::span<const CarState> cars, std::span<const Condition> conditions);
+
     // The player's start signal before the line (a free run's hand-over: event 4 from DynamicsConductorFreeRun::vf14): the next
     // step's Events::start.
     void signal_start() { signal_start_ = true; }
@@ -259,6 +265,7 @@ public:
     void set_words(Words words);
     // The cars that finished in a step, in that order (RaceFlow::Events::finished).
     void finished(const RaceFlow& flow, std::span<const size_t> cars);
+    void reclassify(const RaceFlow& flow);
     // While the page is up: the running cars' rows from the race's order now.
     void follow(const RaceFlow& flow);
     // The page's question for a row: changed since it last asked (the mark is taken).

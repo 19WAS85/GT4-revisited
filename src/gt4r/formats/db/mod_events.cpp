@@ -551,7 +551,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.empty()) out.pools_[race_id] = pool;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0, r.rules};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);

@@ -25,6 +25,7 @@ struct WorldRecord {
 
     // The layout's version: a record of another is refused (its race would not run the same).
     static constexpr u32 kVersion = 1;
+    static constexpr u32 kEventVersion = 2; // only for offline mod events with custom behavior
     Bytes encode() const;
     // Throws FormatError.
     static WorldRecord decode(ByteSpan b);

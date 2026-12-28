@@ -284,6 +284,26 @@ TEST(disc_mod_event_entry_limits_and_time_limit) {
 
 // The entry rules in this game's numbering (getNeedDrivetrain 1 FR, 2 FF; no R license), the league's hall, and a single
 // race's win kept (wonRace), as a championship's are.
+TEST(disc_mod_event_offline_rule_scope) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    ModEventFlow m(*disc, "stints",
+                   "[event]\ntitle=Stints\nleague=r/pro/pro\n[field]\nopponents=civic_sir2_92\n"
+                   "[race1]\ncourse=tsukuba\nlaps=2\ngrid=listed\n[race1.rules]\nmandatory_stops=1\n"
+                   "refuel_dl_s=50\n[race1.car2]\ndriver=One\nrelief=Two\nchange_at=1\nballast_kg=50\n"
+                   "[race2]\ncourse=tsukuba\nlaps=2\n");
+    CHECK(m.f->gt_mode_with_a_car());
+    const auto& events = menu::natives_of(*m.f->rt)->db().db->mod_events();
+    const auto* first = events.rules("pr_x_m_stints_0001");
+    const auto* second = events.rules("pr_x_m_stints_0002");
+    CHECK(first && first->behavior && first->grid == 1);
+    CHECK(second && !second->behavior);
+    if (first && first->behavior) {
+        CHECK(first->behavior->refuel_dl_s == 50 && first->behavior->required(1) == 1);
+        CHECK(first->behavior->driver(1, 1) == "Two" && first->behavior->cars[1].ballast_kg == 50);
+    }
+}
+
 TEST(disc_mod_event_rules_and_single_race_record) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");

@@ -180,10 +180,11 @@ Bytes WorldRecord::encode() const {
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
     w.u32v(u32(log.size())), w.bytes(log);
-    if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
+    if (setup.rate.hz != 60 || setup.behavior) w.u8v(u8(setup.rate.hz));
+    if (setup.behavior) w.str(setup.behavior->source.serialize());
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
-    out.u32v(kVersion);
+    out.u32v(setup.behavior ? kEventVersion : kVersion);
     out.u32v(u32(w.b.size()));
     const Bytes packed = gt3r::deflate_zlib(w.b);
     out.u32v(u32(packed.size()));
@@ -193,7 +194,8 @@ Bytes WorldRecord::encode() const {
 
 WorldRecord WorldRecord::decode(ByteSpan b) {
     if (b.size() < 20 || std::memcmp(b.data(), kMagic, 8) != 0) throw FormatError("race record: not one");
-    if (rd32(b, 8) != kVersion) throw race::ReplayTooOld(race::kReplayTooOld);
+    const u32 version = rd32(b, 8);
+    if (version != kVersion && version != kEventVersion) throw race::ReplayTooOld(race::kReplayTooOld);
     const u32 size = rd32(b, 12), packed = rd32(b, 16);
     if (size > (1u << 30) || 20 + u64(packed) > b.size() || packed < 6) throw FormatError("race record: bad sizes");
     // (zlib: a two-byte header, the raw stream, the checksum.)
@@ -229,6 +231,13 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
     if (r.at < r.d.size()) {
         w.setup.rate.hz = r.u8v();
         if (w.setup.rate.hz != 50 && w.setup.rate.hz != 60) throw FormatError("race record: a step rate not known");
+    }
+    if (version == kEventVersion) {
+        std::string error;
+        w.setup.behavior = gt3r::rules::read(gt3r::IniDocument::parse(r.str(128 * 1024)), "", error);
+        if (!w.setup.behavior || r.at != r.d.size() || w.setup.lan_wear >= 0 || w.setup.players != 1 ||
+            w.setup.split_screen || w.setup.rail || w.setup.conductor != race::Conductor::Other)
+            throw FormatError("race record: invalid offline rules " + error);
     }
     return w;
 }

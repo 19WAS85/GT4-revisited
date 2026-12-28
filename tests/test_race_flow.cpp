@@ -2,6 +2,7 @@
 // motions on the courses of GT4R_DISC.
 
 #include "test_framework.h"
+#include "gt4r/app/world_record.h"
 
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
@@ -53,6 +54,67 @@ struct Field {
 };
 
 } // namespace
+
+TEST(race_offline_classification) {
+    Field f({3.1f, 3.f, 2.9f}, 5);
+    race::FlowSetup setup;
+    setup.start = race::StartType::None, setup.laps = 2, setup.lap_length = kLap;
+    race::RaceFlow flow(setup, f.cars);
+    race::ResultBoard board;
+    board.begin(3, 0);
+    gt3r::rules::Book book;
+    book.stops = 1;
+    book.cars[1].penalty_s = 4;
+    book.off_track_s = 3;
+    book.contact_s = 2;
+    std::array<race::RaceFlow::Condition, 3> conditions{};
+    for (int tick = 0; tick < 2000 && !flow.everyone_finished(); ++tick) {
+        f.step();
+        if (tick > 120) conditions[1].services = conditions[2].services = 1;
+        conditions[1].off = tick > 150 && tick < 180;
+        f.cars[1].contact_kind = tick >= 52 && tick < 62 ? 2 : 0;
+        const auto ev = flow.step(f.cars);
+        flow.apply_event(book, f.cars, conditions);
+        if (!ev.finished.empty()) board.reclassify(flow);
+    }
+    CHECK(flow.everyone_finished());
+    CHECK(flow.car(0).steward && flow.car(0).steward->penalties == 60);
+    CHECK(flow.car(1).steward && flow.car(1).steward->seconds(book, 1) == 9);
+    CHECK(flow.order()[0] == 2 && flow.order()[1] == 1 && flow.order()[2] == 0);
+    CHECK(board.player_row() == 2 && board.rows()[2].car == 0 && board.rows()[0].car == 2);
+    CHECK(board.all_fixed() && flow.results()[0].car == 2);
+    const auto total = flow.run_ms(0);
+    flow.apply_event(book, f.cars, conditions);
+    CHECK(flow.run_ms(0) == total);
+    flow.begin(setup, f.cars);
+    CHECK(!flow.car(0).steward && !flow.car(0).finished);
+}
+
+TEST(race_offline_world_record) {
+    WorldRecord r;
+    r.setup.course = "tsukuba";
+    r.setup.entries.resize(3);
+    const auto original = r.encode();
+    CHECK(original[8] == WorldRecord::kVersion);
+    CHECK(!WorldRecord::decode(original).setup.behavior);
+    std::string error;
+    r.setup.behavior = gt3r::rules::read(gt3r::IniDocument::parse(
+        "[rules]\nrefuel_dl_s=43\n[car2]\nclass=Open\nballast_kg=15\n[corner1]\nfrom_m=10\nto_m=60\nspeed_pct=95\n"), "", error);
+    CHECK(r.setup.behavior);
+    const auto bytes = r.encode();
+    CHECK(bytes[8] == WorldRecord::kEventVersion);
+    const auto replay = WorldRecord::decode(bytes);
+    CHECK(replay.setup.behavior && replay.setup.behavior->refuel_dl_s == 43);
+    CHECK(replay.setup.behavior && replay.setup.behavior->profile(1, 50, 0).speed == 95);
+    CHECK(replay.encode() == bytes);
+    r.setup.lan_wear = 1;
+    bool rejected = false;
+    try { (void)WorldRecord::decode(r.encode()); } catch (const FormatError&) { rejected = true; }
+    CHECK(rejected);
+    r.setup.lan_wear = -1;
+    r.setup.behavior.reset();
+    CHECK(r.encode() == original);
+}
 
 TEST(race_grid_places) {
     const std::vector<int> p = race::grid_places(6, 0);

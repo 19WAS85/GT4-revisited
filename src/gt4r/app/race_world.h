@@ -9,6 +9,7 @@
 #include "gt4r/formats/replay/demonstration.h"
 #include "gt4r/app/app.h"
 #include "base/ee_float.h"
+#include "game/data/event_rules.h"
 #include "gt4r/race/glow_filter.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/course_scene.h"
@@ -75,6 +76,7 @@ struct WorldEntry {
 };
 
 struct WorldSetup {
+    gt3r::rules::Options behavior; // offline event settings, also captured in a WorldRecord
     std::string course;              // a course file's name ("tsukuba")
     std::vector<WorldEntry> entries; // the first is the player's
     bool smoke = true;

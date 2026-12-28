@@ -135,6 +135,7 @@ public:
     // The stops each car made (0x35AD10: cond + 0xD9E4 + 2 i) and the record of its last four, newest first (cond + 0xD9F0 +
     // 8 i: the lap of the stop, 0x343B50; + 0xDA20 + 8 i: the tires fitted, front and rear, -1 none).
     int stops(size_t i) const { return stops_[i]; }
+    void set_refuel_rate(u8 rate) { if (rate) race_.refuel_rate = rate; }
     struct StopRecord {
         int lap = 0;
         int front = -1, rear = -1;
