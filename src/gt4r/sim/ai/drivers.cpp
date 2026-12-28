@@ -263,7 +263,7 @@ void Field::init(const course::AiData& data, const Program& program, std::span<c
             for (u32 k = 0; k < 0x54; ++k) d->lay_raw[k] = program.b(rules::kWheelLayouts + rules::kWheelLayoutSize * row + k);
         }
         setup(*d);
-        // The first line: the main line, or the nearest of the others to the car.
+        // The first line: line 6, or the first present of its fallbacks (CourseLines::resolve).
         d->line = d->prev_line = lines_.resolve(6);
         drivers_[car] = std::move(d);
     }

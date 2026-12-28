@@ -417,8 +417,7 @@ TEST(disc_menu_stage_motion) {
     if (!any) SKIP("set GT4R_DISC");
 }
 
-// A flash face's movie: the license center's background cross-fades its pictures; the
-// dealers' banners from the disc.
+// A flash face's movie from the disc (a dealer's banner, the US Daihatsu tuner's): its two pictures cross-fade.
 TEST(disc_menu_flash_movies) {
     bool any = false;
     for (const auto& disc : test::discs()) {

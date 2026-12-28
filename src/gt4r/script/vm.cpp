@@ -1234,8 +1234,7 @@ void Vm::require(const std::string& name, std::shared_ptr<Module> scope) {
     if (name.find('/') == std::string::npos) scope->stubbed = true; // one of the program's modules
 }
 
-// A name in reach of a frame: the object's own (in a method), what was imported, then each
-// module from the innermost outward.
+// A name defined in a module in reach of a frame: each of its scopes, innermost first, and the modules around each.
 std::shared_ptr<Variable> Vm::find_name(Frame& f, const std::string& name) {
     for (auto s = f.scopes.rbegin(); s != f.scopes.rend(); ++s)
         for (std::shared_ptr<Module> m = *s; m; m = m->parent.lock())

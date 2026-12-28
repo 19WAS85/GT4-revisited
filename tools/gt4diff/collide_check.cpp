@@ -36,8 +36,8 @@ std::vector<u8> read_body(Ee& ee, u32 m, int i) {
 }
 u32 body_at(u32 m, int i, u32 us) { return m + 0xC + body_size() * u32(i) + body_off(us); }
 
-// Each member of a body with its place in the record: kind 0 a float, 1 a word, 2 a wall point's pointer, 3 a car's
-// pointer, 4 the bodies' pointer (not kept).
+// Each member of a body with its place in the record (`word` a signed word, `wall` a wall point's pointer); the car's
+// pointer (+0x450) is read on its own and the bodies' pointer (+0x4A8) is not kept.
 template <class V>
 void body_fields(cl::Body& b, V&& v) {
     v("im", 0x000, b.im), v("ii", 0x004, b.ii);

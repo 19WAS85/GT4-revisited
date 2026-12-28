@@ -273,7 +273,6 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             }
             return Value::array(std::vector<Value>(4, number(0)));
         });
-        // The catalog's power (PS) and weight of a row's car when the sequence gave none.
         // The power (PS, whole) and weight of a row's car as the race builds it, when the sequence
         // gave none.
         o->method("getPower", [r, row](Vm&, const Value&, Args a) {
