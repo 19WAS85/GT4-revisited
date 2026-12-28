@@ -128,7 +128,7 @@ public:
     void update(App& app, double) override {
         if (browser_.active()) {
             if (browser_.update(app.menu(), app.pointer(), app.menu_dt())) {
-                app.rescan_mods();
+                app.rescan_mods(&browser_.scanned);
                 build(app);
             }
             return;
@@ -1211,7 +1211,7 @@ private:
         App* a = &app;
         rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
         rows_.action("Browse Mods", "GameBanana", "browse", [this, a] {
-            browser_.open(kGameBananaGame, a->data_dir(), a->window());
+            browser_.open(kGameBananaGame, a->data_dir(), a->window(), a->vfs(), a->config());
         });
         rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
         {

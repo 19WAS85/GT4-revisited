@@ -120,6 +120,10 @@ if(WIN32 AND GT3R_ANGLE_DIR)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GT4R_ANGLE_FILES} $<TARGET_FILE_DIR:gt4r>)
 endif()
 
+if(NOT ANDROID)
+  install(FILES ${CMAKE_SOURCE_DIR}/packaging/recomplauncher.json DESTINATION . COMPONENT launcher)
+endif()
+
 set(_tools)
 if(TARGET gt4tool)
   set(_tools gt4tool)
