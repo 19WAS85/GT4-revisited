@@ -1,5 +1,7 @@
 #pragma once
 
+#include "overlay/overlay.h"
+
 // The executable's shell: window, input, audio, the open disc and a stack of screens. It
 // draws with the shared engine's Ui (640x360 units) and reads the menus through its virtual
 // pad, as GT3 Revisited's own screens do.
@@ -227,8 +229,8 @@ public:
     // The mods folder read again; a mod switched on or off for this disc.
     void rescan_mods();
     void set_mod_enabled(const std::string& id, bool on);
-    // The active mods' shader passes to the 3D renderer (the engine's render/mod_shaders.h), after the mods change.
-    void apply_mod_shaders();
+    // Refresh shader passes and Lua overlays when the disc or its mods change.
+    void apply_mod_effects();
     // Counts those: the running menus add the mods' cars installed since they last looked (menu::refresh_mod_cars).
     u32 mods_generation() const { return mods_generation_; }
 
@@ -237,6 +239,7 @@ public:
     bool mouse_at(float& x, float& y) const { return !cursor_hidden_ && pointer_.hover_pos(x, y); }
     SDL_Window* window() { return window_; }
     double menu_dt() const { return menu_dt_; }
+    Ui& ui() { return *ui_; }
     const Ui& ui() const { return *ui_; }
     bool touch_ui() const { return touch_ui_; } // phones and tablets: a touch screen, the on-screen controls
     // The on-screen controls' settings ([touch], input/touch_controls.h), applied at once and kept in config.ini.
@@ -314,6 +317,7 @@ public:
     bool screen_presence(net::PresenceText& t);
 
     Disc* disc() { return disc_.get(); }
+    gt3r::overlay::Host overlays;
     gt3r::Vfs* vfs() { return vfs_.get(); }
     // The next race's course, read and built while the menus are up.
     race::CourseAhead& course_ahead() { return course_ahead_; }

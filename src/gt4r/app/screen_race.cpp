@@ -30,6 +30,7 @@
 #include "gt4r/app/replay_picture.h"
 #include "gt4r/app/race_common.h"
 #include "gt4r/app/race_hud.h"
+#include "app/overlay_draw.h"
 #include "gt4r/app/race_hud_prologue.h"
 #include "gt4r/app/race_online_ui.h"
 #include "gt4r/app/race_world.h"
@@ -1241,6 +1242,7 @@ public:
     // `shown`: the time trial's and free run's Demonstration (race mode 4): the player's car driven by the computer, shown as a
     // replay is (race_flow.md "The time trial's and free run's Demonstration").
     void begin_run(bool watched = false, bool demo = false, bool shown = false) {
+        reset_overlays_ = true;
         if (!demo && demo_run_) end_demo();
         // (a saved replay's race at its own; else 60 again after a recording's)
         if (!demo) world_->set_step_rate(setup_.world_record ? setup_.world_record->setup.rate : sim::StepRate{});
@@ -3605,6 +3607,47 @@ public:
     int beeps() const { return beeps_; }
     std::span<const race::CarState> shown() const { return replaying_ ? std::span<const race::CarState>(history_[replay_at_]) : world_->cars(); }
 
+    void draw_overlays(Ui& ui, const HudState& h, const RaceHud& hud) {
+        namespace overlay = gt3r::overlay;
+        if (!app_->overlays.active(overlay::Hook::Hud) || net_ || watched_ || demonstrating() ||
+            replaying_ || menu_scene_ || page_demo_ || flow_.player_finished() || h.opacity <= 0) return;
+        const auto cars = shown();
+        if (cars.empty()) return;
+        if (reset_overlays_) {
+            app_->overlays.begin_race();
+            reset_overlays_ = false;
+        }
+        overlay::Hud frame;
+        frame.width = ui.width(), frame.height = ui.height(), frame.time = h.run_time;
+        frame.speed = h.speed, frame.rpm = h.rpm, frame.redline = h.red_line;
+        frame.gear = h.gear, frame.throttle = h.throttle, frame.brake = h.brake;
+        frame.onboard = car_view(), frame.lap = h.lap, frame.position = h.place;
+        frame.lap_time = h.lap_ms * .001, frame.best_lap = h.best_ms * .001;
+        if (lap_length() > 0) frame.progress = cars.front().course_v / lap_length();
+        for (size_t i = 0; i < cars.size(); ++i) {
+            const auto& c = cars[i];
+            overlay::Vehicle v{c.position.x, c.position.z, c.forward.x, c.forward.z, c.right.x, c.right.z};
+            if (const auto* session = world_->session()) {
+                const auto& p = session->record(i).p;
+                v.width = p.body_width.host();
+                v.length = p.body_front.host() + p.body_rear.host();
+            } else {
+                const auto& model = world_->visual(i);
+                v.width = model.bounds_max().x - model.bounds_min().x;
+                v.length = model.bounds_max().z - model.bounds_min().z;
+            }
+            if (i == 0) frame.player = v;
+            else frame.opponents.push_back(v);
+        }
+        const auto commands = app_->overlays.draw(frame);
+        overlay::Canvas canvas;
+        canvas.opacity = h.opacity;
+        if (hud.ready() && std::any_of(commands.begin(), commands.end(), [](const auto& cmd) {
+                return cmd.kind == overlay::Command::Sprite && cmd.text == "gt4.tire_diagram_car";
+            })) canvas.tire_diagram = hud.tire_diagram();
+        overlay::render(ui, commands, canvas);
+    }
+
     // What the race display shows now.
     // The top speed on the lap line (0x35E7C0 → RaceDisplay::vf2 → 0x3A0600 → 0x3A12A0): the speed in the display's unit
     // (0x472940: km/h v x 3.6, mph v x 3.6 x 0.6214) kept x 10, truncated, 0 .. 9,999 (RaceDisplaySpeedEvent::vf2 0x3A36E0),
@@ -5115,6 +5158,7 @@ private:
     bool line_waits_ = false;   // the lap's or a section's line posted while a notice shows: waiting for it
     int notice_car_ = -1;     // the line is the race word PitIn for this car's stop (-1: the text above)
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
+    bool reset_overlays_ = true;
     bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
     bool page_replay_ = false; // the replay runs behind a license test's page (stand)
@@ -6555,6 +6599,9 @@ public:
             } else {
                 draw_overlay(ui);
             }
+            if (hud_ && (hud_->ready() || prologue_hud_) && !online_ && !paused_ && !quick_ &&
+                !editor_ && !benchmark_ && !setup_.section && !pit_open_ && !results_shown())
+                race_->draw_overlays(ui, hud_state_, *hud_);
         }
         result_rows_up_ = false;
         if (results_shown()) {

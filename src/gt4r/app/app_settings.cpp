@@ -584,7 +584,8 @@ void App::use_texture_packs() {
             }
 }
 
-void App::apply_mod_shaders() {
+void App::apply_mod_effects() {
+    overlays.reload(vfs_.get(), config_, disc_->info().key);
     if (gpu_) gpu_->set_mod_shaders(vfs_ ? vfs_->shader_passes() : std::vector<gt3r::render::ModShaderPass>{});
 }
 
@@ -593,7 +594,7 @@ void App::rescan_mods() {
     forget_disc_music(); // (mods may replace the pieces)
     course_ahead_.forget();
     vfs_->scan_mods(mods_dir(), &config_);
-    apply_mod_shaders();
+    apply_mod_effects();
     pcsx2_relister_.start(*vfs_);
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
@@ -609,7 +610,7 @@ void App::set_mod_enabled(const std::string& id, bool on) {
     save_config();
     vfs_->set_mod_enabled(id, on);
     if (on) pcsx2_relister_.start(*vfs_); // Refresh a newly enabled pack loaded from its saved listing.
-    apply_mod_shaders();
+    apply_mod_effects();
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
     db_.reset(), db_tried_ = false;

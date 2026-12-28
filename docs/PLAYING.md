@@ -392,6 +392,13 @@ the textures of the 3D models, the menus' pictures and the race display's pictur
 race display picture drawn larger than the original takes the original's place on screen. Mods' cars, events and liveries are
 below.
 
+**Lua overlays** draw on the live offline HUD or the enlarged Engine Curve page. Install the ZIP,
+open its page in *Settings → Mods*, keep the mod enabled and turn on *Run Lua overlay*. Only allow
+scripts from authors you trust. A changed script needs approval again. Its settings and any errors
+appear on that mod's page. Online races, replays, split screen and B-Spec skip the overlays.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/465485838c6357f47005015a7e497970f956882c/docs/OVERLAYS.md) includes the API and examples for a proximity
+radar, shift gauge, lap delta and power and torque peak markers.
+
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
 textures of the car's body in that paint (*Save the game's textures* writes them under `car/lod/<model>/paintNN` and
