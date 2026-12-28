@@ -97,20 +97,6 @@ bool race_of(Ee& ee, u32 cond, OrigRace& o, std::string& err) {
     return true;
 }
 
-// An aid block in the interpreter's memory (the engine's ex::Aids layout).
-ex::Aids read_aids(Ee& ee, u32 at) {
-    ex::Aids a;
-    auto f = [&](u32 o) { return F::raw(ee.r32(at + o)); };
-    a.a_gain = f(0x00), a.a_thr = f(0x04), a.d_gain = f(0x08), a.c_gain = f(0x10), a.c_thr = f(0x14), a.e_gain = f(0x18);
-    a.tcs_gain = f(0x20), a.tcs_lat_a = f(0x24), a.tcs_lat_b = f(0x28), a.tcs_scale = f(0x2C);
-    for (u32 k = 0; k < 2; ++k) {
-        a.a_wheels[k] = ee.r8(at + 0x0C + k), a.d_wheels[k] = ee.r8(at + 0x0E + k);
-        a.c_wheels[k] = ee.r8(at + 0x1C + k), a.e_wheels[k] = ee.r8(at + 0x1E + k);
-    }
-    for (u32 k = 0; k < 4; ++k) a.on[k] = ee.r8(at + 0x30 + k);
-    return a;
-}
-
 // A car's record image out of a state's memory.
 Image image_of(const Bytes& m, u32 car) {
     Image im;
@@ -315,9 +301,10 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
         }
         session->set_random_state(ee.r32(kRandom));
     };
+    sim::Program program; // (our session's)
     if (options.ours) {
         try {
-            const sim::Program program = sim::Program::load(disc);
+            program = sim::Program::load(disc);
             const gt3r::Volume::Entry* file = disc.volume().find("crs/" + res.course);
             if (!file) return res.error = "no course file for " + res.course, res;
             const Bytes data = disc.volume().read(*file);
@@ -341,7 +328,6 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
             return res.error = std::string("our session: ") + e.what(), res;
         }
         if (std::getenv("GT4R_STATES_GLOBALS")) { // the program's data words the race left changed (the image holds others)
-            const sim::Program program = sim::Program::load(disc);
             for (u32 a = 0x620000; a < 0x624000; a += 4)
                 if (program.w(a) != ee.r32(a)) std::printf("global %06X: image %08X, race %08X\n", a, program.w(a), ee.r32(a));
             const sim::rules::BodyGlobals mine = sim::rules::body_globals(program);
@@ -398,9 +384,7 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
             }
             if (print)
                 for (int i = 0; i < o.cars; ++i) {
-                    sim::Record theirs;
-                    theirs.car = session->record(size_t(i)), theirs.x = session->gt4_record(size_t(i));
-                    load(theirs, read_image(ee, o.car(i)));
+                    const sim::Record theirs = record_of(read_image(ee, o.car(i)));
                     sim::Record mine;
                     mine.car = session->record(size_t(i)), mine.x = session->gt4_record(size_t(i));
                     const std::vector<const Slot*> d = differing(theirs, mine);
@@ -419,7 +403,6 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
     std::unique_ptr<sim::ai::Field> field;
     if (const char* ev = std::getenv("GT4R_STATES_DRIVERS"); ev && session) {
         try {
-            const sim::Program program = sim::Program::load(disc);
             u8 rules_block[0x80];
             ee.read_bytes(o.cond + 0xF818, rules_block, sizeof rules_block);
             session->set_wear_rules(rules_block, ee.r8(o.cond + 4 + 0x69) != 0, program);
@@ -604,17 +587,7 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
                     c.steer_angle = F::raw(ee.r32(D + 0x30)).host();
                     F thr = F::raw(ee.r32(D + 0x34));
                     const u8 mode = ee.r8(D + 0x1E);
-                    if (ee.r8(0x623E50) == 0 && (mode == 1 || mode == 2)) {
-                        const ex::Car& car = session->record(size_t(i));
-                        const F cur = car.throttle_pedal;
-                        if (cur < thr) {
-                            const F n = cur + car.dt;
-                            thr = thr < n ? thr : n;
-                        } else {
-                            const F n = cur - car.dt;
-                            thr = n < thr ? thr : n;
-                        }
-                    }
+                    if (ee.r8(0x623E50) == 0 && (mode == 1 || mode == 2)) slew_pedal(session->record(size_t(i)), thr);
                     c.throttle = thr.host();
                     c.brake = F::raw(ee.r32(D + 0x38)).host();
                     c.reverse = ee.r8(D + 0x3E) != 0;
@@ -623,9 +596,7 @@ StatesResult run_states(Disc& disc, const std::string& state0, const std::string
                 session->step_once(in);
                 for (int i = 0; i < o.cars; ++i) {
                     const Image theirs_im = read_image(ee, o.car(i));
-                    sim::Record theirs;
-                    theirs.car = session->record(size_t(i)), theirs.x = session->gt4_record(size_t(i));
-                    load(theirs, theirs_im);
+                    const sim::Record theirs = record_of(theirs_im);
                     sim::Record mine;
                     mine.car = session->record(size_t(i)), mine.x = session->gt4_record(size_t(i));
                     StatesCar& sc = res.cars[size_t(i)];

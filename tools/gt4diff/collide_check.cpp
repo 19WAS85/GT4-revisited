@@ -164,8 +164,7 @@ void CollideCheck::install(bool bodies, bool queries) {
     if (queries) ee_.add_probe(pa(kQuery), [this](Ee&) { enter_query(); });
 }
 
-void CollideCheck::note(const std::string& name, double theirs, double ours, const char* where) {
-    Stat& s = fields_[name];
+void CollideCheck::note(Stat& s, double theirs, double ours, const char* where) {
     ++s.off;
     if (s.example.empty()) {
         char b[200];
@@ -241,16 +240,14 @@ void CollideCheck::leave_step(u32 ra) {
     bool clean = true, wall = false, car = false;
     char where[64];
     for (size_t i = 0; i < p.bodies.size(); ++i) {
-        const std::vector<u8> rec = read_body(ee_, p.manager, int(i));
         cl::Body theirs = p.bodies[i];
-        Loader l{rec, walls};
-        body_fields(theirs, l);
+        load_body(ee_, p.manager, int(i), walls, theirs);
         wall = wall || theirs.wall_hit, car = car || theirs.car_hit;
         std::snprintf(where, sizeof where, "body %zu, call %llu", i, static_cast<unsigned long long>(calls_));
-        Cmp cmp{[&](const std::string& n, double a, double b) { clean = false, note(n, a, b, where); }, p.bodies[i], theirs};
+        Cmp cmp{[&](const std::string& n, double a, double b) { clean = false, note(fields_[n], a, b, where); }, p.bodies[i], theirs};
         body_fields(theirs, cmp);
         const F r = F::raw(ee_.r32(p.car_addr[i]));
-        if (r.bits != p.rumble[i].bits) clean = false, note("car rumble", r.host(), p.rumble[i].host(), where);
+        if (r.bits != p.rumble[i].bits) clean = false, note(fields_["car rumble"], r.host(), p.rumble[i].host(), where);
     }
     clean_ += clean;
     wall_contacts_ += wall, car_contacts_ += car;
@@ -281,35 +278,25 @@ void CollideCheck::leave_query(u32 ra) {
     bool clean = true;
     auto cmp = [&](const char* n, u32 theirs, float mine) {
         const u32 m = F(mine).bits;
-        if (theirs != m) clean = false, qnote(n, double(F::raw(theirs).host()), double(mine), where);
+        if (theirs != m) clean = false, note(qfields_[n], double(F::raw(theirs).host()), double(mine), where);
     };
     if (hit != q.hit) {
         clean = false;
-        qnote("found", hit, q.hit, where);
+        note(qfields_["found"], hit, q.hit, where);
     } else if (hit) {
         const u32 a = q.answer;
         const sim::GroundHit& h = q.mine;
         cmp("point.x", ee_.r32(a), h.point.x), cmp("point.y", ee_.r32(a + 4), h.point.y), cmp("point.z", ee_.r32(a + 8), h.point.z);
-        if (ee_.r32(a + 0xC) != h.material) clean = false, qnote("material", ee_.r32(a + 0xC), h.material, where);
-        if (ee_.r32(a + 0x10) != h.flags) clean = false, qnote("flags", ee_.r32(a + 0x10), h.flags, where);
+        if (ee_.r32(a + 0xC) != h.material) clean = false, note(qfields_["material"], ee_.r32(a + 0xC), h.material, where);
+        if (ee_.r32(a + 0x10) != h.flags) clean = false, note(qfields_["flags"], ee_.r32(a + 0x10), h.flags, where);
         cmp("attr a", ee_.r32(a + 0x14), h.attr_a), cmp("attr b", ee_.r32(a + 0x18), h.attr_b);
         cmp("normal.x", ee_.r32(a + 0x1C), h.normal.x), cmp("normal.y", ee_.r32(a + 0x20), h.normal.y), cmp("normal.z", ee_.r32(a + 0x24), h.normal.z);
         cmp("plane", ee_.r32(a + 0x28), h.plane_d);
         const s16 tri = s16(ee_.r16(a + hit_off(0x2C))), cluster = s16(ee_.r16(a + hit_off(0x2E)));
-        if (tri != h.triangle) clean = false, qnote("triangle", tri, h.triangle, where);
-        if (cluster != h.cluster) clean = false, qnote("cluster", cluster, h.cluster, where);
+        if (tri != h.triangle) clean = false, note(qfields_["triangle"], tri, h.triangle, where);
+        if (cluster != h.cluster) clean = false, note(qfields_["cluster"], cluster, h.cluster, where);
     }
     qclean_ += clean;
-}
-
-void CollideCheck::qnote(const std::string& name, double theirs, double ours, const char* where) {
-    Stat& s = qfields_[name];
-    ++s.off;
-    if (s.example.empty()) {
-        char b[200];
-        std::snprintf(b, sizeof b, "the program's %.9g, ours %.9g (%s)", theirs, ours, where);
-        s.example = b;
-    }
 }
 
 void CollideCheck::print() const {

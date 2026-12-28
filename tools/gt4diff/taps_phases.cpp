@@ -26,8 +26,6 @@ using gt3r::s8;
 using gt3r::s16;
 namespace rules = sim::rules;
 
-constexpr u32 kCount = 0x10000 - 0x760;    // conductor +: the car count
-constexpr u32 kCourse = 0x10000 - 0x3428;  // conductor +: the course object
 constexpr u32 kPylonsHit = 0x1003C;        // conductor +: the pylons a license test's car has hit (s16)
 constexpr u32 kPenalty = 0x35FCC8, kLicense = 0x35FE80, kLicenseVirtual = 0x3F6938, kMissionVirtual = 0x3F7038;
 
@@ -36,7 +34,6 @@ bool online_test() { return running_release() == sim::Release::OnlineTest; }
 F f(Ee& ee, int r) { return F::raw(ee.fpr[r]); }
 u32 car_at(u32 cond, u32 i) { return cond_car(cond, int(i)); }
 u32 cond_of(Ee& ee, u32 car) { return ee.r32(car + 4); }
-u32 car_a0(Ee& e) { return u32(e.a(0)); }
 u32 car_a1(Ee& e) { return u32(e.a(1)); }
 
 rules::MoodTables mood_tables(Ee& ee) {
@@ -62,11 +59,6 @@ rules::WearRules wear_rules(Ee& ee, u32 cond) {
     u8 b[0x6C];
     ee.read_bytes(cond + 4, b, sizeof b);
     return rules::wear_rules(b);
-}
-// The course's lap length (0x34C230: the course object's road (+0x04, then +0xDC), its +0x14).
-F lap_length(Ee& ee, u32 cond) {
-    const u32 course = ee.r32(cond + cond_off(kCourse));
-    return F::raw(ee.r32(ee.r32(ee.r32(course + 4) + 0xDC) + 0x14));
 }
 rules::PassBy pass_by(Ee& ee, u32 cond) {
     rules::PassBy p;
@@ -214,12 +206,7 @@ void split_enter(Ee& ee, size_t k) {
         if (run.race->car(i) == car) index = i;
     if (index < 0) return;
     SplitPending p{k, ee.g32(29), car, index, sim::Record{}, {}};
-    p.mine.car.behaviour = rules::behaviour();
-    const Image before = read_image(ee, car);
-    load(p.mine, before);
-    u8 row[rules::kWheelLayoutSize];
-    ee.read_bytes(da(rules::kWheelLayouts) + rules::kWheelLayoutSize * before.params[0x30], row, sizeof row);
-    p.mine.layout = rules::wheel_layout(row);
+    seed_record(ee, read_image(ee, car), p.mine);
     TapCall call{ee, *run.race, index, p.mine, p.mine.car, *run.inputs, {}};
     s.ours(call);
     p.outs = std::move(call.outs);
@@ -236,15 +223,7 @@ void split_jump(Ee& ee, size_t k) {
     ++st.calls;
     const Image after = read_image(ee, p.car);
     bool clean = true;
-    auto note = [&](const std::string& name, double theirs, double ours) {
-        clean = false;
-        auto& [n, example] = st.fields[name];
-        if (n++ == 0) {
-            char text[160];
-            std::snprintf(text, sizeof text, "the program's %.9g, ours %.9g (car %d, call %llu)", theirs, ours, p.index, static_cast<unsigned long long>(st.calls));
-            example = text;
-        }
-    };
+    const auto note = first_differences(st.fields, clean, p.index, st.calls);
     for (const Out& o : p.outs) {
         u32 theirs = 0;
         ee.read_bytes(o.address, reinterpret_cast<u8*>(&theirs), o.size);
@@ -354,7 +333,7 @@ void add_taps_phases(Taps& taps) {
     // ---- phase 3: the moods (with the rival's level from the race's pass-by states) ----
     taps.add({0x35CA60, "phases: moods", car_a0, [](TapCall& t) {
                   const u32 cond = cond_of(t.ee, t.race.car(t.car_index));
-                  const s32 n = s32(t.ee.r32(cond + cond_off(kCount)));
+                  const s32 n = s32(t.ee.r32(cond + cond_off(kCondCars)));
                   const s32 rival = rules::rival_level(pass_by(t.ee, cond), t.car_index, n, lap_length(t.ee, cond));
                   rules::moods(t.car, t.rec.x, mood_tables(t.ee), t.rec.layout, soft_materials(t.ee), rival);
               }});
@@ -367,7 +346,7 @@ void add_taps_phases(Taps& taps) {
               [](TapCall& t) {
                   const u32 cond = t.ee.r32(u32(t.ee.a(0)));
                   s32 who = -1;
-                  const s32 n = s32(t.ee.r32(cond + cond_off(kCount)));
+                  const s32 n = s32(t.ee.r32(cond + cond_off(kCondCars)));
                   t.ret_i("returns", u32(rules::rival_level(pass_by(t.ee, cond), t.car_index, n, lap_length(t.ee, cond), &who)));
                   t.mem_i("rival", u32(t.ee.a(2)), u32(who));
               }});
