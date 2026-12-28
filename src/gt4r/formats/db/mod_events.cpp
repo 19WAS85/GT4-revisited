@@ -164,12 +164,12 @@ void overlay_race(Bytes& row, const Bytes& changed, const campaign::Event& entry
         if (entry.overrides("entry", key)) copy(size_t(at));
     if (!round) return;
     const auto section = "race" + std::to_string(*round + 1);
-    if (entry.overrides(section, "course")) copy(0x00, 8);
-    if (entry.overrides(section, "laps") || entry.overrides(section, "time_limit")) copy(0x18, 2), copy(0x43);
-    if (entry.overrides(section, "cars")) copy(0x3E);
-    if (entry.overrides(section, "tire_wear")) copy(0x4F);
-    if (entry.overrides(section, "skill")) copy(0x57, 12);
-    if (entry.overrides(section, "catch_up")) copy(0x65, 6);
+    if (entry.sets(section, "course")) copy(0x00, 8);
+    if (entry.sets(section, "laps") || entry.sets(section, "time_limit")) copy(0x18, 2), copy(0x43);
+    if (entry.sets(section, "cars")) copy(0x3E);
+    if (entry.sets(section, "tire_wear")) copy(0x4F);
+    if (entry.sets(section, "skill")) copy(0x57, 12);
+    if (entry.sets(section, "catch_up")) copy(0x65, 6);
     overlay_prizes(row, entry, *round);
 }
 

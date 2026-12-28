@@ -41,4 +41,10 @@ TireWearSetting resolve_tire_wear(TireWearSetting requested, TireWearSetting mod
     return tire_wear_forced(mod_scale) ? mod_scale : TireWearSetting::Default;
 }
 
+TireWearSetting tire_wear_from_scale(int scale) {
+    return scale == 1 ? TireWearSetting::One : scale == 2 ? TireWearSetting::Two : scale == 4 ? TireWearSetting::Four : TireWearSetting::Default;
+}
+
+int tire_wear_scale_of(TireWearSetting s) { return s == TireWearSetting::One ? 1 : s == TireWearSetting::Two ? 2 : s == TireWearSetting::Four ? 4 : 0; }
+
 } // namespace gt4r

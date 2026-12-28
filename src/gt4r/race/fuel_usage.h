@@ -30,4 +30,8 @@ float fuel_usage_multiplier(FuelUsageSetting s);
 // scale applies; otherwise Default.
 FuelUsageSetting resolve_fuel_usage(FuelUsageSetting requested, FuelUsageSetting mod_scale);
 
+// To and from the event files' scale (gt3r::data::ModEventRace::fuel_usage_scale: 0 the race's own, 1, 2 or 4).
+FuelUsageSetting fuel_usage_from_scale(int scale);
+int fuel_usage_scale_of(FuelUsageSetting s);
+
 } // namespace gt4r

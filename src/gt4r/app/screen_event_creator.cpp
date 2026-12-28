@@ -610,22 +610,20 @@ private:
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
         {
             // (choosing a tire wear scale clears the race's tire_wear key)
-            const auto choice = [&](const char* label, const auto& choices, auto& scales, auto name, bool wear) {
-                using Setting = std::decay_t<decltype(choices[0])>;
-                if (size_t(k) >= scales.size()) scales.resize(size_t(k) + 1, Setting::Default);
+            const auto choice = [&](const char* label, const auto& choices, int& scale, auto name, auto of, bool wear) {
                 std::vector<std::string> labels;
                 size_t at = 0;
                 for (size_t i = 0; i < std::size(choices); ++i) {
                     labels.push_back(name(choices[i]));
-                    if (choices[i] == scales[size_t(k)]) at = i;
+                    if (of(choices[i]) == scale) at = i;
                 }
-                r.choice(label, labels, at, [this, k, &race, &scales, &choices, wear](size_t i) {
-                    scales[size_t(k)] = choices[i], dirty_ = true;
+                r.choice(label, labels, at, [this, &race, &scale, &choices, of, wear](size_t i) {
+                    scale = of(choices[i]), dirty_ = true;
                     if (wear) race.wear = -1;
                 });
             };
-            choice("Tire wear", kTireWearChoices, ed_.tire_wear, tire_wear_label, true);
-            choice("Fuel usage", kFuelUsageChoices, ed_.fuel_usage, fuel_usage_label, false);
+            choice("Tire wear", kTireWearChoices, race.tire_wear_scale, tire_wear_label, tire_wear_scale_of, true);
+            choice("Fuel usage", kFuelUsageChoices, race.fuel_usage_scale, fuel_usage_label, fuel_usage_scale_of, false);
         }
         if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Grid order", {"Game default", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
@@ -640,7 +638,7 @@ private:
         r.action("Remove race", "", "remove", [this, k] {
             if (ed_.races.size() <= 1) return void(note_ = "An event needs at least one race.");
             question_.ask("Remove race?", {ed_.title, course_name(ed_.races[size_t(k)].course)}, "Remove", "Cancel", [this, k] {
-                ed_.erase_race(size_t(k)), dirty_ = true;
+                ed_.races.erase(ed_.races.begin() + k), dirty_ = true;
                 if (campaign_ && size_t(k) < campaign_->rounds.size()) campaign_->rounds.erase(campaign_->rounds.begin() + k);
                 if (size_t(k) < ed_.limits.time_limits.size()) ed_.limits.time_limits.erase(ed_.limits.time_limits.begin() + k);
                 pages_.pop_back();
@@ -1194,7 +1192,7 @@ private:
         keep(ed_.field);
         for (ModEventRace& r : ed_.races) keep(r.opponents);
         for (size_t k = ed_.races.size(); k-- > 0;)
-            if (std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == ed_.races[k].course; })) ed_.erase_race(k);
+            if (std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == ed_.races[k].course; })) ed_.races.erase(ed_.races.begin() + long(k));
         if (ed_.races.empty()) ed_.races.push_back(first_race());
         dirty_ = false;
         open_now(Page::Event);

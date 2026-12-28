@@ -1440,3 +1440,124 @@ TEST(campaign_disc_presets_choose_separate_rules) {
     p.wins.insert(opt->rules.world);
     CHECK(!open(*ii, "extreme", p) && open(*opt, "extreme", p));
 }
+
+// [races] in progression.ini: every round takes the campaign's opponents, starting place, laps multiplier and tire wear and fuel
+// usage scales, below a placement's own change. Without them the disc events keep the disc's own rows and codes. A child campaign
+// starts from the source's values again (its laps are never multiplied twice), and a round raced alone keeps no opponents.
+TEST(campaign_race_settings_for_every_event) {
+    Disc* disc = gt4_disc();
+    if (!disc || test::online_test(*disc)) SKIP("set GT4R_DISC to a retail disc");
+    CampaignDisc f(*disc, "race_settings");
+    const DiscEvent *cup = f.catalog->event("am_sunday_0000"), *series = nullptr, *endurance = nullptr;
+    for (const auto& e : f.catalog->events) {
+        const bool laps = std::all_of(e.rounds.begin(), e.rounds.end(), [](const auto& r) { return r.laps > 0 && !r.minutes; });
+        if (!series && e.championship && e.hall != "endurance" && laps) series = &e;
+        if (!endurance && e.hall == "endurance") endurance = &e;
+    }
+    CHECK(cup && series && endurance);
+    if (!cup || !series || !endurance) return;
+    auto m = f.make("settings", Template::Empty);
+    const std::string open = "[progression]\npreset = open\nmissions = none\nlicenses = disc\n";
+    f.put(m.root + "/events/cup.ini", event_reference(cup->placement, "disc:" + cup->code, cup->hall, 10));
+    f.put(m.root + "/events/again.ini", event_reference("again", "disc:" + cup->code, "beginner", 20) +
+          "[race:" + cup->rounds.front().code + "]\ncars = 3\nlaps = 4\n");
+    f.put(m.root + "/events/series.ini", event_reference(series->placement, "disc:" + series->code, series->hall, 30));
+    f.put(m.root + "/events/endurance.ini", event_reference(endurance->placement, "disc:" + endurance->code, endurance->hall, 40));
+    f.put(m.root + "/events/solo.ini", event_reference("solo", "local:solo", "beginner", 50));
+    f.put(m.root + "/definitions/solo.ini", "[event]\ntitle = Alone\n[field]\nopponents = civic_sir2_92\n"
+                                            "[race1]\ncourse = tsukuba\nlaps = 2\ncars = 0\n"
+                                            "[race2]\ncourse = tsukuba\nlaps = 3\ncars = 2\nplace = last\ntire_wear = off\n");
+    struct Round {
+        int grid = 0, laps = 0, minutes = 0, place = 0;
+        TireWearSetting wear = TireWearSetting::Default;
+        FuelUsageSetting fuel = FuelUsageSetting::Default;
+        Bytes bytes;
+    };
+    const auto rounds = [&](const std::shared_ptr<const Resolved>& c, const std::string& id) {
+        std::vector<Round> out;
+        const auto* e = c->event(id);
+        CHECK(e != nullptr);
+        if (!e) return out;
+        auto database = f.database(c);
+        db::RaceEvents events(database, [&](const auto& path) { return f.vfs.read(path); });
+        for (const auto& r : e->rounds) {
+            const auto row = events.event(r.code);
+            CHECK(row.has_value());
+            if (!row) continue;
+            Round x{row->grid, row->laps, row->time_limit};
+            x.bytes = row->bytes;
+            if (const auto* rules = database.mod_events().rules(r.code)) x.place = rules->place, x.wear = rules->tire_wear, x.fuel = rules->fuel_usage;
+            out.push_back(std::move(x));
+        }
+        return out;
+    };
+
+    // Every setting on the event's own: the disc events run on the disc's own rows, under the disc's codes.
+    f.put(m.root + "/progression.ini", open + "[races]\ncars = default\nlaps_scale = default\n");
+    const auto plain = f.read(m);
+    if (!plain->playable()) return;
+    for (const auto* id : {&cup->placement, &series->placement, &endurance->placement})
+        CHECK(plain->event(*id) && plain->event(*id)->uses_original_codes() && plain->event(*id)->defaults.sections().empty());
+    const auto own = rounds(plain, cup->placement), own_series = rounds(plain, series->placement), own_endurance = rounds(plain, endurance->placement);
+    CHECK(own.size() == cup->rounds.size() && own_series.size() == series->rounds.size());
+
+    f.put(m.root + "/progression.ini", open + "[races]\ncars = 15\nplace = 1\nlaps_scale = 2x\ntire_wear_scale = 2x\nfuel_usage_scale = 2x\n");
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    CHECK(!c->event(cup->placement)->uses_original_codes());
+    const auto scaled = rounds(c, cup->placement);
+    CHECK(scaled.size() == own.size());
+    for (size_t i = 0; i < scaled.size() && i < own.size(); ++i) {
+        CHECK(scaled[i].grid == 16 && scaled[i].laps == std::min(99, own[i].laps * 2) && scaled[i].place == 1);
+        CHECK(scaled[i].wear == TireWearSetting::Two && scaled[i].fuel == FuelUsageSetting::Two);
+        // (the rest of the disc's row is kept)
+        Bytes a = scaled[i].bytes, b = own[i].bytes;
+        CHECK(a.size() == b.size() && a.size() > 0x43);
+        if (a.size() != b.size() || a.size() <= 0x43) continue;
+        a[0x3E] = b[0x3E], a[0x43] = b[0x43];
+        CHECK(a == b);
+    }
+    // A placement's own change comes first, for that round only.
+    const auto again = rounds(c, "again");
+    CHECK(again.size() == own.size() && again[0].grid == 4 && again[0].laps == 4 && again[0].place == 1);
+    if (again.size() > 1) CHECK(again[1].grid == 16 && again[1].laps == std::min(99, own[1].laps * 2));
+    // A championship takes at most five opponents; the Endurance hall keeps its length.
+    for (const auto& r : rounds(c, series->placement)) CHECK(r.grid == 6 && r.place == 1 && r.wear == TireWearSetting::Two);
+    const auto long_races = rounds(c, endurance->placement);
+    for (size_t i = 0; i < long_races.size() && i < own_endurance.size(); ++i)
+        CHECK(long_races[i].laps == own_endurance[i].laps && long_races[i].minutes == own_endurance[i].minutes &&
+              long_races[i].fuel == FuelUsageSetting::Two);
+    for (size_t i = 0; i < own_series.size(); ++i) CHECK(rounds(c, series->placement)[i].laps == std::min(99, own_series[i].laps * 2));
+    // A round raced alone keeps no opponents; the next takes the campaign's, its tire wear on.
+    const auto solo = rounds(c, "solo");
+    CHECK(solo.size() == 2);
+    if (solo.size() == 2) {
+        CHECK(solo[0].grid == 1 && solo[0].laps == 4 && solo[0].place == 0 && solo[0].wear == TireWearSetting::Two);
+        CHECK(solo[1].grid == 16 && solo[1].laps == 6 && solo[1].place == 1 && solo[1].wear == TireWearSetting::Two);
+    }
+
+    // A campaign built on this one takes its settings once; dropping one gives the source's value back.
+    auto child = f.make("child", Template::Campaign, c.get());
+    const auto inherited = f.read(child);
+    if (!inherited->playable()) return;
+    const auto twice = rounds(inherited, cup->placement);
+    for (size_t i = 0; i < twice.size() && i < own.size(); ++i)
+        CHECK(twice[i].laps == std::min(99, own[i].laps * 2) && twice[i].grid == 16);
+    const auto solo_twice = rounds(inherited, "solo");
+    CHECK(solo_twice.size() == 2 && solo_twice[1].laps == 6);
+    const auto progression = host::read_text(child.root + "/progression.ini").value_or("");
+    CHECK(progression.find("source") != std::string::npos);
+    f.put(child.root + "/progression.ini", progression + "\n[races]\nlaps_scale = default\n");
+    const auto shorter = f.read(child);
+    if (!shorter->playable()) return;
+    const auto back = rounds(shorter, cup->placement);
+    for (size_t i = 0; i < back.size() && i < own.size(); ++i) CHECK(back[i].laps == own[i].laps && back[i].grid == 16);
+    const auto solo_back = rounds(shorter, "solo");
+    CHECK(solo_back.size() == 2 && solo_back[0].laps == 2 && solo_back[1].laps == 3);
+
+    // Values out of range are reported against the field.
+    f.put(m.root + "/progression.ini", open + "[races]\ncars = 40\nlaps_scale = 9x\ntire_wear_scale = 3x\n");
+    const auto bad = f.read(m, false);
+    const auto text = bad->error();
+    CHECK(text.find("races cars") != std::string::npos);
+}

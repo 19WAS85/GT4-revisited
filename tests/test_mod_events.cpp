@@ -817,10 +817,14 @@ TEST(mod_event_tire_wear_scale_roundtrip) {
     r.course = "tsukuba", r.laps = 1;
     d.races = {r, r, r};
     const std::vector<TireWearSetting> wear{TireWearSetting::Two, TireWearSetting::Default, TireWearSetting::One};
-    d.tire_wear = wear;
+    for (size_t k = 0; k < wear.size(); ++k) d.races[k].tire_wear_scale = tire_wear_scale_of(wear[k]);
+    const auto wear_of = [](const db::EventDefinition& e) {
+        std::vector<TireWearSetting> out;
+        for (size_t k = 0; k < e.races.size(); ++k) out.push_back(e.race_tire_wear(k));
+        return out;
+    };
     const std::string text = db::format_event(d);
-    CHECK(db::parse_event(text, "scale")->tire_wear == wear);
-    CHECK(gt3r::data::parse_mod_event(text, "scale", nullptr, nullptr).has_value()); // engine ignores the GT4-only key
+    CHECK(wear_of(*db::parse_event(text, "scale")) == wear);
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_tire_wear_zip";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "mods");
@@ -834,12 +838,12 @@ TEST(mod_event_tire_wear_scale_roundtrip) {
         CHECK(plan && gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
     }
     const std::vector<db::EventDefinition> back = db::read_mod_event_folder((dir / "mods" / "scale_cup").string());
-    CHECK(back.size() == 1 && back[0].tire_wear == wear);
+    CHECK(back.size() == 1 && wear_of(back[0]) == wear);
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::vector<std::string> warnings;
     const std::string bad = "[event]\ntitle = Bad\n[race1]\ncourse = tsukuba\nlaps = 1\ntire_wear_scale = 3x\n";
-    CHECK(db::parse_event(bad, "bad", nullptr, &warnings)->tire_wear == std::vector<TireWearSetting>{TireWearSetting::Default});
+    CHECK(wear_of(*db::parse_event(bad, "bad", nullptr, &warnings)) == std::vector<TireWearSetting>{TireWearSetting::Default});
     CHECK(!warnings.empty());
 }
 
@@ -850,10 +854,14 @@ TEST(mod_event_fuel_usage_scale_roundtrip) {
     r.course = "tsukuba", r.laps = 1;
     d.races = {r, r, r};
     const std::vector<FuelUsageSetting> fuel{FuelUsageSetting::Four, FuelUsageSetting::Default, FuelUsageSetting::One};
-    d.fuel_usage = fuel;
+    for (size_t k = 0; k < fuel.size(); ++k) d.races[k].fuel_usage_scale = fuel_usage_scale_of(fuel[k]);
+    const auto fuel_of = [](const db::EventDefinition& e) {
+        std::vector<FuelUsageSetting> out;
+        for (size_t k = 0; k < e.races.size(); ++k) out.push_back(e.race_fuel_usage(k));
+        return out;
+    };
     const std::string text = db::format_event(d);
-    CHECK(db::parse_event(text, "fuel")->fuel_usage == fuel);
-    CHECK(gt3r::data::parse_mod_event(text, "fuel", nullptr, nullptr).has_value());
+    CHECK(fuel_of(*db::parse_event(text, "fuel")) == fuel);
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_fuel_usage_zip";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "mods");
@@ -867,12 +875,12 @@ TEST(mod_event_fuel_usage_scale_roundtrip) {
         CHECK(plan && gt3r::install_mod_archive(*z, *plan, (dir / "mods").string(), (dir / "staging").string(), nullptr, &err));
     }
     const std::vector<db::EventDefinition> back = db::read_mod_event_folder((dir / "mods" / "fuel_cup").string());
-    CHECK(back.size() == 1 && back[0].fuel_usage == fuel);
+    CHECK(back.size() == 1 && fuel_of(back[0]) == fuel);
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::vector<std::string> warnings;
     const std::string bad = "[event]\ntitle = Bad\n[race1]\ncourse = tsukuba\nlaps = 1\nfuel_usage_scale = 3x\n";
-    CHECK(db::parse_event(bad, "bad", nullptr, &warnings)->fuel_usage == std::vector<FuelUsageSetting>{FuelUsageSetting::Default});
+    CHECK(fuel_of(*db::parse_event(bad, "bad", nullptr, &warnings)) == std::vector<FuelUsageSetting>{FuelUsageSetting::Default});
     CHECK(!warnings.empty() && warnings[0].find("fuel_usage_scale") != std::string::npos);
 }
 

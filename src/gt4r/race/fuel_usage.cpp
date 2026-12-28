@@ -41,4 +41,10 @@ FuelUsageSetting resolve_fuel_usage(FuelUsageSetting requested, FuelUsageSetting
     return fuel_usage_forced(mod_scale) ? mod_scale : FuelUsageSetting::Default;
 }
 
+FuelUsageSetting fuel_usage_from_scale(int scale) {
+    return scale == 1 ? FuelUsageSetting::One : scale == 2 ? FuelUsageSetting::Two : scale == 4 ? FuelUsageSetting::Four : FuelUsageSetting::Default;
+}
+
+int fuel_usage_scale_of(FuelUsageSetting s) { return s == FuelUsageSetting::One ? 1 : s == FuelUsageSetting::Two ? 2 : s == FuelUsageSetting::Four ? 4 : 0; }
+
 } // namespace gt4r

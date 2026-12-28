@@ -30,4 +30,8 @@ float tire_wear_multiplier(TireWearSetting s);
 // scale applies; otherwise Default.
 TireWearSetting resolve_tire_wear(TireWearSetting requested, TireWearSetting mod_scale);
 
+// To and from the event files' scale (gt3r::data::ModEventRace::tire_wear_scale: 0 the race's own, 1, 2 or 4).
+TireWearSetting tire_wear_from_scale(int scale);
+int tire_wear_scale_of(TireWearSetting s);
+
 } // namespace gt4r
