@@ -6859,9 +6859,10 @@ public:
                 last_frame_ns_ = 0;
                 return;
             }
-            race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_, monitor_covers());
             // (As the menus come up after a run, before they are drawn: the picture a saved replay shows.)
-            if (menus_ && replay_picture_.empty() && quick_ && race_->has_run() && !race_->replaying())
+            const bool keep_picture = menus_ && replay_picture_.empty() && quick_ && race_->has_run() && !race_->replaying();
+            race_->render(ui, {0, 0, ui.width(), float(Ui::kHeight)}, look_back_, !quick_, monitor_covers() || (app.leaves_race_out() && !keep_picture));
+            if (keep_picture)
                 replay_picture_ = replay_picture(app.renderer());
         }
         if (quick_) {
