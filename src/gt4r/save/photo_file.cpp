@@ -210,17 +210,23 @@ Bytes icon_with_picture(ByteSpan icon, const std::vector<u16>& small) {
 
 PhotoCard::PhotoCard(std::string card, Reader disc, std::string product) : card_(std::move(card)), product_(std::move(product)), disc_(std::move(disc)) {}
 
+std::optional<u64> PhotoCard::id_in(const host::HostDirEntry& e, char kind) const {
+    if (!e.dir || e.name.size() != product_.size() + 8 || e.name.rfind(product_, 0) != 0 || e.name[product_.size()] != kind) return std::nullopt;
+    return folder_id(e.name.substr(product_.size() + 1));
+}
+
+static int number_of(u64 id) { return int(id >> 32 & 0x1FFFF); }
+
 std::vector<PhotoEntry> PhotoCard::list(char kind) const {
     std::vector<PhotoEntry> out;
     if (card_.empty()) return out;
     for (const host::HostDirEntry& e : host::entries(card_)) {
+        const std::optional<u64> id = id_in(e, kind);
+        if (!id) continue;
         const std::string name = e.name;
         const fs::path path = fs::path(card_) / name;
-        if (!e.dir || name.size() != product_.size() + 8 || name.rfind(product_, 0) != 0 || name[product_.size()] != kind) continue;
-        const std::optional<u64> id = folder_id(name.substr(product_.size() + 1));
-        if (!id) continue;
         PhotoEntry p;
-        p.folder = name, p.kind = kind, p.number = int(*id >> 32 & 0x1FFFF), p.portrait = *id & 1;
+        p.folder = name, p.kind = kind, p.number = number_of(*id), p.portrait = *id & 1;
         int files = 0, total = 0;
         for (const host::HostDirEntry& f : host::entries(path.string()))
             if (!f.dir) total += kb(size_t(f.size)), ++files;
@@ -288,9 +294,10 @@ Result PhotoCard::save_kind(char kind, const PhotoInfo& info, ByteSpan data, con
     if (card_.empty()) return Result::NoCard;
     if (data.empty()) return Result::InvalidFile;
     const bool film = kind == 'F';
-    // The lowest number no photo (film) has (0x1CD5F8).
+    // The lowest number no photo (film) has (0x1CD5F8): the folders' names hold them, so no photo is opened.
     std::vector<int> used;
-    for (const PhotoEntry& e : list(kind)) used.push_back(e.number);
+    for (const host::HostDirEntry& e : host::entries(card_))
+        if (const std::optional<u64> id = id_in(e, kind)) used.push_back(number_of(*id));
     int number = 0;
     while (std::find(used.begin(), used.end(), number) != used.end()) ++number;
     if (number >= 999) return Result::DeviceError;

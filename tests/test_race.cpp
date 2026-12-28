@@ -7,6 +7,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/race/car_pose.h"
 #include "gt4r/race/car_visual.h"
+#include "gt4r/race/covered_picture.h"
 #include "gt4r/race/rail_simulation.h"
 
 #include <algorithm>
@@ -974,6 +975,61 @@ TEST(replay_script) {
         threw = true;
     }
     CHECK(threw);
+}
+
+// The Race Monitor covers the race's picture: it is drawn when it is seen, when another is made from it, and one in kEvery
+// whatever is asked. So a view that keeps its pictures for a dissolve always has one, never older than that.
+TEST(covered_picture) {
+    constexpr int kEvery = race::CoveredPicture::kEvery;
+    race::CoveredPicture first;
+    CHECK(first.drawn() && !first.next(true, false, false) && first.next(true, false, true)); // (the first kept)
+    race::CoveredPicture p;
+    CHECK(p.next(false, false, true) && p.next(false, false, true));
+    int drawn = 0;
+    for (int i = 0; i < 20 * kEvery; ++i) drawn += p.next(true, false, true);
+    CHECK(drawn == 20);
+    unsigned seed = 1;
+    bool covered = false, kept = true, holds = true;
+    for (int i = 0, age = 0; i < 100000; ++i) {
+        const unsigned r = (seed = seed * 1103515245u + 12345u) >> 16;
+        covered ^= r % 128 == 0, kept ^= r / 128 % 16 == 0;
+        const bool needed = r / 2048 % 24 == 0, now = p.next(covered, needed, kept);
+        CHECK(now == p.drawn() && (now || (covered && !needed)));
+        if (now) age = 0, holds = kept;
+        else ++age;
+        CHECK(age < kEvery && (holds || !kept));
+    }
+}
+
+// The end of a shot that ends with a dissolve is known before the car gets there.
+TEST(replay_camera_near_dissolve) {
+    race::ReplayScript s = race::ReplayScript::parse(two_shot_script());
+    race::CarState car;
+    car.course_v = 100, car.lap = -1;
+    const gt3r::render::Mat4 body;
+    race::ReplayCamera cam;
+    race::ViewPose p;
+    s.records[0].dissolve = 0.5f, s.records[1].dissolve = 0;
+    CHECK(!cam.near_dissolve(s, car, 1000, 1000)); // (no shot yet)
+    CHECK(cam.pose(s, car, body, p) && !cam.near_dissolve(s, car, 20, 5));
+    // Every step up to the cut that comes with a dissolve says so on the step before it.
+    int cuts = 0, near = 0;
+    for (car.course_v = 400; car.course_v < 1000; car.course_v += 4) {
+        const bool told = cam.near_dissolve(s, car, 20, 5); // (from the last step's shot, 4 m on)
+        CHECK(cam.pose(s, car, body, p));
+        if (cam.cut_dissolve() > 0) {
+            ++cuts;
+            CHECK(told);
+        }
+        near += cam.near_dissolve(s, car, 20, 5);
+    }
+    CHECK(cuts == 1 && near == 5);
+    // Rolling back over the start of a shot.
+    s.records[1].dissolve = 0.5f;
+    car.course_v = 504;
+    CHECK(cam.record() == &s.records[1] && cam.near_dissolve(s, car, 20, 5));
+    car.course_v = 506;
+    CHECK(!cam.near_dissolve(s, car, 20, 5));
 }
 
 // Another car followed from the same trackside camera: the shot's first view is on the new car (no turn left over

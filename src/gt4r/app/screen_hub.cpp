@@ -2,6 +2,8 @@
 // pages, the asset browser.
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/campaign_session.h"
+#include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/settings/wheel_choice.h"
 #include "gt4r/app/screen_saves.h"
@@ -107,6 +109,7 @@ public:
             case 32: app.push(make_suspended_screen(app)); break;
             case 26: app.push(make_quick_race_screen(app)); break;
             case 30: app.push(make_event_creator_screen(app)); break;
+            case 33: app.push(make_campaign_creator_screen(app)); break;
             case 28: app.push(make_online_game_screen(app)); break;
             case 8: app.push(make_controls_screen(app)); break;
             case 9: app.push(make_saves_screen(app)); break;
@@ -166,15 +169,25 @@ private:
             }
             add(26, "Quick race", MenuIcon::Flag);
             if (net::online_disc(d)) add(28, "Online battle", MenuIcon::Network);
-            if (!prologue) add(30, "Event creator", MenuIcon::Edit);
+            if (!prologue) {
+                add(30, "Event creator", MenuIcon::Edit);
+                add(33, "Campaign creator", MenuIcon::Edit);
+            }
             add(27, "Car database", MenuIcon::Car);
             std::string player;
             try {
-                const save::SaveLibrary saves(app.games_dir(), d.product);
-                if (saves.holds_game(saves.current()))
-                    if (db::SpecDb* db = app.db())
-                        for (const auto& game : saves.games(save::database_codes(*db)))
-                            if (game.current && game.readable) player = game.name;
+                const auto libraries = app.campaigns().libraries();
+                const auto active = libraries.active();
+                const auto saves = libraries.library(active);
+                if (active.empty()) {
+                    if (saves.holds_game(saves.current()))
+                        if (db::SpecDb* db = app.db())
+                            if (const auto game = saves.current_game(save::database_codes(*db)); game && game->readable) player = game->name;
+                } else {
+                    player = active;
+                    for (const auto& m : app.campaigns().installed()) if (m.id == active) player = m.name;
+                    home_.items.front().note = player;
+                }
             } catch (const std::exception& e) {
                 LOG_WARN("Current save: %s", e.what());
             }

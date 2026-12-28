@@ -13,6 +13,7 @@
 #include "gt4r/app/wheel_icon.h"
 
 #include "base/log.h"
+#include "app/overlay_draw.h"
 #include "formats/text/charset.h"
 #include "formats/text/text_layout.h"
 #include "gt4r/menu/faces_flash.h"
@@ -574,7 +575,8 @@ private:
 
     // A graph (mGraphFace, 0x2E88F8): its points as fractions of the rectangle, through the
     // transforms, each segment a band of the line's width across it (0x218430).
-    void graph(const Widget& w, const Rect& at, float opacity) {
+    void graph(const LiveWidget& live, const Rect& at, float opacity) {
+        const Widget& w = live.data;
         const menu::GraphFaceSettings g = menu::graph_face_settings(w);
         const float half = g.line_width * 0.5f * scale_;
         const SDL_FColor c{g.color.r / 255.0f, g.color.g / 255.0f, g.color.b / 255.0f, g.color.a / 255.0f * opacity};
@@ -595,6 +597,33 @@ private:
         if (v.empty()) return;
         SDL_SetRenderDrawBlendMode(r_, SDL_BLENDMODE_BLEND);
         SDL_RenderGeometry(r_, nullptr, v.data(), int(v.size()), index.data(), int(index.size()));
+        if (app_->overlays.active(gt3r::overlay::Hook::EngineCurve)) draw_curve_overlay(live, g, at, opacity);
+    }
+
+    // The popup and the little chart behind it share the same face type. Only the
+    // popup has both labelled axes. Give the script a local, upright drawing area.
+    void draw_curve_overlay(const LiveWidget& live, const menu::GraphFaceSettings& g, const Rect& at, float opacity) {
+        namespace overlay = gt3r::overlay;
+        if (live.name != "power_gf" && live.name != "torque_gf") return;
+        auto* pane = live.parent_widget();
+        const auto* page = pane ? pane->page() : nullptr;
+        if (!page || page->name != "EngineCurbePopup") return;
+        while (pane && !pane->child("minRPM")) pane = pane->parent_widget();
+        if (!pane) return;
+        const auto lo = pane->child("minRPM"), hi = pane->child("maxRPM");
+        if (!lo || !hi) return;
+        const auto rpm = menu::graph_rpm_range(lo->data.text("text"), hi->data.text("text"));
+        if (!rpm) return;
+        const Rect box = bounds(at);
+        if (!(box.w > 0 && box.h > 0)) return;
+        std::vector<overlay::Graph::Point> points;
+        points.reserve(g.points.size());
+        for (const auto& p : g.points) points.push_back({p.x, p.y});
+        const auto& c = g.color;
+        const u32 rgba = (u32(c.r) << 24) | (u32(c.g) << 16) | (u32(c.b) << 8) | c.a;
+        const overlay::Graph curve{points, box.w, box.h, rpm->first, rpm->second, live.name == "power_gf", rgba};
+        const auto dst = to_screen(box);
+        overlay::render(app_->ui(), app_->overlays.draw(curve), {dst.x, dst.y, scale_, opacity});
     }
 
     // A frame (mFrameImageFace, 0x298288): nine parts about its frame_width x frame_height (menu::frame_parts), each its
@@ -1065,7 +1094,7 @@ private:
             text(w, at, face, clip, &live, t == "InputTextFace" && (state & menu::kFocus));
         else if (t == "ColorChipFace") {
             chip(w, at, face, colors);
-        } else if (t == "GraphFace") graph(w, at, face);
+        } else if (t == "GraphFace") graph(live, at, face);
         else if (t == "FlashFace") {
             // (Cut to the face's rectangle: 0x272C60's clip.)
             const Rect own = menu::cut(clip, bounds(at));

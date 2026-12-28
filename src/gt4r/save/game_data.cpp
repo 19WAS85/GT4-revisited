@@ -166,7 +166,7 @@ Codes database_codes(db::SpecDb& db) {
                      const db::Labels* l = code == ~u64(0) ? nullptr : labels(u32(code >> 32));
                      const std::string* s = l ? l->label(u32(code)) : nullptr;
                      return s ? *s : std::string();
-                 }};
+                 }, db.campaign()};
 }
 
 Bytes new_game_payload() {

@@ -682,7 +682,10 @@ void point_response(Body& b, const Walls& walls, std::vector<Hit>* hits) {
     if (!(k == kZero)) j = (-(kWallBounce + kOne) * ((vpx * nx) + (vpy * ny))) / k;
     const F jx = j * nx, jy = j * ny;
     b.strength = b.strength + (neg_if_negative(j) / kWallStrength);
-    if (hits) hits->push_back({b.car, 0, b.wk, neg_if_negative(j)});
+    if (hits) {
+        const Point& q = b.p[size_t(b.wk)];
+        hits->push_back({b.car, 0, b.wk, neg_if_negative(j), -1, q.sx, q.sy, jx, jy});
+    }
     record_hit(b, 0, neg_if_negative(j), -1);
     F fx, fy, fz;
     friction(b, jx, jy, vpx, vpy, fx, fy, fz);
@@ -711,7 +714,7 @@ void corner_response(Body& b, const Walls& walls, std::vector<Hit>* hits) {
     if (!(k == kZero)) j = (-(kWallBounce + kOne) * ((vpx * nx) + (vpy * ny))) / k;
     const F jx = j * nx, jy = j * ny;
     b.strength = b.strength + (neg_if_negative(j) / kWallStrength);
-    if (hits) hits->push_back({b.car, 0, b.we + 8, neg_if_negative(j)});
+    if (hits) hits->push_back({b.car, 0, b.we + 8, neg_if_negative(j), -1, W.x, -W.z, jx, jy});
     record_hit(b, 0, neg_if_negative(j), -1);
     F fx, fy, fz;
     friction(b, jx, jy, vpx, vpy, fx, fy, fz);

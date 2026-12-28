@@ -818,9 +818,12 @@ struct StrobePlayer::Impl {
                 set_clip(d, clip);
                 out.push_back(std::move(d));
             } else if (t.kind == 0 && size_t(t.index) < movie->shapes.size()) { // (kind 1: a morph shape, none in these movies)
+                std::string owner;
+                for (const Clip* k = c.name.empty() ? nullptr : &c; k && k->parent; k = k->parent)
+                    if (!k->name.empty()) owner = k->name + (owner.empty() ? "" : "." + owner);
                 for (const Movie::Shape::Group& g : movie->shapes[t.index].groups) {
                     Draw d;
-                    d.group = &g;
+                    d.group = &g, d.owner = owner;
                     std::memcpy(d.m, w, sizeof w), std::memcpy(d.mul, wm, sizeof wm), std::memcpy(d.add, wa, sizeof wa);
                     set_clip(d, clip);
                     out.push_back(std::move(d));
