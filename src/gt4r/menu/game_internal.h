@@ -256,12 +256,16 @@ std::optional<size_t> bspec_course_unit(Database& d, const GameState& s, std::st
 // map (see game_natives.cpp).
 void restore_saved_page(GameState& s);
 
+struct CampaignMenus;
 struct TransferState; // earlier_saves.cpp
 
 struct GameNatives {
+    explicit GameNatives(Runtime& runtime);
+
     Runtime& rt;
     RuntimeConfig config;
     std::shared_ptr<Database> database;
+    std::shared_ptr<CampaignMenus> campaign_menus{};
     std::shared_ptr<Object> game, option, sound;
 
     GameState& state() { return rt.game(); }

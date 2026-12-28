@@ -76,12 +76,15 @@ so the CPU's clocks are raised when frames run late and lowered when they have t
 by this system".
 
 **Settings › Display › Thermal control** defaults to **Automatic** (`[video] thermal = auto`).
-The game uses Android's thermal status on Android 11 and later and its forecast on Android 12 and
-later when available. It can also use the frame times of races and replays. It leaves the starting
-refresh rate to Android. On a phone with several modes it can request a lower refresh rate and
-paces frames against the rate the screen actually uses. A 60 Hz screen with no other modes keeps
-its usual pace. Choose **Off** to disable this feature. Both the performance benchmark in Settings
-and `--benchmark` run without thermal control.
+The 90 and 120 fps targets appear only on displays with matching modes at the current resolution.
+**Unlimited** requests the fastest mode. With Automatic, it caps rendering at that mode's refresh
+rate even with VSync off. Android can decline or delay a refresh request.
+
+Automatic uses Android's thermal status and forecast when available. As the phone warms up, the
+game can lower high targets in steps down to 60 fps. It tries faster rates again as the phone cools.
+The 30 and 60 fps targets keep their selected limits. Choose **Off** with **Unlimited** and
+**Lowest input delay** to run without a software cap or VSync. Both the performance benchmark in
+Settings and `--benchmark` run without thermal control.
 
 During active races and replays, `gt4r.log` records one `Race perf` line about every three seconds.
 It reports average and worst frame time, CPU time before present, time spent presenting, and thermal

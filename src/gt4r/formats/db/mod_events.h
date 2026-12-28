@@ -15,15 +15,12 @@
 // label that opponent of the disc, `tune:<name>` the car with the parts the [tune:<name>] section names (a DEFAULT_PARTS set
 // of its own); without any, the base race's pool. The menus list the series on a league page (menu/mod_event_lists.cpp).
 
-#include "game/data/mod_event_def.h"
+#include "gt4r/formats/db/event_paints.h"
 #include "gt4r/formats/db/specdb.h"
-#include "gt4r/race/fuel_usage.h"
-#include "gt4r/race/tire_wear.h"
 
 #include <map>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace gt4r::db {
@@ -60,6 +57,7 @@ struct ModEventStatus {
 
 struct ModEventSeries {
     std::string series, mod, title, description;
+    std::string original; // disc series stem for a campaign variant's artwork and translations
     std::map<std::string, std::string> titles, descriptions; // localized by uppercase lang code
     std::string level;               // optional difficulty level: "easy", "normal", "hard", or ""
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
@@ -94,6 +92,8 @@ public:
     void extend(const std::string& table, Table& t) const;
     void extend(const std::string& table, Labels& l) const;
     std::optional<Bytes> race_file(u32 race_row) const;
+    bool adds_opponent(const std::string& label) const;
+    int opponent_paint(u32 row, u32 place, const std::string& car, int fallback) const;
     std::optional<ModPicture> picture(std::string_view path) const;
     // A race code's (a race's or its championship's) series and rules; none for a code not of a mod event.
     const ModEventSeries* series_of(const std::string& code) const;
@@ -106,6 +106,7 @@ private:
     std::vector<std::pair<u32, Bytes>> allow_rows_, enemy_rows_, parts_rows_;
     std::vector<std::pair<std::string, u32>> labels_, enemy_labels_, parts_labels_;
     std::map<u32, Bytes> pools_;
+    std::map<std::pair<u32, u32>, EventPaint> liveries_;
     std::map<std::string, ModRaceRules> rules_;
 };
 
@@ -134,33 +135,12 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
 constexpr int kModEventPictureW = 640, kModEventPictureH = 285; // the banner, as the event's page shows it
 constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, as the hall's page shows it
 
-// Each race's `tire_wear_scale` (a GT4-only key in [raceN]), one per race; absent or default is Default. An invalid value
-// goes to *warnings ("[raceN] tire_wear_scale: default, 1x, 2x or 4x, not '<value>'") and stays Default.
-std::vector<TireWearSetting> parse_tire_wear_scales(std::string_view text, size_t races, std::vector<std::string>* warnings = nullptr);
-// Each race's `fuel_usage_scale` (a GT4-only key in [raceN]), one per race; absent or default is Default. An invalid value
-// goes to *warnings ("[raceN] fuel_usage_scale: default, 1x, 2x or 4x, not '<value>'") and stays Default.
-std::vector<FuelUsageSetting> parse_fuel_usage_scales(std::string_view text, size_t races, std::vector<std::string>* warnings = nullptr);
-// The event as the engine's format_mod_event writes it, with each non-default tire_wear_scale and fuel_usage_scale in its
-// [raceN] section.
-std::string format_mod_event_with_scales(const gt3r::data::ModEventDef& def, const std::vector<TireWearSetting>& tire_wear,
-                                         const std::vector<FuelUsageSetting>& fuel_usage = {});
-
-// An event's file as read: its definition and each race's tire wear and fuel usage scales.
-struct ModEventFile {
-    gt3r::data::ModEventDef def;
-    std::vector<TireWearSetting> tire_wear;
-    std::vector<FuelUsageSetting> fuel_usage;
-};
-
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
-Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
-                    const std::optional<Bytes>& icon, const std::vector<TireWearSetting>& tire_wear = {},
-                    const std::vector<FuelUsageSetting>& fuel_usage = {});
+Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optional<Bytes>& picture,
+                    const std::optional<Bytes>& icon);
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
-// The same with each event's tire wear scales.
-std::vector<ModEventFile> read_mod_event_folder_files(const std::string& dir, std::vector<std::string>* failed = nullptr);
+std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
 
 } // namespace gt4r::db

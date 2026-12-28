@@ -2,7 +2,7 @@
 // the scripts see it. The members are the program's (registered at 0x141B90 and 0x14EF00);
 // docs/formats/save.md ("The car record") and docs/formats/menu.md ("A car") say what each does.
 
-#include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/base/program_sort.h"
@@ -863,16 +863,20 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
 
     // ---- Used cars: makeUsed(seed, [paint = -1], [meters = -1]) (0x440FB8). The arguments as the program
     // takes them (their toInt: the lots pass their paints as text, "3").
-    car->method("makeUsed", [c, rec, db](Vm&, const Value&, Args a) {
+    // A campaign can list the same model several times with different prices.
+    // Keep the offer with this showroom object. A garage car always has its own resale value.
+    auto asking = n.config.campaign ? std::make_shared<std::optional<int>>() : nullptr;
+    car->method("makeUsed", [c, rec, db, np, asking](Vm&, const Value&, Args a) {
         auto whole = [&a](size_t i, s32 otherwise) {
             if (i < a.size() && a[i].kind == script::Kind::String) return s32(std::strtol(a[i].as_string().c_str(), nullptr, 10));
             return arg_int(a, i, otherwise);
         };
         using gt3r::ee::F;
-        ProgramRandom random{u32(whole(0, 0)), db().rt->config().online_test()};
+        s32 seed = whole(0, 0), paint = whole(1, -1), meters = whole(2, -1);
+        if (asking) *asking = campaign_make_used(*np, seed, paint, meters);
+        ProgramRandom random{u32(seed), db().rt->config().online_test()};
         // 0x5792F0: lo + (hi - lo) x a draw.
         auto between = [&random](F lo, F hi) { return (hi - lo) * F(random.next01()) + lo; };
-        s32 paint = whole(1, -1), meters = whole(2, -1);
         CarRecord& r = rec();
         Database& d = db();
         if (paint < 0) paint = gt3r::ee::to_int(between(F::raw(0), gt3r::ee::int_to_f(s32(d.spec(c->label).paints.size()))));
@@ -907,7 +911,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         const s32 price = s32(r32(d.car_row(c->label), 0x08));
         return gt3r::ee::to_int(gt3r::ee::int_to_f(price) * factor);
     };
-    car->method("getUsedPrice", [used_price](Vm&, const Value&, Args) { return number(used_price()); });
+    car->method("getUsedPrice", [used_price, asking](Vm&, const Value&, Args) { return number(asking && *asking ? **asking : used_price()); });
     // getUsedSellPrice (0x4411F0): a quarter of it.
     car->method("getUsedSellPrice", [used_price](Vm&, const Value&, Args) {
         return number(gt3r::ee::to_int(gt3r::ee::int_to_f(used_price()) * gt3r::ee::F::raw(0x3E800000)));

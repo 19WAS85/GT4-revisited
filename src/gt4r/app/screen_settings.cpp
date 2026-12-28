@@ -4,6 +4,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
+#include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -23,6 +24,7 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "app/frame_rate_choices.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -95,6 +97,8 @@ private:
 };
 
 class SettingsScreen : public Screen {
+    gt3r::FrameRateMenu frame_rates_;
+
 public:
     enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kTouch, kPages };
     static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
@@ -305,6 +309,12 @@ private:
         default:
             // Both the list and a mod's details show counts, including for disabled mods after a rescan.
             if (app.vfs()) app.vfs()->list_textures();
+            // Campaigns live outside the shared engine's list of add-ons.
+            // Scan manifests once per change, including disabled packs.
+            if (app.vfs() && app.disc() && campaigns_seen_ != app.mods_generation()) {
+                campaigns_ = campaign::discover(app.vfs()->mods(), app.disc()->info());
+                campaigns_seen_ = app.mods_generation();
+            }
             return mod_.empty() ? mods(app) : mod(app);
         }
     }
@@ -341,8 +351,9 @@ private:
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
-        rows_.choice("Frame rate target", {"30 fps", "60 fps", "Unlimited"}, size_t(v.frame_rate_target),
-                     [set](size_t i) { set([&](auto& n) { n.frame_rate_target = gt3r::render::FrameRateTarget(i); }); });
+        auto rates = frame_rates_.choices(app.window(), v.frame_rate_target);
+        rows_.choice("Frame rate target", std::move(rates.labels), rates.selected,
+                     [set, targets = std::move(rates.targets)](size_t i) { set([&](auto& n) { n.frame_rate_target = targets.at(i); }); });
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
         // ([video] thermal: the frame rate stepped down as the device warms and back up as it cools; app/app_thermal.cpp)
         rows_.choice("Thermal control", {"Automatic", "Off"}, !v.thermal, [set](size_t i) { set([&](auto& n) { n.thermal = i == 0; }); });
@@ -1166,13 +1177,18 @@ private:
 
     // --- Mods ---
 
-    static std::string contents(const gt3r::ModInfo& m) {
+    size_t campaign_count(const std::string& mod) const {
+        return size_t(std::count_if(campaigns_.begin(), campaigns_.end(), [&](const auto& c) { return c.mod == mod; }));
+    }
+
+    std::string contents(const gt3r::ModInfo& m) const {
         std::string out;
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "manufacturer", "manufacturers"));
         if (!m.cars.empty()) add(count_text(m.cars.size(), "car", "cars"));
         if (!m.courses.empty()) add(count_text(m.courses.size(), "course", "courses"));
+        if (const auto n = campaign_count(m.id)) add(count_text(n, "campaign", "campaigns"));
         if (!m.events.empty()) add(count_text(m.events.size(), "event", "events"));
         if (!m.liveries.empty()) add(count_text(m.liveries.size(), "livery", "liveries"));
         if (!m.wheels.empty()) add(count_text(m.wheels.size(), "wheel", "wheels"));
@@ -1268,6 +1284,18 @@ private:
         rows_.info("Contents", contents(*m));
         if (!m->author.empty()) rows_.info("Author", m->author);
         for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
+        if (campaign_count(id)) {
+            rows_.heading("GT Mode campaigns");
+            for (const auto& c : campaigns_) {
+                if (c.mod != id) continue;
+                rows_.info(c.name, c.problem.empty() ? c.id : c.problem).bad = !c.problem.empty();
+                if (!c.discs.empty()) rows_.info("Disc", campaign::join(c.discs, " or "));
+                if (!c.parents.empty()) rows_.info("Parent campaigns", campaign::join(c.parents));
+                if (!c.mods.empty()) rows_.info("Required mods", campaign::join(c.mods));
+                if (!c.liveries.empty()) rows_.info("Required liveries", campaign::join(c.liveries));
+            }
+            rows_.info("Start a campaign", "Saved games > New game");
+        }
         mod_shader_errors(app, *m);
         mod_makers(app, *m);
         mod_cars(app, *m);
@@ -1383,7 +1411,9 @@ private:
         App* a = &app;
         const gt3r::ModInfo* m = find(app, id);
         if (!m) return;
-        question_.ask("Remove " + m->name + "?", {"This will delete the mod folder and all its contents.", Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
+        const auto message = campaign_count(id) ? "All mod files and drafts will be deleted. Saves stay." :
+                                                  "This will delete the mod folder and all its contents.";
+        question_.ask("Remove " + m->name + "?", {message, Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
             std::string error;
             a->course_ahead().forget(); // (it may be reading the mod's files)
             if (gt3r::remove_mod_folder(a->mods_dir(), id, &error)) say("Removed.");
@@ -1498,6 +1528,8 @@ private:
     std::unique_ptr<InstallJob> job_;
     TextureDump dump_;
     std::string install_, message_, mod_;
+    std::optional<u32> campaigns_seen_;
+    std::vector<campaign::Manifest> campaigns_;
     // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
     int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
     FileWindow camera_file_;

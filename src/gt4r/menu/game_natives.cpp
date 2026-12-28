@@ -7,6 +7,7 @@
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/menu/no_card.h"
 #include "gt4r/menu/image_pack.h"
@@ -199,6 +200,7 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         // (CAR_NAME_japanese: "フェアレディ 240ZG '71"), the US disc the American ones.
         language = wanted = want;
         db = std::make_unique<db::SpecDb>(rt->reader(), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, language);
+        db->set_campaign(config.campaign);
         language = db->language();
         db->set_names(names.makers, names.tuners, names.countries); // (a mod car's maker by its name; the mods' makers numbered after them)
         db->set_dealer_lists(dealer_lists_file(rt->region()));
@@ -1207,7 +1209,7 @@ void prologue_from_state(GameNatives& n) {
 
 save::Codes GameNatives::codes() {
     GameNatives* self = this;
-    return {[self](u32 table, const std::string& label) { return self->db().code(table, label); }, [self](u64 code) { return self->db().label(code); }};
+    return {[self](u32 table, const std::string& label) { return self->db().code(table, label); }, [self](u64 code) { return self->db().label(code); }, config.campaign};
 }
 
 // Prologue's folder is its own product's, "BI" and "SCPS-15055" (its 0x19BCB0), so its saves stand apart from Gran Turismo 4's
@@ -1224,7 +1226,8 @@ save::GameSave& GameNatives::card() {
         const save::SaveLibrary games = library();
         const std::string first = config.data_dir.empty() ? std::string() : config.data_dir + "/memorycard";
         // A card image in the card's folder stands for the card when the folder has no game.
-        if (const save::CardImageResult taken = save::import_dropped_card(first, games.product()); taken.ok) rt.note("memory card: " + taken.message);
+        if (!config.campaign)
+            if (const save::CardImageResult taken = save::import_dropped_card(first, games.product()); taken.ok) rt.note("memory card: " + taken.message);
         const std::string dir = rt.config().console_card || first.empty() ? first : !rt.config().new_card.empty() ? rt.config().new_card : games.current();
         card_save = std::make_shared<save::GameSave>(games.open(dir, codes(), rt.reader()));
     }
@@ -1236,23 +1239,41 @@ void GameNatives::collect() {
     prologue_into_state(*this);
 }
 
+// Called only for a new slot. In particular, the Online Public Test's
+// boot normally fills the garage before it asks for the first save.
+static void campaign_start(GameNatives& n) {
+    if (!n.config.campaign) return;
+    const auto& rules = n.config.campaign->rules;
+    auto& s = n.state();
+    if (rules.credits) s.money = *rules.credits;
+    if (!rules.disc_garage) {
+        s.garage.clear();
+        s.riding_car = -1;
+        s.garage_kept = {};
+    }
+}
+
 save::Result GameNatives::write_game(const std::string& title) {
     GameState& s = state();
     collect();
     save::SaveLibrary games = library();
     save::Result r = save::Result::DifferentMemoryCard;
-    if (card().exists() == 0 && !unreadable) {
+    const bool existing = card().exists() == 0;
+    if (config.campaign && (unreadable || (!existing && saved_print))) return save::Result::DifferentMemoryCard;
+    if (existing && !unreadable) {
         r = card().save(s);
-    } else if (card().exists() != 0) {
+    } else if (!existing) {
+        campaign_start(*this);
         r = card().save_new(s, title);
     }
     // Files that cannot be read, or that another part wrote since: they stay as they are, and the game goes into a folder of its own.
-    if (r == save::Result::DifferentMemoryCard || r == save::Result::InvalidFile) {
+    if (!config.campaign && (r == save::Result::DifferentMemoryCard || r == save::Result::InvalidFile)) {
         *card_save = games.open(games.new_card(), codes(), rt.reader());
         r = card().save_new(s, title);
     }
     if (r == save::Result::Ok) {
-        games.set_current(card().card());
+        if (!games.set_current(card().card()) && config.campaign) return save::Result::DeviceError;
+        if (config.remember_career && !config.remember_career()) return save::Result::DeviceError;
         s.card.has_game_data = true, s.need_save = false, unreadable = false;
     }
     return r;
@@ -1301,7 +1322,7 @@ save::Result GameNatives::load_game() {
 save::GameSave& GameNatives::card2() {
     if (!card2_save) {
         std::string dir = config.data_dir.empty() ? std::string() : config.data_dir + "/memorycard2";
-        if (!dir.empty() && !host::is_dir(dir)) dir.clear();
+        if (config.campaign || (!dir.empty() && !host::is_dir(dir))) dir.clear();
         card().connected(); // (the first card's set-up: the product)
         const save::SaveLibrary games = library();
         // Without a console's card: another saved game, the one saved last.
@@ -1404,7 +1425,9 @@ Value GameNatives::make_card_manager(Args a) {
     // saveNew(manager, title): the save made anew; save(manager): written over.
     file->method("saveNew", [self, s, real, there, console](Vm&, const Value&, Args a) {
         if (!s->card.connected) return text("DEVICE_ERROR");
+        if (console || !real()) campaign_start(*self);
         if (!console && real()) { // (a new game beside the one there)
+            if (self->config.campaign && self->unreadable) return text("INVALID_FILE");
             if (there()) *self->card_save = self->library().open(self->library().new_card(), self->codes(), self->rt.reader());
             const bool ok = self->write_game(a.size() > 1 ? a[1].to_string() : std::string("Game Data")) == save::Result::Ok;
             if (ok) self->saved_print = game_print(*self);
@@ -1769,10 +1792,13 @@ std::string program_config_name(Runtime& r) {
 
 } // namespace
 
+GameNatives::GameNatives(Runtime& runtime) : rt(runtime), config(runtime.config()), database(std::make_shared<Database>()) {
+    database->rt = &rt;
+    random.crc = config.online_test();
+}
+
 void install_game_natives(Runtime& rt, script::Module& menu) {
-    auto n = std::make_shared<GameNatives>(GameNatives{rt, rt.config(), std::make_shared<Database>(), nullptr, nullptr, nullptr, nullptr});
-    n->database->rt = &rt;
-    n->random.crc = rt.config().online_test();
+    auto n = std::make_shared<GameNatives>(rt);
     g_natives_of(rt, n);
     rt.keep_alive(n);
     Runtime* r = &rt;
@@ -1780,6 +1806,16 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     // A mod car's pictures by its label: the body car's of the disc stand in (their sizes place the faces; mod_cars.h).
     rt.reader() = [read = rt.reader(), g = n.get()](const std::string& path) -> std::optional<Bytes> {
         std::optional<Bytes> file = read(path);
+        // Spec II reads these files by series stem. A referenced event
+        // keeps the source's additional rules and opponent description.
+        if (!file && g->config.campaign && (path.starts_with("textdata/raw/CustomRegulations/") ||
+            path.starts_with("textdata/raw/TypicalOpponents/"))) {
+            const auto& sources = g->config.campaign->originals;
+            const size_t start = path.rfind('/') + 1;
+            const auto id = path.substr(start);
+            if (const auto it = sources.find(id); it != sources.end() && it->second != id)
+                return read(path.substr(0, start) + it->second);
+        }
         if (file || path.find("piece/") == std::string::npos || !g->database->db) return file;
         if (const std::optional<db::ModPicture> p = g->database->db->mod_picture(path); p && !p->disc.empty()) return read(p->disc);
         return file;
@@ -1788,6 +1824,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     // mod_wheel_lists.cpp).
     rt.vm().after_load = [g = n.get(), r](Vm& vm, const std::string& name, const std::shared_ptr<script::Module>& into) {
         if (name.size() >= 8 && name.compare(name.size() - 8, 8, "_carlist") == 0) add_mod_cars_to_lists(*g, into);
+        if (g->config.campaign && name.find("usedcar/") != std::string::npos) campaign_used_week(*g, name, into);
         add_mod_wheels_to_lists(*g, into);
         add_mod_events_to_lists(*g, into);
         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
@@ -2092,7 +2129,9 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
                 return text(it == names.end() ? none : it->second);
             };
         };
-        static_fn(*cls, "GetPrice", [row](Vm&, const Value&, Args a) {
+        static_fn(*cls, "GetPrice", [n, row](Vm&, const Value&, Args a) {
+            if (n->config.campaign)
+                if (const auto price = campaign_price(*n, arg_text(a, 0))) return number(s32(*price));
             const ByteSpan r = row(a);
             return number(r.size() >= 0x0C ? s32(u32(r[8]) | u32(r[9]) << 8 | u32(r[10]) << 16 | u32(r[11]) << 24) : 0);
         });
@@ -2116,7 +2155,10 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
             const int type = r.size() > 0x14 ? r[0x14] : 0;
             return number(type == 2 && !a.empty() && d->db && d->db->mod_cars().def(a[0].to_string()) ? 0 : type);
         });
-        static_fn(*cls, "NotForSell", flag(0));
+        static_fn(*cls, "NotForSell", [n, stock = flag(0)](Vm& vm, const Value& self, Args a) {
+            if (n->config.campaign && campaign_price(*n, arg_text(a, 0))) return number(0);
+            return stock(vm, self, a);
+        });
         static_fn(*cls, "RaceForbidden", flag(2));
         static_fn(*cls, "IsTestCar", flag(5));
         // The car's row of ARCADEINFO_NORMAL: eight entries of {u32 row, u32 table} and a byte. The three

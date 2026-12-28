@@ -10,7 +10,7 @@
 //                            ; drawn narrow for a TV that stretches the console's picture to 16:9, each drawn 4/3 wider
 //   split_screen = stacked   ; stacked | side_by_side: a two-player race's halves (side by side needs a picture of 16:9 or wider)
 //   vsync = on               ; on | off
-//   frame_rate_target = unlimited ; 30, 60 or unlimited
+//   frame_rate_target = unlimited ; 30, 60, 90, 120 or unlimited
 //   thermal = auto           ; auto | off: phones and tablets, the frame rate stepped down as the device warms and back up as
 //                            ; it cools (Android's thermal headroom; app/app_thermal.cpp), never over what the line above gives
 //   show_fps = off           ; on: the frames drawn a second in the top left corner

@@ -2,7 +2,7 @@
 
 The general steps are in the [README](../README.md#building): CMake 3.21+, a C++20 compiler, SDL 3.4+
 (found on the system, else fetched and built from source), the `engine/gt3r` submodule checked out.
-This page has the platform details.
+This page has the platform details. See [desktop build measurements](BUILD_PERFORMANCE.md) for ccache, worktree reuse and build timings.
 
 | Platform | Compiler | State |
 |---|---|---|
@@ -27,6 +27,31 @@ git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.g
 In an existing checkout, run `git submodule sync --recursive` followed by
 `git submodule update --init --recursive` after switching branches. GT4 0.4 needs the
 pinned engine for protocol 8, including course downloads and wheel offers.
+
+## Cached desktop builds
+
+For a fresh worktree, the optional `dev` preset builds the Release app, `gt4tool`
+and `gt4r_tests`. Install Ninja and a recent ccache (tested with 4.14.4) on
+your PATH, and initialize the engine submodule.
+If you reached the checkout through a symbolic link such as `/tmp` on macOS,
+run `cd -P .` first. This keeps CMake and ccache on the same physical path.
+
+```sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+```
+
+Configure once per worktree. For subsequent edits, build only the target you
+need, for example `cmake --build build --target gt4r_tests`. If `build/`
+already uses a different generator or build type, keep using its existing
+configuration. Give each worktree its own build directory.
+
+The preset sets ccache's base directory to this checkout in the compiler
+commands, so later builds can reuse matching objects across worktrees even
+in a new shell. Keep the same compiler, flags and ccache directory. The first
+build fills the cache. Fetching dependencies and linking still take time.
+See the [build measurements](BUILD_PERFORMANCE.md) for details.
 
 ## Build information
 
@@ -471,8 +496,10 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
    (title "GT4 Revisited v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
    pointing at the tag; GitHub's generated notes, with a warning, when the file has no section for
    it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's `checked` job waits
-   for desktop and Android checks on the same commit. The unsigned iOS build is advisory and can
-   finish after publication. If a required check fails or is cancelled, re-run the failed
+   for Linux, Windows and Android on the same commit. The unsigned iOS build is advisory.
+   Once the tag's Mac package job succeeds, a queued or running macOS test can finish separately.
+   Before publishing, confirm local Mac tests passed on the tagged revision and check for any
+   late failures. If a required check fails or is cancelled, re-run the failed
    jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
    and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-linux-x86_64.AppImage`, `gt4r-windows-x64.zip`, the PC VR
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
@@ -499,7 +526,8 @@ published is left alone (job `draft` stops the run).
 
 **When GitHub has no Mac runners.** A public version tag can finish without its Mac ZIP
 or defer the macOS check only if GitHub explicitly reports both a macOS capacity shortage
-and a failure to assign the job. No runner or step may have started. Queued jobs wait.
+and a failure to assign the job. No runner or step may have started. Queued packages wait.
+The pending test rule above requires a successful Mac package and does not defer the ZIP.
 Other failures still block finalization. Check the warnings on `checked` and `release`, even
 if the cancelled package leaves the overall run red. Don't publish an unfinished draft.
 

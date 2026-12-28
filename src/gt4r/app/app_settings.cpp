@@ -196,7 +196,7 @@ void App::apply_frame_limit() {
     if (unpaced_ || run_.windowless || device_testing()) return;
     const double hz = refresh_rate();
     const bool fixed = benchmark_ || recorder_ || !shot_path_.empty() || !sweep_.empty();
-    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, thermal_on_ ? thermal_apply(float(hz)) : 0);
+    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
     detail_.set_refresh(float(hz), float(rates.draw));
     if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rates.draw));
     if (rates == rates_) return;
@@ -524,11 +524,11 @@ std::string App::set_save_dir(const std::string& path, bool* has_its_own) {
         host::remove(probe);
     }
     if (has_its_own) *has_its_own = host::exists(target + "memorycard") || host::exists(target + "games") || host::exists(target + "spec-ii/memorycard") ||
-                                     host::exists(target + "spec-ii/games");
+                                     host::exists(target + "spec-ii/games") || host::exists(target + "campaigns");
     // What the new folder does not have is copied there; nothing of either is written over or taken away (a copy that fails is
     // taken away again).
     std::vector<std::string> copied;
-    std::vector<std::string> parts;
+    std::vector<std::string> parts{"campaigns"};
     for (const char* games : {"", "spec-ii/"}) // (own_games_folder: the other Gran Turismo 4 discs', and Spec II's)
         for (const char* part : {"memorycard", "memorycard2", "games", "replays", "photos", "usb"}) parts.push_back(std::string(games) + part);
     for (const std::string& part : parts) {

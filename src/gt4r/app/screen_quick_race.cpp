@@ -603,7 +603,7 @@ private:
             const std::vector<CarCatalog::Paint>& paints = cars_->paints(car_.label);
             std::vector<std::string> names;
             for (const CarCatalog::Paint& c : paints) names.push_back(c.name);
-            r.choice("Color", names, size_t(std::clamp(car_.paint, 0, int(names.size()) - 1)), [this](size_t i) { car_.paint = int(i), keep(); });
+            r.choice("Color", names, size_t(std::max(0, cars_->place(car_.label, car_.paint))), [this](size_t i) { car_.paint = cars_->pick(car_.label, int(i)), keep(); });
         }
         r.choice("Transmission", {"Automatic", "Manual"}, manual_ ? 1 : 0, [this](size_t i) { manual_ = i == 1, keep(); });
         if (e.kind == Kind::Arcade && prologue_) {
@@ -766,7 +766,7 @@ private:
     }
     std::string paint_name(const PickedCar& c) {
         const std::vector<CarCatalog::Paint>& p = cars_->paints(c.label);
-        return p[size_t(std::clamp(c.paint, 0, int(p.size()) - 1))].name;
+        return p[size_t(std::max(0, cars_->place(c.label, c.paint)))].name;
     }
     void pick(int who) { // -1 the player's car
         CarPickerOptions o;

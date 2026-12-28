@@ -50,8 +50,9 @@ concurrency:
 # newest, so a pull request recompiles only what it changed. The release packages and the nightly build from scratch,
 # without it.
 # Desktop, Android and iOS run on pull requests and master. The unsigned iOS build is advisory.
-# A version tag's `checked` job waits for desktop and Android on the same commit
-# (tools/release/checks-passed.sh) before `release` can run.
+# The tag waits for Linux, Windows and Android on the same commit. A pending macOS
+# test can finish separately once this tag's Mac package succeeds. Only a confirmed
+# GitHub capacity failure can defer the package itself (tools/release/release_gate.py).
 #
 # Runners: in a public repository every job runs on GitHub's runners. In a private repository the
 # checks (changes, desktop, android, ios) run on the project's own runners, a fresh VM or container
@@ -168,12 +169,15 @@ jobs:
           key: ccache-desktop-${{ matrix.os }}-${{ github.sha }}
           restore-keys: ccache-desktop-${{ matrix.os }}-
       - name: Configure
+        env:
+          CMAKE_OBJC_COMPILER_LAUNCHER: ccache
+          CMAKE_OBJCXX_COMPILER_LAUNCHER: ccache
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build app, tools and tests
         run: |
           ccache -z
           cmake --build build --target gt4r gt4tool gt4r_tests
-          ccache -s
+          ccache -sv
       # Saved from master only: a pull request's cache would be visible to that pull request alone (and would push
       # master's out of the repository's 10 GB).
       - name: Compiler cache (save)
@@ -247,7 +251,7 @@ jobs:
         run: |
           ccache -z
           ./gradlew --no-daemon assembleDebug -PcompilerLauncher=ccache ${ABIS:+-Pabis=$ABIS}
-          ccache -s
+          ccache -sv
       - name: Compiler cache (save)
         if: github.ref == 'refs/heads/master'
         # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).
@@ -303,6 +307,9 @@ jobs:
           key: ccache-ios-${{ github.sha }}
           restore-keys: ccache-ios-
       - name: Configure (Ninja)
+        env:
+          CMAKE_OBJC_COMPILER_LAUNCHER: ccache
+          CMAKE_OBJCXX_COMPILER_LAUNCHER: ccache
         run: |
           cmake -S . -B build-ios -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release \
@@ -311,7 +318,7 @@ jobs:
         run: |
           ccache -z
           cmake --build build-ios --target gt4r
-          ccache -s
+          ccache -sv
       - name: Compiler cache (save)
         if: github.ref == 'refs/heads/master'
         # A stalled upload costs only the cache, not the job (no step timeout otherwise: 6 hours).

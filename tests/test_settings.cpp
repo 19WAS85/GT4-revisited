@@ -361,7 +361,7 @@ TEST(settings_frame_rate_target) {
     CHECK(Video::load(c).frame_rate_target == Unlimited);
     c.set("video", "limit_60fps", "yes");
     CHECK(Video::load(c).frame_rate_target == Fps60);
-    for (const auto target : {Fps30, Fps60, Unlimited}) {
+    for (const auto target : {Fps30, Fps60, Fps90, Fps120, Unlimited}) {
         Video v = Video::load(c);
         v.frame_rate_target = target;
         v.save(c);

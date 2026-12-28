@@ -521,6 +521,28 @@ bool test_with_cars(App& app, const Setup& setup, int& grid) {
     return race::conductor_for(setup.sequence, setup.race) == race::Conductor::Training;
 }
 
+// World entries take their appearance from setup.paints if present. Preserve
+// the actual draw for all cars, replacing only an explicit custom finish.
+void field_paints(Setup& setup, const std::vector<sim::ai::GridEntry>& grid, const std::vector<sim::Equipment>& equipment, bool preview) {
+    setup.paints.clear();
+    bool custom = false;
+    std::vector<u32> paints{setup.paint};
+    for (size_t i = 0; i < grid.size(); ++i) {
+        const auto& g = grid[i];
+        if (g.player) continue;
+        const auto pick = db::installed_event_paint(g.car, g.paint);
+        if (pick) {
+            custom = true;
+            LOG_INFO("Drive: %s %zu, %s in %s", preview ? "preview" : "opponent", i + 1, g.car.c_str(), pick->id.c_str());
+        }
+        const int finish = i < equipment.size() && equipment[i].part(sim::Equipment::Variation) != db::kNoPart ? equipment[i].b(0x18) : 0xFF;
+        const u32 color = pick ? u32(g.paint) : finish == 0xFF ? u32(paints.size()) : u32(finish);
+        if (preview && !i) paints[0] = setup.paint = color;
+        else paints.push_back(color);
+    }
+    if (custom) setup.paints = std::move(paints);
+}
+
 // The event's grid (the opponents drawn from its pool, the player last), each opponent with its pool's
 // parts, settings and paint (docs/specs/ai.md "Who races"), and the drivers' pace.
 void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
@@ -601,6 +623,7 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
                 setup.opponent_equipment.emplace_back();
             }
         }
+        field_paints(setup, grid, equipment, false);
         if (!setup.opponents.empty()) setup.cars = int(setup.opponents.size()) + 1;
         // (An arcade race of a car without an event's row: sample_entry_6, the original's, whatever its number of cars; it counts fuel.)
         const std::string race = q.race.empty() && (q.sequence == "single_race" || setup.sequence == "single_race") ? std::string("sample_entry_6") : q.race;
@@ -640,6 +663,7 @@ bool preview_field(App& app, Setup& setup, const menu::RaceRequest& q) {
             setup.opponents.push_back(grid[i].car);
             setup.opponent_equipment.emplace_back(has(i) ? std::optional<sim::Equipment>(equipment[i]) : std::nullopt);
         }
+        field_paints(setup, grid, equipment, true);
         setup.cars = int(grid.size());
         setup.pace = sim::ai::pace_for(*e), setup.event_row = e->bytes;
         setup.auto_drive = true;
@@ -5461,9 +5485,15 @@ public:
                     setup_.opponents.clear();
                     test_car(app, setup_, q);
                     entry_row_car(app, setup_, q);
-                    // A championship entered again after it was left: the field it raced (its entrants kept in the save).
+                    // A championship's field is its session's race's (the series' label with the race's number, 0x3BB440): that
+                    // row's pool and drivers, not the series row's (Spec II's GT300, GT500, Clubman League and Eight+
+                    // Cylinder Shootout series rows have no pool of their own). Entered again after it was left: the field it
+                    // raced (its entrants kept in the save).
                     menu::RaceRequest grid_q = q;
-                    if (sequence_ == "championship") menu::resumed_championship_field(*menus_, grid_q);
+                    if (sequence_ == "championship") {
+                        grid_q.race = menu::championship_session_race(*menus_, q.race);
+                        menu::resumed_championship_field(*menus_, grid_q);
+                    }
                     draw_grid(app, setup_, grid_q);
                     if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
                     // A kept championship taken up again lines up by its entrants' cars; a new one in its drawn order
@@ -5602,6 +5632,7 @@ public:
                     saved = race::ReplayFile::decode(*read);
                     const Bytes* record = saved->world_record();
                     if (!record) throw FormatError("the saved replay has no race record");
+                    app.db(); // load the installed paint IDs before resolving the recorded grid
                     setup_.world_record = std::make_shared<const WorldRecord>(WorldRecord::decode(*record));
                     if (setup_.world_record->steps == 0) throw FormatError("the saved replay has no recorded steps");
                     if (setup_.world_record->end.empty()) throw FormatError("the saved replay has no final car positions");
@@ -5611,7 +5642,8 @@ public:
                     for (size_t i = 0; i < saved->cars.size(); ++i) {
                         if (i == 0) setup_.car = saved->cars[i].label;
                         else setup_.opponents.push_back(saved->cars[i].label);
-                        setup_.paints.push_back(saved->cars[i].paint);
+                        const auto& entries = setup_.world_record->setup.entries;
+                        setup_.paints.push_back(i < entries.size() ? entries[i].paint : saved->cars[i].paint);
                     }
                     setup_.skip = 0, setup_.replay = 0;
                     take_saved_race(app, *saved);
@@ -5639,6 +5671,7 @@ public:
                     saved = race::ReplayFile::decode(b);
                     const Bytes* record = saved->world_record();
                     if (!record) throw FormatError("the saved replay has no race record");
+                    app.db(); // load the installed paint IDs before resolving the recorded grid
                     setup_.world_record = std::make_shared<const WorldRecord>(WorldRecord::decode(*record));
                     setup_.course = saved->course, setup_.laps = std::max(0, saved->laps);
                     setup_.cars = int(saved->cars.size());
@@ -5646,7 +5679,8 @@ public:
                     for (size_t i = 0; i < saved->cars.size(); ++i) {
                         if (i == 0) setup_.car = saved->cars[i].label;
                         else setup_.opponents.push_back(saved->cars[i].label);
-                        setup_.paints.push_back(saved->cars[i].paint);
+                        const auto& entries = setup_.world_record->setup.entries;
+                        setup_.paints.push_back(i < entries.size() ? entries[i].paint : saved->cars[i].paint);
                     }
                     setup_.skip = 0, setup_.replay = 0;
                     take_saved_race(app, *saved);
@@ -8993,25 +9027,9 @@ private:
         const db::ModRaceRules* m = sdb->mod_events().rules(code);
         if (!m || (!m->grid && !m->place)) return;
         const size_t n = setup_.opponents.size();
-        std::vector<size_t> order(n);
-        for (size_t i = 0; i < n; ++i) order[i] = i;
-        if (m->grid) try {
-                gt3r::Vfs* vfs = app.vfs();
-                const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
-                std::vector<db::Opponent> pool;
-                if (const std::optional<db::RaceEvent> e = events.event(code)) pool = events.pool(*e);
-                auto at = [&](const std::string& car) {
-                    for (size_t k = 0; k < pool.size(); ++k)
-                        if (pool[k].car == car) return k;
-                    return pool.size();
-                };
-                std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return at(setup_.opponents[a]) < at(setup_.opponents[b]); });
-            } catch (const std::exception& e) {
-                LOG_WARN("Drive: the mod event's grid: %s", e.what());
-            }
         setup_.grid_slots.assign(n + 1, 0);
         setup_.grid_slots[0] = m->place ? 0 : int(n);
-        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (m->place ? 1 : 0);
+        for (size_t k = 0; k < n; ++k) setup_.grid_slots[k + 1] = int(k) + (m->place ? 1 : 0);
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its

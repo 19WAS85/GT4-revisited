@@ -1,4 +1,5 @@
 #include "gt4r/app/app.h"
+#include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/app/app_identity.h"
 #include "gt4r/app/disc_letters.h"
 #include "gt4r/app/launcher.h"
@@ -32,6 +33,7 @@
 #include "platform/mac_layer.h"
 #include "platform/render_scale.h"
 #include "vfs/mod_archive.h"
+#include "gt4r/app/shot_frames.h"
 #include "gt3r_version.h"
 #include "gt4r_version.h"
 
@@ -425,6 +427,12 @@ bool App::init(int argc, char** argv) {
         else if (a == "--shot" && has_value) shot_path_ = argv[++i];
         else if (a == "--screen" && has_value) start_ = argv[++i];
         else if (a == "--shot-frame" && has_value) shot_frame_ = std::atoi(argv[++i]);
+        else if (a == "--shot-frames") {
+            if (!has_value || (shot_frames_ = parse_shot_frames(argv[++i])).empty()) {
+                LOG_ERROR("--shot-frames needs increasing positive frame numbers separated by commas");
+                return false;
+            }
+        }
         else if (a == "--record" && has_value) recorder_ = std::make_unique<VideoRecorder>(argv[++i]);
         else if (a == "--record-frames" && has_value) record_frames_ = std::atoi(argv[++i]);
         else if (a == "--stats" && has_value) stats_path_ = argv[++i];
@@ -457,6 +465,10 @@ bool App::init(int argc, char** argv) {
     }
     if (scripted_) keep_pace_in_background();
     if (recorder_) apply_sound(); // (no music in a recording)
+    if (!shot_frames_.empty() && shot_path_.empty()) {
+        LOG_ERROR("--shot-frames requires --shot <out.png>");
+        return false;
+    }
 #if defined(SDL_PLATFORM_ANDROID)
     // Files may have returned to a fresh process. Its answer takes priority over the remembered disc.
     if (disc_path.empty() && !device_test) disc_picker_.take(disc_path, last_error_);
@@ -494,6 +506,7 @@ bool App::init(int argc, char** argv) {
         else if (start_ == "settings") push(make_settings_screen(*this));
         else if (start_ == "quickrace") push(make_quick_race_screen(*this));
         else if (start_ == "eventcreator") push(make_event_creator_screen(*this));
+        else if (start_ == "campaigncreator") push(make_campaign_creator_screen(*this));
         else if (start_ == "cameraeditor") { // the camera editor: a new camera, or GT4R_CAMERA_EDITOR=<id>'s
             std::vector<gt3r::race::CustomCamera> cams = gt3r::race::load_custom_cameras(config_);
             const char* id = SDL_getenv("GT4R_CAMERA_EDITOR");
@@ -562,6 +575,7 @@ std::string App::open_disc(const std::string& path) {
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
     db_.reset(), db_tried_ = false;
+    campaigns_.reset(), playing_campaign_.reset();
     disc_ = std::move(disc);
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     if (!own_games_folder(disc_->info()).empty()) host::make_dirs(games_dir());
@@ -604,6 +618,7 @@ db::SpecDb* App::db() {
         try {
             db_ = std::make_unique<db::SpecDb>([vfs](const std::string& path) { return vfs->read(path); },
                                                [vfs](const std::string& dir) { return vfs->list_dir(dir); });
+            db_->set_campaign(playing_campaign_);
             if (disc_ && disc_->info().game == Game::GT4) try { // (a mod car's maker by its name: the program's makers)
                     const std::shared_ptr<const gt3r::CoreImage> image = disc_->program_image();
                     const menu::ProgramTables names = menu::ProgramTables::of(image);
@@ -983,7 +998,8 @@ SDL_AppResult App::iterate() {
 #endif
     const bool landscape = held || (!screens_.empty() && screens_.back()->landscape_ui());
     layout_ui(game, game && screens_.back()->view_fills_narrow(), landscape);
-    Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_, ui_->menu_device())); // "{Cross}" in the hints
+    // A controller can be active while the on-screen buttons are still visible.
+    Ui::set_prompts(gt3r::button_prompts(*input_, ui_->touch() && touch_.controls().visible(), touch_ui_, ui_->menu_device()));
     const Uint64 render_start = SDL_GetTicksNS();
     std::optional<gt3r::ProfileScope> render_scope;
     render_scope.emplace("Render", "Render");
@@ -1018,7 +1034,12 @@ SDL_AppResult App::iterate() {
         if (recorder_->failed() || (record_frames_ > 0 && recorder_->frames() >= record_frames_)) quit_ = true;
     }
     if (!stats_path_.empty()) write_stats(std::max(0.0, wall_ms - gpu_wait_ms_));
-    if (!shot_path_.empty() && frame_ >= shot_frame_) {
+    if (!shot_frames_.empty()) {
+        if (std::binary_search(shot_frames_.begin(), shot_frames_.end(), frame_)) {
+            save_screenshot(shot_frame_path(shot_path_, frame_));
+            if (frame_ == shot_frames_.back()) quit_ = true;
+        }
+    } else if (!shot_path_.empty() && frame_ >= shot_frame_) {
         save_screenshot(shot_path_);
         quit_ = true;
     }
@@ -1169,11 +1190,11 @@ SDL_AppResult App::event(const SDL_Event& e) {
         }
     }
     // GT3Activity reports changes of refresh even when the surface stays the same. A resumed surface needs its own vote.
-    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) thermal_resumed_ = true;
-    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
-        thermal_top_hz_ = 0;
-        if (thermal_on_) thermal_start();
+    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND && race_logging_) {
+        thermal_resumed_ = true;
+        apply_frame_limit();
     }
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED && race_logging_) thermal_start();
     if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)
         display_insets_.reset(), insets_retry_ = 0; // (asked again: a turn, a folding phone)

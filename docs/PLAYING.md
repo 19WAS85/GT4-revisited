@@ -63,8 +63,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    `RECOMPLAUNCHER_DATA`, which takes precedence over `portable.ini`.
 
    Open **Saved games** from the home screen, *Save Game* from the title screen or *Save* and *Load*
-   in Prologue. You can load, create or delete saves. To transfer a save, choose *Export to PS2 memory card
-   image* or *Import from a PS2 memory card image*.
+   in Prologue. You can load, create or delete saves. If a campaign is installed, **New game** lets you
+   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). PS2 card import and export and
+   the save editor are for original games. A campaign needs the extra data beside its save.
 
    **Before updating**, finish any suspended race in the build that saved it. The career on your memory card carries
    over separately. If the home screen lists a *Suspended race* from an earlier format, you can check its details
@@ -83,7 +84,7 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    Select, L1, R1, Select, R1, Select.
 
    The Revisited home screen opens on *Play*. The left column holds *Quick race*, *Car database*
-   and, when available, *Resume race*, *Online battle* and *Event creator*. The right column holds
+   and, when available, *Resume race*, *Online battle*, *Event creator* and *Campaign creator*. The right column holds
    *Settings*, *Controls*, *Mods*, *Saved games*, *Save editor* and *Developer tools*. To switch
    discs, choose the disc in the header. With a controller, move up from the first row to reach it.
    *Developer tools* includes viewers for cars, courses, menu pages and files. Use *Drive* to set up
@@ -254,7 +255,7 @@ shows which renderer the app chose.
   replays fill it whatever its shape, and the game's pages stay 4:3 in the middle; or 16:9 or 4:3 throughout); *Stretch images to 16:9*
   (Automatic, the default: on while an enabled mod has pictures drawn narrow for a TV that stretches the console's picture;
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
-  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; *Frame rate target* (30 fps, 60 fps or Unlimited); a frame
+  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; *Frame rate target* (30 fps, 60 fps, 90 fps, 120 fps or Unlimited); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
   whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
@@ -275,10 +276,16 @@ shows which renderer the app chose.
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
 
-  On Android phones and tablets, *Thermal control* defaults to *Automatic*. The game leaves the starting refresh
-  rate to Android. If the device warms up or a race or replay consistently misses frames, the game can lower its
-  frame rate in steps. It tries a faster rate again once the device cools and has had time to recover. Your
-  *Frame rate target* setting stays the same. Choose *Off* to leave temperature management entirely to Android.
+  The 90 and 120 fps targets appear when the display offers the corresponding refresh rate at its current
+  resolution. A target saved on another display stays visible until you change it. On Android, choosing
+  either high target asks the system to switch to that refresh rate.
+
+  On Android phones and tablets, *Thermal control* defaults to *Automatic*. With *Unlimited* the game
+  asks Android for the fastest display mode. Automatic limits drawing to that mode's refresh rate, even
+  with *Lowest input delay*. As the phone warms up, Automatic can lower high targets in steps down to
+  60 fps. It lifts the limit as the device recovers and leaves the 30 and 60 fps targets alone.
+  For uncapped drawing, choose *Off*, *Unlimited* and *Lowest input delay*. Android and the device's
+  performance can still limit the actual frame rate.
 
 - *Audio* lets you select an output device, adjust music and effects separately, and choose how the app
   sends rear channels to a surround decoder. Both volume sliders default to 100%, which preserves the
@@ -319,7 +326,7 @@ fullscreen = off         ; on | off
 aspect = fill            ; fill | 16:9 | 4:3
 stretch_images_to_16_9 = auto ; auto (on with a mod drawn for a 16:9 TV) | on | off
 vsync = on               ; on | off
-frame_rate_target = unlimited ; 30, 60 or unlimited. At 30 fps input still targets 60 Hz.
+frame_rate_target = unlimited ; 30, 60, 90, 120 or unlimited. At 30 fps input still targets 60 Hz.
 thermal = auto           ; auto | off (Android phones and tablets)
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
@@ -371,6 +378,39 @@ folder =                 ; empty: the data folder (Android: a picked folder's co
 [game]
 start = game             ; game | hub
 ```
+
+## GT Mode campaigns
+
+A campaign replaces the events, progression, rewards and dealer stock in one GT Mode career.
+Install its ZIP from **Mods**, enable the packs it needs and open the disc the author lists.
+**Saved games → New game** shows each campaign's details. Choose **Start new game** for a new
+slot. Select a saved game to return to its campaign. **Play** and startup return to the career
+you last selected on that disc. You can have several saves for the same campaign.
+
+Keep the campaign and its required packs installed while playing. If one goes missing, the
+save stays on the list. Restore the required version to load it. **Original GT Mode** keeps
+your ordinary saves and add-on events. Prologue keeps its School Mode.
+
+Open **Campaign creator**. With no installed campaigns you go straight to **New campaign**.
+Otherwise select **New campaign** or open an installed campaign to edit it. Choose **Current disc**
+for the original events and dealer lists, **Empty campaign** to start from scratch, or
+**Another campaign** to use an installed campaign as a base. Players need the base campaign too.
+
+Name the campaign, check its permanent ID and choose **Create and edit campaign**.
+
+- **Events** lists the halls. Open a hall and select an event. Choose **Prizes** for
+  payouts and prize cars, or select a race to change its length and individual payouts.
+  To give the winner an extra car, open **…** beside **Prizes** and choose **Add bonus car**.
+  **Edit this event** opens the full editor for opponents, car rules and tracks.
+- **Dealers** controls stock, prices and the weekly used lots.
+- **Progression** covers starting credits, earlier save transfers, licenses, missions
+  and the ending. Open **Milestone rewards** to change the cars players earn for
+  licenses, missions and campaign progress. Empty campaigns start with transfers off.
+
+**Check campaign** identifies broken references and unlocks. **Test campaign** opens a fresh
+temporary game that is discarded on exit. **Export ZIP** saves a mod for another player.
+See [Making a campaign](design/campaigns.md) for a worked example, the file format, save
+compatibility and the rules for sharing.
 
 ## Mods
 
@@ -471,6 +511,12 @@ why one is not in the game, and what of its file this game does otherwise.
   weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
   `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
   found, the base race's opponents race.
+- **Opponent liveries** appear under **Opponents → pick a car → Color / livery** in the Event creator.
+  Change the version or tune without losing the paint. Two cars of the same model can use different
+  liveries. The creator saves a [stable reference](design/campaigns.md#opponent-liveries) and a factory
+  color. The opponent page previews the design and shows the fallback color. If a livery goes
+  missing, the editor identifies it and shows the car in its fallback color.
+  The event ZIP leaves the livery images with their own mod.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
@@ -484,8 +530,9 @@ why one is not in the game, and what of its file this game does otherwise.
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (`1`: the player on pole).
 
-The events count for nothing of the game's own: the completion and the halls' locks are worked out without them. Their
-results and prize cars given are saved with the game, in a file beside the save (`<save>.modevents`).
+In Original GT Mode, add-on events leave completion and hall unlocks unchanged. Their results and
+prize claims are kept beside the save in `<save>.modevents`. Campaigns choose their own events and
+which ones count toward completion.
 
 **The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
@@ -496,9 +543,8 @@ cropped to fit), its hall, single races or a championship, its car rules (licens
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
-wear or fuel use), the grid and your place on it. Earlier versions wrote legacy `tire_wear = off/on` only to a field GT4 does not read; it now changes the
-race's real wear curve. Every change is saved as it is
-made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
+wear or fuel use), the grid and your place on it. The editor saves changes as you work.
+**Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
@@ -1147,6 +1193,12 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
     --shot-frame 1200 --shot out.png --stats stats.txt
 ```
 
+To check several points in the same script, use `--shot-frames 30,90,120 --shot menu.png`.
+The app saves `menu-30.png`, `menu-90.png` and `menu-120.png` and exits on the last frame.
+Give increasing positive frame numbers separated by commas. The list takes precedence over
+`--shot-frame`. Captures do not consume key presses or wait steps. Add `--fast` for static
+menus. Leave it out to check real-time playback, including menu movies.
+
 - `--keys`: presses (`cross`, `down`, `start`, ...), `waitN` (N frames), `shot:<name>` (a
   picture beside `--shot`'s), `quit`; the mouse on the app's pages (`click:x:y`, `move:x:y`, `back:x:y`,
   `wheel:turns:x:y`, `drag:x:y:x:y`), `drop:<file>`, `f12`, `type:<text>` (typed on a keyboard;
@@ -1167,7 +1219,7 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   what the menus do (`calls`: each script call too).
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
-- `--screen eventcreator` opens the Event creator.
+- `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
   `fuel_usage=default|1x|2x|4x`; a custom race
