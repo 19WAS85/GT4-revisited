@@ -31,9 +31,8 @@ u64 fnv(ByteSpan b, u64 h = 0xCBF29CE484222325ull) {
 
 // The equipment's part slots and the parts table each takes: the default parts' (sim/equipment.h), then the wheels, nitrous,
 // wing and supercharger.
-using SlotTable = sim::PartSlot;
-constexpr std::array<SlotTable, 30> kSlots = [] {
-    std::array<SlotTable, 30> a{};
+constexpr std::array<sim::PartSlot, 30> kSlots = [] {
+    std::array<sim::PartSlot, 30> a{};
     std::copy(std::begin(sim::kPartSlots), std::end(sim::kPartSlots), a.begin());
     a[26] = {sim::Equipment::Wheel, db::PartTable::Wheel}, a[27] = {sim::Equipment::Nos, db::PartTable::Nos};
     a[28] = {sim::Equipment::Wing, db::PartTable::Wing}, a[29] = {sim::Equipment::Supercharger, db::PartTable::Supercharger};
@@ -44,7 +43,7 @@ constexpr std::array<SlotTable, 30> kSlots = [] {
 bool default_settings(db::SpecDb& db, const sim::Program& program, const sim::Equipment& eq, sim::Equipment& def) {
     db::CarParts parts;
     parts.car_id = db::part_row_id(eq.part(sim::Equipment::Car));
-    for (const SlotTable& s : sim::kPartSlots) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
+    for (const sim::PartSlot& s : sim::kPartSlots) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
     if (!sim::parts_equipment(db, parts, def)) return false;
     sim::computed_gears(db, program, def);
     return true;
@@ -258,7 +257,7 @@ std::string CarBuilder::problem(const CarChoice& c) const {
     if (c.garage) {
         if (c.equipment.part(sim::Equipment::Car) != stock.part(sim::Equipment::Car)) return "the car's parts are another car's";
         const std::vector<sim::FittingPart>& fit = fitting(stock.part(sim::Equipment::Car));
-        for (const SlotTable& s : kSlots) {
+        for (const sim::PartSlot& s : kSlots) {
             const db::PartId id = c.equipment.part(s.slot);
             if (id == db::kNoPart || id == stock.part(s.slot)) continue;
             if (db::part_table(id) != u32(s.table)) return std::string("a part of the wrong kind (") + db::part_table_name(u32(s.table)) + ")";
@@ -384,7 +383,7 @@ CarFacts CarBuilder::facts(const CarChoice& c) const {
     const ByteSpan turbine = db::part_row(db_, eq->part(E::TurbineKit)), kit = db::part_row(db_, eq->part(E::Supercharger));
     const bool turbo = turbine.size() > 9 && turbine[9], charger = (car.size() > 0x17 && car[0x17]) || (kit.size() > 6 && kit[6] == 1);
     f.aspiration = turbo ? 2 : charger ? 3 : 1;
-    for (const SlotTable& s : kSlots) {
+    for (const sim::PartSlot& s : kSlots) {
         if (s.slot == E::FrontTire || s.slot == E::RearTire || s.slot == E::Wheel) continue;
         f.tuned = f.tuned || (c.garage && eq->part(s.slot) != stock.part(s.slot));
     }
