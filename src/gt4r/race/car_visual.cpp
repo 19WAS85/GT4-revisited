@@ -1700,7 +1700,10 @@ bool CarVisual::driver_shows(const CarState& s, const render::Vec3& eye, const L
     const render::Vec3 at = v3(s.position) - eye;
     // From a mod body's own interior place a still driver would be in the way: the figure sits where the body car's does.
     if (own_interior_eye_ && !moving_driver_) {
-        const render::Vec3 e = at * -1.0f, d = render::Vec3{render::dot(e, v3(s.right)), render::dot(e, v3(s.up)), -render::dot(e, v3(s.forward))} - *own_interior_eye_;
+        // (measured from the body's origin, where DriveCamera::pose puts the place)
+        const Mat4 body = body_matrix(s);
+        const render::Vec3 e = eye - render::Vec3{body.at(0, 3), body.at(1, 3), body.at(2, 3)};
+        const render::Vec3 d = render::Vec3{render::dot(e, v3(s.right)), render::dot(e, v3(s.up)), -render::dot(e, v3(s.forward))} - *own_interior_eye_;
         if (render::length(d) < 0.15f) return false;
     }
     const float depth = std::max(view && view->k > 0 ? render::dot(at, view->forward) : render::length(at), 0.0001f);
