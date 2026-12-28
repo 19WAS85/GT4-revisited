@@ -115,9 +115,6 @@ public:
         : new_card_(std::move(new_card)), player_(player), pending_resume_(std::move(resume)) {
         start_boot_ = player;
         online_start_ = online;
-        // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
-        // (GT4R_MENU advertise=1 shows them).
-        advertise_on_ = false;
         const auto list = [&app](const std::string& folder) { return app.vfs()->list_dir(folder); };
         for (const std::string& name : menu::list_projects(list)) {
             const std::vector<std::string> languages = menu::project_languages(list, name);
@@ -1413,6 +1410,8 @@ private:
     std::unique_ptr<MenuSlides> slides_; // and slide shows
     std::unique_ptr<MenuLoading> loading_; // the page between projects
     std::unique_ptr<MenuAdvertise> advertise_; // the pictures before the first menus
+    // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
+    // (GT4R_MENU advertise=1 shows them).
     bool advertise_on_ = false;
     MenuCursor cursor_;
     std::vector<menu::DrawnBox> boxes_; // the pages' widgets as last drawn, and where (app/menu_pointer.h)

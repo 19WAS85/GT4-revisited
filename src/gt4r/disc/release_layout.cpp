@@ -38,7 +38,6 @@ size_t present_retail_paths(std::vector<ImageFile>& files) {
             if (m.whole ? f.path != m.from : !starts(f.path, m.from)) continue;
             std::string to = m.whole ? std::string(m.to) : std::string(m.to) + f.path.substr(m.from.size());
             if (!taken.insert(to).second) break; // (a path the disc has stays its own)
-            taken.erase(f.path);
             f.path = std::move(to);
             ++moved;
             break;

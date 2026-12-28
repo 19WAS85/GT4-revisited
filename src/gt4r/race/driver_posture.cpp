@@ -181,11 +181,8 @@ PostureInput still_posture(const Cockpit& c) {
     Places& p = in.places;
     p.turn = mul(identity(), half_turn());
     const int hand = set_places(p, c, V3{});
-    p.pos = V3{};
-    k.wheel_angle = f(0);
     const F a = p.steer_low + f(0);
     k.recline = k.fixed_recline ? a : clamp(a, k.recline_min, k.recline_max);
-    k.phase_steer[0] = f(0);
     k.elbow[hand] = k.elbow[!hand] = clamp(f(0.199999988f), f(0), f(1));
     in.gaze.kind = 1;
     in.gaze.at = {c.seat.x, c.seat.y, c.seat.z - f(5)};

@@ -143,7 +143,6 @@ struct CustomRace {
         if (const std::string v = get("laps"); !v.empty()) laps = std::clamp(std::atoi(v.c_str()), 1, kMaxLaps);
         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
         car = parse(get("car"));
-        opponents.clear();
         chosen = cfg.get(section, "opponents").has_value();
         const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, kMaxOpponents);
         for (int k = 1; k <= n; ++k) opponents.push_back(parse(cfg.get(section, "opponent" + std::to_string(k)).value_or("")));
@@ -743,7 +742,6 @@ private:
         keep();
     }
     void read_saved() {
-        saved_.clear();
         for (int n = 1; n < 1000; ++n) {
             const std::string section = kSavedSection + std::to_string(n);
             if (!app_.config().find(section)) break;

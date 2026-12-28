@@ -204,7 +204,6 @@ void front_motors(ex::Car& c, DriveExtra& x, const TireExtra& tires, const Wheel
             }
         }
         for (int i = 0; i < 2; ++i) {
-            out[size_t(i)] = kZero;
             if (!slow[size_t(i)]) {
                 const F rim = c.w[size_t(i)].rim_speed;
                 F s = share[size_t(i)] * (t.front * torque_k / rim);

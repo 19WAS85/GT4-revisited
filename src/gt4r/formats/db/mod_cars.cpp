@@ -1558,7 +1558,6 @@ ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::
         if (b.add(d, st)) {
             // What it added (for its removal while the game runs).
             Owned& o = out.owned_[d.label];
-            o = {};
             for (const auto& [table, rows] : out.rows_) {
                 const auto was = before.rows_.find(table);
                 for (size_t k = was == before.rows_.end() ? 0 : was->second.size(); k < rows.size(); ++k) o.rows[table].push_back(rows[k].first);
@@ -1574,11 +1573,8 @@ ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::
             out.defs_[d.label] = d;
             if (!d.records.empty() && !db.labels("GENERIC_CAR")->id(d.donor)) out.defs_[d.label].imported = true;
         }
-        else {
-            std::vector<ModCarStatus> statuses = std::move(out.statuses_);
+        else
             out = std::move(before), b.used = std::move(used);
-            out.statuses_ = std::move(statuses);
-        }
         out.statuses_.push_back(std::move(st));
     }
     return out;

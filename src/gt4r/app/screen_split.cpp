@@ -139,7 +139,6 @@ public:
         db::SpecDb& sdb = *app.db();
         gt3r::Vfs* vfs = app.vfs();
         const race::CourseStart course = race::course_start(sdb, setup.course);
-        start_type_ = race::StartType::Ten;
         // The race's event (sample_entry_1: its start type, its hits' limits ...), with the battle's rules in it.
         if (const std::optional<db::RaceEvent> e = db::RaceEvents(sdb, [vfs](const std::string& path) { return vfs->read(path); }).event(setup.race)) {
             ws.event_row = e->bytes;

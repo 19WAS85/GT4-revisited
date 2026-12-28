@@ -589,9 +589,7 @@ Field::Probe Field::probe_decide(size_t car) {
     d.s = place_of(*session_, car, prologue_ || !tables_.known, lines_);
     incidents_after(d);
     decide(d);
-    Probe p = probe_get(car);
-    p.aim_x = d.aim_x, p.aim_y = d.aim_y;
-    return p;
+    return probe_get(car);
 }
 
 void Field::probe_proximity() {
@@ -1097,9 +1095,7 @@ void Field::stop(Driver& d, F steer) {
         d.blend = b < k::zero ? k::zero : b;
     }
     steer_to(d, steer);
-    d.throttle = F();
     if (at_rest(c)) {
-        d.brake = F();
         if (d.control != 4) d.kind = 8;
         return;
     }

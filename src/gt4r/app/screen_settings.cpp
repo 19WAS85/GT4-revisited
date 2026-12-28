@@ -1223,7 +1223,6 @@ private:
                 if (m.id == place.id) {
                     PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
                     r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
-                    r.enabled = true;
                     if (!m.for_disc) r.change = nullptr;
                     r.press = [this, id = m.id] { mod_ = id, message_.clear(), list_row_ = rows_.selected, list_first_ = rows_.scroll.first, rows_.selected = 0, rows_.scroll.first = 0; }, r.press_hint = "open";
                     r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "Remove mod";
