@@ -91,23 +91,6 @@ constexpr const char* kSection = "quickrace";
 Value call(script::Vm& vm, const Value& fn, std::vector<Value> args) { return vm.call(fn, args); }
 Value call(script::Vm& vm, const std::string& path, std::vector<Value> args) { return vm.call(vm.lookup(path), args); }
 
-menu::RuntimeConfig menus_config(App& app) {
-    menu::RuntimeConfig config;
-    gt3r::Vfs* vfs = app.vfs();
-    config.list = [vfs](const std::string& folder) { return vfs->list_dir(folder); };
-    if (Disc* disc = app.disc()) {
-        config.program_image = [disc] { return disc->program_image(); };
-        config.region = disc->info().region, config.product = disc->info().product;
-    }
-    const bool prologue = app.db() && app.db()->prologue();
-    if (const std::vector<std::string> languages = menu::project_languages(config.list, prologue ? "prologue" : "boot"); !languages.empty()) {
-        config.language = languages[0];
-        if (Disc* disc = app.disc(); disc && std::find(languages.begin(), languages.end(), disc->info().language) != languages.end())
-            config.language = disc->info().language;
-    }
-    return config; // (no data folder: no options file, no memory card; nothing is written)
-}
-
 std::string config_get(App& app, const char* key, const std::string& fallback = {}) {
     const std::optional<std::string> v = app.config().get(kSection, key);
     return v ? *v : fallback;
@@ -393,7 +376,7 @@ private:
     void read_events(App& app) {
         gt3r::Vfs* vfs = app.vfs();
         const auto read = [vfs](const std::string& path) { return vfs->read(path); };
-        menu::SaveEditor editor(read, menus_config(app));
+        menu::SaveEditor editor(read, menus_config(app, "boot"));
         editor.start(menu::GameState{});
         const db::RaceEvents rows(*app.db(), read);
         const std::string region = app.disc() ? app.disc()->info().region : std::string("us");
@@ -898,7 +881,9 @@ private:
     // ---- The race ------------------------------------------------------------------------------------------------------
     std::unique_ptr<menu::Runtime> new_menus(App& app) {
         gt3r::Vfs* vfs = app.vfs();
-        auto rt = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, menus_config(app));
+        // (no data folder: no options file, no memory card; nothing is written)
+        auto rt = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); },
+                                                  menus_config(app, prologue_ ? "prologue" : "boot"));
         rt->boot();
         menu::hold_every_license(*rt); // (nothing to unlock: an event that asks for a license offers A-spec)
         // The player's options (the view, the units, the sound's volumes) as the data folder keeps them, read only.
