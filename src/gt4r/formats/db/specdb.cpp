@@ -323,7 +323,11 @@ void SpecDb::prepare_mods() {
         if (s) mods_->extend(name, *s);
     // The mods' events, worked out on the tables as they stand now (mod cars in), then added to every table read and to come.
     ModEvents ev;
-    if (!prologue_)
+    if (campaign_ && !prologue_) {
+        ev = ModEvents::build(*this, {});
+        for (const auto& s : ev.statuses())
+            if (!s.loaded()) throw FormatError(s.file + " " + s.error);
+    } else if (!prologue_)
         if (const std::optional<Bytes> list = read_("mods/.cars"); list && !list->empty()) try {
                 ev = ModEvents::build(*this, std::string_view(reinterpret_cast<const char*>(list->data()), list->size()));
                 for (const ModEventStatus& s : ev.statuses())
@@ -469,7 +473,7 @@ std::optional<Bytes> SpecDb::car_file(u64 code) {
 
 std::optional<Bytes> SpecDb::race_file(u32 race_row) {
     prepare_mods();
-    if (mods_)
+    if (mods_ && !campaign_)
         if (std::optional<Bytes> f = mods_->race_file(race_row)) return f;
     if (events_)
         if (std::optional<Bytes> f = events_->race_file(race_row)) return f;

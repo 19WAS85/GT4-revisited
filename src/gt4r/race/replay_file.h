@@ -6,6 +6,7 @@
 
 #include "gt4r/base/types.h"
 #include "gt4r/race/simulation.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,12 @@ struct ReplayFile {
     Bytes encode() const;
     // Throws FormatError (ReplayTooOld: a file of the states' layout).
     static ReplayFile decode(ByteSpan file);
+    // What a file says before its picture and its recordings (course, race, cars, game, title, mode, time), from its first
+    // kStartBytes alone (all of a shorter file); `file_size` the whole file's. Throws where the file's first 16 bytes make
+    // decode throw. nullopt: those bytes do not say, only the whole file does (a file without its game that may hold a
+    // recording, longer texts, a section not known, bytes that do not inflate). Damage further on is not found: decode does that.
+    static constexpr size_t kStartBytes = 4096;
+    static std::optional<ReplayFile> decode_start(ByteSpan first, u64 file_size);
     // A file of this layout or of the states' (which decode refuses).
     static bool is_replay(ByteSpan d);
 };

@@ -200,6 +200,10 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
         build_spec(db, program, e.equipment, course_kind_, specs_[i]);
+        if (e.event_ballast > 0) {
+            auto& spec = specs_[i];
+            spec.set_b(0x05, u32(std::min(255, int(spec.b(0x05)) + e.event_ballast)));
+        }
         const u8 assist = gt4_ready_ ? aid_switches(specs_[i], program, e.asm_on, e.tcs_on, e.wheel_aid, loose_) : 0;
         if (specs_[i].weight_kg() <= 0 || specs_[i].b(0xBF) == 0) throw std::runtime_error("session: a car without a chassis or an engine");
         ex::Spec spec;
@@ -224,6 +228,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             ci.control = e.control;
             if (options) ci.rules = options->rules;
             build_record(specs_[i], program, tables_, ci, r, &blocks_[i]);
+            if (options) rules::scale_fuel_usage(r.x.drive.fuel, options->fuel_scale);
             {
                 std::array<u32, 8> w;
                 std::memcpy(w.data(), condition.data(), condition.size()); // (into F + 0x5D8)
@@ -533,9 +538,10 @@ void Session::set_pit_hold(size_t car, u16 steps) {
     pit_by_caller_[car] = 1;
 }
 
-void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program) {
+void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale) {
     const auto b = rules::wear_rules_block(rule_block, second_on, program);
     tables_.wear = rules::wear_rules(b.data());
+    rules::scale_wear_thresholds(tables_.wear, wear_scale);
     if (steps_ == 0 && gt4_ready_) // (before the start: the cars' set-up fits new tires by the rules, 0x362E58)
         for (size_t i = 0; i < cars_.size(); ++i)
             for (int w = 0; w < 4; ++w) rules::new_tire(cars_[i], gx_[i].wear, w, tables_.wear);

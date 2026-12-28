@@ -502,6 +502,20 @@ TEST(menu_program_tables_one_walk_made_up) {
     }
 }
 
+// The lists at the end of a large program, behind first letters of no name, at each place a word can have in the runs the
+// search compares at once.
+TEST(menu_program_tables_large_program) {
+    const u32 base = 0x100000;
+    for (size_t before = 1 << 16; before < (1 << 16) + 1024; before += 4) {
+        const Bytes lists = made_up_program(base + u32(before), 76);
+        Bytes program(before, 0);
+        for (size_t at = 0; at < before; at += 512) program[at] = u8(at >> 9), program[at + 1] = 'r';
+        program.insert(program.end(), lists.begin(), lists.end());
+        const menu::ProgramTables t = menu::ProgramTables::find(program, base);
+        CHECK(t.makers.size() == 4 && t.tuners.at(76) == "hks" && t.countries.at(2) == "JP" && t.categories.at(3) == "CONCEPT");
+    }
+}
+
 // The same on each disc's program.
 TEST(disc_menu_program_tables_one_walk) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
