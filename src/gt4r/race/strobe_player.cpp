@@ -975,10 +975,6 @@ Value StrobePlayer::variable(const std::string& path) const {
     return impl_->get_variable(f, path);
 }
 
-} // namespace gt4r::race
-
-namespace gt4r::race {
-
 bool StrobePlayer::set(const std::string& path, const std::string& member, const Value& v) {
     Impl::Frame f;
     f.target = impl_->root.get();
@@ -995,10 +991,6 @@ StrobePlayer::Value StrobePlayer::call(const std::string& path, const std::strin
     if (o.kind != Value::ClipRef || !o.clip) return {};
     return impl_->call_method(f, o, method, args);
 }
-
-} // namespace gt4r::race
-
-namespace gt4r::race {
 
 std::vector<std::string> StrobePlayer::tree() const {
     std::vector<std::string> out;

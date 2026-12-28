@@ -277,9 +277,6 @@ std::vector<s16> rnw4_wall_lookups(size_t nw, const std::vector<std::vector<u16>
     return table;
 }
 
-namespace {
-} // namespace
-
 Rnw4Tree rnw4_tree(const std::vector<std::array<float, 3>>& positions, const std::vector<std::array<u32, 3>>& triangles,
                    const std::array<float, 3>& min, const std::array<float, 3>& max) {
     Rnw4Tree out;

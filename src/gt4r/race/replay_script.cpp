@@ -328,10 +328,6 @@ bool shot_pose(const ReplayRecord& r, float t, const render::Mat4* car_body, Vie
     return true;
 }
 
-} // namespace gt4r::race
-
-namespace gt4r::race {
-
 void ScenicCamera::reset(const ReplayScript* script) {
     script_ = script && !script->records.empty() ? script : nullptr;
     index_ = 0, frames_ = 0, dissolve_ = 0, dissolve_length_ = 0;
