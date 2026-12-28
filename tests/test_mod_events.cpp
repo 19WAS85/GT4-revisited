@@ -334,7 +334,7 @@ TEST(disc_mod_event_outside_completion) {
     int plain = -1;
     {
         ModEventFlow m(*disc, "none", "");
-        menu::play_progress(*m.f->rt, menu::default_progress_plan(*m.f->rt));
+        CHECK(menu::play_progress(*m.f->rt, menu::default_progress_plan(*m.f->rt)).ok);
         plain = menu::completion_permille(*m.f->rt);
     }
     ModEventFlow m(*disc, "cup",
@@ -344,6 +344,7 @@ TEST(disc_mod_event_outside_completion) {
     CHECK(r.ok);
     script::Vm& vm = m.f->rt->vm();
     auto can = [&vm](const char* fn) { return vm.call(vm.lookup(std::string("GTmodeProject::") + fn), {}).truthy(); };
+    CHECK(m.won("am_x_m_cup_0000"));
     const int won = menu::completion_permille(*m.f->rt);
     m.f->rt->game().mod_race_units.clear(); // (its records gone)
     const int not_won = menu::completion_permille(*m.f->rt);

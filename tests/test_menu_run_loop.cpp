@@ -273,7 +273,7 @@ TEST(disc_gt_mode_loop_championship) {
         if (g.series.entrants.size() >= 2)
             CHECK(g.series.entrants[0].points == (k >= 2 ? 10 * k - 4 : 10) && g.series.entrants[1].points == (k >= 2 ? 6 * (k - 1) + 10 : 6));
         // The race's own prize, also on the last race: the grand prize is paid apart (`GrandPrize`).
-        CHECK(paid > 0 && q.work().get("prize") == paid && q.work().get("GrandPrize") == (k == 5 ? q.work().get("GrandPrize") : 0));
+        CHECK(paid > 0 && q.work().get("prize") == paid && (k == 5 || q.work().get("GrandPrize") == 0));
         if (k == 5) {
             grand = q.work().get("GrandPrize");
             CHECK(grand > 0 && q.work().get("SeriesRank") == 0);
@@ -905,7 +905,7 @@ TEST(disc_arcade_split_battle) {
     f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept});
     CHECK(f.page() == "SplitRoot" && f.focus() == "Select");
     // Each player in turn: a maker, a car, its paint, the driving options.
-    std::string first;
+    std::string chosen[2];
     for (int player = 0; player < 2; ++player) {
         f.press({menu::Key::Accept});
         if (f.page() == "MakerRoot" && f.focus() == "Maker") f.press({menu::Key::Accept});
@@ -915,11 +915,11 @@ TEST(disc_arcade_split_battle) {
         const auto shown = [&] { return f.rt->open_pages().back()->child("CarFace")->data.text("car_code"); };
         if (player == 1) f.press({menu::Key::Right});
         for (int n = 0; n < 24 && f.page() == "CarRoot"; ++n) {
-            if (player == 1 && shown() == first) f.press({menu::Key::Right});
+            if (player == 1 && shown() == chosen[0]) f.press({menu::Key::Right});
             const std::string car = shown();
             f.press({menu::Key::Accept});
             if (f.page() != "ConfirmDialog") {
-                if (player == 0) first = car;
+                chosen[player] = car;
                 break;
             }
             f.press({menu::Key::Accept, menu::Key::Right});
@@ -930,7 +930,7 @@ TEST(disc_arcade_split_battle) {
     CHECK(f.focus() == "RaceStart");
     f.press({menu::Key::Accept});
     const std::optional<menu::RaceRequest> r = f.rt->race_request();
-    CHECK(r && r->sequence == "split_battle" && !r->car.empty() && !r->car_2p.empty() && r->car != r->car_2p && !r->course.empty());
+    CHECK(r && r->sequence == "split_battle" && !r->car.empty() && r->car == chosen[0] && r->car_2p == chosen[1] && r->car != r->car_2p && !r->course.empty());
     if (r) std::printf("  split battle: %s and %s at %s\n", r->car.c_str(), r->car_2p.c_str(), r->course.c_str());
     CHECK(f.clean());
 }

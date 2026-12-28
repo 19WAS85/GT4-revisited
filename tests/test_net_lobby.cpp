@@ -587,12 +587,13 @@ TEST(net_lobby_cpu_cars) {
         for (size_t i = 0; i < r->cars.size(); ++i) {
             const net::RaceCar& c = r->cars[i];
             CHECK(c.cpu == gt3r::net::is_cpu_id(c.id) && !(c.cpu && int(i) == r->ours));
-            CHECK(c.id == ra->cars[i].id && c.label == ra->cars[i].label);
+            if (r != &*ra) CHECK(c.id == ra->cars[i].id && c.label == ra->cars[i].label);
             if (!c.cpu) continue;
             ++n;
             CHECK(c.player == "the " + c.label && c.cpu_driver[0] == (c.label == "ka_01" ? 90 : 91));
         }
         CHECK(n == 2 && r->cars[0].cpu && !r->cars[1].cpu && !r->cars[2].cpu && r->cars[3].cpu);
+        CHECK(r->cars[0].label == "ka_01" && r->cars[3].label == "gto_90");
     }
     // Back in the lobby they are still there; taken off, the guest sees none.
     a.end_race(), b.end_race();

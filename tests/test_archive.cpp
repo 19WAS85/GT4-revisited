@@ -255,24 +255,28 @@ TEST(disc_files_read_whole) {
 }
 
 TEST(known_discs_are_recognised) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    bool matched = false;
     for (const auto& disc : test::discs()) {
         const DiscInfo& info = disc->info();
         if (info.serial == "SCUS_973.28") {
+            matched = true;
             CHECK(info.game == Game::GT4 && info.verified);
             CHECK(disc->volumes().size() == 2 && disc->volumes()[0].paged && disc->volumes()[1].paged);
             CHECK(disc->files().size() == 18419); // 18,352 in GT4.VOL and the 67 movies of GT4L1.VOL
             CHECK(disc->volume().find("mpeg/main/start_game.pss") && disc->volume().find("projects/GT4Application.adc"));
         } else if (info.serial == "SCUS_974.36") {
+            matched = true;
             CHECK(info.game == Game::GT4 && info.verified);
             CHECK(disc->volumes().size() == 1 && disc->volumes()[0].paged && disc->files().size() == (test::spec_ii(*disc) ? 26891 : 19340));
             // Its sound at the retail paths (release_layout.h).
             CHECK(disc->volume().find("sound/gt4se.inf") && disc->volume().find("sound/engine/00001") && disc->volume().find("bgm/us/ads.inf"));
             CHECK(disc->volume().find("music/us/mid.inf") && !disc->volume().find("sound_gt/sound/gt4sys.ins") && !disc->volume().find("carsound/engine/00001"));
         } else if (info.serial == "SCPS_150.55") {
+            matched = true;
             CHECK(info.game == Game::Prologue && info.verified);
             CHECK(disc->volumes().size() == 1 && !disc->volumes()[0].paged);
             CHECK(disc->files().size() == 2592);
         }
     }
+    if (!matched) SKIP("set GT4R_DISC to the US, online public test or Prologue disc");
 }

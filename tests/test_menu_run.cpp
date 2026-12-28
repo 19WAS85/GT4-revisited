@@ -726,7 +726,7 @@ TEST(disc_menu_arcade_to_race) {
         CHECK(race->difficulty == "NORMAL" && race->manual == 0 && race->assist_tcs == 1);
         // The entry table the scripts read and wrote: entry 0 is the player's car, never "nil".
         CHECK(std::find(race->entries.begin(), race->entries.end(), "nil") == race->entries.end());
-        CHECK(race->entries.empty() || race->entries[0] == race->car);
+        CHECK(!race->entries.empty() && race->entries[0] == race->car);
         std::printf("  race asked for: %s, %s (%s, paint %d) at %s (course %d of %d), %d cars, race \"%s\"\n", race->sequence.c_str(), race->car.c_str(),
                     maker.c_str(), race->paint, race->course.c_str(), course_index, courses, race->max_entry, race->race.c_str());
     }
@@ -740,11 +740,13 @@ TEST(disc_menu_arcade_next_maker_starts_at_its_first_car) {
     for (const auto& d : test::discs()) {
         if (d->info().game != Game::GT4) continue;
         Flow f(*d);
-        if (!f.boot_to_title()) continue;
+        ++run;
+        CHECK(f.boot_to_title(true));
+        if (f.page() != "TopRoot") continue;
         f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept, menu::Key::Accept}); // single race, a category, a course
         if (f.page() == "CourseRoot") f.press({menu::Key::Accept});                             // its direction
+        CHECK(f.page() == "MakerRoot");
         if (f.page() != "MakerRoot") continue;
-        ++run;
         f.press({menu::Key::Accept}); // down into the makers
         std::string before;
         int makers = 0, longest = 0;
@@ -1932,8 +1934,9 @@ TEST(disc_menu_gt_mode_tooltip_follows_the_focus) {
     for (const auto& d : test::discs()) {
         if (d->info().game != Game::GT4) continue;
         Flow f(*d);
-        if (!f.gt_mode_with_a_car() || f.page() != "TopRoot") continue;
         ++run;
+        CHECK(f.gt_mode_with_a_car());
+        if (f.page() != "TopRoot") continue;
         auto tip = [&f]() -> std::string {
             const auto page = f.rt->current_page();
             const auto common = page ? page->child("Common") : nullptr;
