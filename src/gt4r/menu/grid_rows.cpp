@@ -60,10 +60,10 @@ void turn_grid_rows(Runtime& rt, double seconds) {
             const std::shared_ptr<LiveWidget> row = row_of(*page, k);
             const std::optional<Rect> r = row->data.rect("geometry");
             if (!r || !top) continue;
+            if (seconds < wait && k <= kGridRows) continue; // (the page's opening slides its first six in itself)
             const int line = (k - 1) % kGridRows;
             const bool shown = (k - 1) / kGridRows == turn;
-            // (the page's opening slides its rows in itself)
-            const double left = seconds < wait ? 0 : std::clamp(1 - (since - kLate * line) / kSlide, 0.0, 1.0);
+            const double left = std::clamp(1 - (since - kLate * line) / kSlide, 0.0, 1.0);
             place(*row, "y", r->y, shown ? top->y + top->h + r->h * float(line) : kBelow);
             place(*row, "x", r->x, top->x + (shown ? 640.0f * float(left * left) : 0.0f));
         }
