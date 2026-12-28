@@ -294,7 +294,6 @@ int race_license_rules(Disc& disc, const Args& a) {
     return 0;
 }
 
-// The license tests' demonstrations played by our own race (no picture), against their recorded times.
 // The disc's recorded races (replay/<name>/<name>): class, event, course, entries and controls.
 int race_replays(gt4r::Disc& disc, const std::vector<std::string>& a) {
     const sim::Program program = sim::Program::load(disc);
@@ -404,6 +403,7 @@ int race_recording(Disc& disc, const Args& a) {
     return exact ? 0 : 1;
 }
 
+// The license tests' demonstrations played by our own race (no picture), against their recorded times.
 int race_demos(Disc& disc, const Args& a) {
     gt3r::Volume* vol = &disc.volume();
     auto read = [vol](const std::string& path) -> std::optional<Bytes> {

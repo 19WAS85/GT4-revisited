@@ -18,8 +18,8 @@ namespace {
 
 namespace scene = gt3r::scene;
 
-// What a model's draw program reads of the registers: the first key-shape switch and morph weight;
-// `other`: it also moves, turns or colors by registers (not handled here).
+// What a model's draw program reads of the registers: its key-shape switches and morph weights, and the moves of the
+// whole model before its shapes; `other`: it reads them in any other way (not handled here).
 struct ProgramUse {
     int switch_cell = -1, weight_cell = -1, cases = 0;
     int switch2_cell = -1, cases2 = 0; // a second switch on another register (Ice Arena's people)
@@ -224,8 +224,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     state_ = mdls::ScriptState(script_);
     time_cell_ = script_.host_cell("time"), step_cell_ = script_.host_cell("deltaT");
 
-    // The models to animate: a draw script, and a program that reads a key shape or a weight
-    // from the registers and nothing else of them.
     std::set<u32> used_sets, calling;
     int most_cases = 1;
     bool any_weight = false;

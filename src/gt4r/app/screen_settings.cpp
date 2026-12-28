@@ -608,7 +608,6 @@ private:
         rows_.choice("Show track on pause", {"Off", "On ({L1} / {R1} to skip)"}, app.show_song(), [keep](size_t i) { keep("show_song", i ? "on" : "off"); });
     }
 
-    // The player's songs, each checked (on the list) or not.
     // The performance benchmark's results (app/device_test.cpp): what it measured and what each Automatic setting is now.
     static constexpr const char* kBenchRow = "Performance benchmark";
     void open_bench_results() { bench_results_ = true, page_ = kDisplay, sections_.focused = false, rows_.selected = 0, rows_.scroll.first = 0; }
@@ -663,6 +662,7 @@ private:
         rows_.action("Run again", "", "run", [&app] { app.start_device_test(); }).enabled = app.gpu() != nullptr && app.disc() && !t.running;
     }
 
+    // The player's songs, each checked (on the list) or not.
     static constexpr const char* kSongListRow = "Custom playlist";
     void song_list(App& app) {
         App* a = &app;

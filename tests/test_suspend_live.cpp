@@ -1,7 +1,6 @@
 // The suspend checkpoint's live-log continuation tests (docs/formats/suspend.md): a writer resumed from a record's
 // prefix (or a pre-validated LogSweep) encodes the steps that follow bit for bit as the writer that never stopped, and
-// malformed prefixes or sweeps are rejected. Disc-backed live race scenario tests (fuel/wear, pit stops, B-spec, start
-// hold) remain to be added alongside C3+.
+// malformed prefixes or sweeps are rejected.
 
 #include "net_machines.h"
 

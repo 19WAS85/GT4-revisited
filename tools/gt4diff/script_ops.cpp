@@ -115,7 +115,7 @@ bool run_script_ops(Disc& disc) {
     script::Vm vm;
     vm.hex_texts = release == sim::Release::OnlineTest;
     int runs = 0, equal = 0, shown = 0, unrun = 0;
-    // The integer and the float of every value (vtable slots 11 and 12).
+    // The integer and the float of every value (the release's two conversion slots).
     for (const Value& v : all) {
         const u32 o = make(ee, v), vt = ee.r32(o + 4);
         const s32 pi = ee.call(slot_fn(ee, vt, classes.integer), {Arg::ptr(o)}).v0_s32();
@@ -125,7 +125,7 @@ bool run_script_ops(Disc& disc) {
         if (!ok && shown++ < 4000)
             std::printf("  of %s: program %d / %08X, ours %d / %08X\n", show(v).c_str(), pi, pf, vm.integer(v), std::bit_cast<u32>(script::value_float(v)));
     }
-    // Each operator of an int's and a float's on every value.
+    // Each operator of an int's, a float's and a text's on every value.
     for (const std::vector<Value>* lefts : {&ints, &floats, &texts})
         for (const Value& a : *lefts)
             for (const Value& b : all)

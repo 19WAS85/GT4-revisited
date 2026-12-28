@@ -205,8 +205,7 @@ void hybrid_start(const ex::Car& c, CarPart& x);
 // tires) and "high" (the sports tires) the compounds of the stock tires of the cars labeled at 0x505298 and 0x50529C; any other
 // its own. False when it changes nothing.
 bool fit_grip_tires(db::SpecDb& db, const Program& program, const std::string& type, Equipment& eq);
-// 0x3CD4C0: the lowest gear whose up-shift speed less 500 rpm (2,000 in first) reaches a speed; 0x3C9108: a moving start at
-// `v` m/s (the throttle open for a driver whose stretch is a straight: c.ai.mode 0).
+// 0x3CD4C0: the lowest gear whose up-shift speed less 500 rpm (2,000 in first) reaches a speed.
 int gear_for_speed(const ex::Car& c, F v);
 // (0x375340 and 0x3BAFE0 are Gran Turismo 4's 0x369640 and 0x3522B0, its wheel record's layout aside: rules::bump_wave and
 // rules::low_speed_hold)
@@ -218,7 +217,7 @@ void ai_steer_pct(ex::Car& c);
 // Phase 12, 0x3B9280 (= Gran Turismo 4's 0x350308 in its layout): the pad's hit feedback cleared but after a hit of kind 2.
 void clear_hit(ex::Car& c);
 // 0x3C9108: the car moving at v (m/s) along its heading (Gran Turismo 4's 0x363868 without its top speed's cap, Prologue's gear,
-// over the wheel layout; start_prologue.cpp).
+// over the wheel layout; start_prologue.cpp), the throttle open for a driver whose stretch is a straight (c.ai.mode 0).
 void moving_start(ex::Car& c, const CarPart& x, F v);
 // 0x3C8E10: the car at rest at its start (Gran Turismo 4's 0x363560 in Prologue's record: the layout's wheels, the mean slip
 // angle 0).
@@ -313,9 +312,6 @@ void steer_follow(ex::Car& c, const SteerFollow& k, int r, int m, F target, F me
 // extension (F +0x49C), no wheel positions (+0x16A4) kept.
 void pad_steering(ex::Car& c, const ex::PadFrame& f, u8 course_kind, const rules::WheelLayout& l, const Controls& k);
 
-// 0x3DEDE0's pad path (prefilter, then 0x3DED50 with 0x3DE270): the engine's (0x1E4D38's pad path: the HUD bytes, the
-// throttle and brakes) with Prologue's steering (pad_steering; none for a special car of kind 4, P +0x32) and eased pedals
-// (Tables::pedal_ramps).
 // The input phase's frame (0x3DEDE0): the steering wheel's position kept (+0x16A4, the last one +0x16A6) and the steering
 // prefiltered by its change (Controls::prefilter_*), within +-4096.
 ex::PadFrame prefilter(ex::Car& c, const ex::PadFrame& f, const Controls& k, u8 special_row = 0);
@@ -324,8 +320,12 @@ ex::PadFrame prefilter(ex::Car& c, const ex::PadFrame& f, const Controls& k, u8 
 // them (Tables::pedal_ramps; not a steering wheel's, kinds 4 and 6), the wheels' curves for both kinds (the throttle's not for
 // the hybrid), a special car of kind 8 (P +0x32) without a clutch.
 void pad_pedals(ex::Car& c, const ex::PadFrame& f, const Tables& t);
+// 0x3DEDE0's pad path (prefilter, then 0x3DED50 with 0x3DE270): the engine's (0x1E4D38's pad path: the HUD bytes, the
+// throttle and brakes) with Prologue's steering (pad_steering; none for a special car of kind 4, P +0x32) and eased pedals
+// (Tables::pedal_ramps).
 void driver_input_pad(ex::Car& c, const ex::PadConstants& k, const ex::PadFrame& f, u8 course_kind, const rules::WheelLayout& l,
-                      const Tables& t, u8 special_row = 0); // What phase 5 (0x3DEDE0) does of the controller's frame for a car its driver drives: the steering's prefilter and, for a pad's
+                      const Tables& t, u8 special_row = 0);
+// What phase 5 (0x3DEDE0) does of the controller's frame for a car its driver drives: the steering's prefilter and, for a pad's
 // car, the display's values of it.
 void pad_watched(ex::Car& c, const ex::PadFrame& f, const Tables& t, u8 special_row);
 // (`special_row`: P +0x33, a kind 6 wheel's prefilter row)

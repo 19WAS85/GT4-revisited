@@ -171,7 +171,6 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             const std::string name = gt3r::to_lower(e.name);
             if (e.is_dir || name.size() < 4 || name.compare(name.size() - 4, 4, ".vol") != 0 || e.size < 0x14) continue;
             const u64 base = fs->offset(e);
-            // A dual-layer disc's volume reaches to the end of its layer whatever size its entry gives.
             const u64 length = std::min<u64>(e.size, image.size() > base ? image.size() - base : 0);
             if (rd32(image.read_at(base, 4), 0) != ArchiveIndex::kMagic) continue;
             VolumeInfo v;
