@@ -339,7 +339,7 @@ void add_mod_makers_to_menus(GameNatives& n);
 // The mods' events (formats/db/mod_events.h) onto Gran Turismo mode's league lists (EventData) once the script that made them
 // has run, their titles into the runtime's text "EventName" (mod_event_lists.cpp).
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
-// The length of a course's road (its whole crs file read), metres; 0 without one.
+// The length of a course's road (its whole crs file read), meters; 0 without one.
 float road_length(Runtime& rt, const std::string& label);
 // The mods' courses onto Arcade's and Gran Turismo mode's course lists (mod_course_lists.cpp).
 void add_mod_courses_to_lists(GameNatives& n);

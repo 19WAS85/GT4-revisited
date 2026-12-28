@@ -188,13 +188,13 @@ std::optional<Image> card_photo(const std::string& label, Size to, const CourseF
     return fitted(px, 408, 122, to, true);
 }
 
-float metres(const gt3r::IniDocument& ini, const char* key, const std::string& file) {
+float meters(const gt3r::IniDocument& ini, const char* key, const std::string& file) {
     const std::optional<std::string> v = ini.get("menu", key);
     if (!v || v->empty()) return 0;
     float f = 0;
     const auto [end, ec] = std::from_chars(v->data(), v->data() + v->size(), f);
     if (ec == std::errc() && end == v->data() + v->size() && f >= 0 && f < 1e6f) return f;
-    LOG_WARN("Mod course %s: [menu] %s is a number of metres, not '%s'", file.c_str(), key, v->c_str());
+    LOG_WARN("Mod course %s: [menu] %s is a number of meters, not '%s'", file.c_str(), key, v->c_str());
     return 0;
 }
 
@@ -228,7 +228,7 @@ ModCourseMenu read_mod_course_menu(const gt3r::IniDocument& ini, const std::stri
         return mod_folder_of(file, "courses") + v;
     };
     m.photo = picture("photo"), m.map = picture("map"), m.logo = picture("logo");
-    m.length = metres(ini, "length", file), m.height = metres(ini, "height", file);
+    m.length = meters(ini, "length", file), m.height = meters(ini, "height", file);
     if (const std::optional<std::string> w = ini.get("menu", "week"); w && !w->empty()) {
         int n = 0;
         const auto [end, ec] = std::from_chars(w->data(), w->data() + w->size(), n);

@@ -903,8 +903,8 @@ description = A course.     ; the line on Gran Turismo mode's page (description.
 photo = images/course.png   ; a PNG of the mod's folder: the page's photo and Arcade's background (else piece/crs_pict's photo)
 map = images/map.png        ; the course's outline (else drawn from its drivers' line)
 logo = images/logo.png      ; its logo (else files/piece/crs_logo/<label>.img, else its outline)
-length = 4011               ; metres (else its drivers' line's)
-height = 33                 ; metres between its lowest and its highest place
+length = 4011               ; meters (else its drivers' line's)
+height = 33                 ; meters between its lowest and its highest place
 week = 12                   ; opened after that many weeks of Gran Turismo mode, with the map's notice (else open from the start)
 ```
 

@@ -22,7 +22,7 @@ struct ModCourseMenu {
     std::string description;
     std::map<std::string, std::string> descriptions; // by language (gt3r::data::mod_event_language)
     std::string photo, map, logo;                    // PNG files ("": the mod's piece/crs_* pictures, the map drawn from the road)
-    float length = 0, height = 0;                    // metres; 0: the length from the drivers' line
+    float length = 0, height = 0;                    // meters; 0: the length from the drivers' line
     int week = 0;                                    // opened once that many weeks have passed; 0: from the start
 };
 
@@ -41,7 +41,7 @@ std::optional<CoursePicture> course_picture_of(std::string path);
 // That picture of a mod's course: its PNG made the size the page has, else its mod's piece/crs_* file, else (map, logo) drawn
 // from its drivers' line. `open`: the course has no lap. None without any.
 std::optional<gt3r::Tex1::Image> mod_course_picture(const ModCourseMenu& menu, bool open, const CoursePicture& what, const CourseFileReader& read);
-// The length of the course's driving line (crs/<label>.ad), metres; 0 without one.
+// The length of the course's driving line (crs/<label>.ad), meters; 0 without one.
 float mod_course_line_length(const std::string& label, bool open, const CourseFileReader& read);
 
 } // namespace gt4r::db
