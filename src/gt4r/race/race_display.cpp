@@ -225,8 +225,7 @@ DisplayFrame single_frame(float side) {
 }
 
 DisplayFrame stacked_frame(int half, float side) {
-    DisplayFrame f;
-    f.left = side_left(side), f.right = side_right(side);
+    DisplayFrame f = single_frame(side);
     f.top = half == 0 ? -10.0f : 0.0f, f.bottom = f.top + 240, f.height = 224;
     return f;
 }
@@ -450,10 +449,9 @@ CalledUp called_up(int since_start, int since_lap, int since_section) {
     CalledUp c;
     if (since_start < 0) return c;
     const auto later = [](int a, int b) { return b >= 0 && b <= a; };
-    c.times = called_up_opacity(since_start, kTimesHold);
+    c.times = c.place = called_up_opacity(since_start, kTimesHold);
     if (later(since_start, since_lap)) c.times = called_up_opacity(since_lap, kTimesHold, called_up_opacity(since_start - since_lap, kTimesHold));
     const int line = since_section >= 0 && (since_lap < 0 || since_section < since_lap) ? since_section : since_lap;
-    c.place = called_up_opacity(since_start, kTimesHold);
     if (later(since_start, line)) c.place = called_up_opacity(line, kPlaceHold, called_up_opacity(since_start - line, kTimesHold));
     return c;
 }

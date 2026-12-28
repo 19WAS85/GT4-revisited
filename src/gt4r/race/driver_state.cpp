@@ -360,10 +360,7 @@ void DriverState::step(const Cockpit& c, F follow, F dt, const HandSpeeds& speed
         DriverGaze::Inputs g;
         g.dt = dt, g.wheel_angle = after.at(0x34), g.front_wheels = motion->front_wheels;
         g.first = was_first, g.co_driver = motion->co_driver;
-        if (motion->aim) {
-            const V3 at = rotate(motion->turn, c.seat) + motion->pos;
-            g.aim = rotate(conjugate(motion->turn), *motion->aim - at);
-        }
+        if (motion->aim) g.aim = rotate(conjugate(motion->turn), *motion->aim - seat); // (body_step's seat, just placed)
         gaze.step(c, g, after);
     }
     // The gear change (0x411FB0: the driver's, not a co-driver's).

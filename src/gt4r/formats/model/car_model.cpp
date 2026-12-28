@@ -117,11 +117,7 @@ gt3r::scene::Model build_car(ByteSpan stored, ByteSpan pat, const Wheels* wheels
     // The body's models: 0 the body, 1 its light shadow, 2 its contact shadow, 3 the exhaust flame.
     mo.model = 0;
     gt3r::scene::Model model = mdls::build_model(file.subspan(c.body), mo, name);
-    model.name = name;
-    if (!opt.wheels || !wheels || !wheels->valid() || !c.wheel) {
-        model.compute_bounds();
-        return model;
-    }
+    if (!opt.wheels || !wheels || !wheels->valid() || !c.wheel) return model;
     // The wheel and tire sets are in units of their own: the tire one unit wide from its outer
     // face at x = 0, the rim's radius 0.8 where the tire's outer radius is about 1.3. Both are
     // scaled across by the tire's radius over the tire model's, and along by the tire's width.

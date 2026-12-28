@@ -441,23 +441,8 @@ F recline_for(const Controls& c, const Skeleton& s, F d) {
     return f(0) < y ? c.recline - y : c.recline;
 }
 
-F phase_blend(const Controls& c) { // 0x416EB0
-    const F p = c.phase;
-    if (f(0) <= p && p <= f(1)) return (c.phase_steer[0] * (f(1) - p)) + (c.phase_steer[1] * p);
-    if (p <= f(2)) {
-        const F q = p - f(1);
-        return (c.phase_steer[1] * (f(1) - q)) + (c.phase_steer[2] * q);
-    }
-    if (p <= f(3)) {
-        const F q = p - f(2);
-        return (c.phase_steer[2] * (f(1) - q)) + (c.phase_steer[0] * q);
-    }
-    return f(0);
-}
-
 // The hands' solvers as the controls choose them (the first half of 0x4173B0).
 void solve_hands(Controls& c, const Places& p, HandSolve (&h)[2]) {
-    const F blend = phase_blend(c);
     h[0].side = 0;
     h[1].side = 1;
     if (!c.arms) {
@@ -470,7 +455,7 @@ void solve_hands(Controls& c, const Places& p, HandSolve (&h)[2]) {
         for (HandSolve& x : h) free_hand(x, p);
     } else {
         V3 offset{};
-        F out{}, along{}, right{}, left{};
+        F out{}, along{}, right{}, left{}, blend{};
         const F ph = c.phase;
         int from = -1;
         F part{};
@@ -485,6 +470,7 @@ void solve_hands(Controls& c, const Places& p, HandSolve (&h)[2]) {
             along = (c.gesture_grip[from][1] * rest) + (c.gesture_grip[to][1] * part);
             left = ((c.wrist_phase[from][0] * rest) + (c.wrist_phase[to][0] * part)) - c.wrist_base[0];
             right = ((c.wrist_phase[from][1] * rest) + (c.wrist_phase[to][1] * part)) - c.wrist_base[1];
+            blend = (c.phase_steer[from] * rest) + (c.phase_steer[to] * part); // 0x416EB0
         }
         c.keep_hands = 0;
         for (int k = 0; k < 2; ++k) {

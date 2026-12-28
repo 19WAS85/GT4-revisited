@@ -109,6 +109,8 @@ struct SkeletonMotion {
 
 private:
     static SkeletonMotion parse_object(ByteSpan d, size_t root);
+    // A value at t of clip `clip`; `missing` when the clip or its channel is not there.
+    float value(int clip, const Value& v, float t, float missing) const;
 };
 
 // The bones' palette for nodes (bones matched to nodes by name; palette[index] = node x inverse
