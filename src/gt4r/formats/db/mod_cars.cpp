@@ -836,10 +836,13 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (get16(b, 0x0A) == d_height) put16(b, 0x0A, height);
         if (get16(b, 0x0C) == old_weight) put16(b, 0x0C, weight);
         put8(b, 0x1C, front);
-        // The yaw inertia (x 100 kg m2) ~ m (L2 + W2), the donor's scaled; the center of gravity's height term by the height.
+        // The yaw inertia (x 100 kg m2). The disc's cars follow m (L2 + W2) / 12 on a line, and none is under 18 (most cars
+        // under 900 kg are at it): the donor's byte keeps its distance from that line, so that a light donor's 18 is not
+        // scaled as if it were its own. A car of the donor's weight and size keeps the donor's byte.
         if (d_weight && d_len) {
-            const double was = double(d_len) * d_len + double(d_width) * d_width, now = double(len) * len + double(width) * width;
-            put8(b, 0x1D, clamp8(get8(b, 0x1D) * double(weight) / d_weight * (was > 0 ? now / was : 1.0)));
+            const auto line = [](double kg, double l, double w) { return 13.05 + 0.566 * kg * (l * l + w * w) / 12e8; };
+            const double was = std::max(18.0, line(d_weight, d_len, d_width)), now = line(weight, len, width);
+            put8(b, 0x1D, clamp8(std::max(18.0, get8(b, 0x1D) * now / was)));
         }
         if (d_height) put8(b, 0x1E, clamp8(get8(b, 0x1E) * double(height) / d_height));
         // The width across each axle's tires and how high a wheel's top reaches.

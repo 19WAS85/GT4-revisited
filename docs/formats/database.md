@@ -270,8 +270,9 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   part cloned is the clone in the `CARS/` file too, so fitting stock again fits the car's own. The
   other tables' rows (the shop's parts by percent, the aids,
   compounds and sizes) stay the donor's. Labels are the donor's with its label replaced by the car's (`ch_<car>_a`).
-- The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled as
-  mass x (length² + width²), the center of gravity's term by the height, the widths across the tires and the wheels' tops
+- The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled by the
+  line the disc's cars follow, max(18, 13.05 + 0.566 x mass x (length² + width²) / 1200) in kg and m (none is under 18: the
+  light cars' byte is that least, not a measure of them), the center of gravity's term by the height, the widths across the tires and the wheels' tops
   by the tires' change; `RACINGMODIFY` the treads (track + twice the wheel offset) and the drag coefficient; `SUSPENSION` the
   spring rates by each axle's load, the ride heights; `BRAKE` the torques by the weight; `ENGINE` the curve (the donor's
   scaled, or the file's), the catalog power and torque and their speeds' texts, the limits, idle, output factor, sound
