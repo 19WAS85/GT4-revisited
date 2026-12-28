@@ -3145,6 +3145,7 @@ public:
     }
     // The replay again from its first step, as it began (the views chosen kept, nothing heard).
     void seek_restart() {
+        mod_camera_cut_ = true;
         if (!rerun_from_start()) return;
         begin_replay_count();
         keep_keyframe();
@@ -3152,6 +3153,7 @@ public:
     // One step of the replay, unheard. False at its end.
     bool seek_step() {
         const size_t before = replay_at_;
+        mod_camera_cut_ = true; // (a camera mod's view starts again where the seek lands)
         seeking_ = true;
         step({}, false);
         seeking_ = false;
@@ -4337,7 +4339,9 @@ public:
         }
         race::ViewPose pose = current_pose(posed, look_back);
         // (A cut is shown at once: two shots of one trackside camera stand too close together for blend_poses to tell.)
-        if (blend && !view_cut_ && start_prev_.active() == start_camera_.active()) pose = race::blend_poses(previous_pose(look_back), pose, blend_);
+        const bool blended = blend && !view_cut_ && start_prev_.active() == start_camera_.active();
+        if (blended) pose = race::blend_poses(previous_pose(look_back), pose, blend_);
+        mod_camera(pose, posed, blended ? blend_ : 1.0f);
         // A cut's dissolve: the last picture frozen at the cut, over the new one as it fades. Its weight falls from 1 to 0 by the
         // frame's time over the dissolve's seconds and the frozen picture is drawn at its square (RacePS2Base::vf108 0x342B28;
         // Prologue's alike, 0x3810F8).
@@ -4759,6 +4763,42 @@ public:
     // Prologue's license test ended: the camera circles the car (race/start_camera_prologue.h).
     bool finish_view() const { return gt3_road_ && finish_camera_.distance > 0 && is_license(setup_.sequence) && flow_.player_finished() && !replaying_ && !menu_scene_; }
 
+    // Camera mods (docs/OVERLAYS.md in the engine, on_camera): offline single-view races, watched races and replays. The
+    // change is the picture's only: the cameras' own state and the simulation never see it.
+    void mod_camera(race::ViewPose& pose, std::span<const race::CarState> cars, float blend) {
+        namespace overlay = gt3r::overlay;
+        if (!app_ || !mod_camera_allowed_ || net_ || setup_.online || menu_scene_ || page_demo_ || setup_.eye || cars.empty() ||
+            !app_->overlays.camera_active()) {
+            mod_camera_cut_ = true;
+            return;
+        }
+        const size_t f = focus() < cars.size() ? focus() : 0;
+        const race::CarState& me = cars[f];
+        const race::CarVisual& v = world_->visual(f);
+        overlay::Camera c;
+        c.view = mod_view_;
+        c.mode = replaying_ ? overlay::Mode::Replay : watched_ || demonstrating() ? overlay::Mode::Watch : overlay::Mode::Drive;
+        c.cut = mod_camera_cut_ || view_cut_; // (a new shot or view, a seek, the race again)
+        mod_camera_cut_ = false;
+        // The picture's time: the step shown, less the part of a step still to come.
+        const double hz = std::max(1, steps_a_second());
+        c.time = (replaying_ ? double(replay_at_) / hz : world_->run_time()) - double(1 - blend) / hz;
+        c.eye = pose.eye, c.view_matrix = pose.view, c.fov = pose.fov;
+        if (std::string_view(mod_view_) == "trackside") c.zoom = replay_camera_.zoom(); // (car shots only take it)
+        c.focus = int(f + 1);
+        c.body = v.body_matrix(me);
+        c.box_lo = v.bounds_min(), c.box_hi = v.bounds_max();
+        c.velocity = {me.velocity.x, me.velocity.y, me.velocity.z};
+        c.has_wheels = true;
+        for (size_t i = 0; i < 4; ++i) c.wheels[i] = {me.wheels[i].travel, me.wheels[i].on_ground};
+        overlay::CameraPose out;
+        if (app_->overlays.camera(c, out)) pose.eye = out.eye, pose.view = out.view, pose.fov = out.fov;
+    }
+    // The screen's camera editor, free photo mode and benchmark keep the game's own views.
+    void allow_mod_camera(bool on) { mod_camera_allowed_ = on; }
+    bool mod_camera_cut_ = true, mod_camera_allowed_ = false;
+    const char* mod_view_ = "other"; // (current_pose's view for the mods: overlay::Camera::view)
+
     // The camera now: the opening shots, the replay cameras, or the car's view.
     race::ViewPose current_pose(std::span<const race::CarState> cars, bool look_back) {
         const size_t f = focus() < cars.size() ? focus() : 0;
@@ -4770,11 +4810,12 @@ public:
                          : leaving >= 0                ? leaving
                          : replaying_ || demonstrating() || (menu_scene_ && preview_ && guide_ != 1) || (!menu_scene_ && opening_tv()) ? kTvView
                                                                                                                                 : mount_;
+        const char* name = "other";
         bool posed = menu_scene_ && (!preview_ || guide_ == 1) && scenic_.pose(pose);
         // (A scenic shot too is focused on the screen's car, behind it or not: 0x37C800.)
         if (posed && pose.depth_of_field) pose.focus = std::max(std::clamp(world_->nearest_depth(f, me, pose.view) + 0.7f, 0.001f, 100000.0f), race::least_focus(pose.fov * 57.29578f));
         // (Cross leaves a replay's start shots for the car's own cameras: 0x374630.)
-        posed = posed || (start_camera_.active() && !(viewing() && view_.ride_on()) && start_camera_.pose(pose, &body, grid_place(f)));
+        posed = posed || (start_camera_.active() && !(viewing() && view_.ride_on()) && start_camera_.pose(pose, &body, grid_place(f)) && (name = "start"));
         // A license test's staff at the stopping place: their own cameras (RaceLicense virtual 139, 0x4096F8); a test failed by
         // its rules: the camera circling the car.
         if (!posed && !replaying_ && !demonstrating() && !menu_scene_) posed = world_->license_camera(pose, before_);
@@ -4783,7 +4824,11 @@ public:
         if (!posed && finish_view()) posed = finish_camera_.pose(RVec{me.position.x, me.position.y, me.position.z}, pose);
         // The pit's own camera from the lane until the car has left its box, over the course's cameras and the car's alike.
         if (!posed && pit_views()) posed = world_->pit_camera(f, pose, before_);
-        if (!posed && view == kTvView && tv_valid_) pose = tv_pose_, posed = true;
+        if (!posed && view == kTvView && tv_valid_) {
+            pose = tv_pose_, posed = true;
+            const race::ReplayRecord* r = replay_camera_.record();
+            name = !r ? "other" : r->looks_at_car() ? "trackside" : r->car_frame() ? "onboard" : "other";
+        }
         // Prologue's shots: a lens of A degrees shows 10 / 7 of the width ours does (✔ against the original's start, grid page and
         // trackside shots at Tsukuba: 1.43; 4/3 x 480/448, the angle up its 448 lines).
         if (posed && gt3_road_) pose.fov = 2 * std::atan(std::tan(pose.fov * 0.5f) * 10 / 7);
@@ -4799,7 +4844,7 @@ public:
             race::DriveCamera::BodyShape shape;
             shape.hood = &v.hood_profile(), shape.lo = v.bounds_min(), shape.hi = v.bounds_max(), shape.wheelbase = v.spec().wheelbase;
             pose = camera_.custom_pose(me, body, v.mounts(), *own, shape, look_back || setup_.look_back);
-            posed = true;
+            posed = true, name = "custom";
         }
         if (!posed) {
             int mount = view == kTvView || race::DriveCamera::custom(view) ? race::DriveCamera::kChase : view;
@@ -4809,7 +4854,11 @@ public:
             if (own && mount != race::DriveCamera::kChase && !high && (size_t(mount) >= mounts.size() || mounts[size_t(mount)].flags == 0)) mount = race::DriveCamera::kInCar; // (a place the car does not have)
             pose = camera_.pose(me, body, mounts, mount, own ? view_.look_back() : leaving < 0 && (look_back || setup_.look_back));
             if (!gt3_road_) pose.fov = setup_.monitor.angle(pose.fov, !race::DriveCamera::chase(mount) && !race::DriveCamera::in_car(mount));
+            using D = race::DriveCamera;
+            name = D::in_car(mount) ? "in_car" : mount == D::kChase ? (view == D::kFarChase ? "far_chase" : "chase")
+                 : mount == D::kHighChase ? "high_chase" : mount == D::kBumper ? "bumper" : mount == D::kRoof ? "roof" : "other";
         }
+        if (!before_) mod_view_ = name;
         if (setup_.eye) {
             const std::array<float, 9>& e = *setup_.eye;
             pose.eye = {e[0], e[1], e[2]};
@@ -5603,6 +5652,7 @@ void Race::capture_keyframe() {
 bool Race::restore_keyframe(const ReplayKeyframe& k) {
     if (!keeps_keyframes() || !k.world || !k.screen || k.session != world_->session() || !world_->load_state(*k.world)) return false;
     const ReplayState& st = *k.screen;
+    mod_camera_cut_ = true;
 #define GT4R_REPLAY_LOAD(m) m = st.m;
     GT4R_REPLAY_STATE(GT4R_REPLAY_LOAD)
 #undef GT4R_REPLAY_LOAD
@@ -6324,6 +6374,7 @@ public:
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
             race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off");
+            race_->allow_mod_camera(!editor_ && !free_photo_ && !benchmark_);
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";

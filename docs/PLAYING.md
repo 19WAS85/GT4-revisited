@@ -436,12 +436,14 @@ uses *Show on Engine Curve* on the car database’s Power tab and in the enlarge
 You can use its cars or events while leaving the optional feature off.
 
 *Race Director* asks you to *Allow camera changes* during offline B-Spec and replays.
-Use the game’s camera controls to take over. *Race Report* offers *Save race results* after
+Use the game’s camera controls to take over. *Sense of Speed* and *Car Framing* use the same switch to change a view’s
+lens and eye slightly in offline races and replays: the driving views widen with speed, and trackside replay shots open
+just enough to keep the whole car in view. *Race Report* offers *Save race results* after
 offline races. Each finish replaces the previous report. Split screen keeps the original display.
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/4d2288229d228d539aa1384660e283628f443861/docs/OVERLAYS.md) includes the API and examples for radar, lap delta and Engine Curve peaks.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/1384cb4310d51e33f1c55dbcebedfa61cabdaf65/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks and cameras.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the

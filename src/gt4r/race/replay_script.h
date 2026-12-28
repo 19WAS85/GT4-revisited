@@ -121,6 +121,7 @@ public:
     bool pose(const ReplayScript& script, const CarState& car, const gt3r::render::Mat4& body, ViewPose& out, const std::function<float(const gt3r::render::Mat4& view)>& nearest = {});
     // The replay's zoom (held Triangle: 1 to 4), for the shots to come.
     void set_zoom(float zoom) { zoom_ = zoom; }
+    float zoom() const { return zoom_; }
     const ReplayRecord* record() const { return record_; }
     // The step's shot is its first (after another shot, or after reset()): the pose does not go on from the last step's.
     bool cut() const { return first_; }
