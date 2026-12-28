@@ -5,6 +5,7 @@
 // values behind them are the runtime's GameState and the disc's car database.
 // docs/formats/menu.md ("The game's state") says what each answers and why.
 
+#include "gt4r/base/find_bytes.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/campaign_menus.h"
@@ -799,9 +800,8 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
             if (named(a, 0) && of_label(vm, "GetCountry", e.car) != a[0].as_string()) continue;
             if (named(a, 1) && of_label(vm, "GetTuner", e.car) != a[1].as_string()) continue;
             auto c = car_from_entry(self->db(), *s, int(i), false);
-            const Value car = make_car_value(*self, c);
-            if (named(a, 2) && vm.call(vm.attribute(car, "getDTrainType"), {}).to_string() != a[2].as_string()) continue;
-            out.push_back(car);
+            if (named(a, 2) && drivetrain_name(self->db(), *c) != a[2].as_string()) continue;
+            out.push_back(make_car_value(*self, c));
         }
         return Value::array(std::move(out));
     });
@@ -1778,8 +1778,8 @@ std::string program_config_name(Runtime& r) {
     const Bytes& p = image->program;
     static constexpr char kPrefix[] = "config-";
     std::string found;
-    for (size_t at = 1; at + sizeof kPrefix < p.size(); ++at) {
-        if (p[at - 1] != 0 || std::memcmp(p.data() + at, kPrefix, sizeof kPrefix - 1) != 0) continue;
+    for (size_t at = find_bytes(p, kPrefix, 1); at != std::string_view::npos; at = find_bytes(p, kPrefix, at + 1)) {
+        if (p[at - 1] != 0) continue;
         size_t end = at + sizeof kPrefix - 1;
         while (end < p.size() && end - at < 40 && (std::isalnum(p[end]) || p[end] == '-')) ++end;
         if (end >= p.size() || p[end] != 0 || end == at + sizeof kPrefix - 1) continue;

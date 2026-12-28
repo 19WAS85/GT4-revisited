@@ -61,7 +61,6 @@ void LicenseScene::build_set(ByteSpan set, Set& out, const char* name) {
     if (!mdls::is_mdls(set)) throw FormatError("license scene file without its men");
     out.bones = mdls::read_bones(set);
     out.symbols = mdls::read_symbols(set);
-    out.skin = mdls::SkinTable::of(set);
     for (const mdls::Symbol& s : out.symbols)
         if (s.name == "SKINNING") out.skinned = int(s.value);
     const u32 count = mdls::read_header(set).models;
@@ -75,7 +74,7 @@ void LicenseScene::build_set(ByteSpan set, Set& out, const char* name) {
         bool any = false;
         for (const scene::Mesh& mesh : m.meshes) any |= !mesh.indices.empty();
         if (!any) continue;
-        if (int(i) == out.skinned) out.stored = m;
+        if (int(i) == out.skinned) out.skin = FigureSkin(m.meshes, mdls::SkinTable::of(set));
         out.models[i] = std::make_unique<render::GpuModel>(*ctx_, m);
     }
 }
@@ -215,7 +214,6 @@ bool LicenseScene::camera(CameraShot& out, bool before) const {
 
 void LicenseScene::add_items(std::vector<render::DrawItem>& items) {
     if (!on_ || !drawn_ || !ctx_) return;
-    std::vector<scene::Mesh> meshes;
     for (int k = 0; k < kMen; ++k) {
         const Man& man = men_[size_t(k)];
         if (man.sequence < 0 || size_t(man.object) >= motions_.size()) continue;
@@ -231,10 +229,8 @@ void LicenseScene::add_items(std::vector<render::DrawItem>& items) {
                 items.push_back({set.models[s.value].get(), to * it->second, 0});
             }
             if (set.skinned < 0 || size_t(set.skinned) >= set.models.size() || !set.models[size_t(set.skinned)]) return;
-            mdls::pose(set.stored.meshes, set.skin, menu::palette(set.bones, nodes), meshes);
-            std::unique_ptr<render::GpuModel>& g = set.posed[size_t(k)];
-            if (!g) g = std::make_unique<render::GpuModel>(*ctx_, *set.models[size_t(set.skinned)]);
-            if (g->update_geometry(meshes)) items.push_back({g.get(), to, 0});
+            const render::GpuModel* g = set.posed[size_t(k)].pose(*ctx_, *set.models[size_t(set.skinned)], set.skin, menu::palette(set.bones, nodes));
+            if (g) items.push_back({g, to, 0});
         };
         if (shadows_ && shadow_.skinned >= 0) {
             // The shadow's figure thrown along the light, at most 1.5 m a metre, onto the road's plane under the man (0x408490,

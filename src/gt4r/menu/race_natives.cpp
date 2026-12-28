@@ -70,10 +70,6 @@ using script::Vm;
 namespace {
 
 
-// The quick projects' grid pages have six rows (Arcade's field), and index them with the quick work's entry count and
-// the player's place. Larger port-only fields show the top six and mark the player only when in them.
-constexpr s32 kMenuGridRows = 6;
-
 // A time in ms as the quick pages write it: M'SS.mmm, with hours H:MM'SS.mmm; no time: the
 // font's dashes (character 0x7F).
 std::string quick_time_text(s32 ms) {
@@ -206,8 +202,10 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 });
                 continue;
             }
+            // The scripts index their page's grid rows with the entry count and the player's place: no more than the page has
+            // (QuickWork::page_rows).
             if (n == "numberOfEntries") {
-                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), kMenuGridRows)); }, [work, n](const Value& v) {
+                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, [work, n](const Value& v) {
                     work().set(n, script::value_int(v));
                 });
                 continue;
@@ -215,7 +213,7 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             if (n == "playerGridNumber") {
                 o->property(n, [work] {
                     const s32 p = work().get("playerGridNumber");
-                    return number(p >= 0 && p < kMenuGridRows ? p : -1);
+                    return number(p >= 0 && p < work().page_rows ? p : -1);
                 }, [work, n](const Value& v) { work().set(n, script::value_int(v)); });
                 continue;
             }

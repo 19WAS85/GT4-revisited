@@ -109,6 +109,8 @@ and Prologue's games stand beside each other by their products). Gran Turismo 4 
 its saved games, replays, photos and options are in a folder of their own, `spec-ii/` (`own_games_folder`, `App::games_dir`). Each stays in the game's own format, so any of them goes onto a
 card (`export_card`) and a card's comes in (`import_card`) as before; the saved games' page (`app/screen_saves.*`: the home screen,
 the title's Save Game, Prologue's save and load items) lists them, loads, starts a new one, exports, imports and deletes.
+A list needs a game's name, credits, day and number of cars: `GameSave::load_summary` makes the checks a load makes and leaves the
+garage file's car slots coded (a slot that does not decode never refuses a game). The home page reads only the game being played.
 `SaveLibrary::change_mark` tells a part that another one wrote a game.
 
 ## Without a card
@@ -425,8 +427,8 @@ shuffled by MT seeded with the generator's second draw. Back (0x1CB9B8) in the o
 1))` with `u` the draw's top 24 significant bits over 2^32 (single precision, toward zero: 0x579548),
 the product the EE's `mul.s` (u first; its multiplier gives the chopped product or, now and then, one
 below it, so a product just above a whole number can give one less: about one garage slot in 200
-has such a draw), and bits `i` and `j` swap (bit k is byte k / 8, mask `1 << (k % 8)`). Back: the same `j` list,
-swapped from `i = 1` up.
+has such a draw; a draw of 0 gives 0 on either multiplier), and bits `i` and `j` swap (bit k is byte
+k / 8, mask `1 << (k % 8)`). Back: the same `j` list, swapped from `i = 1` up.
 
 **A slot** (0x1CEAA8, read 0x1CEEC0): slot i at `0x40 + i x 0x500`: u32 T (a clock word), u32
 CRC-32 of the record's 0x4C0 bytes (0x4B8 and 8 zeros), then the record; the 0x4F8 bytes from

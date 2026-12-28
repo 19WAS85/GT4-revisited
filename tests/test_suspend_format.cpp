@@ -143,6 +143,23 @@ TEST(suspend_snapshot_roundtrip) {
     sim::suspend::RaceSnapshot changed = s;
     changed.cars[0].published.course_v += 1.0f;
     CHECK(sim::suspend::snapshot_hash(changed) != sim::suspend::snapshot_hash(s));
+
+    // Offline event state survives once per entry, including a contact in
+    // progress. A missing first entry must not drop the rest of the field.
+    changed = s;
+    auto& second = changed.flow.cars[1].steward.emplace();
+    second.stops = 1, second.penalties = 12, second.contact_until_ms = 12500;
+    second.touching = true, second.off = true;
+    bool rejected = false;
+    try {
+        sim::suspend::encode_snapshot(changed, 1234, 0, 0);
+    } catch (const gt3r::FormatError&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+    changed.flow.cars[0].steward.emplace();
+    check_roundtrip(changed);
+    CHECK(sim::suspend::snapshot_hash(changed) != sim::suspend::snapshot_hash(s));
 }
 
 TEST(suspend_online_driver_state) {
