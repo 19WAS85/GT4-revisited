@@ -233,7 +233,6 @@ Result GameSave::update_header(GameState& s, u32 serial, bool money) {
     for (size_t i = 0; i < s.garage.size() && i < GameState::kGarageSize; ++i)
         if (s.garage[i].record) {
             const size_t at = kHeader + i * slot_bytes;
-            if (file->size() < at + slot_bytes) return Result::InvalidFile;
             const std::optional<Bytes> held = slot_bytes == kSlotSize ? std::nullopt : decode_slot(ByteSpan(file->data() + at, slot_bytes), s.garage_key, u32(i));
             const Bytes slot = encode_slot(slot_record(*s.garage[i].record, slot_bytes, held ? ByteSpan(*held) : ByteSpan()), s.garage_key, u32(i), clock_word(), coding_);
             std::memcpy(file->data() + at, slot.data(), slot_bytes);
@@ -411,7 +410,6 @@ std::optional<menu::CarRecord> GameSave::read_garage_record(int slot, u32 garage
     decode_header(h, garage_key);
     if (get32(h + 0x38) != garage_key) return std::nullopt;
     const size_t stride = garage_slot(garage->size()), at = kHeader + size_t(slot) * stride;
-    if (at + stride > garage->size()) return std::nullopt;
     const auto rec = decode_slot(ByteSpan(*garage).subspan(at, stride), garage_key, u32(slot));
     if (!rec || rec->size() < CarRecord::kSize) return std::nullopt;
     return record_of_slot(*rec);

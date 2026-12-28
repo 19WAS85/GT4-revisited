@@ -111,7 +111,6 @@ Setup setup_from_env() {
 // The tires of a kind on an equipment, both axles (0x330650: the car's fitting parts, 0x44A048, set by 0x4468F8; kinds without a part leave
 // the axle as it is).
 void fit_tires(App& app, sim::Equipment& eq, int kind) {
-    if (kind < 0) return;
     gt3r::Vfs* vfs = app.vfs();
     const std::vector<sim::FittingPart> parts = sim::fitting_parts([vfs](const std::string& path) { return vfs->read(path); }, *app.db(), eq.part(sim::Equipment::Car));
     const db::PartId front = sim::fitting_part(parts, u32(db::PartTable::FrontTire), u8(kind)), rear = sim::fitting_part(parts, u32(db::PartTable::RearTire), u8(kind));
@@ -333,7 +332,6 @@ public:
     }
 
     void start_replay() {
-        if (history_.empty() || replaying_) return;
         replaying_ = true, replay_done_ = false, replay_at_ = 0;
         world_->begin_animations(float(flow_.hold_total()) / 60), world_->animate_on(1, history_[0]); // (the replay's first picture: the run's first step)
         prev_cars_.clear();

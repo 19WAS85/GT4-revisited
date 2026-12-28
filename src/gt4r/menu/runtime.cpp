@@ -1074,9 +1074,8 @@ void Runtime::pump() {
             if (std::find(watchers_.begin(), watchers_.end(), w) == watchers_.end()) continue; // removed meanwhile
             if (!watcher_call(*w, function, context) || !function.p || !function.p->callable()) continue;
             watcher_called(*w);
-            const size_t queued = events_.size();
             run(function, {context}, "a watcher's function");
-            if (events_.size() > queued && due_watchers_.empty()) break;
+            if (!events_.empty() && due_watchers_.empty()) break;
             continue;
         }
         Event e = std::move(events_.front());

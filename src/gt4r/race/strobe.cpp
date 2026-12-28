@@ -62,7 +62,6 @@ void triangulate(std::vector<Point> p, std::vector<Point>& out) {
             bool inside = false;
             for (size_t k : idx) {
                 const Point& q = p[k];
-                if (&q == &a || &q == &b || &q == &c) continue;
                 const auto same = [&q](const Point& o) { return std::fabs(q.x - o.x) < 1e-5f && std::fabs(q.y - o.y) < 1e-5f; };
                 if (same(a) || same(b) || same(c)) continue; // (a bridge's second copy of a corner)
                 if (cross(a, b, q) >= 0 && cross(b, c, q) >= 0 && cross(c, a, q) >= 0) {

@@ -291,8 +291,7 @@ std::vector<SaveEditor::PartKind> SaveEditor::parts(int slot) {
                 if (row.permanent && (row.type == 15 || row.type == 16 || row.type == 17 || row.type == 31)) o.name = "Done";
                 if (o.name == "Equip") o.name = "Fitted";
             }
-            o.owned = none || (cat == 0 && !removable && !row.permanent && int_of(method(c, "isHavingParts", {type, Value::integer(cat)})) == 0 && as_sold == 0) ||
-                      method(c, "isHavingParts", {type, Value::integer(cat)}).truthy();
+            o.owned = none || (cat == 0 && !removable && !row.permanent && as_sold == 0) || method(c, "isHavingParts", {type, Value::integer(cat)}).truthy();
             o.fitted = now == cat || (none && now <= 0);
             if (o.fitted) k.fitted = int(k.options.size());
             k.options.push_back(std::move(o));

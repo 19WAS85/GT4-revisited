@@ -488,10 +488,8 @@ Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad,
                     if (line[pi][0] == 1 && len > 0) {
                         // (the arc from the point before: its end tangent its start tangent mirrored about the chord)
                         const double h0 = pt_f(line[pi], 0x24), half = wrap(c - h0);
-                        if (moved[pi] || moved[i]) {
-                            if (std::fabs(std::sin(half)) < 1e-6) line[pi][0] = 0, pt_put(line[pi], 0x18, 0);
-                            else pt_put(line[pi], 0x18, float(len / (2 * std::sin(half))));
-                        }
+                        if (std::fabs(std::sin(half)) < 1e-6) line[pi][0] = 0, pt_put(line[pi], 0x18, 0);
+                        else pt_put(line[pi], 0x18, float(len / (2 * std::sin(half))));
                         if (line[pi][0] == 1) {
                             pt_put(line[i], 0x24, near_turn(c + half, near));
                             continue;

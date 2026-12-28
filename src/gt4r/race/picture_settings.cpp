@@ -53,10 +53,10 @@ F levels_log(F x) {
     return e * kLn2 + q;
 }
 
-// 2^k for a whole k (0 under the smallest scale; the largest scale is not reached from the levels' and the gains' arguments).
+// 2^k for a whole k from -127 (the callers give 0 under that; the largest scale is not reached from the levels' and the gains'
+// arguments).
 F scale(s32 k) {
     const s32 v = k + 127;
-    if (v < 0) return kZero;
     return F::raw(u32(std::min(v, 255)) << 23);
 }
 

@@ -632,17 +632,15 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
             // The fill matrices map the movie's size of the picture (a power of two: 128 x 64); the set's
             // texture is the picture's own size (99 x 34) at its top left. (A texture pack's picture: both
             // at its scale.)
-            if (i < movie.textures.size()) {
-                const double kx = double(img.width) / img.layout_width(), ky = double(img.height) / img.layout_height();
-                const u32 w = u32(std::lround(movie.textures[i].width * kx)), h = u32(std::lround(movie.textures[i].height * ky));
-                if (w > 0 && h > 0 && w <= 8192 && h <= 8192 && (w != img.width || h != img.height)) {
-                    gt3r::Tex1::Image out;
-                    out.width = w, out.height = h;
-                    out.rgba.assign(size_t(w) * h, 0);
-                    for (u32 y = 0; y < std::min(h, img.height); ++y)
-                        std::copy_n(img.rgba.begin() + ptrdiff_t(size_t(y) * img.width), std::min(w, img.width), out.rgba.begin() + ptrdiff_t(size_t(y) * w));
-                    img = std::move(out);
-                }
+            const double kx = double(img.width) / img.layout_width(), ky = double(img.height) / img.layout_height();
+            const u32 w = u32(std::lround(movie.textures[i].width * kx)), h = u32(std::lround(movie.textures[i].height * ky));
+            if (w > 0 && h > 0 && w <= 8192 && h <= 8192 && (w != img.width || h != img.height)) {
+                gt3r::Tex1::Image out;
+                out.width = w, out.height = h;
+                out.rgba.assign(size_t(w) * h, 0);
+                for (u32 y = 0; y < std::min(h, img.height); ++y)
+                    std::copy_n(img.rgba.begin() + ptrdiff_t(size_t(y) * img.width), std::min(w, img.width), out.rgba.begin() + ptrdiff_t(size_t(y) * w));
+                img = std::move(out);
             }
             t = m.make_texture(img);
             shape::mark(t, squeeze);
@@ -1628,8 +1626,7 @@ void RaceHud::Impl::draw_steering(const HudState& s) {
     constexpr float kHalf = 85;
     const Picture& p = picture("replay_sign_gtforce");
     const float from = std::exchange(steering_angle, s.steering * -90.0f);
-    if (!p.texture || s.opacity <= 0) return;
-    const EdgeScope bottom(1);
+    if (!p.texture) return;
     const SDL_FRect dst = to_ui({320 - kHalf, 450 - kHalf, 2 * kHalf, 2 * kHalf});
     const Rgba8 c = race::gs_color(kNeutral, s.opacity * 0.4375f);
     SDL_SetTextureColorMod(p.texture, c.r, c.g, c.b);

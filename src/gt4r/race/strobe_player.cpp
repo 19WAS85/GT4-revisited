@@ -781,8 +781,7 @@ struct StrobePlayer::Impl {
             if (t.clip != 0) { // a mask: its shape's box, in this track's place, for the tracks above up to its depth
                 within = outer;
                 float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-                if (t.kind != Movie::kSprite && t.kind != Movie::kButton && t.kind != Movie::kText && t.kind != Movie::kExternal &&
-                    t.kind == 0 && size_t(t.index) < movie->shapes.size()) {
+                if (t.kind == 0 && size_t(t.index) < movie->shapes.size()) {
                     const Movie::Shape& sh = movie->shapes[t.index];
                     const float px[2] = {sh.x0, sh.x1}, py[2] = {sh.y0, sh.y1};
                     x0 = y0 = 1e9f, x1 = y1 = -1e9f;

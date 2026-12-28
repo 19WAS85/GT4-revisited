@@ -48,7 +48,6 @@ std::optional<V3> road_target(const Cockpit& c, V3 aim) {
 }
 
 void DriverGaze::step(const Cockpit& c, const Inputs& in, DriverRecord& r) {
-    const int was = state;
     // The target (state 1: 0x40E710).
     if (state == 0 || state == 1 || state == 5 || state == 7) {
         bool straight = state == 0;
@@ -82,7 +81,6 @@ void DriverGaze::step(const Cockpit& c, const Inputs& in, DriverRecord& r) {
     }
     // The place follows its target (0x40F07C): springs per axis toward a point 2.5 m from the eye on the way to the
     // target, at most 60 degrees from straight ahead.
-    if (state != was) rate = V3{f(0), f(0), f(0)};
     const F k = in.co_driver ? f(25) : f(50), damp = in.co_driver ? f(10) : f(14.1399994f);
     const V3 eye{c.seat.x, c.seat.y + f(0.799999952f), c.seat.z};
     V3 d{target.x - eye.x, target.y - eye.y, target.z - eye.z};

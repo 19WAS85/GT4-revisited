@@ -771,7 +771,6 @@ Bytes to_gtm1(ByteSpan mdls, ConvertStats* stats, const Scene& scene) {
         std::vector<u8> use(h.materials, 0); // bit 0 kind 4, bit 1 another kind
         for (u32 s = 0; s < h.shapes; ++s) {
             const size_t so = chunks[s];
-            if (so + 0x10 > out.size()) continue;
             const u32 kind = rd16(out, so + 8) & 0x1F, count = rd16(out, so + 10);
             for (u32 k = 0; k < count && so + 0x18 + 8 * size_t(k) <= out.size(); ++k) {
                 const u32 mat = rd16(out, so + 0x10 + 8 * size_t(k) + 6) >> 9;

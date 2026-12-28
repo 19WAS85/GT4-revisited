@@ -41,7 +41,6 @@
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
 #include "race/suspend_saves.h"
-#include "gt4r_version.h"
 #include "gt4r/app/race_vr.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/audio/race_playlist.h"
@@ -1760,9 +1759,7 @@ public:
         snap.flow = sim::suspend::capture_flow(flow_);
         race::suspend::WriteMetadata meta;
         const u32 tick_hz = world_->step_rate().fifty() ? 50u : 60u;
-        meta.identity = app_ ? build_suspend_identity(*app_, tick_hz) : gt3r::sim::exact::suspend::Identity{};
-        if (meta.identity.app_version.empty()) meta.identity.app_version = GT4R_VERSION;
-        meta.identity.tick_hz = tick_hz;
+        meta.identity = build_suspend_identity(*app_, tick_hz);
         meta.creation_reason = reason;
         meta.feature_flags = suspend_feature_flags();
         meta.generation = generation;
@@ -2291,8 +2288,7 @@ public:
             if (player_left > 0 && flow_.hold_total() > 0 && !demo_lead_) sound->count(player_left);
             // A rolling start: the racing music with the run's beginning (begin_run), the start's sound when the player's
             // car takes the line; a moving one its music and the sound then.
-            const bool runs_up = flow_.setup().start == race::StartType::Rolling || flow_.setup().start == race::StartType::Moving;
-            if (ev.start && runs_up && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
+            if (ev.start && flow_.setup().start == race::StartType::Rolling) sound->start_signal();
             else if (player_released) sound->start(); // (a standing start: the last held step is let go, so not counted above)
             if (pit_start) sound->pit_start();
             if (ev.player_finished && !is_license(setup_.sequence)) sound->finish();
@@ -4228,9 +4224,6 @@ public:
     // the computer's cars drive on (0x3F88E8). Prologue's: license_prologue.h.
     // Whether a finished license run meets at least bronze (0x3F8AB0: an unset target holds 0x157529FF).
     bool license_passed(s64 ms) const {
-        if (license_failed_ || ms <= 0) return false;
-        const bool any = setup_.targets[0] > 0 || setup_.targets[1] > 0 || setup_.targets[2] > 0;
-        if (!any) return true;
         for (int k = 0; k < 3; ++k)
             if (setup_.targets[k] <= 0 || ms <= setup_.targets[k]) return true;
         return false;
@@ -6688,12 +6681,10 @@ public:
         s.mirror = {m.x, m.y, m.w, m.h};
         // The car's middle (0.4 of its height over its lowest point), from the driver's eye; the eye 0.15 m over the road (the
         // model's y = 0) at least.
-        if (race_) {
-            const race::CarVisual& v = race_->world().visual(0);
-            const gt3r::render::Vec3 lo = v.bounds_min(), hi = v.bounds_max(), eye = race::DriveCamera::driver_eye(v.mounts());
-            s.pivot = gt3r::render::Vec3{(lo.x + hi.x) * 0.5f, lo.y + (hi.y - lo.y) * 0.4f, (lo.z + hi.z) * 0.5f} - eye;
-            s.min_y = 0.15f - eye.y;
-        }
+        const race::CarVisual& v = race_->world().visual(0);
+        const gt3r::render::Vec3 lo = v.bounds_min(), hi = v.bounds_max(), eye = race::DriveCamera::driver_eye(v.mounts());
+        s.pivot = gt3r::render::Vec3{(lo.x + hi.x) * 0.5f, lo.y + (hi.y - lo.y) * 0.4f, (lo.z + hi.z) * 0.5f} - eye;
+        s.min_y = 0.15f - eye.y;
         return s;
     }
     // A race of the player's (not the editor's, an attract run or a replay): its course and car the editor's next scene.
@@ -8747,10 +8738,8 @@ private:
         }
         if (sequence_ == "championship") { // the start places from the second race on (0x3EE9F8); the entries keep their numbers
             setup_.grid_slots = g.series.races_run >= 1 ? menu::championship_grid_places(*menus_, grid_entries()) : std::vector<int>{};
-            if (next_event) {
-                setup_.event_row = next_event->bytes;
-                setup_.pace = sim::ai::pace_for(*next_event);
-            }
+            setup_.event_row = next_event->bytes;
+            setup_.pace = sim::ai::pace_for(*next_event);
         }
         if (!app.vfs()->exists("crs/" + setup_.course) && setup_.course.rfind("r_", 0) == 0) setup_.course = setup_.course.substr(2);
         apply_course_start(app, setup_, true);

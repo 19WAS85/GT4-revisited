@@ -104,7 +104,7 @@ private:
 
     // Whether the car shown can be exported as a mod (a disc car of a Gran Turismo 4 disc).
     bool can_export(App& app) {
-        if (prologue_ || !cdb_ || !view_.source() || !app.disc()) return false;
+        if (prologue_ || !app.disc()) return false;
         db::SpecDb* sdb = app.db();
         return sdb && !sdb->prologue() && !sdb->mod_cars().def(car().label);
     }
@@ -157,7 +157,6 @@ private:
     std::string wheel_maker(const CarDatabase::Car& c) const { return gt3r::wheel_brand_key(c.maker).empty() ? c.name : c.maker; }
     // Puts the shown car's stock wheels into this disc's wheel shop (mods/wheels_<disc>/), or takes them out.
     void toggle_stock_wheels(App& app) {
-        if (!cdb_ || !view_.source()) return;
         const StockWheels w = stock_wheels(app);
         if (w.rim.empty()) return;
         const CarDatabase::Car& c = car();

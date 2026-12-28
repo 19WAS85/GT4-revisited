@@ -703,9 +703,8 @@ void PitScene::add_hoses(std::vector<render::DrawItem>& items, const Stop& c, co
 }
 
 void PitScene::add_items(std::vector<render::DrawItem>& items, std::vector<Wheel>& wheels, size_t car) {
-    if (car >= cars_.size()) return;
-    Stop& c = cars_[car];
     if (!active(car)) return;
+    Stop& c = cars_[car];
     const Mat4 root = render::translate(c.place) * render::rotate_y(c.heading);
     std::array<render::Vec3, 4> guns;
     std::array<bool, 4> with{};

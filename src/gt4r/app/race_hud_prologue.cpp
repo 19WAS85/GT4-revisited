@@ -197,12 +197,10 @@ struct PrologueHud::Impl {
     // last (0x446760), the whole line that much to the left. (The measure alone, 0x444F28, starts clear: width() keeps the plain
     // width.) The race fonts' digits have no kerning between them: it moves a line like "Lap" or "Best" alone.
     static float carried_kerning(const FontSpec& f, const std::vector<gt3r::text::GlyphRef>& refs) {
-        if (!f.font || refs.empty()) return 0;
-        const auto glyph = [&](const gt3r::text::GlyphRef& g) -> const gt3r::text::FontGlyph* {
-            return g.kanji || g.code == ' ' || g.code == '\n' || g.code == '\r' ? nullptr : f.font->glyph(g.code);
-        };
+        if (refs.empty()) return 0;
+        const auto glyph = [&](const gt3r::text::GlyphRef& g) { return g.code == ' ' ? nullptr : f.font->glyph(g.code); };
         for (const gt3r::text::GlyphRef& g : refs)
-            if (!g.kanji && (g.code == '\n' || g.code == '\r')) return 0; // (lines of their own: not followed)
+            if (g.code == '\n' || g.code == '\r') return 0; // (lines of their own: not followed)
         const gt3r::text::FontGlyph *last = glyph(refs.back()), *first = glyph(refs.front());
         return last && first ? float(f.font->kerning(*last, *first)) * f.sx : 0;
     }
@@ -226,7 +224,6 @@ struct PrologueHud::Impl {
         SDL_SetTextureAlphaMod(atlas, c.a);
         const shape::Anchor anchor(to_ui(Box{x, 0, 0, 0}).x); // (a font drawn narrow for a 16:9 TV widens the line about its pen: picture_shape.h)
         for (const gt3r::text::GlyphQuad& q : lay.quads) {
-            if (q.kanji || !q.sw || !q.sh) continue;
             SDL_FRect src{q.sx * k[0], q.sy * k[1], q.sw * k[0], q.sh * k[1]};
             Box b{q.x, q.y, q.w, q.h};
             if (clip) {
@@ -603,7 +600,7 @@ void PrologueHud::Impl::load_monitor(ByteSpan set) {
 // 0x393718 .. 0x393E50: the energy's flows, lit along their eight colors of the picture's palette in waves (three a second), and the
 // store's eighths, at (26, 425).
 void PrologueHud::Impl::draw_flows(const Extra& e, float opacity) {
-    if (!flows.texture || !monitor.loaded()) return;
+    if (!flows.texture) return;
     SDL_UpdateTexture(flows.texture, nullptr, monitor.pixels(e.hybrid_flags, e.hybrid_store, step).data(), monitor.width() * 4);
     draw_picture(flows, {left_of(26, flows.w, 4), 425 - flows.h, flows.w, flows.h}, 0x80FFFFFF, opacity);
 }

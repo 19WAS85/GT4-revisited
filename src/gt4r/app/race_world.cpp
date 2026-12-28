@@ -2371,7 +2371,6 @@ void RaceWorld::set_driver_skeleton(size_t car, size_t seat, const race::posture
 
 // The car's pit crew and the wheels they have.
 void RaceWorld::Impl::add_pit_crew(std::vector<render::DrawItem>& out, size_t car, const race::CarVisual& visual) {
-    if (!pit_scene) return;
     pit_wheels.clear();
     pit_scene->add_items(out, pit_wheels, car);
     for (const race::PitScene::Wheel& w : pit_wheels) visual.add_loose_wheel(out, w.wheel, w.frame);
@@ -3290,7 +3289,6 @@ void RaceWorld::prepare_gap_pictures(const SDL_FRect& canvas) {
 // Render kind 0's whole 128 x 64 view straight into the screen pixels of the gap's 64 x 32 box.
 bool RaceWorld::make_gap_picture(size_t car, int w, int h) {
     Impl& m = *impl_;
-    if (car >= m.gap_pictures.size()) return false;
     Impl::GapPicture& p = m.gap_pictures[car];
     render::GpuContext& gpu = *app_.gpu();
     if (!p.gpu) {

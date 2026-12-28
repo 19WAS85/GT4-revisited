@@ -169,8 +169,6 @@ bool choose_row(Runtime& rt, const PointerHit& h) {
         return true;
     }
     if (h.kind == PointerHit::Kind::ListRow) {
-        const int was = box.data.has("focus_index") ? int(box.data.number("focus_index")) : -1;
-        if (was == h.row && page->focus.lock() == h.box) return false;
         list_set_focus(box, h.row);
         if (page->focus.lock() != h.box) rt.set_focus(*page, h.box);
         rt.navigate_sound(*page);

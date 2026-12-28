@@ -503,12 +503,12 @@ private:
     // ---- Pages ---------------------------------------------------------------------------------------------------------
     std::string title(const Page& p) const {
         if (p.kind == Page::List) return categories_[p.category].group + ": " + categories_[p.category].title;
-        if (p.kind == Page::Setup && event_ >= 0) return events_[size_t(event_)].name;
+        if (p.kind == Page::Setup) return events_[size_t(event_)].name;
         if (p.kind == Page::Custom) return custom_.name.empty() ? std::string("Custom race") : "Custom race: " + custom_.name;
         return "Saved game unchanged";
     }
     const QuickEvent* shown_event(const Page& p) const {
-        if (p.kind == Page::Setup) return event_ >= 0 ? &events_[size_t(event_)] : nullptr;
+        if (p.kind == Page::Setup) return &events_[size_t(event_)];
         if (p.kind == Page::List) {
             const std::vector<size_t>& list = categories_[p.category].events;
             if (p.rows.selected >= 0 && p.rows.selected < int(list.size())) return &events_[list[size_t(p.rows.selected)]];
@@ -567,7 +567,6 @@ private:
             return;
         }
         // The setup.
-        if (event_ < 0) return;
         const QuickEvent& e = events_[size_t(event_)];
         r.info("Course", e.course_name);
         r.action("Car", cars_->name(car_.label), "Cars", [this] { go_ = [this] { open_car_picker(); }; });
@@ -912,7 +911,6 @@ private:
 
     // Arcade's car has races of its own on the course's kind (MCarData.GetRaceCode, ARCADEINFO_NORMAL).
     bool arcade_has_races() {
-        if (event_ < 0 || events_[size_t(event_)].kind != Kind::Arcade) return false;
         const std::string key = car_.label + "@" + events_[size_t(event_)].course;
         if (const auto it = has_races_.find(key); it != has_races_.end()) return it->second;
         bool has = false;
@@ -989,7 +987,6 @@ private:
     // The event's course read and built while the rest goes on; not a license test's or a mission's, which has its road section's
     // own cones.
     void build_ahead(App& app) {
-        if (event_ < 0) return;
         const QuickEvent& e = events_[size_t(event_)];
         if (e.kind == Kind::Mission || (e.kind == Kind::License && !free_run_)) return;
         app.course_ahead().want(app.vfs(), app.gpu(), e.course);
