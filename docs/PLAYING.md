@@ -443,7 +443,7 @@ offline races. Each finish replaces the previous report. Split screen keeps the 
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/48a413f74c71ff8c7eaf7f563bcf0ef30c34b2d2/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks and cameras.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/1384cb4310d51e33f1c55dbcebedfa61cabdaf65/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks and cameras.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
