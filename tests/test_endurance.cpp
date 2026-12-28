@@ -242,7 +242,7 @@ TEST(endurance_machine_test) {
     race::RaceFlow flow(s, f.cars);
     int steps = 0;
     for (; steps < 1000 && !flow.player_finished(); ++steps) f.step(), flow.step(f.cars);
-    // 410 m at 2 m a step: 205 steps, the goal 5 steps after the line's crossing (3,416.7 ms).
+    // 410 m at 2 m a step: 205 steps, the line crossed on the 5th and the goal 200 steps after it (3,416.7 ms).
     CHECK(flow.player_finished() && steps == 205);
     CHECK(flow.car(0).best_lap_ms == flow.run_ms(0) && std::llabs(flow.run_ms(0) - 3417) <= 1);
     CHECK(flow.car(0).laps_done == 0);

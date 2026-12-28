@@ -715,9 +715,9 @@ TEST(sim_disc_tsukuba_pace) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Each car alone at Tsukuba with its computer driver, three laps from rest: the best lap near the program's own on
-    // the program's physics (gt4r_diff ai, s: Volkswagen 1100 90.8, Honda S500 89.2, Ford Ka 83.1, MG Midget 91.6).
-    // The suspension, attitude and aids are Gran Turismo 4's: with Gran Turismo 3's the S500 lost 8 s in the slow corners.
-    // (The S500 is still some 3 s slower: ❓ docs/specs/physics.md §8.)
+    // the program's physics (gt4r_diff ai, s: Volkswagen 1100 90.8, Honda Z 99.6, Honda N360 100.4, Ford Ka 83.1, MG Midget
+    // 91.6). The suspension, attitude and aids are Gran Turismo 4's: with Gran Turismo 3's the S500 lost 8 s in the slow
+    // corners. The S500 (the program's 89.2) is left out: it is still some 3 s slower (❓ docs/specs/physics.md §8).
     const std::pair<const char*, double> cars[] = {{"_1100_standard_type11_49", 90.8}, {"z_act_70", 99.6}, {"n360_67", 100.4}, {"ka_01", 83.1},
                                                    {"midget2_d_type_98", 91.6}};
     for (const auto& [car, theirs] : cars) {

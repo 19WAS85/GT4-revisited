@@ -292,7 +292,7 @@ int cmd_runway_survey(Disc& disc, const Args& a) {
         try {
             const course::Runway r = course::Runway::parse(file.section(data, course::kSlotRunway));
             ++n;
-            // The grid stands on the road, and every triangle is found through the tree.
+            // The grid stands on the road, and every 7th triangle is found through the tree.
             size_t on_road = 0, through_tree = 0;
             for (const course::Runway::Place& g : r.grid) {
                 float y;

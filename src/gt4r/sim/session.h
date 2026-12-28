@@ -313,8 +313,6 @@ public:
     void set_random_state(u32 state) { random_state_ = state; }
     // Prologue's (the VU0's R), likewise.
     void set_vu0_random(u32 r) { rng_.r = r; }
-    // A car's shift byte (car +0x83; 128: none): its gearbox's shift speeds times it / 128 while a B-spec driver drives it
-    // (control source 1, 0x3F1E30). Holds until set again.
     // The car's rating, the parameter block's +0xFE0 (0x3F86E8: 0.01 .. 1), which the B-spec skill classes cars by.
     float rating(size_t i) const { return gx_[i].drive.rating.host(); }
     // 0x36BF68: the gear the gearbox picks for a speed (m/s) on car i (the race display's suggested gear): 0 backwards, 1 for a
@@ -353,6 +351,8 @@ public:
         auto& input = gx_[car].input;
         input.pace_brake = brake, input.pace_corner = corner, input.overtake = u8(overtake);
     }
+    // A car's shift byte (car +0x83; 128: none): its gearbox's shift speeds times it / 128 while a B-spec driver drives it
+    // (control source 1, 0x3F1E30). Holds until set again.
     void set_shift_factor(size_t i, u8 factor) {
         if (i < gx_.size()) gx_[i].drive.shift_factor = factor;
     }

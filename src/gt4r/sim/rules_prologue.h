@@ -4,7 +4,7 @@
 // (the shared engine's mirror, sim/exact/car_record.h), its parameter block Gran Turismo 3's with each tire record's
 // three kind bytes after it (Gran Turismo 4's +0x1D8 .. +0x1DA). Its step's routines are each either the engine's
 // (Gran Turismo 3's, equal at every call: tools/gt4diff's Prologue taps), Gran Turismo 4's (rules_*.h) on the record's
-// Gran Turismo 4 part made from Prologue's (prologue_extra), or Prologue's own (below). Addresses are SCPS-15055 v1.01's.
+// Gran Turismo 4 part made from Prologue's (CarPart, car_part), or Prologue's own (below). Addresses are SCPS-15055 v1.01's.
 
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/convert_prologue.h"
@@ -334,14 +334,14 @@ void pad_watched(ex::Car& c, const ex::PadFrame& f, const Tables& t, u8 special_
 // force's lever the tire's radius or, with the static block's +0xD9 0, its width).
 void pitch_terms(const ex::Car& c, const rules::WheelLayout& l, const Tables& t, F& moment, F& lift);
 // 0x376330: the hold while the car's hold counter (F +0x53A) runs: the body 0.3 m over the ground (rising out of it over the
-// counter's first 30 steps of 300, down to it over the last 30), at rest in pitch and roll, unless it is above that; in the
+// counter's first 30 steps of 300, on it for the last 30), at rest in pitch and roll, unless it is above that; in the
 // middle turned toward `box_heading` (the conductor's pit box's, 0x3B6350) at dt x 0x3F060A90; its axes. False with no hold.
 bool start_hold(ex::Car& c, F box_heading);
 // 0x3765F8 (phase 19): the start's hold (start_hold), else the pitch and roll from the
 // body forces and dampers by the wheel layout (the in-line layout's lean), Gran Turismo 4's axes (0x377310) and the heave:
 // Gran Turismo 4's (0x36B0C8) but every damper counted, the sums times the inverse sprung mass, each wheel's whole load
 // (no preload taken off) projected onto the ground's up axis and no speed part's lift. `in_line_lean` is the record's
-// F +0x3AC (the in-line layout's lean term, ❓ not kept: 0).
+// F +0x3AC (the in-line layout's lean term, the suspension's: CarPart::in_line_lean).
 void attitude(ex::Car& c, const rules::WheelLayout& l, const Tables& t, F in_line_lean = F());
 
 // 0x375A38 (Gran Turismo 4's 0x36A080): each wheel's place along its travel: the hub's rest point below it (0x3753C8:

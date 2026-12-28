@@ -526,7 +526,7 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
             sim::prologue::Block mine{};
             sim::prologue::build_car(sdb, session->spec(0), eq, 0, true, true, pt, r.params(0), c, &mine);
             for (u32 o = 0; o + 4 <= kParamsSize; o += 4) {
-                if (o >= 0xEA8 && o < 0xEDC) continue; // (the aids: the harness's entry switches them off)
+                if (o >= 0xEA8 && o < 0xEDC) continue; // (the aids: ours both on, the harness's entry as GT4R_AIDS sets them)
                 u32 a = 0, b = 0;
                 std::memcpy(&a, &mine[o], 4), std::memcpy(&b, &theirs[o], 4);
                 if (a == b) ++same;

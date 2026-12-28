@@ -405,7 +405,7 @@ TEST(net_lobby_conditions) {
     if (!p.ok) return;
     net::Lobby &a = p.a.lobby, &b = p.b.lobby;
     CHECK(a.host() && !b.host() && a.my_index() == 0 && b.my_index() == 1 && a.name(1) == "Two" && b.name(0) == "One");
-    // The matching page: the host asks for two players from a second from now.
+    // The matching page: the host asks for two players from 300 ms from now.
     CHECK(!a.all_connected() && !b.all_connected());
     a.change([&](net::Member& m) { m.sequence = 2, m.client_count = 2, m.time = a.game_time() + 300; });
     b.change([](net::Member& m) { m.sequence = 2; });

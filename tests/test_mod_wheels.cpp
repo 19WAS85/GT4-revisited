@@ -106,7 +106,7 @@ TEST(disc_mod_wheels_stock) {
     }
     std::string error;
     CHECK(gt3r::data::export_stock_wheel(mods + "/" + mod, key, "test disc", "acra0001", "Acura", "Acura CL 3.2 Type-S '01", &error));
-    // Two wheels this game cannot load: a glTF rim, and one with a disc wheel's label.
+    // Two wheels this game cannot load: a glTF rim cut short (under a header's 12 bytes), and one with a disc wheel's label.
     write_text(mods + "/other/wheels/gltf_rim.ini", "[wheel]\nbrand = BBS\nmodel = rim.glb\n");
     write_text(mods + "/other/rim.glb", "glTF....");
     write_text(mods + "/other/wheels/taken.ini", "[wheel]\nlabel = bbs_001w\nbrand = BBS\nmodel = disc:acra0002\n");

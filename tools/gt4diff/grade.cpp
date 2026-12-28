@@ -1,6 +1,7 @@
 // gt4r_diff: the race picture's correction (docs/formats/strobe.md "The pause as the program drives it"): the program's
 // record-to-correction routine (0x3EFDF0 -> 0x3EFC10) and its table of levels (0x4A8CB8) in the interpreter, against
-// ours (race/picture_settings.h) for every screen setting. Routines are named by address; nothing of the program is kept.
+// ours (race/picture_settings.h) for every brightness, contrast and balance setting at saturation -5, 0 and +5. Routines are
+// named by address; nothing of the program is kept.
 
 #include "orig.h"
 

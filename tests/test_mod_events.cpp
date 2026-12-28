@@ -1164,7 +1164,7 @@ TEST(disc_mod_event_many_opponents) {
     CHECK(m.f->rt->game().rank_counts[6] == counted);
     CHECK(m.f->clean());
 
-    // A championship with six requested opponents warns and stays at six cars; omitted `cars` stays at five opponents.
+    // A championship whose races each ask for six opponents warns, and its first race stays at six cars.
     gt3r::data::ModEventDef c;
     c.id = "champmany", c.title = "ChampMany", c.league = db::mod_event_league(db::ModEventHall::Beginner);
     c.championship = true;

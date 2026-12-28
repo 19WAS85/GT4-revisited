@@ -272,7 +272,7 @@ TEST(disc_menu_car_charts) {
 }
 
 // The menus' idle frames work out every car's showroom figures before the opponent picker asks for them: they are all kept
-// after a number of idle frames, each the same as worked out on its own.
+// after a number of idle frames, every 37th car's the same as worked out on its own.
 TEST(disc_menu_stock_showroom_warmed_while_idle) {
     Disc* disc = gt4_disc();
     if (!disc || !sim::Program::load(*disc).known()) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");

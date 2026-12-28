@@ -36,7 +36,7 @@ Value native(std::function<Value(script::Vm&, script::Args)> fn) {
     return script::Vm::native("test", [fn](script::Vm& vm, const Value&, script::Args a) { return fn(vm, a); });
 }
 
-// A page with two buttons side by side and a box of three rows that shows one at a time.
+// A page with two buttons side by side and a box of four rows that shows one at a time.
 const char* kLayout = R"(Project {
 	name string {"TestProject"}
 	children [2] {
@@ -275,7 +275,7 @@ TEST(menu_actors_move_as_the_program_does) {
     rt.update();
     CHECK(right->data.rect("geometry")->y == 100);
     // MBlinkActor sets a face's own alpha: a composite has none and stays as it is (its blink on
-    // a face: test_menu_draw.cpp).
+    // a face: test_menu_draw2.cpp).
     const Value blink = call(vm, menu_module, "MBlinkActor", {menu::widget_value(right)});
     assign(vm, menu::widget_value(right), "actor", blink);
     assign(vm, blink, "period", Value::number(0.1f));
@@ -298,8 +298,6 @@ TEST(menu_actors_move_as_the_program_does) {
     CHECK(call(vm, w, "interpolateY", {Value::integer(200), Value::number(0.5f)}).i == 1 && left->data.rect("geometry")->y == 200);
 }
 
-// The game's state: the options as text and back, the sequencing the scripts set, the race
-// request read once a project finished.
 // The Japanese program's money text: every sum 100 times what is kept ("1,000,000" for a new game's 10,000), by the
 // region's magnification (MUtility.GetPriceMagnification, 0x42E440); what is kept, compared and added stays the disc's.
 TEST(menu_money_text_japan) {
@@ -340,6 +338,8 @@ TEST(menu_laps_without_request) {
     CHECK(menu::laps_without_request(g, "solo_event", false, 0) == 0);
 }
 
+// The game's state: the options as text and back, the sequencing the scripts set, the race
+// request read once a project finished.
 TEST(menu_game_state) {
     menu::GameState g;
     g.option_defaults("us");
