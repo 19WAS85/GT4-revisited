@@ -45,12 +45,6 @@ bool pump(std::vector<Machine*> all, const std::function<bool()>& done, int ms =
     return false;
 }
 
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4) return d;
-    return nullptr;
-}
-
 std::unique_ptr<db::SpecDb> open_db(Disc& disc, const std::string& list) {
     gt3r::Volume* vol = &disc.volume();
     return std::make_unique<db::SpecDb>(
@@ -121,7 +115,7 @@ TEST(mod_car_package_format) {
 // A garage car with a mod wheel, on a machine that has only the stock one. Both choices must race with
 // identical parameters. Only the wheel named by the offer can be absent.
 TEST(disc_online_wheel_package) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("no Gran Turismo 4 disc");
     const fs::path root = fs::temp_directory_path() / "gt4r_test_online_wheel_package", mods = root / "other";
     fs::remove_all(root);
@@ -215,7 +209,7 @@ TEST(disc_online_wheel_package) {
 }
 
 TEST(mod_car_package) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("no Gran Turismo 4 disc");
     const fs::path root = fs::temp_directory_path() / "gt4r_test_mod_car_package";
     fs::remove_all(root);

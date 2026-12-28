@@ -116,6 +116,16 @@ bool same_model(const gt3r::scene::Model& a, const gt3r::scene::Model& b) {
     return true;
 }
 
+// The American discs of GT4R_DISC (SCUS-97328); the test skips without one, for `missing`.
+std::vector<Disc*> us_discs(const char* missing) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    std::vector<Disc*> out;
+    for (const auto& disc : test::discs())
+        if (disc->info().serial.rfind("SCUS_973.28", 0) == 0) out.push_back(disc.get());
+    if (out.empty()) SKIP(missing);
+    return out;
+}
+
 } // namespace
 
 TEST(mdls_becomes_gtm1) {
@@ -782,10 +792,8 @@ TEST(disc_cars_assemble) {
 // A car body's brake lamps by script (bmw_0002): the lit lenses drawn under 0x54 with the alpha `gtala`, which the script sets
 // 1 while `brake` is above 0: hidden with the brake off, drawn with it on (more triangles), every register 0 as before (still).
 TEST(disc_brake_lamps_by_script) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         const gt3r::Volume::Entry* e = disc->volume().find("car/lod/bmw_0002");
         if (!e) continue;
         const Bytes f = disc->volume().read(*e);
@@ -815,10 +823,7 @@ TEST(disc_brake_lamps_by_script) {
 // out; every shape drawn without blending shows as it does with the brake on (the AC 427's plate, drawn after its lens under
 // the same zero-alpha colour scale: issue #46).
 TEST(disc_brake_lamps_by_script_keep_opaque) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         size_t bodies = 0;
         for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
             if (e.path.compare(0, 8, "car/lod/") != 0 || e.path.find('.') != std::string::npos) continue;
@@ -856,9 +861,7 @@ TEST(disc_brake_lamps_by_script_keep_opaque) {
         }
         std::printf("  %zu bodies light their lenses by script\n", bodies);
         CHECK(bodies >= 27);
-        ran = true;
     }
-    if (!ran) SKIP("no Gran Turismo 4 US disc");
 }
 
 // Tail lamps lit by the brake ramp (docs/formats/model.md "Brake lamps", issue #285). Every body a race draws (car/lod,
@@ -867,10 +870,7 @@ TEST(disc_brake_lamps_by_script_keep_opaque) {
 // car's brake ramp: DrawItem::lamp x their lamp emission), which by lenses of their own emission, and where else lamp
 // materials are drawn. The Impreza Rally Car '99 (subr0006): its lit case adds lamp materials alone.
 TEST(disc_tail_lamps_by_lamp_materials) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         gt3r::Volume* vol = &disc->volume();
         struct Count {
             size_t triangles = 0, lamp = 0, lamp_self_lit = 0;
@@ -940,19 +940,14 @@ TEST(disc_tail_lamps_by_lamp_materials) {
             if (!night_list.empty()) std::printf("    more at night:%s\n", night_list.c_str());
             if (!none_list.empty()) std::printf("    no brake lamps at all:%s\n", none_list.c_str());
         }
-        ran = true;
     }
-    if (!ran) SKIP("no Gran Turismo 4 US disc");
 }
 
 // Lamp materials are the car bodies' alone (docs/formats/model.md "Lamp materials"): no wheel (wheel/lod, wheel/menu, the car
 // files' own sets), wing (wing/lod, wing/menu) or character model draws one, so the brake ramp on a car's other items changes
 // nothing.
 TEST(disc_lamp_materials_only_on_bodies) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         gt3r::Volume* vol = &disc->volume();
         // Every model of a model set, every switch at its first case: its lamp materials' triangles.
         auto lamps = [](ByteSpan set) {
@@ -1000,18 +995,14 @@ TEST(disc_lamp_materials_only_on_bodies) {
                         cars ? " (their wheel sets)" : "", files, sets, with, failed, list.empty() ? "" : ":", list.c_str());
             CHECK(with == 0);
         }
-        ran = true;
     }
-    if (!ran) SKIP("no Gran Turismo 4 US disc");
 }
 
 // The cars' moving parts (docs/formats/model.md "What a car's script reads"): the 1886 Benz's three turns by register (0x48)
 // with the program's matrix there, their shapes split off by Scene::turned; the pace car's blend weight (0x4C) by register.
 TEST(disc_car_moving_parts) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         auto body_of = [&](const char* path) {
             const gt3r::Volume::Entry* e = disc->volume().find(path);
             return e ? disc->volume().read(*e) : Bytes{};
@@ -1077,10 +1068,8 @@ TEST(disc_car_moving_parts) {
 // The wheel flap callbacks (docs/formats/model.md "The car's callback", 1-4): the Mazda 787B's body sets its morph weight
 // from wheel 1's flap (0x59 2) before its wiper, which that weight moves; every race body that calls them listed.
 TEST(disc_car_wheel_flaps) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         const gt3r::Volume::Entry* e787 = disc->volume().find("car/lod/mazd0013");
         if (!e787) continue;
         const Bytes file = disc->volume().read(*e787);
@@ -1134,10 +1123,7 @@ TEST(disc_car_wheel_flaps) {
 // programs call them are the eight cars with a speed part (sim_near_speed_part_params_and_damping_rows), and each slot's
 // weight moves the part's shapes.
 TEST(disc_car_speed_parts) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         std::string list;
         for (const std::string& name : disc->volume().list_dir("car/lod/")) {
             if (name.find('.') != std::string::npos) continue;
@@ -1173,18 +1159,13 @@ TEST(disc_car_speed_parts) {
         std::printf("  race bodies with parts that rise (slot:vertices moved):%s\n", list.c_str());
         CHECK(list == " audi0013(0:160) cadi0001(0:90) chry0002(0:156) mbnz0018(0:132) mits0012(0:38 1:38 2:88 3:90) nike0001(0:294) "
                       "niss0089(0:104) vw__0008(0:72)");
-        ran = true;
     }
-    if (!ran) SKIP("no Gran Turismo 4 US disc");
 }
 
 // The steering wheels and levers (docs/formats/model.md "The car's callback", 8 and 9): the race bodies whose programs turn
 // shapes by them, and the triangles of each part (Scene::turned with car_turns), level 0.
 TEST(disc_car_steering_wheels_and_levers) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("no Gran Turismo 4 US disc")) {
         std::string wheels, levers;
         for (const std::string& name : disc->volume().list_dir("car/lod/")) {
             if (name.find('.') != std::string::npos) continue;
@@ -1217,9 +1198,7 @@ TEST(disc_car_steering_wheels_and_levers) {
         CHECK(wheels == " audi0015(2) auni0001(16) benz0001(58) bmw_0004(10) chap0002(40) chry0001(6) cthm0001(324) dmlr0001(60) jay_0001(28) "
                         "niss0055(0) pscl0001(4) pscl0002(4) suzk0008(64) toyt0047(48)");
         CHECK(levers == " benz0001(34) bmw_0004(9) chry0001(32) cthm0001(42) dmlr0001(12) jay_0001(8) pscl0001(2) pscl0002(2) toyt0047(26)");
-        ran = true;
     }
-    if (!ran) SKIP("no Gran Turismo 4 US disc");
 }
 
 // Seattle Reverse's lit arrows over the barrier where the overpass ends (set 2's texture 36): their colors are animated
@@ -1286,10 +1265,8 @@ TEST(disc_course_color_animations) {
 // the grille; the radiator behind its middle and the bumper's lip behind its lower edge) let part of the reflection
 // over whole triangles: large light and dark triangles across the grille.
 TEST(disc_car_grille_holes_keep_all_or_nothing) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("needs the US disc")) {
         gt3r::Volume* vol = &disc->volume();
         db::SpecDb sdb(
             [vol](const std::string& path) -> std::optional<Bytes> {
@@ -1347,10 +1324,8 @@ TEST(disc_car_grille_holes_keep_all_or_nothing) {
 // lamps), not the cover's own 0, which left the lamps bare. Most reflection triangles over the covers (in front of the
 // lamps) weigh their clear texels by what lies behind (none did).
 TEST(disc_car_lamp_covers_reflect_what_lies_behind) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("needs the US disc")) {
         const gt3r::Volume::Entry* fe = disc->volume().find("car/lod/mazd0013");
         CHECK(fe != nullptr);
         if (!fe) continue;
@@ -1394,10 +1369,7 @@ TEST(disc_car_lamp_covers_reflect_what_lies_behind) {
 // The Celica ST185 rally car's frame over its rear window: blended pictures, drawn before the window's glass on the nearest
 // level, whose clear texels must write no depth (docs/formats/model.md "Body"), in the race's file and the showroom's.
 TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("needs the US disc")) {
         for (const char* path : {"car/lod/toyt0042", "car/menu/toyt0042"}) {
             const gt3r::Volume::Entry* fe = disc->volume().find(path);
             CHECK(fe != nullptr);
@@ -1429,9 +1401,7 @@ TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
             CHECK(frame >= 3);
             CHECK(soft == frame);
         }
-        ran = true;
     }
-    if (!ran) SKIP("needs the US disc");
 }
 
 // Nordschleife's 512 x 512 guardrail texture packs four horizontal rail bands along V;
@@ -1439,10 +1409,8 @@ TEST(disc_car_soft_cutouts_write_no_depth_where_clear) {
 // barrier. Its top edge (v = 0) lies on the clamped texture border and must stay unclamped at
 // grazing views so adjacent barrier segments do not jump from bright top lip to dark groove.
 TEST(disc_nurburgring_barriers_region_uv) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
     bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("needs the US disc")) {
         const gt3r::Volume::Entry* fe = disc->volume().find("crs/nurburgring");
         CHECK(fe != nullptr);
         if (!fe) continue;
@@ -1483,10 +1451,7 @@ TEST(disc_nurburgring_barriers_region_uv) {
 // take none of its alpha, so every windshield reflection triangle keeps the glass texture. Parallel
 // double-shell glass (alfa0007) keeps full alpha.
 TEST(disc_rx8_lm_windshield_reflection_uniform) {
-    if (test::discs().empty()) SKIP("set GT4R_DISC");
-    bool ran = false;
-    for (const auto& disc : test::discs()) {
-        if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
+    for (Disc* disc : us_discs("needs the US disc")) {
         for (const char* path : {"car/lod/mazd0003", "car/menu/mazd0003"}) {
             const gt3r::Volume::Entry* fe = disc->volume().find(path);
             CHECK(fe != nullptr);
@@ -1552,7 +1517,5 @@ TEST(disc_rx8_lm_windshield_reflection_uniform) {
             std::printf("  car/lod/alfa0007 lod 0: parallel double-shell reflection tris at full alpha: %zu\n", shell_full);
             CHECK(shell_full >= 40);
         }
-        ran = true;
     }
-    if (!ran) SKIP("needs the US disc");
 }

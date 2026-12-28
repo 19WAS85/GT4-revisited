@@ -12,7 +12,6 @@
 #include "gt4r/input/player_controls.h"
 #include "gt4r/input/race_feedback.h"
 #include "gt4r/menu/game_settings.h"
-#include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 #include "orig.h"
 
@@ -29,12 +28,6 @@ using gt3r::PadButton;
 using gt3r::PadState;
 
 namespace {
-
-Disc* full_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
 
 PadState pad_of(std::initializer_list<PadButton> buttons, float lx = 0) {
     PadState p;
@@ -77,7 +70,7 @@ TEST(input_key_config) {
 }
 
 TEST(input_program_settings_and_frames_equal) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = diff::open_db(*disc);
     diff::Ee ee;
@@ -382,7 +375,7 @@ TEST(input_feedback_models) {
 // What a car feels on a real course, driven by the controller's own frames: the engine's and program's numbers behind the
 // rumble, the triggers and the wheel.
 TEST(input_feel_from_a_drive) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const std::string car = "nsx_r_02";
     const auto drive = [&](int steps, auto&& pad_at, auto&& each) {
@@ -461,7 +454,7 @@ TEST(input_full_presses_as_the_console_pad) {
     ds2.axis[10] = 44, ds2.axis[11] = 83;
     CHECK(read_port(ds2, PortConfig()).frame.throttle < 4096 && read_port(ds2, PortConfig()).frame.brake < 4096);
 
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // B-1's car and course: 6 s at full throttle, then full brake. The digital pedals ramp (0x620270) as the analog ones slew
     // (0x622121 set), so the three runs are equal in every bit.
@@ -585,7 +578,7 @@ TEST(input_two_simulated_devices) {
             pump(in);
             CHECK(pad[1].low == 0 && pad[1].high == 0);
             // Both cars on one session by their frames.
-            if (Disc* disc = full_disc()) {
+            if (Disc* disc = test::known_gt4_disc()) {
                 const std::string cars[2] = {"ka_01", "ka_01"};
                 const std::unique_ptr<sim::Session> s = sim::Session::open(*disc, "tsukuba", cars);
                 pad[1].axis(SDL_GAMEPAD_AXIS_LEFTX, 0);
@@ -691,7 +684,7 @@ TEST(input_simulated_devices) {
     SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK);
 }
 TEST(input_option_pages) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     using menu::Key;
     // Each page from the title's Options, changed and left by its OK button; what the races read then.

@@ -78,13 +78,6 @@ std::shared_ptr<const course::Runway> open_road(Disc& disc, const std::string& n
     return std::make_shared<const course::Runway>(course::Runway::parse(file.section(data, course::kSlotRunway)));
 }
 
-// The Gran Turismo 4 disc of GT4R_DISC whose program's tables are mapped; null without one.
-Disc* full_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 struct Run {
     double driven = 0, top = 0, quarter = -1, quarter_speed = 0;
     int top_gear = 0;
@@ -249,7 +242,7 @@ TEST(sim_gt4_params) {
 }
 
 TEST(sim_disc_program_tables) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program p = sim::Program::load(*disc);
     CHECK(p.known());
@@ -268,7 +261,7 @@ TEST(sim_disc_program_tables) {
 }
 
 TEST(sim_disc_car_specs) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -325,7 +318,7 @@ TEST(sim_disc_car_specs) {
 }
 
 TEST(sim_disc_roads) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     size_t courses = 0;
     for (const std::string& name : disc->volume().list_dir("crs/")) {
@@ -360,7 +353,7 @@ TEST(sim_disc_roads) {
 // A program that is neither Gran Turismo 4's nor a placed Prologue build races nothing: the session refuses it (no rules or tables
 // of the shared engine stand in).
 TEST(sim_disc_unknown_program_races_nothing) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     sim::Entry e;
@@ -379,7 +372,7 @@ TEST(sim_disc_unknown_program_races_nothing) {
 }
 
 TEST(sim_disc_car_rests) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -408,7 +401,7 @@ TEST(sim_disc_car_rests) {
 }
 
 TEST(sim_disc_acceleration) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -440,7 +433,7 @@ TEST(sim_disc_acceleration) {
 }
 
 TEST(sim_disc_nitrous_boost) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -490,7 +483,7 @@ TEST(sim_disc_nitrous_boost) {
 }
 
 TEST(sim_disc_top_speed) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -513,7 +506,7 @@ TEST(sim_disc_top_speed) {
 }
 
 TEST(sim_disc_cars_and_courses) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -544,7 +537,7 @@ TEST(sim_disc_cars_and_courses) {
 TEST(sim_disc_wet_courses) {
     // Every course with wet road (triangle flags bit 1: the surfaces 20 .. 22) opens and drives: the session's first
     // steps (the start's hold) and 10 s on the line, with the wheels on the wet road.
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -584,7 +577,7 @@ TEST(sim_disc_wet_courses) {
 }
 
 TEST(sim_disc_session_open) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // A session by names, as the race view asks for one; stepped through the seam.
     const std::string cars[] = {"nsx_r_02", "civic_r_01", "viper_gts_99"};
@@ -621,7 +614,7 @@ TEST(sim_disc_session_open) {
 }
 
 TEST(sim_disc_walls_hold) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -655,7 +648,7 @@ TEST(sim_disc_walls_hold) {
 }
 
 TEST(sim_disc_two_cars_meet) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -693,7 +686,7 @@ TEST(sim_disc_two_cars_meet) {
 }
 
 TEST(sim_disc_steer_angle) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // A computer driver's road-wheel command is the steering command itself (past the pad's lock
     // curve), within the full lock; without one the pad's share steers.
@@ -712,7 +705,7 @@ TEST(sim_disc_steer_angle) {
 }
 
 TEST(sim_disc_tsukuba_pace) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Each car alone at Tsukuba with its computer driver, three laps from rest: the best lap near the program's own on
     // the program's physics (gt4r_diff ai, s: Volkswagen 1100 90.8, Honda S500 89.2, Ford Ka 83.1, MG Midget 91.6).
