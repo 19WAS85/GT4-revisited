@@ -240,8 +240,7 @@ ReplayBeside run_replay_beside(Disc& disc, const std::string& name) {
 
 int run_floats_replays(Disc& disc, const std::vector<std::string>& args) {
     const sim::Program program = sim::Program::load(disc);
-    std::vector<std::string> names = theater_replays(disc);
-    if (!args.empty()) names = {args[0]};
+    const std::vector<std::string> names = args.empty() ? theater_replays(disc) : std::vector<std::string>{args[0]};
     for (const std::string& n : names) {
         const std::optional<Bytes> found = replay_bytes(disc, n);
         if (!found) {

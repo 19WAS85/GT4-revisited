@@ -205,15 +205,15 @@ void CollideCheck::enter_step() {
     Pending p;
     p.manager = m;
     p.bodies.resize(size_t(n));
-    p.cars.resize(size_t(n));
     p.rumble.resize(size_t(n));
+    std::vector<cl::CarIn> cars(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {
         const std::vector<u8> rec = read_body(ee_, m, i);
         Loader l{rec, walls};
         body_fields(p.bodies[size_t(i)], l);
         const u32 car = rd(rec, 0x450);
         auto F4 = [&](u32 o) { return car + car_off(0x104 + o); };
-        cl::CarIn& in = p.cars[size_t(i)];
+        cl::CarIn& in = cars[size_t(i)];
         in.dt = F::raw(ee_.r32(F4(0x448)));
         in.ghost = ee_.r8(F4(0x441)) != 0 || ee_.r8(car + 0x14 + 0x1C) == 4;
         in.player = ee_.r8(F4(0x466)) == 0 && ee_.r8(F4(0x467)) == 0;
@@ -221,9 +221,8 @@ void CollideCheck::enter_step() {
         p.rumble[size_t(i)] = F::raw(ee_.r32(F4(0x610)));
         p.car_addr.push_back(F4(0x610));
     }
-    for (int i = 0; i < n; ++i) p.cars[size_t(i)].rumble = &p.rumble[size_t(i)];
-    cl::step_all(p.bodies, p.cars, *walls_);
-    for (int i = 0; i < n; ++i) p.cars[size_t(i)].rumble = nullptr;
+    for (int i = 0; i < n; ++i) cars[size_t(i)].rumble = &p.rumble[size_t(i)];
+    cl::step_all(p.bodies, cars, *walls_);
     const u32 ra = ee_.g32(31);
     p.sp = ee_.g32(29);
     const bool fresh = steps_.find(ra) == steps_.end();
