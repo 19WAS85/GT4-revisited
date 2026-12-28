@@ -799,9 +799,8 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
             if (named(a, 0) && of_label(vm, "GetCountry", e.car) != a[0].as_string()) continue;
             if (named(a, 1) && of_label(vm, "GetTuner", e.car) != a[1].as_string()) continue;
             auto c = car_from_entry(self->db(), *s, int(i), false);
-            const Value car = make_car_value(*self, c);
-            if (named(a, 2) && vm.call(vm.attribute(car, "getDTrainType"), {}).to_string() != a[2].as_string()) continue;
-            out.push_back(car);
+            if (named(a, 2) && drivetrain_name(self->db(), *c) != a[2].as_string()) continue;
+            out.push_back(make_car_value(*self, c));
         }
         return Value::array(std::move(out));
     });
