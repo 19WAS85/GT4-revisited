@@ -98,13 +98,10 @@ public:
     bool music_active() const;  // ... or its last notes still sound
     int music_number() const;   // the sequence playing, -1 when none
     int music_loops() const;    // times the loop's end has been passed
-    double music_ticks() const; // the sequence's clock
 
     // --- effect sequences ---
     // Plays the bank's effect sequence [set][entry]; 0 when the bank has none.
     u32 play_effect(std::shared_ptr<const sound::InstBank> bank, int set, int entry, const SoundParams& p = {});
-    void set_effect(u32 id, const SoundParams& p);
-    void stop_effect(u32 id);
     bool effect_playing(u32 id) const; // events left, or notes still sounding
 
     // --- held notes ---

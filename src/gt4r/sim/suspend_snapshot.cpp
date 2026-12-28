@@ -1281,18 +1281,6 @@ struct FlowAccess {
 void capture_session(const sim::Session& session, SessionGlobalState& global, std::vector<CarSnapshot>& cars) {
     SessionAccess::capture(session, global, cars);
 }
-SessionGlobalState capture_session_global(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> ignored;
-    SessionAccess::capture(session, g, ignored);
-    return g;
-}
-std::vector<CarSnapshot> capture_session_cars(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> cars;
-    SessionAccess::capture(session, g, cars);
-    return cars;
-}
 FieldSnapshot capture_field(const sim::ai::Field& field) { return FieldAccess::capture(field); } // (sim/ai/drivers.cpp)
 PitSnapshot capture_pits(const sim::ai::PitStops& pits) { return PitsAccess::capture(pits); }
 FlowSnapshot capture_flow(const race::RaceFlow& flow) { return FlowAccess::capture(flow); }

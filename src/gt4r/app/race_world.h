@@ -209,7 +209,6 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
-    size_t played_expected_steps() const { return played_steps_; }
     std::optional<bool> played_end_match() const { return played_end_match_; }
     // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
     // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
@@ -616,8 +615,6 @@ public:
     // the road across every checkpoint: seconds on the long test course); asking waits for it.
     const race::RailLine& line() const;
     float lap_length() const; // the road's lap (m)
-    // The cars that touched a cone or board in the last step (a bit each, the first 32).
-    unsigned gadget_hits() const { return gadget_hits_; }
     // The cones and boards as bodies (where they are now).
     const race::GadgetBodies& gadget_bodies() const { return gadget_bodies_; }
     // The sparks and leaves as a film keeps them (PTCL: none without them), and a film's put back in their place.
@@ -690,7 +687,6 @@ public:
     bool soft_material(u8 material) const { return material < soft_.size() && soft_[material] != 0; }
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
-    bool night() const { return night_; }
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }

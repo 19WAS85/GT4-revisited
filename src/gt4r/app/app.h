@@ -366,9 +366,7 @@ public:
         bool handbrake = false;
         float sticks[4] = {}; // lx, ly, rx, ry ("lx=0.5")
         u16 held = 0;         // buttons held ("l1=1")
-        bool any() const { return steer != 0 || gas > 0 || brake > 0 || reverse > 0 || handbrake; }
     };
-    const ScriptedDrive& scripted_drive() const { return drive_; }
 
     // A script of --keys tokens (comma or line separated, '#' starts a comment): what a run does.
     static std::vector<std::string> parse_key_script(std::string_view text);

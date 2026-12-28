@@ -315,11 +315,6 @@ private:
                 if (v.label == c.label) return out + ", " + v.name.substr(6);
         return out;
     }
-    std::string paint_name(const std::string& car, u32 paint) {
-        if (paint == 0xFFFFFFFFu) return "Drawn at the start";
-        const std::vector<CarCatalog::Paint>& p = cars_->paints(car);
-        return paint < p.size() ? p[paint].name : "Color " + std::to_string(paint + 1);
-    }
 
     // The lineup a Pool or Entry page edits: the event's opponents (race -1) or a race's own.
     std::vector<ModEventCar>& pool(int race) { return race < 0 || race >= int(ed_.races.size()) ? ed_.field : ed_.races[size_t(race)].opponents; }
