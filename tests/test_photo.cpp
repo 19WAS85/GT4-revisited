@@ -226,7 +226,7 @@ TEST(photo_save_number) {
     put(dir / name(5, 'P', 2), "a file");
     fs::create_directories(dir / name(5, 'F', 2));
     fs::create_directories(dir / ("BASCUS-97436P" + save::folder_letters(u64(5) << 32)));
-    fs::create_directories(dir / "BASCUS-97328P?!?!?!?"), fs::create_directories(dir / (name(5, 'P', 2) + "x"));
+    fs::create_directories(dir / "BASCUS-97328P-!-!-!-"), fs::create_directories(dir / (name(5, 'P', 2) + "x"));
     fs::create_directories(dir / "BASCUS-97328LSTSLIDE");
     CHECK((numbers('P') == std::vector<int>{0, 1, 2, 3, 4, 6, 6}));
     for (const int want : {5, 7, 8}) {
