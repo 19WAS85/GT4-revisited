@@ -777,19 +777,18 @@ private:
             const size_t end = std::min(s.find_first_of(" \n", at), s.size());
             std::string word = s.substr(at, end - at);
             float w = word.empty() ? 0.0f : width_of(word, st);
-            while (!line.empty() && cur + w >= width) {
+            if (!line.empty() && cur + w >= width) {
                 size_t hyphen = std::string::npos;
                 if (w > 0 && word.size() < 64) {
                     const int letters = int((width - cur) / (w / float(word.size())));
                     for (int k = 0; k < letters && size_t(k) + 1 < word.size(); ++k)
                         if (word[size_t(k)] == '-') hyphen = size_t(k);
                 }
-                if (hyphen == std::string::npos) {
-                    flush("\v");
-                    break;
+                if (hyphen == std::string::npos) flush("\v");
+                else {
+                    line += " " + word.substr(0, hyphen + 1), flush("\x0e");
+                    word.erase(0, hyphen + 1), w = width_of(word, st);
                 }
-                line += " " + word.substr(0, hyphen + 1), flush("\x0e");
-                word.erase(0, hyphen + 1), w = width_of(word, st);
             }
             if (!word.empty()) line = line.empty() ? word : line + " " + word;
             cur += w + space;

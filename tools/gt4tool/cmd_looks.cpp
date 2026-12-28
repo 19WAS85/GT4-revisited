@@ -14,7 +14,7 @@
 namespace gt4r::tool {
 
 int cmd_looks(Disc& disc, const std::vector<std::string>& args) {
-    if (args.empty() || args[0] != "materials") {
+    if (args[0] != "materials") {
         std::fprintf(stderr, "usage: gt4tool looks <disc> materials [prefix]\n");
         return 2;
     }

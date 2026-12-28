@@ -2985,7 +2985,7 @@ body:has(#review.expanded) {
       turned = turn.getAttribute('aria-pressed') === 'true';
       scale = Math.min(
         width / (turned ? h : w),
-        turned ? 1.32 : fit ? Math.max(0.7, (window.innerHeight - bar.offsetHeight - 42) / h) : 2.5,
+        turned ? 1.32 : Math.max(0.7, (window.innerHeight - bar.offsetHeight - 42) / h),
       );
     }
     stage.classList.toggle('turned', turned);
@@ -3304,8 +3304,6 @@ body:has(#review.expanded) {
       test: 'Performance test',
       grid: 'Starting grid',
       viewer: 'Model viewer',
-      setup: 'Open disc image',
-      camera: 'Camera editor',
       list: 'Events',
       bind: 'Button mapping',
       network: 'Join a race',
@@ -6509,7 +6507,7 @@ body:has(#review.expanded) {
       scope = opened ? float : surface;
     if (key === 'Escape') {
       e.preventDefault();
-      if (!opened && s.page === 'home' && expanded) fit?.click();
+      if (!opened && s.page === 'home' && expanded) fit.click();
       else back();
       return;
     }
@@ -6924,17 +6922,15 @@ body:has(#review.expanded) {
     turn.setAttribute('aria-pressed', turn.getAttribute('aria-pressed') !== 'true');
     reflow();
   });
-  if (fit) {
-    fit.innerHTML = icon('full');
-    fit.addEventListener('click', () => {
-      expanded = !expanded;
-      root.classList.toggle('expanded', expanded);
-      (expanded ? stage : one('.push', bar)).appendChild(fit);
-      fit.setAttribute('aria-label', expanded ? 'Exit full screen' : 'Full screen');
-      fit.innerHTML = icon(expanded ? 'compact' : 'full');
-      reflow();
-    });
-  }
+  fit.innerHTML = icon('full');
+  fit.addEventListener('click', () => {
+    expanded = !expanded;
+    root.classList.toggle('expanded', expanded);
+    (expanded ? stage : one('.push', bar)).appendChild(fit);
+    fit.setAttribute('aria-label', expanded ? 'Exit full screen' : 'Full screen');
+    fit.innerHTML = icon(expanded ? 'compact' : 'full');
+    reflow();
+  });
   let resizing;
   function scheduleSize() {
     cancelAnimationFrame(resizing);

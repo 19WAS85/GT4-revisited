@@ -608,8 +608,7 @@ std::optional<Bytes> ModEvents::race_file(u32 race_row) const {
 
 const ModEventSeries* ModEvents::series_of(const std::string& code) const {
     for (const ModEventSeries& s : series_)
-        if (code == s.item || std::find(s.races.begin(), s.races.end(), code) != s.races.end() ||
-            (code.size() == s.series.size() + 5 && code.compare(0, s.series.size(), s.series) == 0 && code[s.series.size()] == '_'))
+        if (code == s.item || (code.size() == s.series.size() + 5 && code.compare(0, s.series.size(), s.series) == 0 && code[s.series.size()] == '_'))
             return &s;
     return nullptr;
 }
@@ -691,7 +690,6 @@ const std::vector<ModTuneCategory>& mod_tune_categories() {
                 } else {
                     for (const auto& [k, v] : kStages)
                         if (rest == k) stage = v;
-                    if (type == 24 && rest != "variable") stage = rest == "15" ? "1.5-way" : rest + "-way";
                 }
                 c.items.emplace_back(item, stage.empty() ? rest : stage);
             }

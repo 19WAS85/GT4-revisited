@@ -445,8 +445,8 @@ int demo_run(Disc& disc, const Args& a, int hold) {
 } // namespace
 
 int cmd_ai(Disc& disc, const Args& args) {
-    if (args.empty()) return 2;
     const Args a = positional(args);
+    if (a.empty()) return 2;
     const float rolling = float(option(args, "rolling", 0) / 3.6);
     if (a[0] == "entrant" && a.size() > 1) return entrant(disc, a);
     if (a[0] == "entrants") return entrants(disc);

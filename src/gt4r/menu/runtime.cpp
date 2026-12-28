@@ -74,7 +74,6 @@ std::optional<Key> key_by_name(const std::string& name) {
     for (const KeyCode& c : kKeys)
         if (name == c.name) return c.key;
     if (name == "cross") return Key::Accept;
-    if (name == "triangle") return Key::Cancel;
     return std::nullopt;
 }
 
@@ -1552,7 +1551,6 @@ void Runtime::navigate(Key k) {
         bool valid = false;
         float angle = 0, distance = 10000, across = 0;
         int group = 0;
-        size_t order = 0;
     };
     auto measure = [&](const FocusCandidate& c, float shift) {
         Measure m;
@@ -1581,8 +1579,7 @@ void Runtime::navigate(Key k) {
         if (x.group != y.group) return x.group > y.group;
         if (x.angle != y.angle) return x.angle < y.angle;
         if (x.distance != y.distance) return x.distance < y.distance;
-        if (x.across != y.across) return x.across < y.across;
-        return x.order < y.order;
+        return x.across < y.across;
     };
     std::shared_ptr<LiveWidget> best;
     for (int pass = 0; pass < 2 && !best; ++pass) {
@@ -1591,7 +1588,6 @@ void Runtime::navigate(Key k) {
         for (size_t i = 0; i < all.size(); ++i) {
             if (all[i].widget == focus) continue;
             Measure m = measure(all[i], pass ? 10000.0f : 0.0f);
-            m.order = i;
             if (!m.valid) continue;
             if (!best || before(m, best_m)) best = all[i].widget, best_m = m;
         }

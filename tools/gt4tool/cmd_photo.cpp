@@ -123,7 +123,6 @@ int check(Disc& disc, const std::string& folder) {
                 // (The head's random word is inside the file: every candidate is tried at its place.)
                 for (size_t o = 0; o + 4 <= file.size() && !same; o += 1) {
                     const u32 r = rd32(file, o);
-                    if (o > 0 && file.size() > 4096 && rd32(file, 0) != 0 && o % 1 != 0) continue;
                     const u64 n = file.size() - 4;
                     const double f = kind == save::FileKind::Info ? 0.468643 : kind == save::FileKind::Film ? 0.345678 : 0.404;
                     if (std::abs(double(o) - double(n) * f) > 2) continue;
@@ -255,7 +254,6 @@ int import_photos(const std::string& image, const std::string& folder) {
 } // namespace
 
 int cmd_photo(Disc& disc, const std::vector<std::string>& args) {
-    if (args.empty()) return std::puts("photo: locations | location <course> | card <folder> [outdir] | check <folder>"), 1;
     if (args[0] == "locations") return locations(disc, {});
     if (args[0] == "location" && args.size() > 1) return locations(disc, args[1]);
     if (args[0] == "card" && args.size() > 1) return card(disc, args[1], args.size() > 2 ? args[2] : std::string());

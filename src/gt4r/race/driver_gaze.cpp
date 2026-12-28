@@ -52,14 +52,12 @@ void DriverGaze::step(const Cockpit& c, const Inputs& in, DriverRecord& r) {
     // The target (state 1: 0x40E710).
     if (state == 0 || state == 1 || state == 5 || state == 7) {
         bool straight = state == 0;
-        bool have_aim = false;
         if (!straight) {
             if (abs(r.at(0x34)) < F::raw(0x3D32B8C2)) held = held + in.dt; // the wheel held straight (2.5 degrees)
             else held = f(0);
             if (!in.aim) {
                 straight = true;
             } else {
-                have_aim = true;
                 const V3 a = *in.aim;
                 const F angle = posture::atan2(a.x, -a.z), lim = F::raw(0x3DB2B8C2); // (the tuning object's +0x6C, +0x70, +0x74)
                 if (abs(angle) < lim) held = f(0);
@@ -69,7 +67,7 @@ void DriverGaze::step(const Cockpit& c, const Inputs& in, DriverRecord& r) {
             }
         }
         std::optional<V3> road;
-        if (!straight && have_aim && f(0) < dot(*in.aim, *in.aim)) road = road_target(c, *in.aim);
+        if (!straight && f(0) < dot(*in.aim, *in.aim)) road = road_target(c, *in.aim);
         if (road) {
             target = *road;
         } else {

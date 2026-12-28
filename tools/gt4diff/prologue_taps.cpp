@@ -174,12 +174,10 @@ void PTaps::leave(u32 ra) {
     const u8* b = reinterpret_cast<const u8*>(&p.before);
     const u8* m = reinterpret_cast<const u8*>(&p.mine);
     bool clean = true;
-    if (const u32 ratio = ee_.r32(p.car + 0xD8 + 0x3A4); ratio != p.before.later.ratio.bits || p.mine.later.ratio.bits != ratio) {
-        if (p.mine.later.ratio.bits != ratio && !taps_[p.tap].at_exit) {
-            clean = false;
-            PFieldStat& fs = st.fields["ratio (F +0x3A4)"];
-            ++fs.off;
-        }
+    if (const u32 ratio = ee_.r32(p.car + 0xD8 + 0x3A4); p.mine.later.ratio.bits != ratio && !taps_[p.tap].at_exit) {
+        clean = false;
+        PFieldStat& fs = st.fields["ratio (F +0x3A4)"];
+        ++fs.off;
     }
     for (const Field& f : fields()) {
         if (std::memcmp(a + f.member, b + f.member, f.size) != 0) ++st.written[f.name];

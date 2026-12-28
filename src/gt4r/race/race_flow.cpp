@@ -355,8 +355,6 @@ std::vector<int> qualify_places(std::span<const s64> best_ms) {
     for (size_t i = 0; i < n; ++i) {
         size_t p = size_t(rank[i]);
         while (p < n && taken[p]) ++p;
-        if (p >= n) p = 0;
-        while (taken[p]) ++p;
         taken[p] = true, place[i] = int(p);
     }
     return place;

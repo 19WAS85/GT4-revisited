@@ -71,7 +71,6 @@ void announce(net::Lobby& l, net::CarChoice c, bool ready, const net::RaceRules*
 TEST(disc_net_online_lobby_garage_car) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("Prologue has no online races");
     Builder cars(*disc);
     if (!cars.program.known()) SKIP("the disc's program is not known");
     // A saved game with garage cars, and its cars as the lobby takes them.
@@ -226,7 +225,6 @@ TEST(disc_net_online_lobby_spec_ii_assists) {
 TEST(disc_net_online_lobby_tire_rule) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("Prologue has no online races");
     Builder cars(*disc);
     if (!cars.program.known()) SKIP("the disc's program is not known");
     int tried = 0, changed = 0;
@@ -284,7 +282,6 @@ TEST(disc_net_online_lobby_tire_rule) {
 TEST(disc_net_online_lobby_car_rules) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("Prologue has no online races");
     Builder cars(*disc);
     if (!cars.program.known()) SKIP("the disc's program is not known");
     int type[5] = {}, drive[6] = {}, aspiration[4] = {}, n = 0, set_up = 0, shod = 0;
