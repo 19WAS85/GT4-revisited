@@ -8,7 +8,7 @@
 //
 // Pages: the player's events; an event (title, description, banner, ticket, hall, single races or a championship, its car rules,
 // prizes, opponents and races); a race (course, laps, the drivers' skill, its own opponents or the event's, how many race you,
-// the start, tire wear, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
+// the start, tire wear, fuel usage, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
 // car, its version: as sold, as one of the disc's races fields it, or tuned with parts of your choice; its color and place in
 // the list); the prizes (per place, the champion's bonus, a prize car); a championship's points; the car rules and the list of
 // the cars allowed. Each subpage can undo its own edits.
@@ -302,12 +302,11 @@ private:
                             }
                             break;
                         }
-        // What the disc's races pay at most (the limit for an event's prizes), and whether any race has tire wear.
+        // What the disc's races pay at most (the limit for an event's prizes).
         for (const std::string& label : rows.labels())
             if (std::optional<db::RaceEvent> e = rows.event(label)) {
                 for (size_t k = 0; k < 6; ++k) max_prize_ = std::max<u32>(max_prize_, u32(e->prize[k]) * 100);
                 max_bonus_ = std::max<u32>(max_bonus_, u32(std::max<s16>(e->prize_x2c, 0)) * 100);
-                if (e->bytes.size() > 0x4F && e->bytes[0x4F]) wear_ = true;
             }
         if (!max_prize_) max_prize_ = 100000;
         if (!max_bonus_) max_bonus_ = 100000;
@@ -609,9 +608,25 @@ private:
         }
         r.choice("Start", {"Track default", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
-        if (wear_)
-            r.choice("Tire wear", {"Hall default", "Off", "On"}, size_t(std::clamp(race.wear, -1, 1) + 1),
-                     [&race, this](size_t i) { race.wear = int(i) - 1, dirty_ = true; });
+        {
+            // (choosing a tire wear scale clears the race's tire_wear key)
+            const auto choice = [&](const char* label, const auto& choices, auto& scales, auto name, bool wear) {
+                using Setting = std::decay_t<decltype(choices[0])>;
+                if (size_t(k) >= scales.size()) scales.resize(size_t(k) + 1, Setting::Default);
+                std::vector<std::string> labels;
+                size_t at = 0;
+                for (size_t i = 0; i < std::size(choices); ++i) {
+                    labels.push_back(name(choices[i]));
+                    if (choices[i] == scales[size_t(k)]) at = i;
+                }
+                r.choice(label, labels, at, [this, k, &race, &scales, &choices, wear](size_t i) {
+                    scales[size_t(k)] = choices[i], dirty_ = true;
+                    if (wear) race.wear = -1;
+                });
+            };
+            choice("Tire wear", kTireWearChoices, ed_.tire_wear, tire_wear_label, true);
+            choice("Fuel usage", kFuelUsageChoices, ed_.fuel_usage, fuel_usage_label, false);
+        }
         if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Grid order", {"Game default", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
             std::vector<std::string> places{"Last", "1st (pole)"};
@@ -625,7 +640,7 @@ private:
         r.action("Remove race", "", "remove", [this, k] {
             if (ed_.races.size() <= 1) return void(note_ = "An event needs at least one race.");
             question_.ask("Remove race?", {ed_.title, course_name(ed_.races[size_t(k)].course)}, "Remove", "Cancel", [this, k] {
-                ed_.races.erase(ed_.races.begin() + k), dirty_ = true;
+                ed_.erase_race(size_t(k)), dirty_ = true;
                 if (campaign_ && size_t(k) < campaign_->rounds.size()) campaign_->rounds.erase(campaign_->rounds.begin() + k);
                 if (size_t(k) < ed_.limits.time_limits.size()) ed_.limits.time_limits.erase(ed_.limits.time_limits.begin() + k);
                 pages_.pop_back();
@@ -1178,7 +1193,8 @@ private:
         const auto keep = [this](std::vector<ModEventCar>& v) { std::erase_if(v, [this](const ModEventCar& c) { return !cars_->find(entry_car(c)); }); };
         keep(ed_.field);
         for (ModEventRace& r : ed_.races) keep(r.opponents);
-        std::erase_if(ed_.races, [this](const ModEventRace& r) { return std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == r.course; }); });
+        for (size_t k = ed_.races.size(); k-- > 0;)
+            if (std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == ed_.races[k].course; })) ed_.erase_race(k);
         if (ed_.races.empty()) ed_.races.push_back(first_race());
         dirty_ = false;
         open_now(Page::Event);
@@ -1213,6 +1229,8 @@ private:
         });
         // Single races of more than one race give one car: the prize page shows only the first, and only it is kept.
         if (ed_.prize_cars.size() > ed_.prize_room()) ed_.prize_cars.resize(ed_.prize_room());
+        for (size_t k = 0; k < ed_.races.size(); ++k)
+            if (ed_.race_tire_wear(k) != TireWearSetting::Default) ed_.races[k].wear = -1;
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
         const std::string text = db::format_event(ed_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))
@@ -1311,7 +1329,6 @@ private:
     std::unique_ptr<menu::Runtime> menus_;
     u32 max_prize_ = 0, max_bonus_ = 0;
     size_t list_room_ = 0;
-    bool wear_ = false;
 
     std::vector<db::EventDefinition> events_;
     std::vector<PageState> pages_;

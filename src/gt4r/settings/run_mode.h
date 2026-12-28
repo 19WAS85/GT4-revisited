@@ -41,7 +41,7 @@ struct RunMode {
             if (a == "--headless") hidden = 1;
             else if (a == "--visible") hidden = 0;
             if (i + 1 >= args.size()) break;
-            if (a == "--shot" || a == "--sweep") m.pictures = script = true, ++i;
+            if (a == "--shot" || a == "--shot-frames" || a == "--sweep") m.pictures = script = true, ++i;
             else if (a == "--record") m.pictures = m.recording = script = true, ++i;
             else if (a == "--keys" || a == "--stats" || a == "--benchmark") script = true, ++i;
             else if (a == "--pace") {
