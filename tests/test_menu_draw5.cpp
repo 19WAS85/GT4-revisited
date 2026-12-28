@@ -21,14 +21,7 @@ namespace render = gt3r::render;
 
 namespace menu_draw5_test {
 
-bool throws(const std::function<void()>& f) {
-    try {
-        f();
-    } catch (const FormatError&) {
-        return true;
-    }
-    return false;
-}
+using test::throws;
 
 void put16(Bytes& b, u32 v) { b.push_back(u8(v)), b.push_back(u8(v >> 8)); }
 void putf(Bytes& b, float f) {

@@ -94,7 +94,6 @@ std::optional<menu::RaceRequest> enter_sunday_cup(Flow& f, int course = 0) {
 TEST(disc_gt_mode_loop_event) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-menu-test-loop").string();
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
@@ -198,7 +197,6 @@ s64 race_event(Flow& f, const menu::RaceRequest& race, int place) {
 TEST(disc_gt_mode_loop_prize_car) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -233,7 +231,6 @@ TEST(disc_gt_mode_loop_prize_car) {
 TEST(disc_gt_mode_loop_championship) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -330,7 +327,6 @@ TEST(disc_gt_mode_loop_championship) {
 TEST(disc_gt_mode_loop_license) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -415,7 +411,6 @@ TEST(disc_gt_mode_loop_license) {
 TEST(disc_gt_mode_loop_mission) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -456,7 +451,6 @@ TEST(disc_gt_mode_loop_mission) {
 TEST(disc_gt_mode_loop_championship_left) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -585,7 +579,6 @@ std::optional<menu::RaceRequest> take_up_roadster_cup(Flow& f) {
 TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -642,7 +635,6 @@ TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
 TEST(disc_gt_mode_loop_championship_course_order_after_resuming) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -682,7 +674,6 @@ TEST(disc_gt_mode_loop_championship_tuning_car_grand_prix_taken_up_again) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     if (disc->info().region != "us") SKIP("the reference run is the US disc's");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;

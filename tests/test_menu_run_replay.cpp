@@ -43,7 +43,6 @@ std::string pages(Flow& f) {
 TEST(disc_menu_replay_theater) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-menu-test-replays";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir / "replays");

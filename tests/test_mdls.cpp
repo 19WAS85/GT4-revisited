@@ -24,6 +24,8 @@ using namespace gt4r;
 
 namespace {
 
+using test::throws;
+
 void put16(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8); }
 void put32(Bytes& b, size_t o, u32 v) { std::memcpy(b.data() + o, &v, 4); }
 void putf(Bytes& b, size_t o, float f) { std::memcpy(b.data() + o, &f, 4); }
@@ -156,22 +158,10 @@ TEST(mdls_becomes_gtm1) {
     CHECK(same_model(converted.build({}, ""), m) && same_model(converted.build({}, ""), m));
 
     // A truncated block and a program with a command no table has.
-    bool threw = false;
-    try {
-        mdls::read_header(ByteSpan(set).first(0x100));
-    } catch (const FormatError&) {
-        threw = true;
-    }
-    CHECK(threw);
+    CHECK(throws([&] { mdls::read_header(ByteSpan(set).first(0x100)); }));
     Bytes bad = set;
     bad[0x110] = 0x7F;
-    threw = false;
-    try {
-        mdls::to_gtm1(bad);
-    } catch (const FormatError&) {
-        threw = true;
-    }
-    CHECK(threw);
+    CHECK(throws([&] { mdls::to_gtm1(bad); }));
 
     // The reflection factors: 0x57 (constant) and 0x56 (the draw's) become GTM1's 0x36 / 0x32 in a copy of the
     // program, C1 = -0 marking the constant ones; the jump between them is aimed again.
@@ -242,13 +232,7 @@ TEST(mdls_from_gtm1) {
         CHECK((at & 63) == 0 && at + want.size() <= w.size() && std::equal(want.begin(), want.end(), w.begin() + at));
     }
     s.texsets = {Bytes(16, 0)}, s.texset_table = {0};
-    bool refused = false;
-    try {
-        mdls::from_gtm1(gt3r::gtm1::write_gtm1(s));
-    } catch (const FormatError&) {
-        refused = true;
-    }
-    CHECK(refused);
+    CHECK(throws([&] { mdls::from_gtm1(gt3r::gtm1::write_gtm1(s)); }));
 }
 
 TEST(disc_models_decode) {
@@ -645,13 +629,7 @@ TEST(paint_goes_on_body_and_wheels) {
     CHECK(car::painted_file(file, pat, 9) == file); // (no such paint: as stored)
     const Bytes three = table({{{0xC0, 1}}, {{0xC0, 2}}, {{0xC0, 3}}}), third = car::painted_file(file, three, 2);
     CHECK(gt3r::rd32(third, body + 0xC0) == 3 && gt3r::rd32(third, wheel + 0xC0) == gt3r::rd32(set, 0xC0)); // (the wheels have two)
-    bool refused = false;
-    try {
-        car::painted_file(file, table({{{u32(file.size()), 1}}}), 0); // (past the file: refused)
-    } catch (const gt3r::FormatError&) {
-        refused = true;
-    }
-    CHECK(refused);
+    CHECK(throws([&] { car::painted_file(file, table({{{u32(file.size()), 1}}}), 0); })); // (past the file: refused)
 
     // A computed body color replaces the embedded table for this build alone. The wheel still uses its own paint.
     put32(file, 0x1C, u32(file.size()));

@@ -200,7 +200,6 @@ TEST(disc_e2e_arcade_single_race) {
 TEST(disc_e2e_gt_mode_real_race) {
     Disc* disc = e2e_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-test-e2e").string();
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);

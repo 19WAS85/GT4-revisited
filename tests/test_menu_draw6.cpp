@@ -107,11 +107,5 @@ TEST(disc_menu_slide_photos) {
         CHECK(!p.focus || (std::fabs(p.focus->x) <= 1 && std::fabs(p.focus->y) <= 1));
     }
     const Bytes none(64, u8(0));
-    bool refused = false;
-    try {
-        menu::decode_jpeg(none);
-    } catch (const FormatError&) {
-        refused = true;
-    }
-    CHECK(refused);
+    CHECK(test::throws([&] { menu::decode_jpeg(none); }));
 }

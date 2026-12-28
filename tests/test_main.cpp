@@ -39,6 +39,21 @@ int& failures() {
     return n;
 }
 
+std::string fresh_dir(const char* name) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    return dir.string();
+}
+
+std::filesystem::path fresh(const char* name) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
 const std::vector<std::unique_ptr<Disc>>& discs() {
     static std::vector<std::unique_ptr<Disc>> list;
     static bool opened = false;
