@@ -170,6 +170,14 @@ void make_used_condition(Database& d, CarRecord& r, u32 meters);
 
 // ---- game_records.cpp
 void install_records(GameNatives& n, Object& game, script::Module& menu);
+// The result names (0x6A55C8), shared by a race unit's three results and a ranking's entries.
+inline constexpr const char* kResults[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
+// A result's number by its name; 15 ("NONE") for another.
+inline int result_number(const std::string& s) {
+    for (int i = 0; i < 16; ++i)
+        if (s == kResults[i]) return i;
+    return 15;
+}
 // ---- game_demo.cpp: MDemonstration.
 void install_demonstration(GameNatives& n, Object& game);
 // Whether all 16 tests of a license ("l0b", "l0a", "lib", "lia", "l0s") are passed with bronze or better.

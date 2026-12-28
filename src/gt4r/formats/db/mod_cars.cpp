@@ -1164,17 +1164,6 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
 
 namespace {
 
-// A table's name by the id rows name it with (the parts 0 .. 33, the event tables), as car_export.cpp names them.
-std::string named_table(u32 t) {
-    if (const char* n = part_table_name(t)) return n;
-    switch (t) {
-    case 35: return "RACE";
-    case 36: return "DEFAULT_PARTS";
-    case 37: return "DEFAULT_PARAM";
-    case 38: return "ENEMY_CARS";
-    default: return {};
-    }
-}
 // The tables kept per language, and their prefixes.
 std::string language_prefix(const std::string& t) {
     for (const char* p : {"CAR_NAME_", "CAR_VARIATION_", "VARIATION"})
@@ -1278,12 +1267,12 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
                     if (mm->country_number >= 0) put8(b, 0x0E, u32(mm->country_number));
                 }
         } else if (table == "DEFAULT_PARTS") {
-            for (size_t k = 0; k < 26 && 8 * k + 8 <= b.size(); ++k) put32(b, 8 * k, map_id(named_table(get32(b, 8 * k + 4)), get32(b, 8 * k)));
+            for (size_t k = 0; k < 26 && 8 * k + 8 <= b.size(); ++k) put32(b, 8 * k, map_id(table_name(get32(b, 8 * k + 4)), get32(b, 8 * k)));
         } else if (table == "FRONTTIRE" || table == "REARTIRE") {
             put32(b, 0, map_id("TIRESIZE", get32(b, 0)));
             for (size_t k = 0; k < 3; ++k) {
-                put32(b, 8 + 8 * k, map_id(named_table(get32(b, 12 + 8 * k)), get32(b, 8 + 8 * k)));
-                put32(b, 0x20 + 8 * k, map_id(named_table(get32(b, 0x24 + 8 * k)), get32(b, 0x20 + 8 * k)));
+                put32(b, 8 + 8 * k, map_id(table_name(get32(b, 12 + 8 * k)), get32(b, 8 + 8 * k)));
+                put32(b, 0x20 + 8 * k, map_id(table_name(get32(b, 0x24 + 8 * k)), get32(b, 0x20 + 8 * k)));
             }
         } else if (table == "ENGINE") {
             for (size_t k = 0; k < 6; ++k) put32(b, 4 * k, map_text("UnistrDB", get32(b, 4 * k), "UnistrDB"));
@@ -1291,7 +1280,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
             put32(b, 0, car_id), put32(b, 8, map_id("DEFAULT_PARTS", get32(b, 8)));
             if (get32(b, 0x14) == 37) put32(b, 0x10, map_id("DEFAULT_PARAM", get32(b, 0x10)));
         } else if (table == "ARCADEINFO_NORMAL") {
-            for (size_t e = 0; e < 8 && 8 * e + 8 <= b.size(); ++e) put32(b, 8 * e, map_id(named_table(get32(b, 8 * e + 4)), get32(b, 8 * e)));
+            for (size_t e = 0; e < 8 && 8 * e + 8 <= b.size(); ++e) put32(b, 8 * e, map_id(table_name(get32(b, 8 * e + 4)), get32(b, 8 * e)));
         } else if (p == "CAR_NAME_") {
             for (size_t k = 0; k < 3; ++k) {
                 const std::string* t = rec->text(lang_from + "_StrDB", get32(b, 4 * k));
@@ -1335,7 +1324,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         std::memcpy(&n, f.data(), 8);
         for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= f.size(); ++i) {
             const u32 t = get32(f, 12 + 16 * i);
-            put32(f, 8 + 16 * i, map_id(named_table(t), get32(f, 8 + 16 * i)));
+            put32(f, 8 + 16 * i, map_id(table_name(t), get32(f, 8 + 16 * i)));
         }
         out.car_files_[u64(car_id)] = std::move(f);
     }

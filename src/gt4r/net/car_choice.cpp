@@ -9,6 +9,7 @@
 #include "vfs/mod_wheels.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <utility>
 
@@ -28,50 +29,22 @@ u64 fnv(ByteSpan b, u64 h = 0xCBF29CE484222325ull) {
     return h;
 }
 
-// The equipment's part slots and the parts table each takes (sim/equipment.h).
-struct SlotTable {
-    u32 slot;
-    db::PartTable table;
-};
-constexpr SlotTable kSlots[] = {
-    {sim::Equipment::Brake, db::PartTable::Brake},
-    {sim::Equipment::BrakeController, db::PartTable::BrakeController},
-    {sim::Equipment::Chassis, db::PartTable::Chassis},
-    {sim::Equipment::Engine, db::PartTable::Engine},
-    {sim::Equipment::Drivetrain, db::PartTable::Drivetrain},
-    {sim::Equipment::Gear, db::PartTable::Gear},
-    {sim::Equipment::Suspension, db::PartTable::Suspension},
-    {sim::Equipment::Lsd, db::PartTable::Lsd},
-    {sim::Equipment::FrontTire, db::PartTable::FrontTire},
-    {sim::Equipment::RearTire, db::PartTable::RearTire},
-    {sim::Equipment::Steer, db::PartTable::Steer},
-    {sim::Equipment::Lightweight, db::PartTable::Lightweight},
-    {sim::Equipment::RacingModify, db::PartTable::RacingModify},
-    {sim::Equipment::PortPolish, db::PartTable::PortPolish},
-    {sim::Equipment::EngineBalance, db::PartTable::EngineBalance},
-    {sim::Equipment::Displacement, db::PartTable::Displacement},
-    {sim::Equipment::Computer, db::PartTable::Computer},
-    {sim::Equipment::NaTune, db::PartTable::NaTune},
-    {sim::Equipment::TurbineKit, db::PartTable::TurbineKit},
-    {sim::Equipment::Flywheel, db::PartTable::Flywheel},
-    {sim::Equipment::Clutch, db::PartTable::Clutch},
-    {sim::Equipment::PropellerShaft, db::PartTable::PropellerShaft},
-    {sim::Equipment::Muffler, db::PartTable::Muffler},
-    {sim::Equipment::Intercooler, db::PartTable::Intercooler},
-    {sim::Equipment::Ascc, db::PartTable::Ascc},
-    {sim::Equipment::Tcsc, db::PartTable::Tcsc},
-    {sim::Equipment::Wheel, db::PartTable::Wheel},
-    {sim::Equipment::Nos, db::PartTable::Nos},
-    {sim::Equipment::Wing, db::PartTable::Wing},
-    {sim::Equipment::Supercharger, db::PartTable::Supercharger},
-};
+// The equipment's part slots and the parts table each takes: the default parts' (sim/equipment.h), then the wheels, nitrous,
+// wing and supercharger.
+using SlotTable = sim::PartSlot;
+constexpr std::array<SlotTable, 30> kSlots = [] {
+    std::array<SlotTable, 30> a{};
+    std::copy(std::begin(sim::kPartSlots), std::end(sim::kPartSlots), a.begin());
+    a[26] = {sim::Equipment::Wheel, db::PartTable::Wheel}, a[27] = {sim::Equipment::Nos, db::PartTable::Nos};
+    a[28] = {sim::Equipment::Wing, db::PartTable::Wing}, a[29] = {sim::Equipment::Supercharger, db::PartTable::Supercharger};
+    return a;
+}();
 
 // The equipment of the fitted parts' own settings: those of `eq`.
 bool default_settings(db::SpecDb& db, const sim::Program& program, const sim::Equipment& eq, sim::Equipment& def) {
     db::CarParts parts;
     parts.car_id = db::part_row_id(eq.part(sim::Equipment::Car));
-    for (const SlotTable& s : kSlots)
-        if (u32(s.table) >= 1 && u32(s.table) <= 26) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
+    for (const SlotTable& s : sim::kPartSlots) parts.parts[u32(s.table) - 1] = eq.part(s.slot);
     if (!sim::parts_equipment(db, parts, def)) return false;
     sim::computed_gears(db, program, def);
     return true;
