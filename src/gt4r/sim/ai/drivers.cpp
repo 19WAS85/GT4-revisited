@@ -1044,14 +1044,18 @@ void Field::set_kind(Driver& d, int kind) {
     if (kind == 6 || (kind < 7 && kind == 5 && (was != 4 || tables_.japan))) d.stop_count = step_rate_.steps(120, 100);
 }
 
-// 0x464E40: the outputs cleared (0x464ED8), the steering straightened.
-void Field::idle(Driver& d) {
-    const ex::Car& c = session_->record(d.car);
+// 0x464ED8: the outputs cleared, the steering from the car's command, the blend run off by time.
+void Field::clear(Driver& d, const ex::Car& c) {
     d.steer = c.steer_cmd, d.throttle = F(), d.brake = F(), d.reverse = false, d.shift_lock = 0;
     if (tables_.tuning.blend_by_distance == 0 && k::zero < d.blend) {
         const F b = d.blend - c.dt;
         d.blend = b < k::zero ? k::zero : b;
     }
+}
+
+// 0x464E40: the outputs cleared (0x464ED8), the steering straightened.
+void Field::idle(Driver& d) {
+    clear(d, session_->record(d.car));
     steer_to(d, F());
 }
 
@@ -1091,11 +1095,7 @@ void Field::stop_over(Driver& d) {
 // on over its last 30 steps (0.8 after), any other kind brakes at half.
 void Field::stop(Driver& d, F steer) {
     const ex::Car& c = session_->record(d.car);
-    d.steer = c.steer_cmd, d.throttle = F(), d.brake = F(), d.reverse = false, d.shift_lock = 0;
-    if (tables_.tuning.blend_by_distance == 0 && k::zero < d.blend) {
-        const F b = d.blend - c.dt;
-        d.blend = b < k::zero ? k::zero : b;
-    }
+    clear(d, c);
     steer_to(d, steer);
     d.throttle = F();
     if (at_rest(c)) {
@@ -1576,12 +1576,7 @@ void Field::decide(Driver& d) {
     const Tuning& t = tables_.tuning;
     const bool holding = (d.control == 1 || d.control == 2) && c.race_hold != 0;
     const F kept = d.throttle;
-    // 0x464ED8: the outputs cleared, the steering from the car's command, the blend run off by time.
-    d.steer = c.steer_cmd, d.throttle = F(), d.brake = F(), d.reverse = false, d.shift_lock = 0;
-    if (t.blend_by_distance == 0 && k::zero < d.blend) {
-        const F b = d.blend - c.dt;
-        d.blend = b < k::zero ? k::zero : b;
-    }
+    clear(d, c);
     if (holding) d.throttle = kept;
     if (d.kind == 7) return stop(d, F());
     if (d.kind == 8) return steer_to(d, F()), void(d.throttle = F()); // (parked: 0x3F3400)
