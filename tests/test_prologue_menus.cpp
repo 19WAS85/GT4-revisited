@@ -411,7 +411,6 @@ TEST(disc_prologue_license_movie_mask) {
 #include "gt4r/menu/game.h"
 
 #include <map>
-#include <set>
 
 // School Mode from a fresh game through its 46 lessons: each chosen on its board, entered, its race asked for (the event's course
 // and the pool's car), passed, its present shown, and the board again with the next ones open; the record kept through a save.

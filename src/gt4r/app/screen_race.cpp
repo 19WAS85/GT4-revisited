@@ -110,7 +110,6 @@
 #include "gt4r/sim/rules_start.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_settings.h"
-#include "gt4r/menu/game_settings.h"
 #include "gt4r/menu/logger.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"

@@ -816,7 +816,6 @@ TEST(mod_car_electric_refused) {
     CHECK(!db::car_parts(sdb, "gt4r_test_ev_26"));
 }
 
-#include "gt4r/race/mod_car_body.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
 

@@ -26,7 +26,6 @@ StreamPlayer stream_player(gt3r::AudioEngine& audio, gt3r::Vfs& vfs, StreamVoice
     StreamPlayer p;
     p.play = [&audio, &vfs, voices, recording, engine_is_ours](const std::string& path, bool repeat, float level) {
         if (voices) {
-            voices->stop();
             if (voices->play(path, repeat, level)) {
                 if (engine_is_ours()) audio.stop_music(), *recording = false;
                 if (sound_log()) LOG_INFO("Sound: stream %s%s at %.4f on two voices", path.c_str(), repeat ? ", repeating" : "", double(level));
