@@ -20,48 +20,43 @@ namespace {
 const TableCheck kNoCheck;
 constexpr const char* kPrologue = "Gran Turismo 4 Prologue's program, whose own tables serve";
 
-// Each disc program's check, made once (by the image it was made of).
-std::shared_ptr<const TableCheck> checked(const std::shared_ptr<const gt3r::CoreImage>& core) {
+// `make`'s result for each disc program, made once (by the image it was made of; each caller its own cache).
+template <class T, class Make> T once_per_image(const std::shared_ptr<const gt3r::CoreImage>& core, Make make) {
     static std::mutex m;
-    static std::map<const gt3r::CoreImage*, std::pair<std::weak_ptr<const gt3r::CoreImage>, std::shared_ptr<const TableCheck>>> done;
+    static std::map<const gt3r::CoreImage*, std::pair<std::weak_ptr<const gt3r::CoreImage>, T>> done;
     std::lock_guard<std::mutex> lock(m);
     for (auto it = done.begin(); it != done.end();) it = it->second.first.expired() ? done.erase(it) : std::next(it);
-    auto& slot = done[core.get()];
-    if (slot.second && !slot.first.expired()) return slot.second;
-    auto c = std::make_shared<const TableCheck>(check_tables(core->program, core->load_address));
-    for (const std::string& line : c->lines()) {
-        if (c->differ() || c->not_found()) LOG_WARN("Program tables: %s", line.c_str());
-        else LOG_INFO("Program tables: %s", line.c_str());
-    }
-    slot = {core, c};
-    return c;
+    if (const auto it = done.find(core.get()); it != done.end()) return it->second.second;
+    T v = make();
+    done[core.get()] = {core, v};
+    return v;
+}
+
+// Each disc program's check, made once.
+std::shared_ptr<const TableCheck> checked(const std::shared_ptr<const gt3r::CoreImage>& core) {
+    return once_per_image<std::shared_ptr<const TableCheck>>(core, [&] {
+        auto c = std::make_shared<const TableCheck>(check_tables(core->program, core->load_address));
+        for (const std::string& line : c->lines()) {
+            if (c->differ() || c->not_found()) LOG_WARN("Program tables: %s", line.c_str());
+            else LOG_INFO("Program tables: %s", line.c_str());
+        }
+        return c;
+    });
 }
 
 // The image as a Prologue build: looked for once per image (the search reads the whole
 // program several times over, and a race's load asks for the program at every step).
 PrologueProgram prologue_build(const std::shared_ptr<const gt3r::CoreImage>& core) {
-    static std::mutex m;
-    static std::map<const gt3r::CoreImage*, std::pair<std::weak_ptr<const gt3r::CoreImage>, PrologueProgram>> done;
-    std::lock_guard<std::mutex> lock(m);
-    for (auto it = done.begin(); it != done.end();) it = it->second.first.expired() ? done.erase(it) : std::next(it);
-    if (const auto it = done.find(core.get()); it != done.end()) return it->second.second;
-    const PrologueProgram build = PrologueProgram::locate(core->program, core->load_address);
-    done[core.get()] = {core, build};
-    return build;
+    return once_per_image<PrologueProgram>(core, [&] { return PrologueProgram::locate(core->program, core->load_address); });
 }
 
-// A release's values read from each disc program, once (by the image they were read from).
+// A release's values read from each disc program, once.
 std::shared_ptr<const ReleaseValues> values_of(const std::shared_ptr<const gt3r::CoreImage>& core, Release r) {
-    static std::mutex m;
-    static std::map<const gt3r::CoreImage*, std::pair<std::weak_ptr<const gt3r::CoreImage>, std::shared_ptr<const ReleaseValues>>> done;
-    std::lock_guard<std::mutex> lock(m);
-    for (auto it = done.begin(); it != done.end();) it = it->second.first.expired() ? done.erase(it) : std::next(it);
-    auto& slot = done[core.get()];
-    if (slot.second && !slot.first.expired()) return slot.second;
-    auto v = release_values(r, core->program, core->load_address);
-    if (v) LOG_INFO("Program tables: %s's own values read from its program: %zu bytes, %zu unlike SCUS-97328 v1.01's", release_name(r), v->read, v->own);
-    slot = {core, v};
-    return v;
+    return once_per_image<std::shared_ptr<const ReleaseValues>>(core, [&] {
+        auto v = release_values(r, core->program, core->load_address);
+        if (v) LOG_INFO("Program tables: %s's own values read from its program: %zu bytes, %zu unlike SCUS-97328 v1.01's", release_name(r), v->read, v->own);
+        return v;
+    });
 }
 
 // A Prologue disc's program against Prologue's tables, once per image (logged).
