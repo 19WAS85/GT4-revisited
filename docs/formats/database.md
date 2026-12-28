@@ -279,7 +279,8 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   car becomes one, the front share; `GEAR` the ratios as written (a box of steps), reverse, the final drive; the tires'
   `TIRESIZE` row (the disc's of that size, else a new one) and copies of the stock tires' compounds with the grip scaled.
 - Its own: a `GENERIC_CAR` row (the donor's with its set, price, year, maker with the maker's country and the brand
-  (+0x10) most of the maker's cars have, category, for sale),
+  (+0x10) most of the maker's cars have, category, for sale, and whether the last paint is kept back (+0x12
+  bit 1): never with `[paints]`, else as the body car's),
   new `DEFAULT_PARTS` sets, `CAR_NAME_<language>` rows (the name in each language's pool), `CAR_VARIATION_<language>` rows
   naming a new paint group, which is the body car's `VARIATION<language>` rows with the box and frontal area scaled, under
   the body car's label (so the car's model files are the body car's), the donor's `ARCADEINFO_NORMAL` row with its dirt and

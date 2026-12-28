@@ -717,8 +717,8 @@ type and adjustment limits specific to each upgrade unless you intend to replace
 The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
 is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
 length, wheelbase, width and height (the wheel arches over its wheels), or with a body of its own in that model's place
-(the body car's wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them, shadow, driver and
-camera places; glTF's meters, +Y up, the car facing +Z, the origin on the ground at the wheelbase's middle; materials
+(the body car's wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them, driver, camera places
+and shadow, the shadow stretched to the car's dimensions; glTF's meters, +Y up, the car facing +Z, the origin on the ground at the wheelbase's middle; materials
 by name as GT3 Revisited reads them, the paint ones in the [paints] color chosen), and with its body car's pictures or
 the mod's.
 

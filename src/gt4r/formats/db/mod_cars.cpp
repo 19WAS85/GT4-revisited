@@ -1027,7 +1027,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     };
 
     // GENERIC_CAR (+0x00 its set, +0x08 price, +0x0C year, +0x0E country, +0x0F maker, +0x10 brand (the tuner table's), +0x11 category,
-// +0x12 flags: bit 0 not for sale).
+// +0x12 flags: bit 0 not for sale, bit 1 the last paint not offered).
     const u32 car_id = new_id(d.label, "GENERIC_CAR", 0);
     Bytes car(donor_row.begin(), donor_row.end());
     put32(car, 0, set_ids[0]);
@@ -1037,6 +1037,10 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     // GT Auto and the save editor both read this flag through isChangeWingDisabled.
     apply_wing_policy(car, d);
     put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
+    // Bit 1: the dealer keeps the last paint back. It goes with the paints: the file's own are all shown, else as the body car's.
+    const ByteSpan body_row = cars->row(*body_id);
+    const bool hides_last = d.paints.empty() && body_row.size() > 0x12 && (body_row[0x12] & 2);
+    put8(car, 0x12, (get8(car, 0x12) & ~2u) | (hides_last ? 2u : 0u));
     if (!d.maker.empty()) {
         std::optional<int> number;
         const std::string want = maker_match_key(d.maker);
