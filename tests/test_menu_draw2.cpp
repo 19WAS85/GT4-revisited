@@ -372,7 +372,7 @@ TEST(disc_menu_text_layout) {
         }
         const float measured[] = {0, 57, 75, 107, 154, 169, 229, 247, 284, 318, 362};
         CHECK(starts.size() >= 11);
-        for (size_t i = 0; i < 11 && i < starts.size(); ++i) CHECK(std::fabs(starts[i] - starts[0] - measured[i]) <= 1.5f);
+        for (size_t i = 1; i < 11 && i < starts.size(); ++i) CHECK(std::fabs(starts[i] - starts[0] - measured[i]) <= 1.5f);
         // Centred lines each by itself.
         st.align = gt3r::text::HAlign::Center;
         const menu::TextLayout two = menu::layout_menu_text("Wide line here\nNo", st, 300, 0);

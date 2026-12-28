@@ -103,7 +103,8 @@ TEST(disc_prologue_brake_parts) {
         with_parts += parts;
     }
     std::printf("  %zu cars: %zu with both axles' parts, %zu axles with a caliper, %zu with a glowing rotor\n", cars, with_parts, calipers, glows);
-    CHECK(cars > 70 && with_parts == cars);
+    CHECK(cars > 70 && with_parts == cars && calipers > 0 && glows > 0);
+    if (disc->info().serial == "SCPS_150.55") CHECK(cars == 82 && calipers == 149 && glows == 150);
 }
 
 // Showroom wheels in races: each car's showroom file gives four rims and tires, the rims with more to them than the race's.

@@ -184,8 +184,9 @@ TEST(mod_car_file) {
         CHECK(db::parse_mod_car(base + "[model]\nfile = a.glb\ndriver = left\n", &error, &warnings));
         CHECK(std::none_of(warnings.begin(), warnings.end(), [](const std::string& w) { return w.find("driver") != std::string::npos; }));
     }
-    // A row's id is the label's, whatever else is loaded.
-    CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) == db::mod_row_id("a", "GENERIC_CAR", 0));
+    // A row's id is the label's, whatever else is loaded: FNV-1a over the label, the table and the number, so a save keeps it.
+    CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) == 0x67BD6DA4u);
+    CHECK(db::mod_row_id("a", "CHASSIS", 0) == 0x7433F8E8u && db::mod_row_id("a", "GENERIC_CAR", 1) == 0x77E9ACB5u);
     CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) != db::mod_row_id("b", "GENERIC_CAR", 0));
     CHECK(db::mod_row_id("a", "CHASSIS", 0) >= 0x40000000u && db::mod_row_id("a", "CHASSIS", 0) <= 0x7FFFFFFFu);
 }
@@ -702,23 +703,24 @@ TEST(mod_car_dealer_warning_at_load) {
     const std::string base = "\ndonor = impreza_wrx_sti_00\n";
     const std::string list = write_car("gt4r_test_nodealer.ini", "[car]\nlabel = gt4r_test_nodealer\nname = No Dealer\nmaker = " + no_dealer + base) +
                              write_car("gt4r_test_spoon.ini", "[car]\nlabel = gt4r_test_spoon\nname = Test Spoon\nmaker = Spoon" + base);
-    const auto warned = [&](db::SpecDb& sdb, const std::string& label) {
+    // (none when the car is not loaded)
+    const auto warned = [&](db::SpecDb& sdb, const std::string& label) -> std::optional<bool> {
         for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
-            if (st.label == label)
+            if (st.label == label && st.loaded())
                 return std::any_of(st.warnings.begin(), st.warnings.end(), [](const std::string& w) { return w.find("no dealer sells") != std::string::npos; });
-        return false;
+        return std::nullopt;
     };
     db::SpecDb sdb = open_db(*disc, list);
     sdb.set_names(names.makers, names.tuners, names.countries);
     sdb.set_dealer_lists(lists_file);
-    CHECK(warned(sdb, "gt4r_test_nodealer"));
-    CHECK(!warned(sdb, "gt4r_test_spoon")); // (Spoon's complete cars sell it)
+    CHECK(warned(sdb, "gt4r_test_nodealer") == true);
+    CHECK(warned(sdb, "gt4r_test_spoon") == false); // (Spoon's complete cars sell it)
     for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
         if (st.label == "gt4r_test_nodealer" && !st.warnings.empty()) std::printf("  %s: %s\n", st.label.c_str(), st.warnings.back().c_str());
     // Without the lists file the database alone has no word on the dealers.
     db::SpecDb plain = open_db(*disc, list);
     plain.set_names(names.makers, names.tuners, names.countries);
-    CHECK(!warned(plain, "gt4r_test_nodealer"));
+    CHECK(warned(plain, "gt4r_test_nodealer") == false);
 }
 
 // A save with a mod car whose mod was removed: the place is kept as it was (vacant to the pages), the car driven too, and the
@@ -993,8 +995,8 @@ TEST(mod_car_body) {
     CHECK(!gt3r::load_glb(glb).meshes.empty());
 
     std::string list = write_car("gt4r_test_own_26.ini", "[car]\nlabel = gt4r_test_own_26\nname = Own `26\ndonor = impreza_wrx_sti_00\n"
-                                                          "model = rx8_03\n[body]\nlength_mm = 4800\nwheelbase_mm = 2850\n"
-                                                          "driver_side = right\n[model]\nfile = models/own.glb\nlower_mm = 10\ndriver = left\n"
+                                                          "model = rx8_03\ndriver_side = right\n[body]\nlength_mm = 4800\nwheelbase_mm = 2850\n"
+                                                          "[model]\nfile = models/own.glb\nlower_mm = 10\ndriver = left\n"
                                                          "[material.paint]\nreflection = 1\n"
                                                          "[paints]\nRed = #FF0000\nPearl White = #E7E5DF\nBlue = #0000FF\n");
     list += write_car("gt4r_test_long_26.ini", "[car]\nlabel = gt4r_test_long_26\nname = Long `26\ndonor = impreza_wrx_sti_00\ndriver_side = left\n"
@@ -1180,9 +1182,11 @@ TEST(mod_car_tire_picture) {
     gt3r::write_host_file((dir / "models" / "tire_huge.png").string(), png(4096, 8, 0xFF000000u));
     using Pictures = std::array<std::shared_ptr<const gt3r::scene::Texture>, 2>;
     const auto body = [&](const std::string& file, const std::string& keys) {
-        db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
-        CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
-        const std::optional<race::ModCarBody> b = race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+        const std::optional<race::ModCarBody> b = [&] {
+            db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
+            CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
+            return race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+        }();
         return std::pair{b, b ? b->tire_pictures() : Pictures{}}; // (read after the database is gone: the reader keeps them)
     };
     {

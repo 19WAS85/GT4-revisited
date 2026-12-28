@@ -55,6 +55,10 @@ TEST(input_key_config) {
     PortConfig d;
     set_axis(d.of(Device::Cheetah), Device::Cheetah, "ACCEL", AxisAction::Brake);
     CHECK(!(d == c));
+    CHECK(port_from_text(port_text(d)) == d);
+    std::string bad = port_text(d);
+    bad.back() = 'g'; // (not a hex digit: the defaults)
+    CHECK(port_from_text(bad) == c);
     d.read(b);
     CHECK(d == c);
     CHECK(port_from_text(port_text(c)) == c && port_from_text("") == c && port_from_text("zz") == c);

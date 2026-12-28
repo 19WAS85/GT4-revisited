@@ -199,8 +199,13 @@ TEST(disc_menu_arcade_dirt_entries) {
     const std::string version = race->course.find("ice") != std::string::npos ? "gt4sample_s_" : "gt4sample_d_";
     CHECK(race->car_enemy == version + race->car);
     CHECK(race->overwrite_enemy_num >= 1 && race->entry_enemies.size() > size_t(race->overwrite_enemy_num));
-    for (int i = 1; i <= race->overwrite_enemy_num && size_t(i) < race->entry_enemies.size(); ++i)
-        if (!race->entries[size_t(i)].empty()) CHECK(race->entry_enemies[size_t(i)] == version + race->entries[size_t(i)]);
+    int opponents = 0;
+    for (int i = 1; i <= race->overwrite_enemy_num && size_t(i) < race->entry_enemies.size() && size_t(i) < race->entries.size(); ++i) {
+        if (race->entries[size_t(i)].empty()) continue;
+        ++opponents;
+        CHECK(race->entry_enemies[size_t(i)] == version + race->entries[size_t(i)]);
+    }
+    CHECK(opponents > 0);
 }
 
 // A new car's figures (0x434E38 -> 0x440F78, 0x434FD0): run in, its showroom car's power; the never-driven

@@ -384,7 +384,7 @@ TEST(disc_course_layout_edits) {
             }
             std::printf("  %s: a checkpoint taken away: lap %.2f m (was %.2f), the distance along the course within the metres lost + 1 at %zu/%zu points\n",
                         disc->info().key.c_str(), double(b.length), double(orig.length), near, probes);
-            CHECK(near * 100 >= probes * 99);
+            CHECK(probes > 0 && near * 100 >= probes * 99);
         }
     }
 }
