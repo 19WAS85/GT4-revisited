@@ -8,6 +8,9 @@ here.
 
 What Gran Turismo 4 Spec II's program module adds and changes: [formats/spec_ii.md](formats/spec_ii.md).
 
+[GT Mode campaigns](design/campaigns.md) describes the career manifests, event and dealer
+references, unlock conditions, opponent liveries and save companions used by GT4 Revisited.
+
 ## Disc layout ✅ (`src/gt4r/disc/disc.*`)
 
 ISO9660, 2048-byte sectors. The retail disc has two layers, each with its own file system:

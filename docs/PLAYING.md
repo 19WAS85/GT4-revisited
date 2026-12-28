@@ -63,8 +63,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    `RECOMPLAUNCHER_DATA`, which takes precedence over `portable.ini`.
 
    Open **Saved games** from the home screen, *Save Game* from the title screen or *Save* and *Load*
-   in Prologue. You can load, create or delete saves. To transfer a save, choose *Export to PS2 memory card
-   image* or *Import from a PS2 memory card image*.
+   in Prologue. You can load, create or delete saves. If a campaign is installed, **New game** lets you
+   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). PS2 card import and export and
+   the save editor are for original games. A campaign needs the extra data beside its save.
 
    **Before updating**, finish any suspended race in the build that saved it. The career on your memory card carries
    over separately. If the home screen lists a *Suspended race* from an earlier format, you can check its details
@@ -83,7 +84,7 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    Select, L1, R1, Select, R1, Select.
 
    The Revisited home screen opens on *Play*. The left column holds *Quick race*, *Car database*
-   and, when available, *Resume race*, *Online battle* and *Event creator*. The right column holds
+   and, when available, *Resume race*, *Online battle*, *Event creator* and *Campaign creator*. The right column holds
    *Settings*, *Controls*, *Mods*, *Saved games*, *Save editor* and *Developer tools*. To switch
    discs, choose the disc in the header. With a controller, move up from the first row to reach it.
    *Developer tools* includes viewers for cars, courses, menu pages and files. Use *Drive* to set up
@@ -375,6 +376,39 @@ folder =                 ; empty: the data folder (Android: a picked folder's co
 start = game             ; game | hub
 ```
 
+## GT Mode campaigns
+
+A campaign replaces the events, progression, rewards and dealer stock in one GT Mode career.
+Install its ZIP from **Mods**, enable the packs it needs and open the disc the author lists.
+**Saved games → New game** shows each campaign's details. Choose **Start new game** for a new
+slot. Select a saved game to return to its campaign. **Play** and startup return to the career
+you last selected on that disc. You can have several saves for the same campaign.
+
+Keep the campaign and its required packs installed while playing. If one goes missing, the
+save stays on the list. Restore the required version to load it. **Original GT Mode** keeps
+your ordinary saves and add-on events. Prologue keeps its School Mode.
+
+Open **Campaign creator**. With no installed campaigns you go straight to **New campaign**.
+Otherwise select **New campaign** or open an installed campaign to edit it. Choose **Current disc**
+for the original events and dealer lists, **Empty campaign** to start from scratch, or
+**Another campaign** to use an installed campaign as a base. Players need the base campaign too.
+
+Name the campaign, check its permanent ID and choose **Create and edit campaign**.
+
+- **Events** lists the halls. Open a hall and select an event. Choose **Prizes** for
+  payouts and prize cars, or select a race to change its length and individual payouts.
+  To give the winner an extra car, open **…** beside **Prizes** and choose **Add bonus car**.
+  **Edit this event** opens the full editor for opponents, car rules and tracks.
+- **Dealers** controls stock, prices and the weekly used lots.
+- **Progression** covers starting credits, earlier save transfers, licenses, missions
+  and the ending. Open **Milestone rewards** to change the cars players earn for
+  licenses, missions and campaign progress. Empty campaigns start with transfers off.
+
+**Check campaign** identifies broken references and unlocks. **Test campaign** opens a fresh
+temporary game that is discarded on exit. **Export ZIP** saves a mod for another player.
+See [Making a campaign](design/campaigns.md) for a worked example, the file format, save
+compatibility and the rules for sharing.
+
 ## Mods
 
 Mods live in `mods/` in the data folder. Choose *Install mod* and select a ZIP file, or drop the ZIP
@@ -474,6 +508,12 @@ why one is not in the game, and what of its file this game does otherwise.
   weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
   `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
   found, the base race's opponents race.
+- **Opponent liveries** appear under **Opponents → pick a car → Color / livery** in the Event creator.
+  Change the version or tune without losing the paint. Two cars of the same model can use different
+  liveries. The creator saves a [stable reference](design/campaigns.md#opponent-liveries) and a factory
+  color. The opponent page previews the design and shows the fallback color. If a livery goes
+  missing, the editor identifies it and shows the car in its fallback color.
+  The event ZIP leaves the livery images with their own mod.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
@@ -484,8 +524,9 @@ why one is not in the game, and what of its file this game does otherwise.
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (`1`: the player on pole).
 
-The events count for nothing of the game's own: the completion and the halls' locks are worked out without them. Their
-results and prize cars given are saved with the game, in a file beside the save (`<save>.modevents`).
+In Original GT Mode, add-on events leave completion and hall unlocks unchanged. Their results and
+prize claims are kept beside the save in `<save>.modevents`. Campaigns choose their own events and
+which ones count toward completion.
 
 **The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
@@ -495,8 +536,8 @@ race's room for opponents (none, or up to 31 for a single race and five for a ch
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
-the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
-made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
+the start, tire wear (on discs with a race that has it), the grid and your place on it. The editor saves changes as you work.
+**Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
@@ -1165,7 +1206,7 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   what the menus do (`calls`: each script call too).
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
-- `--screen eventcreator` opens the Event creator.
+- `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
   the top of `src/gt4r/app/screen_quick_race.cpp`).
