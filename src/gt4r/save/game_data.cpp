@@ -130,6 +130,18 @@ void put_codes(Bytes& b, size_t o, size_t n, std::vector<u64> codes, bool sorted
     for (size_t i = 0; i < n; ++i) put64(b, o + 8 * i, i < codes.size() ? codes[i] : ~u64(0));
 }
 
+// The header: magic, minus the body's length, the body's CRC.
+void fill_header(Bytes& b) {
+    put32(b, 0, kPayloadMagic), put32(b, 4, u32(-s32(b.size() - 0x10))), put32(b, 12, 0);
+    put32(b, 8, crc32(ByteSpan(b.data() + 0x10, b.size() - 0x10)));
+}
+
+// A payload of at least `size` bytes whose first `size` have their header right.
+bool valid_payload(ByteSpan p, size_t size) {
+    return p.size() >= size && get32(p, 0) == kPayloadMagic && get32(p, 4) == u32(-s32(size - 0x10)) &&
+           get32(p, 8) == crc32(ByteSpan(p.data() + 0x10, size - 0x10));
+}
+
 } // namespace
 
 Bytes playlist_block(const GameState::PlayList& list) {
@@ -349,17 +361,11 @@ Bytes write_game(const GameState& s, const Codes& codes) {
     std::memcpy(b.data() + kLogger, s.logger_display.data(), 5); // (the Analyzer's switches)
     put32(b, kContext + 0x40, u32(s.saved_menu_depth));
     if (s.saved_menu_stack.size() == 0x100) std::memcpy(b.data() + kContext + 0x44, s.saved_menu_stack.data(), 0x100);
-    // The header: magic, minus the body's length, the body's CRC.
-    put32(b, 0, kPayloadMagic), put32(b, 4, u32(-s32(kPayloadSize - 0x10))), put32(b, 12, 0);
-    put32(b, 8, crc32(ByteSpan(b.data() + 0x10, kPayloadSize - 0x10)));
+    fill_header(b);
     return b;
 }
 
-bool valid_game(ByteSpan p) {
-    if (p.size() < kPayloadSize) return false;
-    return get32(p, 0) == kPayloadMagic && get32(p, 4) == u32(-s32(kPayloadSize - 0x10)) &&
-           get32(p, 8) == crc32(ByteSpan(p.data() + 0x10, kPayloadSize - 0x10));
-}
+bool valid_game(ByteSpan p) { return valid_payload(p, kPayloadSize); }
 
 namespace {
 
@@ -410,15 +416,7 @@ void fresh_test_record(u8* to) {
     std::memset(to, 0, kTestRecordSize);
     for (size_t i = 0; i < 3; ++i) to[kTestSheet * i + kSheetShared] = 0xFF;
 }
-bool valid_test_game(ByteSpan p) {
-    return p.size() >= kTestPayloadSize && get32(p, 0) == kPayloadMagic && get32(p, 4) == u32(-s32(kTestPayloadSize - 0x10)) &&
-           get32(p, 8) == crc32(ByteSpan(p.data() + 0x10, kTestPayloadSize - 0x10));
-}
-
-void fill_header(Bytes& b) {
-    put32(b, 0, kPayloadMagic), put32(b, 4, u32(-s32(b.size() - 0x10))), put32(b, 12, 0);
-    put32(b, 8, crc32(ByteSpan(b.data() + 0x10, b.size() - 0x10)));
-}
+bool valid_test_game(ByteSpan p) { return valid_payload(p, kTestPayloadSize); }
 
 } // namespace
 
@@ -471,9 +469,7 @@ std::optional<Bytes> from_layout(ByteSpan p, Layout l) {
         fill_header(b);
         return b;
     }
-    if (p.size() < kJapanPayloadSize || get32(p, 0) != kPayloadMagic || get32(p, 4) != u32(-s32(kJapanPayloadSize - 0x10)) ||
-        get32(p, 8) != crc32(ByteSpan(p.data() + 0x10, kJapanPayloadSize - 0x10)))
-        return std::nullopt;
+    if (!valid_payload(p, kJapanPayloadSize)) return std::nullopt;
     Bytes b(kPayloadSize, 0);
     std::memcpy(b.data(), p.data(), kGameZone);
     std::memcpy(b.data() + kGameZone, p.data() + kGameZone + kJapanShift, kPayloadSize - kGameZone);

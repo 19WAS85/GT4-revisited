@@ -87,10 +87,6 @@ std::optional<EarlierGame> prologue_from_card(const std::vector<gt3r::ps2::McDir
 // The region's Gran Turismo 3 folder in a card's folders (with `prologue`, else a Prologue game's).
 std::optional<EarlierGame> from_card(const std::vector<gt3r::ps2::McDir>& dirs, const std::string& region, std::string* why, bool prologue = false) {
     const std::string folder = gt3_folder(region);
-    bool gt3_there = false;
-    for (const gt3r::ps2::McDir& d : dirs) gt3_there |= d.name == folder;
-    if (prologue && !gt3_there)
-        if (std::optional<EarlierGame> g = prologue_from_card(dirs)) return g;
     for (const gt3r::ps2::McDir& d : dirs) {
         if (d.name != folder) continue;
         for (const gt3r::ps2::McFile& f : d.files)
@@ -102,6 +98,8 @@ std::optional<EarlierGame> from_card(const std::vector<gt3r::ps2::McDir>& dirs, 
         if (why) *why = "its " + folder + " folder has no game data";
         return std::nullopt;
     }
+    if (prologue)
+        if (std::optional<EarlierGame> g = prologue_from_card(dirs)) return g;
     if (why) {
         std::string others;
         for (const gt3r::ps2::McDir& d : dirs) {
@@ -112,6 +110,16 @@ std::optional<EarlierGame> from_card(const std::vector<gt3r::ps2::McDir>& dirs, 
                               : "it holds another release's Gran Turismo 3 game (" + others + "); this disc reads " + folder;
     }
     return std::nullopt;
+}
+
+EarlierGame gt3r_game(const gt3r::game::GameState& s) {
+    EarlierGame g;
+    g.kind = EarlierGame::Kind::Gt3;
+    g.from = "GT3 Revisited";
+    g.name = s.file_comment; // (as GT3 Revisited names it: else its file's name)
+    g.credits = s.credits;
+    for (size_t k = 0; k < kGt3Tests; ++k) g.medals.push_back(u8(s8(int(s.license_tests[k].medal))));
+    return g;
 }
 
 } // namespace
@@ -195,14 +203,7 @@ std::optional<EarlierGame> read_prologue_data_file(ByteSpan d, size_t medals_at,
 
 std::optional<EarlierGame> read_gt3r_save(ByteSpan file, std::string* why) {
     try {
-        const gt3r::game::GameState s = gt3r::game::load_from_text(std::string(file.begin(), file.end()));
-        EarlierGame g;
-        g.kind = EarlierGame::Kind::Gt3;
-        g.from = "GT3 Revisited";
-        g.name = s.file_comment; // (as GT3 Revisited names it: else its file's name)
-        g.credits = s.credits;
-        for (size_t k = 0; k < kGt3Tests; ++k) g.medals.push_back(u8(s8(int(s.license_tests[k].medal))));
-        return g;
+        return gt3r_game(gt3r::game::load_from_text(std::string(file.begin(), file.end())));
     } catch (const std::exception& e) {
         if (why) *why = std::string("its GT3 Revisited save cannot be read (") + e.what() + ")";
         return std::nullopt;
@@ -211,8 +212,7 @@ std::optional<EarlierGame> read_gt3r_save(ByteSpan file, std::string* why) {
 
 std::optional<EarlierGame> read_earlier_file(ByteSpan b, const std::string& name, const std::string& region, std::string* why, bool prologue) {
     std::optional<EarlierGame> g;
-    static const char kGt3r[] = "GT3R-GTMODE";
-    if (b.size() >= sizeof kGt3r - 1 && std::memcmp(b.data(), kGt3r, sizeof kGt3r - 1) == 0) {
+    if (gt3r::has_magic(b, "GT3R-GTMODE")) {
         g = read_gt3r_save(b, why);
     } else if (gt3r::ps2::is_card_image(b)) {
         try {
@@ -255,10 +255,7 @@ std::vector<EarlierGame> find_gt3r_games(const std::string& gt3r_dir, const std:
     const std::string key = region == "us" ? "" : region == "uk" ? "eu" : "jp";
     const std::string library = folder + "saves" + kSep + (key.empty() ? "" : key + kSep);
     if (looked) *looked = library;
-    auto add = [&](const std::string& path, s64 mtime, bool current) {
-        const std::optional<Bytes> b = gt3r::read_host_file(path);
-        if (!b) return;
-        std::optional<EarlierGame> g = read_gt3r_save(*b);
+    auto add = [&](std::optional<EarlierGame> g, const std::string& path, s64 mtime, bool current) {
         if (!g) return;
         g->where = path, g->when = std::time_t(mtime), g->current = current;
         if (g->name.empty()) {
@@ -271,11 +268,12 @@ std::vector<EarlierGame> find_gt3r_games(const std::string& gt3r_dir, const std:
         const gt3r::game::SaveLibrary lib(library);
         const std::string current = lib.current();
         for (const gt3r::game::SaveInfo& s : lib.list()) // (newest first)
-            add(s.path, s.mtime, gt3r::game::same_save_file(s.path, current));
+            if (s.state) add(gt3r_game(*s.state), s.path, s.mtime, gt3r::game::same_save_file(s.path, current));
         std::stable_partition(out.begin(), out.end(), [](const EarlierGame& g) { return g.current; });
     } else if (key.empty() && gt3r::host_path_exists(data + "gtmode.sav")) {
         if (looked) *looked = data;
-        add(data + "gtmode.sav", gt3r::host_file_mtime(data + "gtmode.sav").value_or(0), true);
+        const std::optional<Bytes> b = gt3r::read_host_file(data + "gtmode.sav");
+        add(b ? read_gt3r_save(*b) : std::nullopt, data + "gtmode.sav", gt3r::host_file_mtime(data + "gtmode.sav").value_or(0), true);
     }
     return out;
 }

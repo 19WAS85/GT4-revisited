@@ -93,7 +93,11 @@ private:
     Result save_kind(char kind, const PhotoInfo& info, ByteSpan data, const std::vector<u16>& small, const std::string& title);
 };
 
-// ASCII as the full-width Shift-JIS letters of a save's title; [ ] and digits too (0x1CBD18).
-Bytes full_width_title(const std::string& s);
+// ASCII as the full-width Shift-JIS letters of a save's title; [ ] and digits too (0x1CBD18). Without `brackets`, [ ] are
+// spaces, as in the game data's title (0x1D0438).
+Bytes full_width_title(const std::string& s, bool brackets = true);
+// A save's icon.sys (the disc's icon/icon.sys, at least 0x1C4 bytes): titled "GRAN TURISMO 4" and `title` as the second line,
+// its three icons icon0.ico, 964 bytes long.
+void title_icon_sys(Bytes& d, const std::string& title);
 
 } // namespace gt4r::save

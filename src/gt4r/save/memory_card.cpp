@@ -2,6 +2,7 @@
 
 #include "gt4r/save/codec.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/save/photo_file.h"
 #include "gt4r/save/prologue_data.h"
 
 #include <chrono>
@@ -33,24 +34,19 @@ u32 clock_word() {
 
 int kb(size_t bytes) { return int((bytes + 1023) / 1024); }
 
-// ASCII as the full-width Shift-JIS letters the save's title is written in (0x1D0438).
-Bytes full_width(const std::string& s) {
-    Bytes out;
-    for (unsigned char c : s) {
-        u16 code = 0x8140; // a full-width space
-        if (c >= '0' && c <= '9') code = u16(0x824F + (c - '0'));
-        else if (c >= 'A' && c <= 'Z') code = u16(0x8260 + (c - 'A'));
-        else if (c >= 'a' && c <= 'z') code = u16(0x8281 + (c - 'a'));
-        else if (c == '-') code = 0x817C;
-        else if (c == '.') code = 0x8144;
-        else if (c == ':') code = 0x8146;
-        else if (c == '\'') code = 0x8166;
-        out.push_back(u8(code >> 8)), out.push_back(u8(code));
+// The disc's icon.sys titled `text` (full-width letters, the second line from byte `second`), its three icons icon0.ico.
+void game_icon_sys(Bytes& sys, Bytes text, u8 second) {
+    text.resize(std::min<size_t>(text.size(), 0x43));
+    std::memset(sys.data() + 0xC0, 0, 0x44);
+    std::memcpy(sys.data() + 0xC0, text.data(), text.size());
+    sys[6] = second, sys[7] = 0;
+    for (size_t at : {0x104, 0x144, 0x184}) {
+        std::memset(sys.data() + at, 0, 0x40);
+        std::memcpy(sys.data() + at, "icon0.ico", 9);
     }
-    return out;
 }
 
-// The full-width letters back (full_width's), up to the first zero; other letters end it.
+// The full-width letters back (full_width_title's), up to the first zero; other letters end it.
 std::string half_width(ByteSpan b) {
     std::string out;
     for (size_t i = 0; i + 1 < b.size(); i += 2) {
@@ -162,15 +158,7 @@ Result GameSave::save_prologue(GameState& s, const std::string* title) {
         if (const std::optional<Bytes> icon = disc_(icon_path())) write("icon0.ico", *icon);
         if (std::optional<Bytes> sys = disc_("icon/icon.sys"); sys && sys->size() >= 0x1C4) {
             // ❓ The title's text: the program builds it at +0xC0 (0x19C488 with "[%d]"); here the title given.
-            Bytes text = full_width(*title);
-            text.resize(std::min<size_t>(text.size(), 0x43));
-            std::memset(sys->data() + 0xC0, 0, 0x44);
-            std::memcpy(sys->data() + 0xC0, text.data(), text.size());
-            (*sys)[6] = 0, (*sys)[7] = 0;
-            for (size_t at : {0x104, 0x144, 0x184}) {
-                std::memset(sys->data() + at, 0, 0x40);
-                std::memcpy(sys->data() + at, "icon0.ico", 9);
-            }
+            game_icon_sys(*sys, full_width_title(*title, false), 0);
             write("icon.sys", *sys);
         }
     }
@@ -267,18 +255,12 @@ Result GameSave::save_new(GameState& s, const std::string& title) {
     if (disc_) {
         if (const std::optional<Bytes> icon = disc_("icon/GT4_Gamedata.ico")) write("icon0.ico", *icon);
         if (std::optional<Bytes> sys = disc_("icon/icon.sys"); sys && sys->size() >= 0x1C4) {
-            // Line one, the program's text at 0x694DD8 (14 full-width letters), then the title.
-            Bytes text = full_width("GRAN TURISMO 4");
-            const Bytes second = full_width(title);
+            // Line one, the program's text at 0x694DD8 (14 full-width letters), then the title; the second line starts at
+            // byte 28 (0x1CBED0).
+            Bytes text = full_width_title("GRAN TURISMO 4", false);
+            const Bytes second = full_width_title(title, false);
             text.insert(text.end(), second.begin(), second.end());
-            text.resize(std::min<size_t>(text.size(), 0x43));
-            std::memset(sys->data() + 0xC0, 0, 0x44);
-            std::memcpy(sys->data() + 0xC0, text.data(), text.size());
-            (*sys)[6] = 28, (*sys)[7] = 0; // where the second line starts, in bytes (0x1CBED0)
-            for (size_t at : {0x104, 0x144, 0x184}) {
-                std::memset(sys->data() + at, 0, 0x40);
-                std::memcpy(sys->data() + at, "icon0.ico", 9);
-            }
+            game_icon_sys(*sys, std::move(text), 28);
             write("icon.sys", *sys);
         }
     }

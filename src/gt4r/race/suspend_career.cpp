@@ -126,6 +126,20 @@ bool same_day(const DayEvent& a, const DayEvent& b) {
     return a.type == b.type && a.b1 == b.b1 && a.b2 == b.b2 && a.b3 == b.b3 && a.word == b.word && a.code == b.code;
 }
 
+void write_day(xs::Writer& w, const DayEvent& d) {
+    w.u8v(d.type), w.u8v(d.b1), w.u8v(d.b2), w.u8v(d.b3);
+    w.u32v(d.word);
+    w.u64v(d.code);
+}
+
+DayEvent read_day(xs::Reader& r) {
+    DayEvent d;
+    d.type = r.u8v(), d.b1 = r.u8v(), d.b2 = r.u8v(), d.b3 = r.u8v();
+    d.word = r.u32v();
+    d.code = r.u64v();
+    return d;
+}
+
 bool same_series(const GameState::Series& a, const GameState::Series& b) {
     if (a.label != b.label || a.races_run != b.races_run || a.race_count != b.race_count || a.entrants.size() != b.entrants.size())
         return false;
@@ -199,11 +213,7 @@ Bytes build_career_delta(const GameState& base, const GameState& live, ByteSpan 
         w.u8v(kTagCalendar);
         w.u32v(live.today);
         w.u32v(u32(live.diary.size()));
-        for (const DayEvent& d : live.diary) {
-            w.u8v(d.type), w.u8v(d.b1), w.u8v(d.b2), w.u8v(d.b3);
-            w.u32v(d.word);
-            w.u64v(d.code);
-        }
+        for (const DayEvent& d : live.diary) write_day(w, d);
     }
     // 5. Suspended race's garage_slot CarRecord.
     if (garage_slot >= 0) {
@@ -304,9 +314,7 @@ Bytes build_career_delta(const GameState& base, const GameState& live, ByteSpan 
         w.s32v(rs.best_place);
         w.str32(rs.sequence);
         w.u8v(rs.license_open ? 1 : 0);
-        w.u8v(rs.license_day.type), w.u8v(rs.license_day.b1), w.u8v(rs.license_day.b2), w.u8v(rs.license_day.b3);
-        w.u32v(rs.license_day.word);
-        w.u64v(rs.license_day.code);
+        write_day(w, rs.license_day);
         w.u32v(rs.license_best);
         w.u8v(rs.course_kind);
         w.u64v(rs.course_code);
@@ -327,9 +335,13 @@ bool load_base_state(save::GameSave& save, GameState& base, std::string* error) 
     return true;
 }
 
+// career_sha256 of a state with its payload, the record of its garage slot `slot` and the mod race unit of `race`.
+std::array<u8, 32> state_hash(const GameState& s, ByteSpan payload, int slot, const std::string& race) {
+    return career_sha256(payload, s.money, slot, record_for_slot(s, slot), race, find_mod_unit(s, race));
+}
+
 std::array<u8, 32> base_hash(const GameState& base, const sim::suspend::LaunchShell& launch) {
-    return career_sha256(base.saved_image, base.money, launch.garage_slot, record_for_slot(base, launch.garage_slot),
-                         launch.race, find_mod_unit(base, launch.race));
+    return state_hash(base, base.saved_image, launch.garage_slot, launch.race);
 }
 
 bool checked_base(const sim::suspend::LaunchShell& launch, save::GameSave& save, GameState& base, std::string* error) {
@@ -484,9 +496,7 @@ bool fill_career_capture(sim::suspend::LaunchShell& launch, const menu::RaceRequ
         return false;
     }
     const Bytes live_payload = save::write_game(live, codes);
-    const std::optional<CarRecord> live_rec = record_for_slot(live, request.garage_slot);
-    const std::optional<u32> live_mod_unit = find_mod_unit(live, request.race);
-    const std::array<u8, 32> live_hash = career_sha256(live_payload, live.money, request.garage_slot, live_rec, request.race, live_mod_unit);
+    const std::array<u8, 32> live_hash = state_hash(live, live_payload, request.garage_slot, request.race);
     Bytes delta;
     try {
         delta = build_career_delta(base_state, live, live_payload, request.garage_slot, request.race);
@@ -494,9 +504,7 @@ bool fill_career_capture(sim::suspend::LaunchShell& launch, const menu::RaceRequ
         GameState check = base_state;
         apply_career_delta(check, delta);
         const Bytes check_payload = save::write_game(check, codes);
-        const std::array<u8, 32> check_hash = career_sha256(check_payload, check.money, request.garage_slot,
-                                                            record_for_slot(check, request.garage_slot), request.race,
-                                                            find_mod_unit(check, request.race));
+        const std::array<u8, 32> check_hash = state_hash(check, check_payload, request.garage_slot, request.race);
         if (check_hash != live_hash) {
             set_err(error, "live career state has unsaved changes outside the scoped checkpoint delta");
             return false;
@@ -531,9 +539,7 @@ bool restore_career(const sim::suspend::LaunchShell& launch, save::GameSave& sav
     try {
         apply_career_delta(temp, launch.career_delta);
         const Bytes recon_payload = save::write_game(temp, codes);
-        const std::array<u8, 32> recon_hash = career_sha256(recon_payload, temp.money, launch.garage_slot,
-                                                            record_for_slot(temp, launch.garage_slot), launch.race,
-                                                            find_mod_unit(temp, launch.race));
+        const std::array<u8, 32> recon_hash = state_hash(temp, recon_payload, launch.garage_slot, launch.race);
         if (recon_hash != launch.capture_live_career_sha256) {
             set_err(error, "reconstructed career hash does not match the checkpoint");
             return false;
@@ -595,13 +601,7 @@ void apply_career_delta(GameState& s, ByteSpan delta) {
             const u32 n = r.u32v();
             need(n <= GameState::kDiaryDays, "diary count out of range");
             s.diary.clear();
-            for (u32 i = 0; i < n; ++i) {
-                DayEvent d;
-                d.type = r.u8v(), d.b1 = r.u8v(), d.b2 = r.u8v(), d.b3 = r.u8v();
-                d.word = r.u32v();
-                d.code = r.u64v();
-                s.diary.push_back(d);
-            }
+            for (u32 i = 0; i < n; ++i) s.diary.push_back(read_day(r));
             break;
         }
         case kTagGarageRecord: {
@@ -692,9 +692,7 @@ void apply_career_delta(GameState& s, ByteSpan delta) {
             const u8 open = r.u8v();
             need(open <= 1, "license_open out of range");
             rs.license_open = open != 0;
-            rs.license_day.type = r.u8v(), rs.license_day.b1 = r.u8v(), rs.license_day.b2 = r.u8v(), rs.license_day.b3 = r.u8v();
-            rs.license_day.word = r.u32v();
-            rs.license_day.code = r.u64v();
+            rs.license_day = read_day(r);
             rs.license_best = r.u32v();
             rs.course_kind = r.u8v();
             rs.course_code = r.u64v();
