@@ -37,6 +37,8 @@ its saves. Choose **Create and edit campaign** to create the mod and open the ed
 The editor saves changes as you work, even if the campaign isn't playable yet.
 **Undo last change** restores the previous files during this editing session.
 
+![Campaign editor with Events selected above Dealers and Progression. The right panel shows the event and race counts by hall.](campaigns/editor.png)
+
 ### Edit a race
 
 1. Open **Events → Beginner Events → Sunday Cup** on a US disc. Select **Race 1**
@@ -73,6 +75,8 @@ results and prizes. Removing an entry leaves the original event available.
   reward and leaves each event's own prize in place. If the only requirement is
   winning one event, the reward appears as a **Bonus car** on that event. Add a
   second condition and the reward appears under **Milestone rewards**.
+
+![Progression with Milestone rewards selected below Licenses and Driving missions. The right panel directs race payouts and prize cars to Events.](campaigns/progression.png)
 
 ### Set up the rest of GT Mode
 
