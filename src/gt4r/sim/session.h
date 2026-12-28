@@ -104,6 +104,7 @@ public:
         int hold_steps = kHoldSteps; // the constructor's countdown (0: the caller's own hold, from the set-up's state)
         std::array<u8, 0x80> rules{}; // the race's rule block (race::event_rule_block: the proximity rule and the computer cars' axle grips)
         bool skip_module = false; // gt4r_diff runs the disc program before Spec II's module changes the tables
+        float fuel_scale = 1.0f; // the fuel usage factor (rules::scale_fuel_usage; 1: the car's own rate)
     };
 
     // `course`: the course's row; without it the kind is guessed (dirt when the first start place is on a loose surface).
@@ -267,8 +268,9 @@ public:
 
     // The race's wear rules (the conductor + 4, 0x367C90) from its rule block (0x80 bytes: the tread wear's curve at +0x2C ..
     // +0x34) and whether the second wear may run (a single race on a paved course whose row allows it). Set before the start
-    // (new tires take them); all off by default, as in every race seen.
-    void set_wear_rules(const u8* rule_block, bool second_on, const Program& program);
+    // (new tires take them); all off by default, as in every race seen. `wear_scale` divides the tread wear's thresholds
+    // (rules::scale_wear_thresholds).
+    void set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale = 1.0f);
     // Prologue's conductor's pit rule (prologue::PitRule: its virtual 43, whether a car may go to the pits, 1 a single race's and
     // a machine test's, 0 a lesson's (license, training) and a free run's; its virtual 39, the mode, 3 a lesson's). The step's
     // wear flags (0x3BBD80) and the ground's pit-lane mark (0x3754D8, F +0x535 bit 4) read it. A single race's by default.

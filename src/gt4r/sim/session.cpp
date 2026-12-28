@@ -224,6 +224,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             ci.control = e.control;
             if (options) ci.rules = options->rules;
             build_record(specs_[i], program, tables_, ci, r, &blocks_[i]);
+            if (options) rules::scale_fuel_usage(r.x.drive.fuel, options->fuel_scale);
             {
                 std::array<u32, 8> w;
                 std::memcpy(w.data(), condition.data(), condition.size()); // (into F + 0x5D8)
@@ -533,9 +534,10 @@ void Session::set_pit_hold(size_t car, u16 steps) {
     pit_by_caller_[car] = 1;
 }
 
-void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program) {
+void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale) {
     const auto b = rules::wear_rules_block(rule_block, second_on, program);
     tables_.wear = rules::wear_rules(b.data());
+    rules::scale_wear_thresholds(tables_.wear, wear_scale);
     if (steps_ == 0 && gt4_ready_) // (before the start: the cars' set-up fits new tires by the rules, 0x362E58)
         for (size_t i = 0; i < cars_.size(); ++i)
             for (int w = 0; w < 4; ++w) rules::new_tire(cars_[i], gx_[i].wear, w, tables_.wear);

@@ -220,8 +220,9 @@ endif()
 
 file(GLOB GT4R_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/gt4r/app/*.cpp)
 if(GT4R_BUILD_TESTS AND NOT IOS)
-  # The app's value rows and on-screen keyboard also run on an in-memory renderer in tests.
-  set(GT4R_TEST_UI_SOURCES ${GT3R_MENU_SOURCES} ${CMAKE_SOURCE_DIR}/src/gt4r/app/page.cpp)
+  # The app's value rows and on-screen keyboard also run on an in-memory renderer in tests (with the race record's
+  # encoding, for its version tests).
+  set(GT4R_TEST_UI_SOURCES ${GT3R_MENU_SOURCES} ${CMAKE_SOURCE_DIR}/src/gt4r/app/page.cpp ${CMAKE_SOURCE_DIR}/src/gt4r/app/world_record.cpp)
   list(REMOVE_ITEM GT4R_APP_SOURCES ${GT4R_TEST_UI_SOURCES})
   list(REMOVE_ITEM GT3R_UI_SOURCES ${GT3R_MENU_SOURCES})
   add_library(gt4r_test_ui OBJECT ${GT4R_TEST_UI_SOURCES})

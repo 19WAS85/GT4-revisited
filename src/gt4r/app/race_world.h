@@ -21,6 +21,8 @@
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/race/spec_ii_switches.h"
+#include "gt4r/race/fuel_usage.h"
+#include "gt4r/race/tire_wear.h"
 #include "gt4r/net/car_service.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_stops.h"
@@ -86,6 +88,8 @@ struct WorldSetup {
     // event leaves 0 is 20 (a single race's and the free run's: 0x353570).
     bool event_grips = false;
     std::vector<u8> event_row; // the event's RACE row: the race's tire wear (sim::rules::event_wear_bytes); empty: no wear
+    TireWearSetting tire_wear = TireWearSetting::Default; // forced wear rate (tire_wear.h); Default: the row's own rule
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // forced fuel usage rate (fuel_usage.h); Default: the row's own rule
     // The race's conductor (as far as its start goes) and its road section (CFG +0x21; -1 none): a license test's, a pace car
     // test's and a mission's cars start by the event's row (race/start_rule.h RowStart).
     race::Conductor conductor = race::Conductor::Other;
@@ -715,11 +719,15 @@ public:
     // The player's gearbox changed while the race runs (an online race's menu).
     void set_gearbox(bool automatic, size_t player = 0);
     // Keep the options with the next run's recording. Only a change of rules needs a new simulation.
-    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options) {
+    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options,
+                         TireWearSetting tire_wear = TireWearSetting::Default,
+                         FuelUsageSetting fuel_usage = FuelUsageSetting::Default) {
         setup_.options = options;
-        if (setup_.laps == laps && setup_.event_row == event_row) return false;
+        if (setup_.laps == laps && setup_.event_row == event_row && setup_.tire_wear == tire_wear && setup_.fuel_usage == fuel_usage) return false;
         setup_.laps = laps;
         setup_.event_row = event_row;
+        setup_.tire_wear = tire_wear;
+        setup_.fuel_usage = fuel_usage;
         return true;
     }
     // A car's parts and settings from the next restart on (Arcade's Quick Tune on the player's car: sim/quick_tune.h).

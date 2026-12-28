@@ -26,7 +26,35 @@ void each_lineup(EventDefinition& d, F visit) {
         for (size_t i = 0; i < d.races.size(); ++i) visit("race" + std::to_string(i + 1), d.races[i].opponents);
 }
 
+// Each race's scale under `key` ([raceN]); a value not a choice warns and stays Default.
+template <class Setting>
+std::vector<Setting> read_scales(const gt3r::IniDocument& ini, size_t races, const char* key,
+                                 std::optional<Setting> (*from_key)(std::string_view), std::vector<std::string>* warnings) {
+    std::vector<Setting> out(races, Setting::Default);
+    for (size_t k = 0; k < races; ++k) {
+        const std::string section = "race" + std::to_string(k + 1);
+        const std::optional<std::string> value = ini.get(section, key);
+        if (!value || gt3r::trim(*value).empty()) continue;
+        if (const std::optional<Setting> setting = from_key(*value)) out[k] = *setting;
+        else if (warnings) warnings->push_back("[" + section + "] " + key + ": default, 1x, 2x or 4x, not '" + *value + "'");
+    }
+    return out;
+}
+
+template <class Setting>
+void write_scales(gt3r::IniDocument& ini, const std::vector<Setting>& scales, const char* key, const char* (*key_of)(Setting)) {
+    for (size_t k = 0; k < scales.size(); ++k)
+        if (const std::string section = "race" + std::to_string(k + 1); scales[k] != Setting::Default && ini.find(section))
+            ini.set(section, key, key_of(scales[k]));
+}
+
 } // namespace
+
+void EventDefinition::erase_race(size_t race) {
+    if (race < races.size()) races.erase(races.begin() + long(race));
+    if (race < tire_wear.size()) tire_wear.erase(tire_wear.begin() + long(race));
+    if (race < fuel_usage.size()) fuel_usage.erase(fuel_usage.begin() + long(race));
+}
 
 int EventPaint::pick() const {
     const auto all = gt3r::race::custom_paints();
@@ -120,6 +148,8 @@ std::optional<EventDefinition> parse_event(std::string_view text, const std::str
         if (error) *error = bad;
         return std::nullopt;
     }
+    d.tire_wear = read_scales(ini, d.races.size(), "tire_wear_scale", tire_wear_setting_from_key, warnings);
+    d.fuel_usage = read_scales(ini, d.races.size(), "fuel_usage_scale", fuel_usage_setting_from_key, warnings);
     return d;
 }
 
@@ -134,6 +164,13 @@ std::string format_event(const EventDefinition& def) {
             }
     });
     std::string text = gt3r::data::format_mod_event(d);
+    const auto forced = [](const auto& scales) { return std::any_of(scales.begin(), scales.end(), [](auto s) { return s != decltype(s)::Default; }); };
+    if (forced(d.tire_wear) || forced(d.fuel_usage)) {
+        gt3r::IniDocument ini = gt3r::IniDocument::parse(text);
+        write_scales(ini, d.tire_wear, "tire_wear_scale", tire_wear_key);
+        write_scales(ini, d.fuel_usage, "fuel_usage_scale", fuel_usage_key);
+        text = ini.serialize();
+    }
     if (!refs.sections().empty()) text += "\n" + refs.serialize();
     return text;
 }
