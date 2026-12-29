@@ -7,8 +7,6 @@
 
 namespace gt4r::sim::rules {
 
-struct WheelLayout;
-
 // One measure's curves for a kind of surface (0x84 bytes at 0x843A20 / 0x843C30 / 0x843E40 + 0x84 kind).
 struct SlideCurves {
     ex::Table<8> a; // +0x00 (x), +0x10 (y), its table +0x20: on the hub's sideways speed or the slip angle (4 points)

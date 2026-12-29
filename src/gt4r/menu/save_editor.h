@@ -14,13 +14,8 @@
 #include <utility>
 #include <vector>
 
-namespace gt4r::db {
-struct CarEntry;
-}
-
 namespace gt4r::menu {
 
-struct CarHandle;
 struct GameNatives;
 
 class SaveEditor {

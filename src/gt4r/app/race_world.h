@@ -468,7 +468,7 @@ public:
     float tank(size_t car) const { return session_ && car < car_visuals_.size() ? session_->tank(car) : 0; }
     // What goes with the cars shown in a step, live (the simulation's) or recorded: smoke and dust
     // from the wheels, and the race's sound heard from `camera` (none: no sound) about car `target`.
-    // `heard`: a recorded step's simulation run again (a saved replay's recording): heard in place of the states.
+    // `heard`: a recorded step's simulation run again (a replay run again from its record): heard in place of the states.
     void present(std::span<const race::CarState> cars, const audio::SoundListener* camera, int target, bool live, const sim::Session* heard = nullptr);
     // The same with the cameras of a split screen's views, each about the car of its number.
     void present(std::span<const race::CarState> cars, std::span<const audio::SoundListener> cameras, bool live);
@@ -749,9 +749,9 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
-    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
+    void icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
@@ -765,7 +765,6 @@ private:
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
         gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
-        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.

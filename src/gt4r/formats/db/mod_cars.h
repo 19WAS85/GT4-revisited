@@ -32,6 +32,9 @@ namespace gt4r::db {
 // starts, and whether it is in the mod's folder `sub` ("cars", "makers").
 size_t mod_file_name_at(std::string_view file);
 bool mod_file_in(std::string_view file, std::string_view sub);
+// A mod file's value without a trailing " ; comment" / " # comment" (a ; or # after a space or tab), trimmed; a # that
+// starts it stays (a paint's "#RRGGBB").
+std::string value_text(std::string_view v);
 // The mod's folder of a file in its folder `sub`, with its separator ("" none: the file's own folder).
 std::string mod_folder_of(const std::string& file, std::string_view sub);
 

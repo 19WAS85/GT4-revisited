@@ -45,9 +45,9 @@ struct Tables {
     // percent (phase 10). A single race's conductor sets each 0 to 20 (0x353570).
     std::array<s8, 4> class_grip{20, 20, 20, 20};
 };
-// From the program (its static block and globals: each surface's rolling resistance as the race's start
-// 0x35F808 makes it) and the engine's rolling resistance curve (from the same static block).
-Tables tables(const Program& program, const ex::Statics& statics);
+// From the program (its static block and globals: each surface's rolling resistance and the rolling resistance curve
+// as the race's start 0x35F808 makes them).
+Tables tables(const Program& program);
 
 // The parameter block's words the step's own routines read that the converter's mirror has no member for: the lock curves
 // the input phase reads (P +0x58 / +0x94 / +0xD0), a kind 6 wheel's ratio (P +0x10D3: 1 for spec +0x210 of 150 or more,

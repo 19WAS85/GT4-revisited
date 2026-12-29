@@ -279,8 +279,7 @@ void RailSimulation::step(std::span<const CarInput> inputs, float dt) {
             else if (c.speed > other.speed) c.speed = std::max(other.speed, c.speed - kBraking * dt);
             c.lateral_speed += (side > 0 ? -1.0f : 1.0f) * 3.0f * dt;
         }
-        if (moving != 0 && before * c.speed < 0 && throttle < 0.01f) c.speed = 0; // braking stops at rest
-        if (moving == 0 && throttle < 0.01f) c.speed = 0;
+        if (throttle < 0.01f && (moving == 0 || before * c.speed < 0)) c.speed = 0; // braking stops at rest
         const float long_accel = (c.speed - before) / dt;
 
         // Across the road.

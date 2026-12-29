@@ -462,7 +462,6 @@ const Field::Driver* Field::driver(size_t car) const { return car < drivers_.siz
 const Params& Field::params(size_t car) const { return drivers_.at(car)->p; }
 const Incidents& Field::incidents(size_t car) const { return drivers_.at(car)->inc; }
 int Field::line(size_t car) const { return drivers_.at(car)->line; }
-int Field::recovery(size_t car) const { return drivers_.at(car)->state; }
 float Field::time_scale(size_t car) const { return car < scale_.size() ? scale_[car].host() : 1.0f; }
 u32 Field::time_scale_bits(size_t car) const { return car < scale_.size() ? scale_[car].bits : 0x3F800000u; }
 
@@ -593,9 +592,7 @@ Field::Probe Field::probe_decide(size_t car) {
     d.s = place_of(*session_, car, prologue_ || !tables_.known, lines_);
     incidents_after(d);
     decide(d);
-    Probe p = probe_get(car);
-    p.aim_x = d.aim_x, p.aim_y = d.aim_y;
-    return p;
+    return probe_get(car);
 }
 
 void Field::probe_proximity() {
@@ -878,35 +875,7 @@ const F kmh1 = F::raw(0x3E8E38E3), kmh2 = F::raw(0x3F0E38E3), kmh3 = F::raw(0x3F
         kmh20 = F::raw(0x40B1C71B), kmh25 = F::raw(0x40DE38E2), kmh30 = F::raw(0x41055554), kmh50 = F::raw(0x415E38E2);
 const F deg10 = F::raw(0x3E32B8C1), deg20 = F::raw(0x3EB2B8C1), deg30 = F::raw(0x3F060A90), deg40 = F::raw(0x3F32B8C1), deg45 = F::raw(0x3F490FD9),
         deg50 = F::raw(0x3F5F66F1), deg60 = F::raw(0x3F860A90), deg80 = F::raw(0x3FB2B8C1);
-const F pi = F::raw(0x40490FDA), two_pi = F::raw(0x40C90FDA), three_pi = F::raw(0x4116CBE3);
 } // namespace k
-
-// 0x36CB90: an angle into [-pi, pi) (beyond three half turns by whole turns, 0x36CB20).
-static F angle_in_turn(F x) {
-    if (x < -k::pi) {
-        if (x < -k::three_pi) {
-            const F n = gt3r::ee::int_to_f(gt3r::ee::to_int(((gt3r::ee::abs(x) + k::pi) / k::two_pi).bits));
-            return x + n * k::two_pi;
-        }
-        return x + k::two_pi;
-    }
-    if (k::pi <= x) {
-        if (k::three_pi < x) {
-            const F n = gt3r::ee::int_to_f(gt3r::ee::to_int(((gt3r::ee::abs(x) + k::pi) / k::two_pi).bits));
-            return x + n * (-k::two_pi);
-        }
-        return x - k::two_pi;
-    }
-    return x;
-}
-
-// 0x36CC40: a - b as an angle in [-pi, pi].
-static F angle_between(F a, F b) {
-    F d = angle_in_turn(a) - angle_in_turn(b);
-    if (k::pi <= d) d = d - k::two_pi;
-    else if (d < -k::pi) d = d + k::two_pi;
-    return d;
-}
 
 F Field::course_s(size_t car) const { return prologue_ || !tables_.known ? F(session_->state(car).course_v) : session_->record(car).f3e4; }
 
@@ -1000,7 +969,7 @@ void Field::pd_steer(Driver& d, F dir, F rd, F r, F amax, F ky) {
     lines_.place(d.line, d.next, s, px, py, ph, &d.line_sample);
     const F hd = line_heading(d, d.line, s);
     const F travel = ai::atan2(-c.vel.x, c.vel.y);
-    const F a1 = angle_between(hd, travel), a2 = angle_between(hd, c.heading);
+    const F a1 = rules::angle_diff(hd, travel), a2 = rules::angle_diff(hd, c.heading);
     F off = (c.pos.x - px) * gt3r::ee::cos(hd);
     off = off + (c.pos.y - py) * gt3r::ee::sin(hd);
     if (t.pd_bound < off) off = t.pd_bound;
@@ -1121,9 +1090,7 @@ void Field::stop(Driver& d, F steer) {
         d.blend = b < k::zero ? k::zero : b;
     }
     steer_to(d, steer);
-    d.throttle = F();
     if (at_rest(c)) {
-        d.brake = F();
         if (d.control != 4) d.kind = 8;
         return;
     }
@@ -1733,7 +1700,7 @@ void Field::decide(Driver& d) {
     if (d.control == 0 && (d.kind == 0 || c.hold != 0)) return;
     if (holding) return;
 
-    const F eps = angle_between(ai::atan2(-ax, ay), heading);
+    const F eps = rules::angle_diff(ai::atan2(-ax, ay), heading);
     const F aeps = eps < k::zero ? -eps : eps;
     d.eps = eps;
 
@@ -1764,7 +1731,7 @@ void Field::decide(Driver& d) {
         } else if (before == 2) {
             if (aeps < k::deg40 && k::kmh30 < v) d.state = 0;
             else if (hit_front) {
-                F dh = angle_between(line_heading(d, d.line, course_s(d.car)), heading);
+                F dh = rules::angle_diff(line_heading(d, d.line, course_s(d.car)), heading);
                 if (dh < k::zero) dh = -dh;
                 if (k::deg60 < dh) d.state = 1;
                 else if (v < k::kmh1 && -k::kmh1 < v) d.state = 1;
@@ -1809,7 +1776,6 @@ void Field::decide(Driver& d) {
                     cx = -gt3r::ee::sin(a), cy = gt3r::ee::cos(a);
                 }
                 F rd = ((vxy * F::raw(0xC0000000)) * (cy * ax - cx * ay)) / p2;
-                if (c.speed < k::zero) rd = -rd;
                 const F r = c.yaw_rate;
                 F ky = d.p.yaw_gain;
                 if (t.steer_mode != 0) {
@@ -1840,7 +1806,6 @@ void Field::decide(Driver& d) {
             tgt = tgt + dir;
             if (k::deg45 < tgt) tgt = k::deg45;
             else if (tgt < -k::deg45) tgt = -k::deg45;
-            if (moving == -1) tgt = -tgt;
         } else {
             tgt = eps < -k::deg20 ? -k::deg30 : k::deg20 < eps ? k::deg30 : eps * F::raw(0x3FBFFFFE);
             if (moving == -1) tgt = -tgt;

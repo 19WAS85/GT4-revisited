@@ -141,8 +141,8 @@ struct PassBy {
     std::array<std::array<F, kCars>, kCars> gap{};
 };
 constexpr u32 kPassBy = 0xCD7C, kPassByStates = kPassBy + 0x4C, kGapLaps = 0xCCC8, kGaps = 0xCCEC;
-// 0x366018: car i's laps ahead of car j with the gap folded into half a lap (`lap`: the lap's length); `gap` the gap so folded.
-s32 laps_apart(const PassBy& p, int i, int j, F lap, F& gap);
+// 0x366018: car i's laps ahead of car j, one more or one fewer where the gap is past half a lap (`lap`: the lap's length).
+s32 laps_apart(const PassBy& p, int i, int j, F lap);
 // 0x4149D8: how close car i's nearest rival is, 0 .. 5 (5: one passing it or it passing one, on the same lap; 4 / 3 one
 // it passes or passing it; 2 / 1 a lap apart), of the race's `count` cars; `who` the rival (-1 none).
 s32 rival_level(const PassBy& p, int i, int count, F lap, s32* who = nullptr);

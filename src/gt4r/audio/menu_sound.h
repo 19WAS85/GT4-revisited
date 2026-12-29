@@ -124,7 +124,6 @@ public:
 
 private:
     bool start(int group, int number, bool restart);
-    void stop(bool remember);
     int draw(int count) const;
     bool active() const {
         return pending_ || driver_.music_active() || (!recording_.empty() && (!recordings_.playing || recordings_.playing()));

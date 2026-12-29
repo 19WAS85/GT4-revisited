@@ -95,8 +95,6 @@ public:
     Kind kind() const { return kind_; }
 
 private:
-    struct Point;
-    struct Round;
     bool begin_shot(const World& w, float length);
     bool begin_point(const World& w, float length);
     void begin_round(const World& w, float length, int way);

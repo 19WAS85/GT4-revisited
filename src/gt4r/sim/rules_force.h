@@ -13,7 +13,6 @@
 
 namespace gt4r::sim {
 struct Extra;
-class Program;
 } // namespace gt4r::sim
 
 namespace gt4r::sim::rules {

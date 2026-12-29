@@ -248,8 +248,7 @@ public:
     void step(Session& session, std::span<race::CarInput> inputs, int keep = -1, u32 count = 0);
     // drive() in its parts: the step's common part (the order, the rubber band, the pairs pass), then each driven car's
     // decision, then the step's end.
-    void begin_step(bool near_pass = true); // `near_pass` off: the proximity pass runs within the session's step (near_pass())
-    void near_pass() { proximity(); }
+    void begin_step(bool near_pass = true); // `near_pass` off: the proximity pass runs within the session's step (step()'s callback)
     void decide_car(size_t car, race::CarInput& input);
     void end_step();
 
@@ -359,7 +358,6 @@ public:
     const Params& params(size_t car) const;
     const Incidents& incidents(size_t car) const;
     int line(size_t car) const;        // the line driven
-    int recovery(size_t car) const;    // 0 racing, 1 backing out, 2 turning round
     // A driver's plan and outputs this step, for checks and tools.
     struct Snapshot {
         int line = -1, next = 0, mode = 0, status = 0, state = 0, follow = -1;

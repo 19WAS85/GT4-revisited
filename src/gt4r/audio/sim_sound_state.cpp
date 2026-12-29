@@ -117,11 +117,9 @@ CarSoundState sound_state(const sim::Session& session, size_t i, const RaceSound
     if (tables) s.afterfire_chance = tables->afterfire_chance(session.spec(i).b(0x120), c.p.e.boost_max.host() > 0, spec_figures(session.spec(i)).ps);
     // The step's strongest contact as the hit sound's recorder keeps it (0x350328 from the collision
     // step), and the landings as the seam publishes them.
-    if (i < session.cars().size()) {
-        const sim::collide::Body& b = session.body(i);
-        s.contact = b.hit_kind >= 0 ? b.hit_sound.host() : 0.0f;
-        s.contact_kind = std::max(b.hit_kind, 0);
-    }
+    const sim::collide::Body& body = session.body(i);
+    s.contact = body.hit_kind >= 0 ? body.hit_sound.host() : 0.0f;
+    s.contact_kind = std::max(body.hit_kind, 0);
     // A wheel's landing (0x3FA7B8): the step it met the ground (its contact state, wheel + 0xDC, 2),
     // the hub's speed into the ground (wheel + 0xD8, negated). Without Gran Turismo 4's routines
     // running, the seam's estimate.

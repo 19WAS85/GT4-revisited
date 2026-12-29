@@ -8,13 +8,7 @@
 #include "gt4r/sim/car_layout.h"
 #include "gt4r/sim/rules.h"
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::rules {
-
-struct WheelLayout;
 
 // A car's block at cond + 0xCAB8 + 0x30 k (0x3455F0 sets it at the car's set-up: the lags at the heading and pitch, the
 // rest 0). +0x1C .. +0x24 are the collision step's results (§7).

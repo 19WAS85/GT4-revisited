@@ -2,6 +2,7 @@
 // not need a live race is enforced here, so the restore path can trust the parts it rebuilds from.
 
 #include "gt4r/race/suspend_checkpoint.h"
+#include "gt4r/race/suspend_ux.h"
 
 #include <array>
 
@@ -64,20 +65,6 @@ void validate_context(const xs::Context& c) {
     need(c.steps_per_second == 50 || c.steps_per_second == 60, "unsupported step rate");
     need(c.checkpoint_tick == c.input_prefix_frame_count && c.checkpoint_tick == c.snapshot_tick, "context tick facts disagree");
     need(c.creation_reason >= 1 && c.creation_reason <= 3, "creation reason out of range");
-}
-
-u64 parse_run_id_hex(const std::string& s) {
-    if (s.size() != 16) return 0;
-    u64 id = 0;
-    for (char ch : s) {
-        u64 digit = 0;
-        if (ch >= '0' && ch <= '9') digit = u64(ch - '0');
-        else if (ch >= 'a' && ch <= 'f') digit = u64(10 + ch - 'a');
-        else if (ch >= 'A' && ch <= 'F') digit = u64(10 + ch - 'A');
-        else return 0;
-        id = (id << 4) | digit;
-    }
-    return id;
 }
 
 xs::ResumeMetadata make_resume(const std::string& display, const std::string& run_id, const sim::suspend::LaunchShell& launch, u8 origin) {
@@ -199,7 +186,6 @@ Checkpoint parse_checkpoint(ByteSpan file) {
     need((out.snapshot.feature_flags & ~sim::suspend::kKnownFeatureFlags) == 0, "unknown snapshot feature flag");
     // The consistency the restore path relies on before it spends a reconstruction.
     need(out.context.snapshot_tick == out.snapshot.checkpoint_tick, "snapshot tick mismatch");
-    need(out.context.checkpoint_tick == out.snapshot.checkpoint_tick, "context tick mismatch");
     need(out.context.checkpoint_hash == out.snapshot.race_hash, "race hash mismatch");
     need(out.context.checkpoint_hash == sim::suspend::snapshot_hash(out.snapshot.state), "snapshot hash mismatch");
     need(out.context.car_count == out.snapshot.car_count, "car count mismatch");

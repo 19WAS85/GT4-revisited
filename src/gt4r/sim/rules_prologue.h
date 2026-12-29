@@ -22,10 +22,6 @@
 #include <array>
 #include <span>
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::prologue {
 
 namespace ex = gt3r::sim::exact;

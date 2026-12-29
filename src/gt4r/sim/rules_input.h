@@ -271,7 +271,7 @@ struct InputHooks {
 void pad_hud(ex::Car& c, const PadFrame& f);
 // The phase's steering prefilter (0x349FD0): with the row's order (+0x1A) not 0, the frame's steering + gain x its change
 // (order 2: + gain^2 x the change's change), within +-4096; F + 0x454 / + 0x456 take the frame's own.
-void steer_prefilter(ex::Car& c, InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f);
+void steer_prefilter(InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f);
 // 0x348588: x toward `target` by `step`, not past it.
 void slew(F& x, F target, F step);
 // 0x35A9D0: a pedal curve at x; with `slope`, its slope there.
