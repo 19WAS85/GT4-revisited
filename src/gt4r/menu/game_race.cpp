@@ -168,12 +168,16 @@ s32 championship_points_for_grid(Database& d, int grid_cars, int place) {
     return s32(s8(d.program.b(kChampionshipPoints + u32(place))));
 }
 
+int championship_grid_cars(const db::ModEventSeries& m, const std::function<ByteSpan(const std::string&)>& row) {
+    const ByteSpan r = row(m.races.empty() ? m.item : m.races.front());
+    return r.size() > 0x3E ? r[0x3E] : 6;
+}
+
 s32 championship_points(Database& d, int place, const std::string& race) {
     if (!race.empty() && d.db && !d.db->prologue())
         if (const db::ModEventSeries* m = d.db->mod_events().series_of(race); m && m->championship) {
             if (!m->points.empty()) return place >= 0 && size_t(place) < m->points.size() ? m->points[size_t(place)] : 0;
-            const ByteSpan row = d.row("RACE", m->item);
-            return championship_points_for_grid(d, row.size() > 0x3E ? row[0x3E] : 6, place);
+            return championship_points_for_grid(d, championship_grid_cars(*m, [&d](const std::string& code) { return d.row("RACE", code); }), place);
         }
     return championship_points_for_grid(d, 6, place);
 }
@@ -292,6 +296,26 @@ std::vector<FieldEntry> championship_drawn_field(const std::string& car, int pai
     return field;
 }
 
+std::vector<u32> championship_field_paints(int paint, size_t opponents, const std::vector<u32>& paints,
+                                           const std::vector<u8>& equipment_paints) {
+    if (!paints.empty()) return paints;
+    std::vector<u32> out(1 + opponents);
+    out[0] = u32(paint);
+    for (size_t i = 0; i < opponents; ++i) {
+        const u8 eq = i < equipment_paints.size() ? equipment_paints[i] : u8(0xFF);
+        out[i + 1] = eq != 0xFF ? u32(eq) : u32(i + 1);
+    }
+    return out;
+}
+
+int race_entry_number(const std::vector<int>& entrant_of_car, int car) {
+    return car >= 0 && size_t(car) < entrant_of_car.size() ? entrant_of_car[size_t(car)] : car;
+}
+
+void map_result_entries(RaceResult& result, const std::vector<int>& entrant_of_car) {
+    for (RaceResult::Finisher& f : result.order) f.entry = race_entry_number(entrant_of_car, f.entry);
+}
+
 void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     GameState& s = rt.game();
@@ -309,7 +333,8 @@ void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars)
 bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     const GameState& s = rt.game();
-    // (0x1197B8: the kept flag, game+0x38C20, whatever the races run; 0x119AE8 the six entrants from the record)
+    // (0x1197B8: the kept flag, game+0x38C20, whatever the races run; 0x119AE8 the six entrants from the record's stock
+    // block; ours the saved series' entrants)
     // (the request's own sequence is not asked: the menus' request, GameState::race, names none)
     if (!n || !championship_kept(s) || q.overwrite_enemy_num > 0 || s.series.entrants.size() < 2) return false;
     Database& d = n->db();

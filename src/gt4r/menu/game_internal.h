@@ -7,6 +7,7 @@
 
 #include "gt4r/base/program_random.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/program_tables.h"
 #include "gt4r/menu/prologue_license.h"
@@ -252,6 +253,9 @@ void add_distance(Database& d, CarRecord& rec, float meters);
 constexpr u32 kChampionshipPoints = 0x6A6EF0;
 // A championship's default points for a place (0 first): F1 from a 10-car grid, else the program's table (10, 6, 4, 3, 2, 1).
 s32 championship_points_for_grid(Database& d, int grid_cars, int place);
+// A mod championship's grid cars for its points: its first round's RACE row +0x3E (round 1's `cars`), else its series row's,
+// 6 when neither has one.
+int championship_grid_cars(const db::ModEventSeries& m, const std::function<ByteSpan(const std::string&)>& row);
 // A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else its grid's default table,
 // else the program's.
 s32 championship_points(Database& d, int place, const std::string& race = {});

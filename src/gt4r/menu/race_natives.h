@@ -15,6 +15,7 @@ namespace gt4r::menu {
 
 class Runtime;
 struct GameState;
+struct RaceResult;
 
 // A row of the grid table: before a race by grid place, after one by finishing place.
 struct QuickRow {
@@ -101,6 +102,15 @@ struct FieldEntry {
 // its ordinal); `enemies` gives the opponents' ENEMY_CARS rows when it has one per opponent.
 std::vector<FieldEntry> championship_drawn_field(const std::string& car, int paint, const std::vector<std::string>& opponents,
                                                  const std::vector<u32>& paints, const std::vector<std::string>& enemies);
+// The paints each field entry races in when a championship draws its field: `paints` when the race has them, else the
+// player's `paint` and for each opponent its equipment's paint (`equipment_paints`: 0xFF none, its entry's number).
+std::vector<u32> championship_field_paints(int paint, size_t opponents, const std::vector<u32>& paints,
+                                           const std::vector<u8>& equipment_paints);
+// The series entry a race car is: `entrant_of_car[car]` after a standing grid trimmed a large field (the kept entries keep
+// their numbers), else the car's own number.
+int race_entry_number(const std::vector<int>& entrant_of_car, int car);
+// A result's finishers as the series keeps them: each finisher's entry through race_entry_number.
+void map_result_entries(RaceResult& result, const std::vector<int>& entrant_of_car);
 void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars);
 // A championship entered again after it was left (its entrants kept in the save, GameState::Series; 0x119AE8, also when it was
 // left before its first race): the field as it was, into the request's entry table (entries 1 .. its opponents: each entrant's

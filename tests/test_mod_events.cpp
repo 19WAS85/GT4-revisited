@@ -689,6 +689,46 @@ TEST(disc_mod_event_championship_large_field) {
     CHECK(m.f->clean());
 }
 
+TEST(championship_grid_cars_reads_first_round_row) {
+    db::ModEventSeries m;
+    m.item = "series_0500";
+    m.races = {"series_0501", "series_0502"};
+    Bytes series_row(0x40, 0), round_row(0x40, 0);
+    series_row[0x3E] = 6;
+    round_row[0x3E] = 16;
+    auto row = [&](const std::string& code) -> ByteSpan {
+        if (code == "series_0501") return ByteSpan(round_row.data(), round_row.size());
+        if (code == "series_0500") return ByteSpan(series_row.data(), series_row.size());
+        return ByteSpan();
+    };
+    CHECK(menu::championship_grid_cars(m, row) == 16);
+    m.races.clear();
+    CHECK(menu::championship_grid_cars(m, row) == 6);
+    CHECK(menu::championship_grid_cars(m, [](const std::string&) { return ByteSpan(); }) == 6);
+}
+
+TEST(championship_field_paints_uses_equipment_paint) {
+    const std::vector<u8> equipment = {0xFF, 0x22, 0xFF};
+    const std::vector<u32> paints = menu::championship_field_paints(7, 4, {}, equipment);
+    CHECK(paints.size() == 5 && paints[0] == 7 && paints[1] == 1 && paints[2] == 0x22 && paints[3] == 3 && paints[4] == 4);
+    const std::vector<u32> given = menu::championship_field_paints(7, 2, {100, 101, 102}, equipment);
+    CHECK(given.size() == 3 && given[0] == 100 && given[1] == 101 && given[2] == 102);
+}
+
+TEST(championship_result_entries_follow_trimmed_entries) {
+    menu::RaceResult r;
+    r.kind = menu::RaceResult::Kind::Championship;
+    for (int i = 0; i < 4; ++i) {
+        menu::RaceResult::Finisher f;
+        f.entry = i, f.car = "civic_sir2_92", f.paint = i;
+        r.order.push_back(f);
+    }
+    menu::map_result_entries(r, {0, 1, 4, 7});
+    CHECK(r.order[0].entry == 0 && r.order[1].entry == 1 && r.order[2].entry == 4 && r.order[3].entry == 7);
+    CHECK(r.order[2].car == "civic_sir2_92" && r.order[2].paint == 2);
+    CHECK(menu::race_entry_number({0, 1, 4, 7}, 2) == 4 && menu::race_entry_number({}, 3) == 3 && menu::race_entry_number({0, 1}, 5) == 5);
+}
+
 // Two to four prize cars: one of them drawn at each win (menu/prize_roulette.h), whatever is on the list; a championship's and
 // a one-race event's come with every win, single races of more than one race give one car.
 TEST(disc_mod_event_prize_roulette) {
