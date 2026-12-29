@@ -23,6 +23,7 @@
 #include <list>
 #include <mutex>
 #include <set>
+#include <span>
 
 namespace gt4r::db {
 
@@ -121,11 +122,17 @@ bool yes(const std::string& v) {
     return l != "no" && l != "0" && l != "off" && l != "false";
 }
 
-// The tables a car file's values change: their rows the car names are cloned for it. LSD, STEER and BRAKECONTROLLER only
-// for [raw.*] (a car's differential, steering lock and brake balance range).
+// The tables a car file's values change: their rows the car names are cloned for it. Those of kRawOnly only for [raw.*] (a
+// car's differential, steering lock, brake balance range, the tune shops' engine and driveline parts).
 constexpr u32 kCloned[] = {u32(PartTable::Brake),       u32(PartTable::Suspension), u32(PartTable::Chassis),   u32(PartTable::RacingModify),
                            u32(PartTable::Drivetrain), u32(PartTable::Gear),       u32(PartTable::Engine),    u32(PartTable::FrontTire),
-                           u32(PartTable::RearTire),   u32(PartTable::Lsd),        u32(PartTable::Steer),     u32(PartTable::BrakeController)};
+                           u32(PartTable::RearTire)};
+constexpr u32 kRawOnly[] = {u32(PartTable::Lsd),        u32(PartTable::Steer),         u32(PartTable::BrakeController), u32(PartTable::Lightweight),
+                            u32(PartTable::NaTune),     u32(PartTable::TurbineKit),    u32(PartTable::PortPolish),      u32(PartTable::EngineBalance),
+                            u32(PartTable::Displacement), u32(PartTable::Computer),    u32(PartTable::Intercooler),     u32(PartTable::Muffler),
+                            u32(PartTable::Clutch),     u32(PartTable::Flywheel),      u32(PartTable::PropellerShaft),  u32(PartTable::Nos),
+                            u32(PartTable::Supercharger)};
+bool in_tables(std::span<const u32> tables, u32 t) { return std::find(tables.begin(), tables.end(), t) != tables.end(); }
 // Of those, the tables whose every row the car names takes the file's values (the shop's parts with the stock one); the
 // others' values are the stock part's alone, and only the stock rows are cloned.
 bool every_row(u32 t) {
@@ -252,8 +259,9 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
             }
             for (char& c : t) c = char(std::toupper(static_cast<unsigned char>(c)));
             const std::optional<u32> id = table_id_of(t);
-            if (!id || *id == 0 || std::find(std::begin(kCloned), std::end(kCloned), *id) == std::end(kCloned))
-                return fail("[" + sec.name + "]: not a table of the car's own rows (BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY, STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE, REARTIRE)");
+            if (!id || *id == 0 || (!in_tables(kCloned, *id) && !in_tables(kRawOnly, *id)))
+                return fail("[" + sec.name + "]: not a table of the car's own rows (BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY, STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE, REARTIRE, LIGHTWEIGHT, NATUNE, TURBINEKIT, PORTPOLISH, "
+                            "ENGINEBALANCE, DISPLACEMENT, COMPUTER, INTERCOOLER, MUFFLER, CLUTCH, FLYWHEEL, PROPELLERSHAFT, NOS, SUPERCHARGER)");
             raw_table = t;
         }
         for (const auto& [key_raw, val_raw] : sec.entries) {
@@ -370,7 +378,20 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "output_pct") set_u8(d.output_pct);
                 else if (key == "sound_id") set_u16(d.sound_id);
                 else if (key == "layout") d.layout_text = v;
-                else if (key == "aspiration") d.aspiration_text = v;
+                else if (key == "aspiration") {
+                    // (the disc's own texts for the three it has)
+                    const std::string a = to_lower(v);
+                    if (a == "na") d.aspiration = ModCarDef::Aspiration::Na, d.aspiration_text = "NA";
+                    else if (a == "turbo") d.aspiration = ModCarDef::Aspiration::Turbo, d.aspiration_text = "TURBO";
+                    else if (a == "supercharger") d.aspiration = ModCarDef::Aspiration::Supercharger, d.aspiration_text = "SuperCharger";
+                    else d.aspiration.reset(), d.aspiration_text = v;
+                } else if (key == "boost_bar") {
+                    set_f(d.boost_bar);
+                    if (d.boost_bar && !(*d.boost_bar >= 0.1f && *d.boost_bar <= 5)) return fail("[powertrain] boost_bar: 0.1 to 5");
+                } else if (key == "boost_rpm") {
+                    set_f(d.boost_rpm);
+                    if (d.boost_rpm && !(*d.boost_rpm >= 500 && *d.boost_rpm <= 20000)) return fail("[powertrain] boost_rpm: 500 to 20000");
+                }
                 else if (key == "displacement") d.displacement_text = v;
                 else if (key == "curve") {
                     for (const std::string& w : words(v)) {
@@ -810,9 +831,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     };
     auto wanted = [&](u32 table, bool stock) {
         if (poked_all.count(table)) return true;
-        if (table == u32(PartTable::Lsd) || table == u32(PartTable::Steer) || table == u32(PartTable::BrakeController))
-            return stock && poked.count(table) != 0;
-        if (std::find(std::begin(kCloned), std::end(kCloned), table) == std::end(kCloned)) return false;
+        if (table == u32(PartTable::TurbineKit) && stock && (d.aspiration || d.boost_bar || d.boost_rpm)) return true;
+        if (in_tables(kRawOnly, table)) return stock && poked.count(table) != 0;
+        if (!in_tables(kCloned, table)) return false;
         return stock || every_row(table);
     };
     for (auto& s : sets) {
@@ -1080,6 +1101,32 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     if (!d.layout_text.empty()) put32(*en, 0x04, pool_index("UnistrDB", d.layout_text));
     if (!d.aspiration_text.empty()) put32(*en, 0x0C, pool_index("UnistrDB", d.aspiration_text));
 
+    // ---- the aspiration as sold (TURBINEKIT +0x09 the boost cap, 0: no turbo; +0x0A, +0x0D two stages' boost, 0.1 bar; +0x0B,
+    // +0x0E the engine speed each is reached at, 100 rpm; +0x0C, +0x0F their rates). The menus, the entry rules, the exhaust's
+    // sound, the boost gauge and the physics go by this row; a supercharger as sold is the car's flag (GENERIC_CAR +0x17).
+    if (d.aspiration || d.boost_bar || d.boost_rpm) {
+        const Bytes* own = stock_of(PartTable::TurbineKit);
+        const bool turbo = d.aspiration ? *d.aspiration == ModCarDef::Aspiration::Turbo : own && own->size() >= 0x12 && get8(*own, 9) != 0;
+        if (!turbo && (d.boost_bar || d.boost_rpm)) return fail("[powertrain] boost_bar, boost_rpm: the car has no turbo as sold (aspiration = turbo)");
+        if (turbo && !own) return fail("[powertrain] aspiration: the donor has no TURBINEKIT part as sold");
+        // Without a boost of the file's: the disc's cars' usual one, at the engine speed of the greatest torque.
+        int peak_rpm = 30;
+        if (const std::optional<Engine> e = Engine::read(*en); e && e->points > 0)
+            peak_rpm = e->rpm[size_t(std::max_element(e->torque.begin(), e->torque.begin() + e->points) - e->torque.begin())];
+        each(PartTable::TurbineKit, [&](Clone& c) {
+            if (!c.stock || c.bytes.size() < 0x12) return;
+            Bytes& b = c.bytes;
+            const bool had = get8(b, 9) != 0;
+            if (!turbo || !had || d.boost_bar || d.boost_rpm) {
+                const u32 bar = d.boost_bar ? clamp8(*d.boost_bar * 10.0f) : had ? get8(b, 9) : 8;
+                const u32 knee = d.boost_rpm ? clamp8(*d.boost_rpm / 100.0f) : had ? get8(b, 0x0B) : u32(std::clamp(peak_rpm, 5, 200));
+                const u32 rate = had ? get8(b, 0x0C) : 100;
+                for (size_t o = 9; o < 0x12; ++o) put8(b, o, 0);
+                if (turbo) put8(b, 9, bar), put8(b, 0x0A, bar), put8(b, 0x0B, knee), put8(b, 0x0C, rate);
+            }
+        });
+    }
+
     // ---- the drivetrain (+0x10 the layout, +0x11 the four wheel drive system, +0x12 .. +0x14 the front share) ----
     if (d.drive) {
         const u32 was = get8(*dt, 0x10);
@@ -1167,6 +1214,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     Bytes car(donor_row.begin(), donor_row.end());
     put32(car, 0, set_ids[0]);
     apply_car_values(car, d);
+    if (d.aspiration) put8(car, 0x17, *d.aspiration == ModCarDef::Aspiration::Supercharger ? 1 : 0);
     // Bit 1: the dealer keeps the last paint back. It goes with the paints: the file's own are all shown, else as the body car's.
     const ByteSpan body_row = cars->row(*body_id);
     const bool hides_last = d.paints.empty() && body_row.size() > 0x12 && (body_row[0x12] & 2);

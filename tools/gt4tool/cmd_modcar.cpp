@@ -63,6 +63,11 @@ void figures(db::SpecDb& sdb, const sim::Program& program, const std::string& la
     const sim::SpecFigures f = sim::spec_figures(s);
     std::printf("  %-32s %-28s %5d kg %6.1f PS @ %5d  %5.1f kgfm @ %5d  limit %5d  %d gears  tires %.3f / %.3f m\n", label.c_str(), name.c_str(), s.weight_kg(),
                 double(f.ps), f.power_rpm, double(f.kgfm), f.torque_rpm, f.rev_limit_rpm, s.gears(), double(f.tire_radius[0]), double(f.tire_radius[1]));
+    // How it breathes as sold (the menus' getAspiration): its turbine row's boost, else the car's supercharger flag.
+    const std::optional<db::CarParts> p = db::car_parts(sdb, label);
+    const ByteSpan t = p ? db::part_row(sdb, p->part(db::PartTable::TurbineKit)) : ByteSpan();
+    if (t.size() > 0x0B && t[9]) std::printf("  %-32s turbo, %.1f bar, first stage at %d rpm\n", "", t[9] * 0.1, t[0x0B] * 100);
+    else std::printf("  %-32s %s\n", "", p && p->car_row.size() > 0x17 && p->car_row[0x17] ? "supercharger" : "naturally aspirated");
 }
 
 } // namespace

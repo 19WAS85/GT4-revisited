@@ -264,8 +264,8 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
 - The donor's rows the car names are its sets (the `DEFAULT_PARTS` row its `GENERIC_CAR` row names; `df_pt_`, `df_pt_sim_`,
   `df_pt_d_`, `df_pt_s_<donor>`) and the parts that fit it (its `CARS/` file). Of `BRAKE`, `SUSPENSION`, `CHASSIS`,
   `RACINGMODIFY`, `FRONTTIRE`, `REARTIRE` every one is cloned (the shop's parts take the car's weight, tires and treads too);
-  of `ENGINE`, `DRIVETRAIN`, `GEAR`, `LSD`, `STEER`, `BRAKECONTROLLER` the stock rows (the last three only for the file's
-  `[raw.*]`: the differential, steering lock and brake balance range as sold). `[raw.<TABLE>.all]` or
+  of `ENGINE`, `DRIVETRAIN`, `GEAR` the stock rows; of `LSD`, `STEER`, `BRAKECONTROLLER` and the tune shops' engine and
+  driveline tables (8, 13 .. 23, 27, 28) the stock rows only for the file's `[raw.*]`, and `TURBINEKIT`'s for its aspiration. `[raw.<TABLE>.all]` or
   `[raw.<TABLE>.<n>]` also clones that table's shop parts, keeping each one's values unless explicitly overridden. A stock
   part cloned is the clone in the `CARS/` file too, so fitting stock again fits the car's own. The
   other tables' rows stay the donor's unless the car changes their prices or its tire compounds and sizes.
@@ -278,6 +278,11 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   The dirt and snow sets keep their own tires. When the shop omits those tires, a race can still fit the pair
   from the corresponding set. A pit stop can replace a fitted compound even when absent from the shop.
   The `CARS/` list stays in table order and retains each entry's trailing bytes. The format uses no extra factory slots.
+- The aspiration as sold (`[powertrain] aspiration`): the stock `TURBINEKIT` row's boost (+0x09 .. +0x0F: 0 without a turbo;
+  one stage whose peak is the cap otherwise, so the torque curve is kept as written: the conversion scales each point by the
+  capped boost over the raw one) and `GENERIC_CAR` +0x17 (1: supercharged as sold, on 19 cars of the disc, none of which has
+  a `SUPERCHARGER` part). The menus' `isTurbo` / `getAspiration`, the entry rules, the exhaust's sound and the gauge read
+  these.
 - The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled as
   mass x (length² + width²), the center of gravity's term by the height, the widths across the tires and the wheels' tops
   by the tires' change; `RACINGMODIFY` the treads (track + twice the wheel offset) and the drag coefficient; `SUSPENSION` the
