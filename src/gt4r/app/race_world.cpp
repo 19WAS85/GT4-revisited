@@ -102,7 +102,7 @@ RVec shadow_shear(const gt3r::race::SunParams& env) {
 // A car being made for the race: what it is made from, and its shapes once decoded.
 struct CarJob {
     std::string key, label;
-    std::optional<Bytes> file, pat, wing, wheel, wheel_blur, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
+    std::optional<Bytes> file, cockpit, pat, wing, wheel, wheel_blur, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
     std::optional<Bytes> wheel_rear, wheel_rear_blur, showroom_wheel_rear; // (the rear's own rim: Options::own_rear_wheel)
     race::CarSpec spec;
     race::CarVisual::Options options;
@@ -478,9 +478,17 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(a
                 if (!brake_parts) brake_parts = app.vfs()->read("race/brake.bin");
                 if (brake_parts) o.brake_parts = *brake_parts;
             }
-            if (setup.drivers && car::CarFile::is_car(*file) && !car::CarFile::parse(*file).driver) try {
+            // A mod body's driver from another car ([model] cockpit): its open body's, else its closed one's.
+            if (setup.drivers && mod_body && !mod_body->cockpit.empty() && car::CarFile::is_car(*file)) {
+                for (const char* from : {"car/open/", "car/lod/"})
+                    if (!job.cockpit) job.cockpit = race::read_race_body(*app.vfs(), from + mod_body->cockpit, spec_ii);
+                if (job.cockpit && car::CarFile::is_car(*job.cockpit)) o.cockpit = *job.cockpit;
+                else LOG_WARN("Race car %s: [model] cockpit: %s has no race model", entry->label.c_str(), mod_body->cockpit.c_str());
+            }
+            const ByteSpan seat_file = o.cockpit.empty() ? ByteSpan(*file) : o.cockpit;
+            if (setup.drivers && car::CarFile::is_car(seat_file) && !car::CarFile::parse(seat_file).driver) try {
                     // A car without a driver of its own: a character file by its cockpit kind (0x3B5438).
-                    const race::CockpitBytes cp = race::read_cockpit_bytes(*file);
+                    const race::CockpitBytes cp = race::read_cockpit_bytes(seat_file);
                     const std::string path = race::character_driver_file(cp.kind, cp.co_driver, race::kCharacterFigure);
                     if (!path.empty()) {
                         auto [it, fresh] = character_files.try_emplace(path);

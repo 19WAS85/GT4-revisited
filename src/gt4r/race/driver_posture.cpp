@@ -115,6 +115,15 @@ bool seat_driver(std::vector<Cockpit>& seats, bool left) {
     return true;
 }
 
+void move_seats(std::vector<Cockpit>& seats, V3 seat) {
+    if (seats.empty()) return;
+    const V3 move = seat - seats[0].seat;
+    for (Cockpit& c : seats) {
+        for (V3* p : {&c.seat, &c.wheel, &c.pedal[0], &c.pedal[1], &c.lever, &c.place_6c, &c.place_third}) *p = *p + move;
+        if (c.handlebars) c.grip[0] = c.grip[0] + move, c.grip[1] = c.grip[1] + move;
+    }
+}
+
 DriverRecord blend_records(const DriverRecord& a, const DriverRecord& b, F t) {
     if (t == f(0)) return a;
     if (t == f(1)) return b;

@@ -1358,6 +1358,28 @@ TEST(mod_car_last_paint) {
     CHECK(race::paints_shown(sdb, "gt4r_test_body_hides") == race::paints_shown(sdb, hides));
 }
 
+// [car] tuners: the TUNER_LIST row, by the car's own number as the disc's; the donor's only for a car of its brand.
+TEST(mod_car_tuners) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string head = "\nname = T\ndonor = impreza_wrx_sti_00\n";
+    std::string list = write_car("gt4r_test_slick.ini", "[car]\nlabel = gt4r_test_slick" + head + "tuners = none\n");
+    list += write_car("gt4r_test_kept.ini", "[car]\nlabel = gt4r_test_kept" + head);
+    list += write_car("gt4r_test_other.ini", "[car]\nlabel = gt4r_test_other" + head + "maker = Mazda\n");
+    db::SpecDb sdb = open_db(*disc, list);
+    sdb.set_makers({{0x16, "mazda"}, {2, "toyota"}}); // (the US program's numbers)
+    for (const db::ModCarStatus& s : sdb.mod_cars().statuses()) CHECK(s.loaded());
+    const db::Labels* cars = sdb.labels("GENERIC_CAR");
+    CHECK(cars);
+    if (!cars) return;
+    const db::Table* tuners = sdb.table("TUNER_LIST");
+    const auto row = [&](const char* label) { const auto id = cars->id(label); return tuners && id ? tuners->row(*id) : ByteSpan(); };
+    const ByteSpan theirs = row("impreza_wrx_sti_00"), ours = row("gt4r_test_kept"), none = row("gt4r_test_slick");
+    CHECK(!theirs.empty() && theirs[0] != 0 && std::equal(theirs.begin(), theirs.end(), ours.begin(), ours.end()));
+    CHECK(!none.empty() && none[0] == 0);
+    CHECK(row("gt4r_test_other").empty());
+}
+
 // A mod switched off while the game runs: its car leaves the menus' database, its dealer's list and the pools it joined, the
 // garage keeps its place as a game loaded without the mod keeps it (the same save written), and it is back with its mod.
 TEST(mod_car_removed_later) {
@@ -1748,4 +1770,18 @@ TEST(mod_car_axles) {
         CHECK(ka && kb && ka->key() != kb->key());
     }
     for (const auto& [name, rgba] : pictures) std::filesystem::remove(dir / "models" / (std::string(name) + ".png"));
+}
+
+// [model] steering_wheel: its place, and its radius and tilt when written.
+TEST(mod_car_steering_wheel) {
+    const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n[model]\nfile = a.glb\ncockpit = z\n";
+    std::string error;
+    std::vector<std::string> warnings;
+    const auto place = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4\n", &error, &warnings);
+    const std::array<float, 3> at = {-0.3f, 0.6f, -0.4f};
+    CHECK(place && warnings.empty() && place->steering_wheel == at && !place->steering_wheel_radius && !place->steering_wheel_tilt);
+    const auto all = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4 0.12 11.5\n", &error);
+    CHECK(all && all->steering_wheel_radius == 0.12f && all->steering_wheel_tilt == 11.5f);
+    for (const char* bad : {"steering_wheel = 0 1\n", "steering_wheel = 0 1 0 2\n", "steering_wheel = 0 1 0 0.15 120\n", "steering_wheel = 0 1 0 0.15 10 1\n", "driver_seat = 0 1 0 0.15\n"})
+        CHECK(!db::parse_mod_car(base + bad, &error));
 }

@@ -1631,7 +1631,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     spark_points_ = read_spark_points(file);
     if (point_fit)
         for (render::Vec3& p : spark_points_) p = fit_point(*point_fit, p);
-    if (!mod || mod->show_driver) build_driver(file, opt, name);
+    if (!mod || mod->show_driver)
+        build_driver(opt.cockpit.empty() ? file : opt.cockpit, opt, name, 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + (mod ? mod->lower : 0.0f));
     // The lamps (info +0x18, +0x20, +0x28; car_lamps.h), a stretched body's moved as it is, a body of its own's
     // where its [lamps] puts them (each list written in place of the model's: car_lamp_list.h), in the body's frame
     // (own_body's drop). A lamp of the stock spoiler is out with a wing fitted.
@@ -1658,7 +1659,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
 }
 
-void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::string& name) {
+void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::string& name, float ground) {
     const car::CarFile c = car::CarFile::parse(file);
     if (!opt.driver) return;
     const ByteSpan set = c.driver ? file.subspan(c.driver) : opt.driver_set;
@@ -1670,6 +1671,17 @@ void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::strin
         for (int seat = 0; seat < (cockpit.co_driver ? 2 : 1); ++seat) cockpits_.push_back(posture::read_posture_cockpit(file, seat == 1));
         // A mod car's own body with its driver on the other side ([model] driver, [car] driver_side): the seats moved across.
         if (const ModCarBody* mb = opt.mod_body.get(); mb && mb->driver_left) posture::seat_driver(cockpits_, *mb->driver_left);
+        // Where its [model] driver_seat and steering_wheel put him.
+        if (const ModCarBody* mb = opt.mod_body.get(); mb && !opt.cockpit.empty()) {
+            const auto place = [&](const std::array<float, 3>& p) { return posture::V3{posture::f(-p[0]), posture::f(p[1] - ground), posture::f(-p[2])}; };
+            if (mb->driver_seat) posture::move_seats(cockpits_, place(*mb->driver_seat));
+            if (mb->steering_wheel) cockpits_[0].wheel = place(*mb->steering_wheel);
+            if (mb->steering_wheel_radius) cockpits_[0].wheel_radius = posture::f(*mb->steering_wheel_radius);
+            if (mb->steering_wheel_tilt) { // (its axis, toward the driver)
+                const float a = *mb->steering_wheel_tilt * 3.14159265f / 180.0f;
+                cockpits_[0].column = posture::V3{posture::f(0), posture::f(std::sin(a)), posture::f(std::cos(a))};
+            }
+        }
         driver_models_ = std::make_unique<DriverModels>(*ctx_, set, name, opt.frame_alpha, t_unuploaded ? &unuploaded_ : nullptr);
         moving_driver_ = cls != posture::FigureClass::Board;
         if (moving_driver_) return;
