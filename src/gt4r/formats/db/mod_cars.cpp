@@ -652,7 +652,6 @@ ModCars::Owned ModCarBuilder::car_part() const {
     for (size_t k = start.paint_groups; k < out.paint_groups_.size(); ++k) o.paint_ids.push_back(out.paint_groups_[k].to);
     for (const auto& [table, id] : start.ids)
         if (table == "GENERIC_CAR" && out.car_files_.count(id)) o.car_files.push_back(id);
-    if (const auto it = o.rows.find("ENEMY_CARS"); it != o.rows.end()) o.enemies = it->second;
     return o;
 }
 

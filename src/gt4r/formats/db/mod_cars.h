@@ -246,7 +246,6 @@ private:
         std::map<std::string, std::vector<std::string>> labels;
         std::vector<u32> paint_ids;
         std::vector<u64> car_files;
-        std::vector<u32> enemies;
     };
     std::map<std::string, Owned> owned_;
     friend struct ModCarBuilder;
