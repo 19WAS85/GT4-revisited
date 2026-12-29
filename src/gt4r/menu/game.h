@@ -202,6 +202,13 @@ struct GarageEntry {
     // A car the database lacks (a mod car whose mod was removed): its code as saved. The place is vacant to the pages (`used`
     // off) and is written back as it was read while it stays so; the car is there again when its mod is.
     u64 missing_code = ~u64(0);
+    // Only the running game uses a livery's position in the current paint list.
+    // The card stores the factory finish, and the companion file stores the installed ID.
+    std::string livery;
+    int finish = 0;
+    int saved_paint() const { return livery.empty() ? paint : finish; }
+    CarRecord saved_record() const;
+    void refresh_livery();
     bool missing() const { return missing_code != ~u64(0) && !used && car.empty(); }
 };
 

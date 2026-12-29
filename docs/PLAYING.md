@@ -462,13 +462,23 @@ textures of the car's body in that paint (*Save the game's textures* writes them
 on its body car's model takes that model's names; one with a body of its own, its `.glb`'s images' (written under
 `mods/<label>/`, in any of its paints). A
 picture's transparency is how much of the paint shows through. A car's liveries follow its own paints in every list of
-its colors (Arcade's color page, the online lobby, Quick Race, the event creator), and the car wears one in races, the lobby's picture and
+its colors (Arcade's color page, Gran Turismo mode's dealers, which sell the car in one, the online lobby, Quick Race, the event
+creator), and the player's car and its opponents wear one in races (an opponent whose paint the race chooses draws among its paints and liveries), the lobby's picture and
 the menus' showroom; its farther levels of detail take the livery from the nearest. A **color** is a `livery.ini` (or a
 `liveries/<name>.ini`) with `color = #RRGGBB` and no pictures, and `finish = N` the car's paint whose finish it takes (none:
 the paint nearest in color); it is that paint with its main color (the one most of the paint is, on a paint of two colors)
 changed to the new one, shading and highlights kept. A livery with a `color` wears that color under its pictures. Online,
 the others get the livery from you (Settings > Disc & saves > *Other players' liveries*: *Download*, *Ask first* or *Off*; until it
 is there, or with *Off*, they see the livery's paint); a color needs no download: the others see it at once.
+
+In Gran Turismo mode, a garage car keeps its livery by mod and folder name. Installing another livery
+won't change the car. With the mod off, the car uses its factory paint. Save again if you like. The livery
+returns when you re-enable the same mod. A livery beyond the menu's 127 paint limit also uses the factory
+paint until it fits again.
+
+The original memory card files contain the factory paint. When moving a save between Revisited installations,
+copy the matching `<save>.modevents` file beside the save folder too. Campaign saves keep this information
+in their campaign companion file.
 
 **Shader mods** draw their own passes over the 3D picture (a color grade, a sharpen, a glow): `shaders/*.glsl` in a
 mod's folder, GLSL fragment shaders compiled when the game opens them, on every platform. `[shader] passes` in `mod.ini`
@@ -502,7 +512,8 @@ why one is not in the game, and what of its file this game does otherwise.
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
   entry fee, as for the game's own events. `prize_cars`: one to four cars, each `label` or `label:paint`
-  (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
+  (`paint`: its place in the car's list of colors, from 0, or the name of one of its paints or installed liveries, as in
+  `car:Stripes`, or the livery's folder, in any case; without a paint, or with a name the game does not have, a random one of its paints and liveries), given on the map's present page. One car is given as the game's own events' cars are:
   on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
   own events don't have: it stops on one of them, the car you get, on every win of the championship or of an event of one
   race (a car named twice comes up twice as often). With Spec II's prize car randomizer on there is no roulette: that draw

@@ -195,7 +195,9 @@ bool set_car(Database& d, CarRecord& r, const std::string& label, int paint) {
     const ByteSpan car = d.car_row(label);
     const bool strange = car.size() > 0x11 && car[0x11] >= 100;
     const int paints = int(d.spec(label).paints.size());
-    eq.bytes[0x18] = u8(paint >= 0 && paint < std::max(paints, 1) ? paint : 0);
+    // (a livery's paint choice too, past the car's own paints: race/car_liveries.h; the byte is read signed)
+    const bool livery = paint >= paints && paint <= 0x7F && race::livery_of_pick(*d.db, label, paint);
+    eq.bytes[0x18] = u8(livery || (paint >= 0 && paint < std::max(paints, 1)) ? paint : 0);
     eq.bytes[0x166] = strange;
     // CarRecord holds only the shared part of an Online sheet. The native record
     // supplies its own number at +0x169 (0xFF for a new car) when saved.
@@ -360,11 +362,18 @@ void add_car_members(GameNatives& n, CarObject* car) {
     auto spec = [c, db]() -> const Database::Spec& { return db().spec(c->label); };
     // Arcade's color page (ours): a car of the disc's lists its installed liveries after the paints it shows
     // (race/car_liveries.h), each in its paint's color and chip, under its own name; the race takes place shown + k as the car's
-    // paint choice own count + k (the game's car_color, race::pick_of_place).
+    // paint choice own count + k (the game's car_color, race::pick_of_place). Gran Turismo mode's dealers list them too, for
+    // the car to be bought in one. The page passes its position directly to the purchase, so a car whose last paint the
+    // table hides lists none.
     auto liveries = [c, db, np]() -> std::vector<const gt3r::race::CustomPaint*> {
         Database& dd = db();
-        if (!dd.db || c->refers || c->garage_slot >= 0 || np->rt.project_name() != "arcade") return {};
-        return race::listed_liveries(*dd.db, c->label);
+        if (!dd.db || c->refers || c->garage_slot >= 0) return {};
+        const std::string& project = np->rt.project_name();
+        if (project != "arcade" && (project != "gtmode" || race::paints_shown(*dd.db, c->label) != int(dd.spec(c->label).paints.size()))) return {};
+        std::vector<const gt3r::race::CustomPaint*> l = race::listed_liveries(*dd.db, c->label);
+        // (set_car's limit: one past it could not be bought)
+        if (project == "gtmode") l.resize(std::min(l.size(), size_t(std::max(0x80 - int(dd.spec(c->label).paints.size()), 0))));
+        return l;
     };
     // getColorNum (0x445828): the paints, less the last one when the car table hides it.
     car->method("getColorNum", [c, spec, db, liveries](Vm&, const Value&, Args) {
@@ -412,6 +421,9 @@ void add_car_members(GameNatives& n, CarObject* car) {
     car->method("getColorName", [c, spec, rec, db, liveries](Vm&, const Value&, Args a) {
         const std::vector<Database::Paint>& paints = spec().paints;
         const s32 i = a.empty() ? s32(s8(rec().active()[0x18])) : arg_int(a, 0);
+        // (the car's own paint, as the garage's pages ask for it: a livery's name)
+        if (a.empty() && db().db)
+            if (const gt3r::race::CustomPaint* l = race::livery_of_pick(*db().db, c->label, i)) return text(l->name.empty() ? std::string("Livery") : l->name);
         if (!a.empty())
             if (const std::vector<const gt3r::race::CustomPaint*> l = liveries(); !l.empty()) {
                 const ByteSpan row = db().car_row(c->label);

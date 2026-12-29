@@ -245,7 +245,7 @@ Bytes write_game(const GameState& s, const Codes& codes) {
         }
         put64(b, o, codes.code(0, e.car));
         u64 flags = e.kept_flags & ~(u64(0x7FFFFFF) | (u64(0x1FFF) << 32));
-        flags |= u64(e.used) | u64(e.record.has_value()) << 1 | u64(e.paint & 0x7F) << 2 | u64(e.power & 0x3FFFF) << 9 | u64(e.weight & 0x1FFF) << 32;
+        flags |= u64(e.used) | u64(e.record.has_value()) << 1 | u64(e.saved_paint() & 0x7F) << 2 | u64(e.power & 0x3FFFF) << 9 | u64(e.weight & 0x1FFF) << 32;
         put64(b, o + 8, flags);
         put32(b, o + 0x10, (e.kept_day & 0xFF000000u) | ((e.day - GameState::kFirstDay) & 0xFFFFFF));
         put32(b, o + 0x14, e.odometer);
@@ -260,7 +260,7 @@ Bytes write_game(const GameState& s, const Codes& codes) {
     for (size_t i = 0; i < 4; ++i) put32(b, kGarageTail + 8 + 4 * i, u32(s.garage_kept[i]));
     put32(b, kGarageTail + 0x18, s.garage_serial);
     const bool riding = riding_car >= 0 && size_t(riding_car) < s.garage.size() && s.garage[size_t(riding_car)].record;
-    put_record(b, kRidingRecord, riding ? *s.garage[size_t(riding_car)].record : CarRecord());
+    put_record(b, kRidingRecord, riding ? s.garage[size_t(riding_car)].saved_record() : CarRecord());
     // The records.
     for (size_t i = 0; i < s.race_units.size(); ++i) put32(b, kRaceUnits + 4 * i, s.race_units[i]);
     auto put_block = [&](size_t o, const Bytes& v, size_t n) {

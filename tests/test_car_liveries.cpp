@@ -17,12 +17,14 @@
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/settings/texture_files.h"
+#include "gt4r/sim/ai/entrant.h"
 #include "race/custom_paints.h"
 #include "base/config.h"
 #include "vfs/vfs.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -127,6 +129,34 @@ TEST(car_livery_on_disc_car) {
     CHECK(!colour.livery && colour.computed && colour.computed->rgb == 0x302010u && colour.computed->finish == colour.index);
     const race::CarPaint past = race::car_paint(db, label, u32(paints.size() + 2));
     CHECK(!past.livery && !past.computed && past.index == int((paints.size() + 2) % paints.size()));
+
+    // By name: a paint, a livery by its name or folder; and the name a file keeps a livery's choice by.
+    {
+        std::vector<std::string> own;
+        for (size_t i = 0; i < paints.size(); ++i) own.push_back("Paint " + std::to_string(i));
+        const int first = int(own.size());
+        CHECK(race::pick_named(label, own, "paint 1") == 1 && race::pick_named(label, own, "STRIPES") == first);
+        CHECK(race::pick_named(label, own, "no such") == -1 && race::pick_named(label, own, "") == -1);
+        CHECK(race::livery_pick_name(label, own, first) == "Stripes" && race::livery_pick_name(label, own, 1).empty());
+        CHECK(race::livery_pick_name(label, own, first + 2).empty());
+    }
+
+    // A grid of the same car, its paints left to the race: each wears another of its paints and liveries, and the car over
+    // them all any of those.
+    {
+        const sim::Program program = sim::Program::load(*disc);
+        sim::Equipment stock;
+        CHECK(sim::stock_car(db, program, label, stock));
+        stock.set_b(0x18, 0xFF);
+        const int own = sim::ai::paint_count(db, stock), all = sim::ai::choice_count(db, stock) + int(race::listed_liveries(db, label).size());
+        std::vector<sim::Equipment> grid(size_t(all) + 1, stock);
+        float turn = 0;
+        sim::ai::choose_paints(db, grid, [&turn]() { return turn = std::fmod(turn + 0.37f, 1.0f); });
+        std::set<int> wears;
+        for (size_t i = 0; i < size_t(all); ++i) wears.insert(grid[i].b(0x18));
+        CHECK(int(wears.size()) == all && wears.count(own) && wears.count(own + 1) && !wears.count(0xFF));
+        CHECK(wears.count(grid.back().b(0x18)));
+    }
 
     // Each body decoded in that paint with the livery: the picture covers the texture it is keyed by.
     for (const std::string& path : files) {

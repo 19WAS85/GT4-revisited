@@ -111,11 +111,18 @@ GameSave::GameSave(std::string card, Codes codes, Reader disc, std::string produ
 
 std::string GameSave::mod_records_file() const { return card_.empty() ? std::string() : (fs::path(card_) / (name_ + ".modevents")).string(); }
 
-static std::string mod_records(const GameState& s) {
+static u64 garage_code(const menu::GarageEntry& e, const Codes& codes) {
+    return e.missing() ? e.missing_code : codes.code(0, e.car);
+}
+
+static std::string mod_records(const GameState& s, const Codes& codes) {
+    const bool garage = std::any_of(s.garage.begin(), s.garage.end(), [](const auto& e) {
+        return (e.used || e.missing()) && !e.livery.empty();
+    });
     const bool paints = s.suspended && std::any_of(s.series.entrants.begin(), s.series.entrants.end(), [](const auto& e) { return !e.livery.empty(); });
     // The stock game data keeps a championship's first six entrants; the rest are kept beside it.
     const bool many = s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode && s.series.entrants.size() > 6;
-    if (s.mod_race_units.empty() && !paints && !many) return {};
+    if (s.mod_race_units.empty() && !paints && !many && !garage) return {};
     std::ostringstream out;
     char line[32];
     std::snprintf(line, sizeof line, "key %08X\n", s.garage_key);
@@ -137,6 +144,13 @@ static std::string mod_records(const GameState& s) {
     if (paints)
         for (size_t i = 0; i < s.series.entrants.size(); ++i)
             if (!s.series.entrants[i].livery.empty()) out << "@livery " << i << " " << std::quoted(s.series.entrants[i].livery) << "\n";
+    if (garage)
+        for (size_t i = 0; i < s.garage.size(); ++i) {
+            const auto& e = s.garage[i];
+            if ((!e.used && !e.missing()) || e.livery.empty() || e.livery.find_first_of("\r\n") != std::string::npos) continue;
+            out << "@garage_livery " << i << ' ' << s.garage_serial << ' ' << garage_code(e, codes) << ' ' << e.day
+                << ' ' << e.finish << ' ' << std::quoted(e.livery) << '\n';
+        }
     return out.str();
 }
 
@@ -165,6 +179,23 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
             std::string c;
             s32 p = 0, pts = 0;
             if (in >> c >> p >> pts) extras.push_back({i, u64(std::strtoull(c.c_str(), nullptr, 16)), p, pts});
+        } else if (code == "@garage_livery") {
+            // Ignore a stale companion or a reused slot. A missing mod car keeps
+            // its code, so a save while it is disabled can still preserve the ID.
+            std::string rest, id;
+            std::getline(in, rest);
+            std::istringstream row(value + rest);
+            size_t i;
+            u32 serial, day;
+            u64 car;
+            int finish;
+            if (!(row >> i >> serial >> car >> day >> finish >> std::quoted(id)) || i >= s.garage.size() ||
+                serial != s.garage_serial || id.empty()) continue;
+            auto& e = s.garage[i];
+            if ((!e.used && !e.missing()) || garage_code(e, codes_) != car || e.day != day || e.paint != finish) continue;
+            e.livery = std::move(id);
+            e.finish = finish;
+            e.refresh_livery();
         } else if (code == "@livery") {
             const size_t i = std::strtoul(value.c_str(), nullptr, 10);
             std::string id;
@@ -306,7 +337,7 @@ Result GameSave::update_header(const GameState& s, u32 serial, Bytes& file, u32&
         if (s.garage[i].record) {
             const size_t at = kHeader + i * slot_bytes;
             const std::optional<Bytes> held = slot_bytes == kSlotSize ? std::nullopt : decode_slot(ByteSpan(file.data() + at, slot_bytes), s.garage_key, u32(i));
-            const Bytes slot = encode_slot(slot_record(*s.garage[i].record, slot_bytes, held ? ByteSpan(*held) : ByteSpan()), s.garage_key, u32(i), clock_word(), coding_);
+            const Bytes slot = encode_slot(slot_record(s.garage[i].saved_record(), slot_bytes, held ? ByteSpan(*held) : ByteSpan()), s.garage_key, u32(i), clock_word(), coding_);
             std::memcpy(file.data() + at, slot.data(), slot_bytes);
         }
     return Result::Ok;
@@ -379,9 +410,10 @@ Result GameSave::save_files(GameState& s, Bytes garage) {
     const u32 previous = s.garage_serial;
     if (codes_.campaign) s.garage_serial = serial;
     Bytes payload = write_game(s, codes_), release = write_release(s, codes_, layout_);
+    const auto records = mod_records(s, codes_);
     s.garage_serial = previous;
     const Bytes game = scramble(release, 0, clock_word(), FileKind::GameData, coding_);
-    const auto records = mod_records(s);
+    bool records_written = true;
     if (codes_.campaign) {
         const auto& c = *codes_.campaign;
         if (!c.catalog || !c.playable()) return Result::InvalidFile;
@@ -391,14 +423,15 @@ Result GameSave::save_files(GameState& s, Bytes garage) {
     } else {
         if (!write("garage", garage) || !write(name_, game)) return Result::DeviceError;
         if (records.empty()) host::remove_all(mod_records_file());
-        else host::write_safely(mod_records_file(), ByteSpan(reinterpret_cast<const u8*>(records.data()), records.size()));
+        else records_written = host::write_safely(mod_records_file(), ByteSpan(reinterpret_cast<const u8*>(records.data()), records.size()));
     }
+    // Even if the companion write failed, a retry must match the card just written.
     write_mod_courses(s);
     stamp_ = stamp;
     s.garage_serial = serial;
     s.saved_image = std::move(payload);
     if (layout_ == Layout::OnlineTest) s.release_image = std::move(release);
-    return Result::Ok;
+    return records_written ? Result::Ok : Result::DeviceError;
 }
 
 Result GameSave::load_instance(GameState& into) const {
@@ -477,6 +510,7 @@ Result GameSave::load_game(GameState& s, Load what) {
         if (garage->size() >= at + slot_bytes)
             if (const std::optional<Bytes> rec = decode_slot(ByteSpan(garage->data() + at, slot_bytes), loaded.garage_key, u32(i))) {
                 e.record = record_of_slot(*rec);
+                e.refresh_livery();
                 continue;
             }
         if (for_resume) return Result::InvalidFile;

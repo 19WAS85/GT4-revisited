@@ -83,6 +83,7 @@ private:
     // save's folder on the card ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's
     // garage key, read back only into the game of that key. A kept championship of more than six entrants writes its label
     // (`@entrants`) and entrants 6..N (`@entrant`: index, code, paint, points); its entrants' liveries are `@livery` lines.
+    // @garage_livery binds the ID to the save serial, slot, car code, purchase day and factory finish.
     std::string mod_records_file() const;
     // The mods' courses' records (GameState::course_record past the save's 128 units), in the same way: "<folder>.modcourses".
     std::string mod_courses_file() const;
