@@ -11,6 +11,7 @@
 #include "gt4r/menu/save_editor.h"
 #include "gt4r/script/vm.h"
 
+#include <cmath>
 #include <cstdio>
 #include <tuple>
 
@@ -170,6 +171,47 @@ TEST(disc_quick_menu_large_field_shows_six_rows) {
     CHECK(vm.attribute(work, "playerGridNumber").i == 5);
     w.set("numberOfEntries", 6);
     CHECK(vm.attribute(work, "numberOfEntries").i == 6);
+}
+
+// Quick Tune reads the player's stock figures in the popup and writes the adjusted figures on the same grid row.
+TEST(disc_arcade_quick_tune_player_grid_row) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    Flow f(*disc);
+    f.rt->boot();
+    menu::RaceRequest q;
+    q.sequence = "single_race", q.race = "sample_entry_6", q.course = "akasaka", q.car = "supra_rz_97", q.tire = 4;
+    for (const auto& [cars, place] : {std::pair{32, 16}, {6, 3}, {6, 1}, {6, 6}}) {
+        menu::start_quick_work(*f.rt, q);
+        Sequence s(f, q);
+        s.fill(cars);
+        auto& w = s.work();
+        w.set("playerGridNumber", place - 1);
+        for (auto& row : w.rows) row.car = "ka_01", row.power = 60, row.weight = 965, row.tire = 4;
+        auto& player = w.rows[size_t(place - 1)];
+        player.car = q.car, player.power = 330, player.weight = 1510;
+        w.set("QuickTunePowerLevel", 20), w.set("QuickTuneWeightLevel", -10), w.set("QuickTuneFrontTireType", 5);
+        s.menus();
+        const auto field = [&](int pos, const char* name) {
+            const auto row = f.widget("Grid" + std::to_string(pos));
+            const auto cell = row ? row->child(name) : nullptr;
+            return cell ? cell->data.text("text") : std::string();
+        };
+        CHECK(field(place, "PS") == std::to_string(std::lround(396 * f.rt->game().power_unit().factor)));
+        CHECK(field(place, "KG") == "1359");
+        if (place != cars) {
+            CHECK(field(cars, "PS") == field(2, "PS"));
+            CHECK(field(cars, "KG") == "965");
+            CHECK(field(cars, "Tire") == field(2, "Tire"));
+            CHECK(field(place, "Tire") != field(2, "Tire"));
+        }
+        CHECK(f.focus_on("QuickTune"));
+        f.press({menu::Key::Accept});
+        CHECK(f.page() == "QuickTunePopup");
+        CHECK(f.rt->vm().lookup("QuickArcadeProject::QuickTunePopup::originalPower").i == 330);
+        CHECK(f.rt->vm().lookup("QuickArcadeProject::QuickTunePopup::originalWeight").i == 1510);
+        CHECK(f.clean());
+    }
 }
 
 // The race's own pages with 32 cars: a row for each, the scripts told of all of them, six on the screen at a time in turn. With

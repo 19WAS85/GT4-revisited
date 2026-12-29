@@ -15,6 +15,9 @@ constexpr double kGridTurn = 4, kGridTurnShort = 2.5; // seconds each six places
 // QuickWork::page_rows tells the scripts how many there are. Nothing for a field of six or fewer.
 void add_grid_rows(LiveWidget& project, QuickWork& work);
 
+// After quick-arcade loads, direct the popup and its grid update to the player's starting place.
+void set_quick_tune_row(script::Vm& vm, const QuickWork& work);
+
 // Each picture: the six rows of the turn at `seconds` since the page opened where the layout has them, sliding in from the right
 // as the page's own do; the others below the screen (the script shows and hides all of them by `visible`, under its windows).
 void turn_grid_rows(Runtime& rt, double seconds);
