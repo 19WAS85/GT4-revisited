@@ -580,16 +580,17 @@ void Runtime::add_localized_text(const std::string& page, const std::string& key
 }
 
 std::string Runtime::translate(const Value& module, const std::string& page, const std::string& key) {
-    if (!page.empty()) {
-        if (const auto p = added_localized_text_.find(page); p != added_localized_text_.end())
+    const auto m = module.as<script::Module>();
+    // (a text of the module itself, without a page, under the module's path)
+    if (const std::string own = page.empty() && m ? m->path() : page; !own.empty()) {
+        if (const auto p = added_localized_text_.find(own); p != added_localized_text_.end())
             if (const auto k = p->second.find(key); k != p->second.end()) {
                 static const std::string none;
                 if (const std::string& t = gt3r::data::mod_event_text(k->second, none, config_.language); &t != &none) return t;
             }
-        if (const auto p = added_text_.find(page); p != added_text_.end())
+        if (const auto p = added_text_.find(own); p != added_text_.end())
             if (const auto t = p->second.find(key); t != p->second.end()) return t->second;
     }
-    const auto m = module.as<script::Module>();
     const auto live = module.as<LiveWidget>();
     Project* project = live && live->page() ? project_of(*live->page()) : live && live.get() == common_widget_.get() ? common_.get() : project_.get();
     for (Project* p : {project, project_.get(), common_.get()}) {

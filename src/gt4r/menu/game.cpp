@@ -289,6 +289,12 @@ void GameState::end_race_sequence() {
     race_session.sequence.clear();
 }
 
+namespace {
+void fresh_course_unit(Bytes& b, size_t at, bool speed);
+// A mod's row (db::mod_row_id), past any of the disc's.
+bool is_mod_course(u64 code) { return (u32(code) & 0xC0000000u) == 0x40000000u; }
+} // namespace
+
 int GameState::course_unit(u64 code, bool make) {
     if (code == kNoCourse || course_record.size() < kCourseUnit * kCourseUnits) return -1;
     Bytes& b = course_record;
@@ -298,6 +304,17 @@ int GameState::course_unit(u64 code, bool make) {
         const u64 c = code_at(i);
         if (c == code) return int(i);
         if (c == kNoCourse || c > code) break;
+    }
+    // (a mod's course: after the save's 128, where the game's own are all that fit)
+    if (is_mod_course(code)) {
+        const size_t units = b.size() / kCourseUnit;
+        for (i = kCourseUnits; i < units; ++i)
+            if (code_at(i) == code) return int(i);
+        if (!make) return -1;
+        b.resize((units + 1) * kCourseUnit);
+        fresh_course_unit(b, units * kCourseUnit, false);
+        for (int k = 0; k < 8; ++k) b[units * kCourseUnit + size_t(k)] = u8(code >> (8 * k));
+        return int(units);
     }
     if (!make || i >= kCourseUnits || code_at(kCourseUnits - 1) != kNoCourse) return -1;
     std::memmove(b.data() + (i + 1) * kCourseUnit, b.data() + i * kCourseUnit, (kCourseUnits - 1 - i) * kCourseUnit);

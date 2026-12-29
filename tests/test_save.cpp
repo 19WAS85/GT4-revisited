@@ -298,6 +298,43 @@ TEST(save_game_data_round_trip) {
     CHECK(!save::valid_game(bad) && !save::read_game(bad, t, codes));
 }
 
+// The mods' courses' records are beside the save's folder: read back into the same game only, and gone with the save.
+TEST(save_mod_course_records) {
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-mod-courses").string();
+    std::filesystem::remove_all(dir);
+    save::GameSave card(dir, made_up_codes());
+    menu::GameState s = a_game();
+    const u64 course = 0x4000000040001234ull;
+    const int unit = s.course_unit(course, true);
+    CHECK(unit == int(menu::kCourseUnits));
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    const auto records = [&] {
+        size_t n = 0;
+        for (const auto& e : std::filesystem::directory_iterator(dir)) n += e.path().extension() == ".modcourses";
+        return n;
+    };
+    CHECK(records() == 0); // (a unit without a record is not kept)
+    s.course_record[size_t(unit) * menu::kCourseUnit + 0x20] ^= 0x5A;
+    CHECK(card.save(s) == save::Result::Ok && records() == 1);
+    CHECK(std::filesystem::file_size(card.folder() + "BASCUS-97328GAMEDATA") == 0x3A0C0); // (the game's own file as it was)
+    menu::GameState t;
+    CHECK(save::GameSave(dir, made_up_codes()).load(t) == save::Result::Ok);
+    CHECK(t.course_record == s.course_record && t.course_unit(course, false) == unit);
+    // The records of another game (another garage key) are not this one's.
+    std::filesystem::path file;
+    for (const auto& e : std::filesystem::directory_iterator(dir))
+        if (e.path().extension() == ".modcourses") file = e.path();
+    std::string text;
+    { std::ifstream in(file); text.assign(std::istreambuf_iterator<char>(in), {}); }
+    const size_t key = text.find("key ") + 4;
+    text[key] = text[key] == '0' ? '1' : '0';
+    { std::ofstream(file) << text; }
+    menu::GameState u;
+    CHECK(save::GameSave(dir, made_up_codes()).load(u) == save::Result::Ok && u.course_unit(course, false) == -1);
+    CHECK(card.remove() == save::Result::Ok && records() == 0);
+    std::filesystem::remove_all(dir);
+}
+
 // A card's folder: a new save, saved over, loaded into another game; the garage's cars come
 // back from their slots and the credits from the garage file's header. An older game data file of
 // the same game is loaded as the program loads it, taking the garage file's serial and credits;

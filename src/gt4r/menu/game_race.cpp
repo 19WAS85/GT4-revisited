@@ -327,9 +327,6 @@ std::string championship_session_race(Runtime& rt, const std::string& series) {
     return series;
 }
 
-namespace {
-
-// The length of a course's road, metres; 0 without one.
 float road_length(Runtime& rt, const std::string& label) {
     try {
         const std::optional<Bytes> data = rt.reader()("crs/" + label);
@@ -341,6 +338,8 @@ float road_length(Runtime& rt, const std::string& label) {
         return 0;
     }
 }
+
+namespace {
 
 // A mod course's entry in the scripts' CourseData, an object of their own class. A label "r_..." is looked up without it
 // (a disc's reverse course has its forward course's entry).

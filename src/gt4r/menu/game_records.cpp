@@ -554,6 +554,9 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     auto mod_present = [np](size_t i) -> const std::string* {
         return i >= np->disc_presents && i - np->disc_presents < np->mod_presents.size() ? &np->mod_presents[i - np->disc_presents] : nullptr;
     };
+    auto mod_time_present = [np](size_t i) -> const std::string* { // (a mod course's week)
+        return i >= np->disc_time_presents && i - np->disc_time_presents < np->mod_time_presents.size() ? &np->mod_time_presents[i - np->disc_time_presents] : nullptr;
+    };
     present->method("getByRace", [bit, mod_present, s](Vm&, const Value&, Args a) {
         const size_t i = size_t(std::max(arg_int(a, 0), 0));
         if (const std::string* key = mod_present(i)) return number(s->mod_race_units.count(*key) != 0);
@@ -567,11 +570,13 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
         *w |= m;
         return Value{};
     });
-    present->method("getByTime", [bit](Vm&, const Value&, Args a) {
+    present->method("getByTime", [bit, mod_time_present, s](Vm&, const Value&, Args a) {
+        if (const std::string* key = mod_time_present(size_t(std::max(arg_int(a, 0), 0)))) return number(s->mod_race_units.count(*key) != 0);
         auto [w, m] = bit(size_t(std::max(arg_int(a, 0), 0)) + 868);
         return number((*w & m) != 0);
     });
-    present->method("setByTime", [bit](Vm&, const Value&, Args a) {
+    present->method("setByTime", [bit, mod_time_present, s](Vm&, const Value&, Args a) {
+        if (const std::string* key = mod_time_present(size_t(std::max(arg_int(a, 0), 0)))) return (s->mod_race_units[*key] = 1, Value{});
         auto [w, m] = bit(size_t(std::max(arg_int(a, 0), 0)) + 868);
         *w |= m;
         return Value{};

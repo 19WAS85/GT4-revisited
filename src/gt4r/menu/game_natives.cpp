@@ -194,7 +194,11 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         courses = db->courses();
         // The mods' courses, as the menus' own text has the disc's (by the label when the menus' fonts lack a letter of the name).
         for (const db::SpecDb::ModCourse& c : db->mod_courses())
-            if (c.id) rt->add_text("CourseName", c.label, menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label);
+            if (c.id) {
+                const std::string& name = menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label;
+                const std::string& small = c.menu.short_name;
+                add_mod_course_texts(*rt, c, name, !small.empty() && menus_can_show(small, rt->reader(), rt->language()) ? small : name);
+            }
     } catch (const std::exception& e) {
         rt->note(std::string("no car database: ") + e.what());
         db.reset();
@@ -1079,8 +1083,12 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
         else s->available_cars.erase(arg_text(a, 0));
         return Value{};
     });
-    g.method("isCourseAvailable", [s](Vm&, const Value&, Args a) { return number(s->all_available || s->available_courses.count(arg_text(a, 0)) > 0); });
-    g.method("setCourseAvailable", [s](Vm&, const Value&, Args a) {
+    g.method("isCourseAvailable", [s, self = this](Vm&, const Value&, Args a) {
+        const std::string label = arg_text(a, 0);
+        return number(s->all_available || mod_course_open(*self->database, *s, label) || s->available_courses.count(label) > 0);
+    });
+    g.method("setCourseAvailable", [s, self = this](Vm&, const Value&, Args a) {
+        if (mod_course(*self->database, arg_text(a, 0))) return Value{}; // (open by its mark, mod_course_open; the save has room for 128)
         if (arg_int(a, 1, 1)) s->available_courses.insert(arg_text(a, 0));
         else s->available_courses.erase(arg_text(a, 0));
         return Value{};
@@ -1547,7 +1555,7 @@ std::optional<size_t> bspec_course_unit(Database& d, const GameState& s, std::st
     if (label.size() >= 2 && label.compare(label.size() - 2, 2, "24") == 0) label.resize(label.size() - 2);
     const u64 code = d.code(kCourseTable, label);
     if (code == kNoCode || s.course_record.size() < kCourseUnit * kCourseUnits) return std::nullopt;
-    for (size_t i = 0; i < kCourseUnits; ++i)
+    for (size_t i = 0; i < s.course_record.size() / kCourseUnit; ++i)
         if (r32(s.course_record, i * kCourseUnit) == u32(code) && r32(s.course_record, i * kCourseUnit + 4) == u32(code >> 32)) return i * kCourseUnit;
     return std::nullopt;
 }
@@ -1798,6 +1806,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         if (g->config.campaign && name.find("usedcar/") != std::string::npos) campaign_used_week(*g, name, into);
         add_mod_wheels_to_lists(*g, into);
         add_mod_events_to_lists(*g, into);
+        add_mod_courses_to_lists(*g);
         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
         shorten_tune_shop_wait(*r, vm);
     };

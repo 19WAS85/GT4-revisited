@@ -355,6 +355,8 @@ private:
     // A picture of the page's packs; a mod car's stands in by its body car's, a mod maker's is its own (mod_car_pictures.h).
     const gt3r::Tex1::Image* pack_image(const std::string& path) {
         const gt3r::Tex1::Image* img = project_->image(page_, path);
+        if (!img && app_->db())
+            if (const gt3r::Tex1::Image* course = app_->db()->mod_course_image(path)) return course;
         if (img || (path.find("piece/car_") == std::string::npos && path.find("piece/tune") == std::string::npos &&
                     path.find("piece/wheel_mini/") == std::string::npos && path.find("gtauto/logo/") == std::string::npos &&
                     path.find("gtmode/event/ticket/") == std::string::npos))
@@ -402,6 +404,8 @@ private:
     }
     // A picture face's `from_disk` picture: a Tex1 file of the disc (`piece/nation_bg/japan.img`).
     const gt3r::Tex1::Image* disk_image(const std::string& path) {
+        if (app_ && app_->db())
+            if (const gt3r::Tex1::Image* course = app_->db()->mod_course_image(path)) return course;
         const auto [at, fresh] = disk_images_.try_emplace(path);
         std::unique_ptr<gt3r::Tex1::Image>& slot = at->second;
         if (!fresh || !vfs_) return slot.get();

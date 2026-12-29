@@ -149,6 +149,42 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
     return true;
 }
 
+std::string GameSave::mod_courses_file() const { return card_.empty() ? std::string() : (fs::path(card_) / (name_ + ".modcourses")).string(); }
+
+void GameSave::write_mod_courses(const GameState& s) const {
+    const std::string path = mod_courses_file();
+    if (path.empty()) return;
+    // (a unit is made as soon as a page shows its course: only those with something in them)
+    GameState fresh;
+    std::string out;
+    char hex[24];
+    for (size_t at = menu::kCourseUnit * menu::kCourseUnits; at + menu::kCourseUnit <= s.course_record.size(); at += menu::kCourseUnit) {
+        const u8* unit = s.course_record.data() + at;
+        if (std::memcmp(unit + 8, fresh.course_record.data() + 8, menu::kCourseUnit - 8) == 0) continue;
+        for (size_t i = 0; i < menu::kCourseUnit; ++i) std::snprintf(hex, sizeof hex, "%02X", unit[i]), out += hex;
+        out += '\n';
+    }
+    if (out.empty()) return void(host::remove_all(path));
+    std::snprintf(hex, sizeof hex, "key %08X\n", s.garage_key);
+    out = std::string("GT4R mod course records\n") + hex + out;
+    host::write_safely(path, ByteSpan(reinterpret_cast<const u8*>(out.data()), out.size()));
+}
+
+void GameSave::read_mod_courses(GameState& s) const {
+    if (s.course_record.size() < menu::kCourseUnit * menu::kCourseUnits) return;
+    s.course_record.resize(menu::kCourseUnit * menu::kCourseUnits);
+    const std::string path = mod_courses_file();
+    if (path.empty()) return;
+    std::istringstream in(host::read_text(path).value_or(""));
+    std::string header, word, key;
+    if (!std::getline(in, header) || header != "GT4R mod course records" || !(in >> word >> key) || word != "key") return;
+    if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return;
+    while (in >> word) {
+        if (word.size() != menu::kCourseUnit * 2 || word.find_first_not_of("0123456789ABCDEF") != std::string::npos) continue;
+        for (size_t i = 0; i < word.size(); i += 2) s.course_record.push_back(u8(std::strtoul(word.substr(i, 2).c_str(), nullptr, 16)));
+    }
+}
+
 std::optional<Bytes> GameSave::read(const std::string& file) const {
     if (folder_.empty()) return std::nullopt;
     return host::read(folder_ + file);
@@ -323,6 +359,7 @@ Result GameSave::save_files(GameState& s, Bytes garage) {
         if (records.empty()) host::remove_all(mod_records_file());
         else host::write_safely(mod_records_file(), ByteSpan(reinterpret_cast<const u8*>(records.data()), records.size()));
     }
+    write_mod_courses(s);
     stamp_ = stamp;
     s.garage_serial = serial;
     s.saved_image = std::move(payload);
@@ -349,6 +386,7 @@ Result GameSave::load_instance(GameState& into) const {
     const std::optional<Bytes> file_payload = unscramble(*file, 0);
     if (!file_payload || !read_release(*file_payload, into, codes_, layout_)) return Result::InvalidFile;
     restore_records(into, {}, {});
+    read_mod_courses(into);
     return Result::Ok;
 }
 
@@ -387,6 +425,7 @@ Result GameSave::load_game(GameState& s, Load what) {
     const bool cars = what != Load::Summary || codes_.campaign; // (a campaign's save is refused for a slot that does not decode)
     if (!read_release(*file_payload, loaded, codes_, layout_, cars ? &wanted : nullptr)) return Result::InvalidFile;
     if (!restore_records(loaded, *file, *garage)) return Result::InvalidFile;
+    read_mod_courses(loaded);
     u8* h = garage->data();
     decode_header(h, loaded.garage_key);
     // The game's garage file with neither serial the game data's (an older or newer game data of the same game): the game is
@@ -452,6 +491,7 @@ Result GameSave::remove() {
     if (!codes_.campaign && has_campaign_files(folder_ + name_)) return Result::DifferentMemoryCard;
     if (!host::remove_all(folder_)) return Result::DeviceError;
     host::remove_all(mod_records_file());
+    host::remove_all(mod_courses_file());
     return Result::Ok;
 }
 

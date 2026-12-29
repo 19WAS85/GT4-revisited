@@ -126,7 +126,8 @@ u32 game_print(GameNatives& n) {
     const s64 money = s.money;
     const u8* m = reinterpret_cast<const u8*>(&money);
     all.insert(all.end(), m, m + sizeof money);
-    // Campaign progress, prize claims and add-on event results live beside the card.
+    // Campaign progress, prize claims, add-on event results and mod courses' records live beside the card.
+    if (s.course_record.size() > kCourseUnit * kCourseUnits) all.insert(all.end(), s.course_record.begin() + kCourseUnit * kCourseUnits, s.course_record.end());
     for (const auto& [key, value] : s.mod_race_units) {
         if (value == 0x0000FFF0u) continue;
         all.insert(all.end(), key.begin(), key.end());
