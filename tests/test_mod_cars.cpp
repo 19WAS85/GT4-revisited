@@ -956,6 +956,47 @@ TEST(mod_car_failed_leaves_nothing) {
     CHECK(difference(with, other).empty());
 }
 
+// [drivetrain] gears on a donor whose gearbox has the automatic setting (a racing car): as written when sold, moved by the slider.
+TEST(mod_car_gear_slider) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string gears = "[drivetrain]\ngears = 3.0 2.1 1.6 1.3 1.1 0.95\nfinal_drive = 4.1\nreverse = 2.9\n";
+    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_slider.ini", "[car]\nlabel = gt4r_test_slider\nname = S\ndonor = integra_r_lm_01\n" + gears) +
+                                        write_car("gt4r_test_fixed.ini", "[car]\nlabel = gt4r_test_fixed\nname = F\ndonor = m3_04\n" + gears));
+    const sim::Program program = sim::Program::load(*disc);
+    if (!program.known()) SKIP("no program of this disc");
+    using E = sim::Equipment;
+    E eq;
+    CHECK(sim::stock_car(sdb, program, "gt4r_test_slider", eq));
+    const std::vector<int> want = {2900, 3000, 2100, 1600, 1300, 1100, 950};
+    auto ratios = [&](const E& e) {
+        std::vector<int> out;
+        for (u32 i = 0; i < 7; ++i) out.push_back(e.h(E::GearRatios + 2 * i));
+        return out;
+    };
+    CHECK(ratios(eq) == want);
+    const auto p = db::car_parts(sdb, "gt4r_test_slider");
+    const ByteSpan g = p ? db::part_row(sdb, p->part(db::PartTable::Gear)) : ByteSpan();
+    CHECK(g.size() >= 0x2D && g[0x25] == 1 && g[0x26] < g[0x28] && g[0x28] < g[0x27] && eq.b(E::GearSlider) == g[0x28]);
+    // Longer, shorter and back; the top gear by the speeds' quotient.
+    const int at = eq.b(E::GearSlider);
+    E longer = eq, shorter = eq;
+    longer.set_b(E::GearSlider, u8(at + 3)), shorter.set_b(E::GearSlider, u8(at - 3));
+    CHECK(sim::computed_gears(sdb, program, longer) && sim::computed_gears(sdb, program, shorter));
+    const std::vector<int> l = ratios(longer), s = ratios(shorter);
+    for (size_t i = 1; i < 7; ++i) CHECK(i == 6 || l[i] > l[i + 1]);
+    CHECK(l[6] < 950 && s[6] > 950 && std::abs(l[6] - 950 * at / (at + 3)) <= 2 && std::abs(s[6] - 950 * at / (at - 3)) <= 2);
+    longer.set_b(E::GearSlider, u8(at));
+    CHECK(sim::computed_gears(sdb, program, longer) && ratios(longer) == want);
+    // A longer final drive is made up for, as the program does.
+    E final = eq;
+    final.set_h(E::FinalDrive, 2050);
+    CHECK(sim::computed_gears(sdb, program, final) && std::abs(ratios(final)[6] - 1900) <= 4);
+    // A donor without the setting keeps a fixed box.
+    E fixed;
+    CHECK(sim::stock_car(sdb, program, "gt4r_test_fixed", fixed) && ratios(fixed) == want && !sim::computed_gears(sdb, program, fixed));
+}
+
 // An electric drive is refused, with the reason (the game has none of its own).
 TEST(mod_car_electric_refused) {
     Disc* disc = gt4_disc();

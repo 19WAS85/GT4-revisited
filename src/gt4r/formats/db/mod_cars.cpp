@@ -1035,12 +1035,23 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     if (!d.gears.empty()) {
         for (size_t i = 0; i < 11; ++i) put16(*ge, 2 * i, i < d.gears.size() ? clamp16(d.gears[i] * 1000.0f) : 0);
         put8(*ge, 0x24, u32(d.gears.size()));
-        put8(*ge, 0x23, 0), put8(*ge, 0x25, 0); // a box of steps, its ratios as written
+        put8(*ge, 0x23, 0); // a box of steps, its ratios as written (+0x25 as the donor's: the slider of a box that has one moves them)
     }
     if (d.reverse) put16(*ge, 0x16, clamp16(*d.reverse * 1000.0f));
     if (d.final_drive) {
         const u32 f = clamp16(*d.final_drive * 1000.0f);
         put16(*ge, 0x18, std::min(get16(*ge, 0x18), f)), put16(*ge, 0x1A, std::max(get16(*ge, 0x1A), f)), put16(*ge, 0x1C, f);
+    }
+    // The slider's default: the top gear's speed at the rev limit (/ 10 km/h), its range moved when that is not well inside it.
+    if (!d.gears.empty() && get8(*ge, 0x25) != 0) {
+        const std::optional<TireSize> t = size_of(get8(*dt, 0x10) == 1 ? *ft : *rt);
+        const float ratio = d.gears.back() * float(get16(*ge, 0x1C)) * 0.001f;
+        if (t && ratio > 0) {
+            const float radius = t->rim_inches * 0.0127f + float(t->width_mm * t->aspect) * 0.00001f;
+            const int v = std::clamp(int(std::lround(float(get8(*en, 0x51)) * 100.0f * 0.1047198f * radius / ratio * 0.36f)), 8, 230);
+            put8(*ge, 0x28, u32(v));
+            if (v < int(get8(*ge, 0x26)) + 3 || v > int(get8(*ge, 0x27)) - 3) put8(*ge, 0x26, u32(v - 7)), put8(*ge, 0x27, u32(v + 17));
+        }
     }
 
     // ---- [raw.*]: on the car's own rows of the table (stock only by default; .all or .<n> for upgrades) ----

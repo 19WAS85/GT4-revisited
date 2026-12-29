@@ -637,7 +637,7 @@ max_rpm = 8000               ; the rev limit; also idle_rpm, output_pct, sound_i
 ; curve = 1000:200 4000:260  ;   layout, aspiration, displacement (the specs' texts); curve: rpm:Nm, up to 24 points
 [drivetrain]
 drive = FR                   ; FF | FR | MR | RR | AWD; front_torque_pct for AWD
-gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11
+gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11 (as sold; a racing donor's automatic setting moves them from there)
 final_drive = 4.1            ; and reverse
 [tires]
 front = 225/40R18            ; rear = ..., or size = ... for both; width and aspect in fives
