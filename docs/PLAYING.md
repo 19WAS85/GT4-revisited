@@ -403,6 +403,12 @@ Built-in modes such as Family Cup and Spec II's Event Synthesizer use the
 usual achievement rules. Races added by mods, replays and demonstrations
 do not earn race achievements. Loading a save does not replay past wins.
 
+**Custom campaigns turn off RetroAchievements for the entire session.**
+This includes original events, licenses, the creator's **Test campaign**
+and suspended races you resume. You stay signed in. Return to **Original
+GT Mode** and wait for the set to load to earn achievements again. You can
+leave your campaign mods installed.
+
 Signing in shares game activity and unlocks with RetroAchievements.
 **Remember me** saves your username and a login token on this device.
 Your password is never saved. Use **Sign out** before sharing a desktop
@@ -419,6 +425,7 @@ Keep login files and account details private.
 ## GT Mode campaigns
 
 A campaign replaces the events, progression, rewards and dealer stock in one GT Mode career.
+RetroAchievements is off while you play or test a custom campaign.
 Install its ZIP from **Mods**, enable the packs it needs and open the disc the author lists.
 **Saved games → New game** shows each campaign's details. Choose **Start new game** for a new
 slot. Select a saved game to return to its campaign. **Play** and startup return to the career

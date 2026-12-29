@@ -514,6 +514,7 @@ private:
     std::unique_ptr<db::SpecDb> db_;
     std::shared_ptr<campaign::Session> campaigns_;
     std::shared_ptr<const campaign::Resolved> playing_campaign_;
+    bool load_achievements_ = false;
     std::unique_ptr<audio::AppSound> sound_; // (after audio_ and vfs_: gone before them)
     audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
     bool music_access_ = true;

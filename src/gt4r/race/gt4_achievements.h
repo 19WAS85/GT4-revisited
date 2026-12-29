@@ -54,7 +54,7 @@ struct AchievementRun {
 
 gt3r::ra::Client::Init gt4_achievements(const DiscInfo& disc);
 u32 gt4_sequence(std::string_view sequence);
-// A mod-created series has no corresponding race in the original game.
+// Only original careers and races are eligible, even if a campaign reuses a disc row.
 bool gt4_identify(AchievementRun& run, db::SpecDb& db, const std::string& region);
 void gt4_menu(gt3r::ra::Memory& m, const menu::GameState& game, std::string_view project, std::string_view page,
               bool r1 = false, std::string_view regulation = {});

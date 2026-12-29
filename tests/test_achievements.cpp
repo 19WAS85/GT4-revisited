@@ -2,6 +2,7 @@
 #include "race_field.h"
 
 #include "achievements/disc_hash.h"
+#include "gt4r/campaign/campaign.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/race/gt4_achievements.h"
@@ -278,6 +279,19 @@ TEST(disc_achievements_gt4_identification) {
         CHECK(race::gt4_identify(r, db, d.region));
         CHECK(r.event_id != 0xffffffff);
         CHECK(db.labels("RACE")->id(d.region + r.event) == r.event_id);
+        // A campaign built from the disc can retain the exact original
+        // license and Sunday Cup rows, even when it changes the rules.
+        auto custom = std::make_shared<campaign::Resolved>();
+        custom->manifest.id = "test.disc";
+        for (const char* event : {"l0b0001", "am_sunday_0001"}) {
+            race::AchievementRun run;
+            run.event = event;
+            db.set_campaign(custom);
+            CHECK(!race::gt4_identify(run, db, d.region));
+            db.set_campaign({});
+            CHECK(race::gt4_identify(run, db, d.region));
+            CHECK(run.event_id != 0xffffffff);
+        }
         if (!d.verified || d.modified) continue;
         gt3r::ra::Memory m;
         race::gt4_achievements(d)(m);
