@@ -1521,8 +1521,8 @@ TEST(campaign_race_settings_for_every_event) {
     const auto again = rounds(c, "again");
     CHECK(again.size() == own.size() && again[0].grid == 4 && again[0].laps == 4 && again[0].place == 1);
     if (again.size() > 1) CHECK(again[1].grid == 16 && again[1].laps == std::min(99, own[1].laps * 2));
-    // A championship takes at most five opponents; the Endurance hall keeps its length.
-    for (const auto& r : rounds(c, series->placement)) CHECK(r.grid == 6 && r.place == 1 && r.wear == TireWearSetting::Two);
+    // A championship takes the campaign's opponents, up to 31; the Endurance hall keeps its length.
+    for (const auto& r : rounds(c, series->placement)) CHECK(r.grid == 16 && r.place == 1 && r.wear == TireWearSetting::Two);
     const auto long_races = rounds(c, endurance->placement);
     for (size_t i = 0; i < long_races.size() && i < own_endurance.size(); ++i)
         CHECK(long_races[i].laps == own_endurance[i].laps && long_races[i].minutes == own_endurance[i].minutes &&

@@ -206,7 +206,7 @@ std::string series_stem(const std::string& league, const std::string& mod, const
     return s + suffix;
 }
 
-int mod_race_opponent_room(bool championship) { return championship ? 5 : kMaxOpponents; }
+int mod_race_opponent_room(bool championship) { (void)championship; return kMaxOpponents; }
 int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship) {
     const int room = mod_race_opponent_room(championship);
     return r.cars < 0 ? std::min(room, gt3r::data::ModEventDef::kDefaultOpponents) : std::clamp(r.cars, 0, room);
@@ -576,7 +576,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             const std::string at = "race " + std::to_string(k + 1) + ": ";
             const int room = mod_race_opponent_room(s.championship);
             if (r.cars > room)
-                st.warnings.push_back(at + (s.championship ? "a championship has at most 5 opponents" : "a race has at most 31 opponents"));
+                st.warnings.push_back(at + "a race has at most " + std::to_string(kMaxOpponents) + " opponents");
             if (r.skill == 3) st.warnings.push_back(at + "skill 3: this game's hardest drivers are Arcade's Hard");
             if (r.catch_up == 1) st.warnings.push_back(at + "catch_up: no race of this game has catch-up; none");
             if (s.championship && !r.opponents.empty()) st.warnings.push_back(at + "a championship's races all race the [field]");

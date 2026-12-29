@@ -251,7 +251,7 @@ public:
     std::shared_ptr<LiveWidget> borrowed_page(const std::string& project, const std::string& page, Project*& files);
     LiveWidget* current_page() { return pages_.empty() ? nullptr : pages_.back().get(); }
     LiveWidget* focused();
-    // A championship's points for a place (0 first; the program's table 0x6A6EF0), for the race's points pages.
+    // The active championship's points by place (0 first), using the program's table unless the event specifies one.
     s32 points_for_place(int place);
     // What the cursor points at: the focused widget, a list box's focused row (0x2B3670).
     LiveWidget* cursor_widget();

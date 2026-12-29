@@ -19,6 +19,8 @@ The new Revisited menus use the full landscape screen. Browse cars by maker, pre
 ## Racing
 
 - Quick race custom grids and single races in mod events can have up to 31 opponents. The grid adapts to the course and the cars that fit. Online races stay at six cars. Thanks to @19WAS85 (#818).
+- Mod championships support up to 32 cars. Choose Original, Top 10 or custom points per championship in Event Creator.
+  Existing events keep their scoring when you change the grid size.
 - Choose **SUSPEND** directly in the game's pause menu, then **Resume race** on the Revisited home screen. Thanks to @gtpdz (#824).
 - Choose **30 fps**, **60 fps** or **Unlimited** under **Settings → Display → Frame rate target**. At 30 fps input still targets 60 Hz. VR follows the headset.
 - This update restores wheel blur in motion, fixes pit crew animation and brings back the Monitor zoom and distance controls in Spec II.
@@ -50,7 +52,7 @@ Please report issues with this adaptation to [GT4 Revisited](https://github.com/
 - Suspend a single-player GT4 race and resume it later in the same build. Your career save carries over separately. Thanks to @aozerbe (#739).
 - On a touchscreen, tap **Resume** or **Delete** on the suspended race screen (#749).
 - Quick races and custom events can run without opponents (#729).
-- Mod single races and Quick Race custom races can field up to 31 opponents (32 cars). Championships, online races and the disc's own events stay at six.
+- Mod single races and Quick Race custom races can field up to 31 opponents (32 cars). The disc's championships, online races and the disc's own events stay at six.
 - The disc screen identifies more regional releases and flags untested images. See the [tested discs](https://github.com/matt-pulsipher/GT4-revisited#discs) and [player guide](PLAYING.md).
 - The game can read more original replays and best laps from PS2 saves.
 

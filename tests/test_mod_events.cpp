@@ -549,6 +549,171 @@ TEST(disc_mod_event_points_and_prize_car) {
     CHECK(m.f->clean());
 }
 
+TEST(mod_event_points_round_trip) {
+    gt3r::data::ModEventDef d;
+    d.id = "score", d.title = "Score", d.championship = true;
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1, r.cars = 31;
+    d.races = {r, r};
+    auto check = [&] {
+        const std::string text = gt3r::data::format_mod_event(d);
+        CHECK((text.find("points =") == std::string::npos) == d.points.empty());
+        const auto back = gt3r::data::parse_mod_event(text, d.id, nullptr);
+        CHECK(back && back->points == d.points);
+    };
+    check();
+    d.points = db::kTopTenPoints;
+    check();
+    d.points.resize(32);
+    d.points.back() = 1;
+    check();
+}
+
+TEST(disc_mod_championship_points_by_event) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    auto make = [&](const std::string& name, bool championship, int cars, const std::vector<int>& points) {
+        gt3r::data::ModEventDef d;
+        d.id = name, d.title = name, d.league = db::mod_event_league(db::ModEventHall::Beginner);
+        d.championship = championship, d.points = points;
+        d.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+        gt3r::data::ModEventRace r;
+        r.course = "tsukuba", r.laps = 1, r.cars = cars;
+        d.races = {r, r};
+        return gt3r::data::format_mod_event(d);
+    };
+    for (int cars : {9, 31}) {
+        ModEventFlow m(*disc, "original", make("original", true, cars, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        m.f->rt->game().series.label = "am_x_m_original_0200";
+        const int original[] = {10, 6, 4, 3, 2, 1};
+        for (int p = 0; p < 32; ++p) CHECK(m.f->rt->points_for_place(p) == (p < 6 ? original[p] : 0));
+        CHECK(m.f->clean());
+    }
+    const s32 top10[] = {25, 18, 15, 12, 10, 8, 6, 4, 2, 1};
+    for (int cars : {5, 9}) {
+        ModEventFlow m(*disc, "points10", make("points10", true, cars, db::kTopTenPoints));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        for (int p = 0; p < 12; ++p)
+            CHECK(menu::championship_points(n->db(), p, "am_x_m_points10_0201") == (p < 10 ? top10[p] : 0));
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_points10_0200") == 25);
+        m.f->rt->game().series.label = "am_x_m_points10_0200";
+        CHECK(m.f->rt->points_for_place(0) == 25 && m.f->rt->points_for_place(9) == 1 && m.f->rt->points_for_place(10) == 0);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "points9", make("points9", true, 8, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_points9_0201") == 10 &&
+              menu::championship_points(n->db(), 1, "am_x_m_points9_0201") == 6 &&
+              menu::championship_points(n->db(), 5, "am_x_m_points9_0201") == 1 &&
+              menu::championship_points(n->db(), 6, "am_x_m_points9_0201") == 0);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "single10", make("single10", false, 10, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_single10_0001") == 10 &&
+              menu::championship_points(n->db(), 1, "am_x_m_single10_0001") == 6 &&
+              menu::championship_points(n->db(), 6, "am_x_m_single10_0001") == 0);
+        CHECK(menu::championship_points(n->db(), 0, "am_sunday_0501") == 10);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "pointsover", make("pointsover", true, 9, {3, 2, 1}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_pointsover_0201") == 3 &&
+              menu::championship_points(n->db(), 1, "am_x_m_pointsover_0201") == 2 &&
+              menu::championship_points(n->db(), 2, "am_x_m_pointsover_0201") == 1 &&
+              menu::championship_points(n->db(), 3, "am_x_m_pointsover_0201") == 0);
+        CHECK(m.f->clean());
+    }
+}
+
+TEST(disc_mod_event_championship_large_field) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    gt3r::data::ModEventDef d;
+    d.id = "bigchamp", d.title = "BigChamp", d.league = db::mod_event_league(db::ModEventHall::Beginner);
+    d.championship = true, d.bonus = 5000;
+    d.points = db::kTopTenPoints;
+    d.prizes = {5000, 3000, 2000, 1000, 500, 250};
+    d.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+    gt3r::data::ModEventRace r;
+    r.course = "tsukuba", r.laps = 1, r.cars = 9;
+    d.races = {r, r};
+    ModEventFlow m(*disc, "bigchamp", gt3r::data::format_mod_event(d));
+    CHECK(m.f->gt_mode_with_a_car());
+    menu::GameState& g = m.f->rt->game();
+    gt3r::Volume* v = &disc->volume();
+    const db::RaceEvents events(*menu::natives_of(*m.f->rt)->db().db, [v](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = v->find(path);
+        return e ? std::optional<Bytes>(v->read(*e)) : std::nullopt;
+    });
+    menu::RaceRequest q;
+    q.sequence = "championship", q.race = "am_x_m_bigchamp_0201", q.car = "civic_sir2_92";
+    CHECK(sim::ai::grid_for(events, q, 1u).size() == 10);
+    // Record the whole draw before a course trims its grid.
+    g.series = {"am_x_m_bigchamp_0200", 0, 2, {}};
+    std::vector<menu::FieldEntry> drawn(32, {"civic_sir2_92", 0, ""});
+    menu::record_championship_field(*m.f->rt, drawn);
+    CHECK(g.series.entrants.size() == 32);
+    g.series = {"am_x_m_bigchamp_0200", 0, 2, {}};
+    drawn.resize(10);
+    menu::record_championship_field(*m.f->rt, drawn);
+    CHECK(g.series.entrants.size() == 10);
+    auto result = [&](int round, int player_place) {
+        menu::RaceResult res;
+        res.kind = menu::RaceResult::Kind::Championship, res.series = "am_x_m_bigchamp_0200";
+        res.race = "am_x_m_bigchamp_020" + std::to_string(round), res.course = "tsukuba";
+        res.finished = true, res.place = player_place, res.time_ms = 60000, res.distance_m = 2000, res.score = 20;
+        for (int i = 0; i < 10; ++i) {
+            menu::RaceResult::Finisher f;
+            f.entry = i, f.car = "civic_sir2_92", f.finished = true, f.time_ms = 60000 + u32(i) * 100;
+            res.order.push_back(f);
+        }
+        return res;
+    };
+    CHECK(m.f->rt->race_finished(result(1, 0)) > 0);
+    for (int k = 0; k < 10; ++k) CHECK(g.series.entrants[size_t(k)].points == d.points[size_t(k)]);
+    // A tie on the final race with the tenth entrant prevents the win and ranks it; a clear win pays the bonus.
+    g.series.races_run = 1;
+    g.series.entrants[9].points = 49; // 49 + 1 (tenth) = 50, as the player's 25 + 25
+    g.series.entrants[0].points = 25;
+    for (int k = 1; k < 9; ++k) g.series.entrants[size_t(k)].points = 0;
+    m.f->rt->race_finished(result(2, 0));
+    CHECK(menu::quick_work(g).get("GrandPrize") == 0 && menu::quick_work(g).get("SeriesRank") == 1);
+    g.series.races_run = 1;
+    g.series.entrants[0].points = 25;
+    for (int k = 1; k < 10; ++k) g.series.entrants[size_t(k)].points = 0;
+    m.f->rt->race_finished(result(2, 0));
+    CHECK(menu::quick_work(g).get("GrandPrize") == 5000 && menu::quick_work(g).get("SeriesRank") == 0);
+    // Taken up again after being left: every saved entrant enters the request.
+    g.suspend_series(true);
+    menu::RaceRequest resumed;
+    resumed.race = "am_x_m_bigchamp_0201", resumed.car = "civic_sir2_92";
+    CHECK(menu::resumed_championship_field(*m.f->rt, resumed) && resumed.entries.size() == 10 && resumed.overwrite_enemy_num == 9);
+    CHECK(m.f->clean());
+}
+
+TEST(championship_result_entries_follow_trimmed_entries) {
+    menu::RaceResult r;
+    r.kind = menu::RaceResult::Kind::Championship;
+    for (int i = 0; i < 4; ++i) {
+        menu::RaceResult::Finisher f;
+        f.entry = i, f.car = "civic_sir2_92", f.paint = i;
+        r.order.push_back(f);
+    }
+    menu::map_result_entries(r, {0, 1, 4, 7});
+    CHECK(r.order[0].entry == 0 && r.order[1].entry == 1 && r.order[2].entry == 4 && r.order[3].entry == 7);
+    CHECK(r.order[2].car == "civic_sir2_92" && r.order[2].paint == 2);
+    CHECK(menu::race_entry_number({0, 1, 4, 7}, 2) == 4 && menu::race_entry_number({}, 3) == 3 && menu::race_entry_number({0, 1}, 5) == 5);
+}
+
 // Two to four prize cars: one of them drawn at each win (menu/prize_roulette.h), whatever is on the list; a championship's and
 // a one-race event's come with every win, single races of more than one race give one car.
 TEST(disc_mod_event_prize_roulette) {
@@ -1244,7 +1409,7 @@ TEST(mod_event_creator_keeps_level_and_languages) {
 
 TEST(mod_event_opponent_room) {
     CHECK(db::mod_race_opponent_room(false) == 31);
-    CHECK(db::mod_race_opponent_room(true) == 5);
+    CHECK(db::mod_race_opponent_room(true) == 31);
     gt3r::data::ModEventRace r;
     CHECK(db::mod_race_opponent_count(r, false) == 5);
     CHECK(db::mod_race_opponent_count(r, true) == 5);
@@ -1252,9 +1417,10 @@ TEST(mod_event_opponent_room) {
     CHECK(db::mod_race_opponent_count(r, false) == 0);
     r.cars = 31;
     CHECK(db::mod_race_opponent_count(r, false) == 31);
-    CHECK(db::mod_race_opponent_count(r, true) == 5);
+    CHECK(db::mod_race_opponent_count(r, true) == 31);
     r.cars = 32;
     CHECK(db::mod_race_opponent_count(r, false) == 31);
+    CHECK(db::mod_race_opponent_count(r, true) == 31);
 }
 
 TEST(disc_mod_event_many_opponents) {
@@ -1304,25 +1470,63 @@ TEST(disc_mod_event_many_opponents) {
     CHECK(m.f->rt->game().rank_counts == counted);
     CHECK(m.f->clean());
 
-    // A championship whose races each ask for six opponents warns, and its first race stays at six cars.
+    // A championship accepts 31 opponents too: a 32-car RACE row, no warning, a 32-car grid; omitted
+    // `cars` still stays at five opponents.
     gt3r::data::ModEventDef c;
+    c.points.resize(32);
+    c.points[16] = 3, c.points[31] = 1;
     c.id = "champmany", c.title = "ChampMany", c.league = db::mod_event_league(db::ModEventHall::Beginner);
     c.championship = true;
     c.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
     gt3r::data::ModEventRace cr;
-    cr.course = "tsukuba", cr.laps = 1, cr.cars = 6;
+    cr.course = "tsukuba", cr.laps = 1, cr.cars = 31;
     c.races = {cr, cr};
     ModEventFlow cm(*disc, "champmany", gt3r::data::format_mod_event(c));
     CHECK(cm.f->gt_mode_with_a_car());
     const std::shared_ptr<menu::GameNatives> cn = menu::natives_of(*cm.f->rt);
     const db::ModEventStatus* cs = nullptr;
     for (const db::ModEventStatus& s : cn->db().db->mod_events().statuses()) cs = &s;
-    bool warned = false;
-    if (cs) for (const std::string& w : cs->warnings) warned = warned || w.find("at most 5 opponents") != std::string::npos;
-    CHECK(cs && cs->loaded() && warned);
-    const ByteSpan cr1 = cm.row("am_x_m_champmany_0201");
-    CHECK(cr1.size() > 0x3E && cr1[0x3E] == 6);
-    CHECK(cm.f->clean());
+    CHECK(cs && cs->loaded() && cs->warnings.empty());
+    const ByteSpan cr1 = cm.row("am_x_m_champmany_0201"), cr2 = cm.row("am_x_m_champmany_0202");
+    CHECK(cr1.size() > 0x3E && cr1[0x3E] == 32 && cr2.size() > 0x3E && cr2[0x3E] == 32);
+    gt3r::Volume* cv = &disc->volume();
+    const db::RaceEvents cevents(*cn->db().db, [cv](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = cv->find(path);
+        return e ? std::optional<Bytes>(cv->read(*e)) : std::nullopt;
+    });
+    const std::optional<db::RaceEvent> ce = cevents.event("am_x_m_champmany_0201");
+    CHECK(ce && ce->grid == 32);
+    menu::RaceRequest cq;
+    cq.sequence = "solo_event", cq.race = "am_x_m_champmany_0201", cq.car = "civic_sir2_92";
+    if (ce) CHECK(sim::ai::grid_places(cevents, *ce, cq) == 32 && sim::ai::grid_for(cevents, cq, 1u).size() == 32);
+    // The results page and custom points use all 32 places. The stock record saturates at 15 instead
+    // of wrapping 17th to a win in the final round.
+    menu::GameState& state = cm.f->rt->game();
+    res.kind = menu::RaceResult::Kind::Championship;
+    res.series = "am_x_m_champmany_0200";
+    state.series = {res.series, 0, 2, {}};
+    for (int place : {31, 16}) {
+        res.race = place == 31 ? "am_x_m_champmany_0201" : "am_x_m_champmany_0202";
+        res.place = place;
+        for (int i = 0; i < 32; ++i) res.order[size_t(i)].entry = i == place ? 0 : i < place ? i + 1 : i;
+        cm.f->rt->race_finished(res);
+        CHECK(menu::quick_work(state).get("playerGridNumber") == place);
+        CHECK(menu::quick_work(state).rows[size_t(place)].weight == c.points[size_t(place)]);
+        CHECK(state.series.entrants.size() == 32 && state.series.entrants[0].points == (place == 31 ? 1 : 4));
+        const auto record = state.mod_race_units.find(res.race);
+        CHECK(record != state.mod_race_units.end() && ((record->second >> 4) & 15) == 15);
+    }
+    gt3r::data::ModEventDef c5;
+    c5.id = "champfive", c5.title = "ChampFive", c5.league = c.league, c5.championship = true;
+    c5.field = c.field;
+    gt3r::data::ModEventRace cr5;
+    cr5.course = "tsukuba", cr5.laps = 1;
+    c5.races = {cr5, cr5};
+    ModEventFlow c5m(*disc, "champfive", gt3r::data::format_mod_event(c5));
+    CHECK(c5m.f->gt_mode_with_a_car());
+    const ByteSpan c5row = c5m.row("am_x_m_champfive_0201");
+    CHECK(c5row.size() > 0x3E && c5row[0x3E] == 6);
+    CHECK(cm.f->clean() && c5m.f->clean());
 }
 
 TEST(mod_event_opponent_livery_round_trip) {

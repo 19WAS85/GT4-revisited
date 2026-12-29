@@ -163,7 +163,7 @@ struct MilestoneCounts {
 // The race settings for every event of the campaign ([races] in progression.ini). A round's own value in its placement
 // comes first; a round that races alone keeps no opponents, and Endurance and timed races keep their length.
 struct RaceDefaults {
-    int cars = -1;      // opponents (championships at most 5); -1 each event's own
+    int cars = -1;      // opponents (at most 31); -1 each event's own
     int place = 0;      // the player's starting place, 1 pole; 0 each event's own
     int laps = 1;       // the laps multiplier, 1 to 8
     int tire_wear = 0;  // tire wear scale: 0 each event's own, 1, 2 or 4

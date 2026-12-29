@@ -618,6 +618,84 @@ TEST(save_japan_earlier_format) {
     std::filesystem::remove_all(dir);
 }
 
+// A championship with more than six entrants: the stock game data keeps the first six; the sidecar keeps
+// the rest (code, paint, points) and they come back on load. A mismatched label is ignored.
+TEST(save_card_keeps_championship_entrants_past_six) {
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-extras").string();
+    std::filesystem::remove_all(dir);
+    const save::Codes codes = made_up_codes();
+    save::GameSave card(dir, codes);
+    menu::GameState s = a_game();
+    s.series = {"am_x_m_many_0200", 1, 2, {}};
+    for (int k = 0; k < 8; ++k) {
+        menu::GameState::Series::Entrant e;
+        e.code = u64(100 + k), e.paint = k, e.points = 30 - 2 * k;
+        if (k == 7) e.livery = "team/red";
+        s.series.entrants.push_back(e);
+    }
+    s.suspend_series(true);
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    // The stock game data alone still holds six.
+    menu::GameState stock;
+    CHECK(save::read_game(save::write_game(s, codes), stock, codes) && stock.series.entrants.size() == 6);
+    const std::string sidecar = dir + "/BASCUS-97328GAMEDATA.modevents";
+    std::ifstream in(sidecar);
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    CHECK(text.find("@entrants am_x_m_many_0200") != std::string::npos);
+    CHECK(text.find("@entrant 6 ") != std::string::npos && text.find("@entrant 7 ") != std::string::npos);
+    // Entries outside the extended grid must leave the saved field intact.
+    std::ofstream(sidecar, std::ios::app) << "@entrant 0 1234 1 1\n@entrant 32 1234 1 1\n";
+    menu::GameState loaded;
+    CHECK(save::GameSave(dir, codes).load(loaded) == save::Result::Ok);
+    CHECK(loaded.suspended && loaded.series.label == "am_x_m_many_0200" && loaded.series.entrants.size() == 8);
+    if (loaded.series.entrants.size() == 8)
+        for (int k = 0; k < 8; ++k) {
+            const auto& e = loaded.series.entrants[size_t(k)];
+            CHECK(e.code == u64(100 + k) && e.paint == k && e.points == 30 - 2 * k);
+        }
+    if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].livery == "team/red");
+    // A sidecar naming another championship is ignored: the stock six stay.
+    std::string other = text;
+    const size_t at = other.find("am_x_m_many_0200");
+    if (at != std::string::npos) other.replace(at, 15, "am_x_m_other_0200");
+    std::ofstream out(sidecar, std::ios::binary | std::ios::trunc);
+    out << other;
+    out.close();
+    menu::GameState ignored;
+    CHECK(save::GameSave(dir, codes).load(ignored) == save::Result::Ok && ignored.series.entrants.size() == 6);
+    std::filesystem::remove_all(dir);
+}
+
+// The campaign companion carries the same extra entrants.
+TEST(save_campaign_keeps_championship_entrants_past_six) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_save_extras").string();
+    host::remove_all(root);
+    auto catalog = std::make_shared<campaign::Catalog>();
+    auto& d = catalog->disc;
+    d.key = "SCUS-97328", d.product = "BASCUS-97328";
+    campaign::Libraries books(root, d);
+    auto library = books.library("club");
+    auto codes = made_up_codes();
+    auto c = std::make_shared<campaign::Resolved>();
+    c->catalog = catalog, c->manifest.id = "club", c->manifest.name = "Career club", c->fingerprint = "123";
+    codes.campaign = c;
+    auto s = a_game();
+    s.series = {"am_x_m_many_0200", 1, 2, {}};
+    for (int k = 0; k < 8; ++k) {
+        menu::GameState::Series::Entrant e;
+        e.code = u64(100 + k), e.paint = k, e.points = 30 - 2 * k;
+        s.series.entrants.push_back(e);
+    }
+    s.suspend_series(true);
+    const std::string path = library.new_card();
+    auto game = library.open(path, codes);
+    CHECK(game.save_new(s, "Game Data") == save::Result::Ok);
+    menu::GameState loaded;
+    CHECK(library.open(path, codes).load(loaded) == save::Result::Ok && loaded.series.entrants.size() == 8);
+    if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].code == 107 && loaded.series.entrants[7].points == 16);
+    std::filesystem::remove_all(root);
+}
+
 TEST(campaign_save_generation_identity_and_recovery) {
     const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_save_recovery").string();
     host::remove_all(root);
