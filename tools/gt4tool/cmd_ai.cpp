@@ -28,6 +28,7 @@
 #include "gt4r/formats/course/runway_gtrw.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/replay/demonstration.h"
+#include "gt4r/menu/project.h"
 #include "gt4r/sim/ai/bspec_skill.h"
 #include "gt4r/sim/ai/demo_driver.h"
 #include "gt4r/sim/ai/entrant.h"
@@ -46,6 +47,10 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+
+namespace gt4tool {
+gt4r::menu::FileReader disc_reader(gt4r::Disc& disc); // cmd_menu.cpp
+}
 
 namespace gt4r::tool {
 
@@ -214,24 +219,6 @@ int survey(Disc& disc) {
     return 0;
 }
 
-db::SpecDb open_db(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-}
-
-db::SpecDb::Reader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 void print_event(const db::RaceEvent& e) {
     std::printf("%s (row %u): course %s, %d laps, grid %d, x44 %d, time limit %d\n", e.label.c_str(), e.id, e.course.c_str(), e.laps, e.grid, e.x44,
                 e.time_limit);
@@ -249,8 +236,8 @@ void print_event(const db::RaceEvent& e) {
 }
 
 int entrant(Disc& disc, const Args& a) {
-    db::SpecDb sdb = open_db(disc);
-    const db::RaceEvents ev(sdb, reader(disc));
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
+    const db::RaceEvents ev(sdb, gt4tool::disc_reader(disc));
     const db::Labels* l = sdb.labels("ENEMY_CARS");
     const std::optional<u32> id = l ? l->id(a[1]) : std::nullopt;
     const std::optional<db::Opponent> o = id ? ev.opponent(*id) : std::nullopt;
@@ -288,8 +275,8 @@ int entrant(Disc& disc, const Args& a) {
 
 // Every ENEMY_CARS row against its car as sold: parts and settings that differ, power and weight.
 int entrants(Disc& disc) {
-    db::SpecDb sdb = open_db(disc);
-    const db::RaceEvents ev(sdb, reader(disc));
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
+    const db::RaceEvents ev(sdb, gt4tool::disc_reader(disc));
     const db::Labels* l = sdb.labels("ENEMY_CARS");
     if (!l) return 1;
     const sim::Program program = sim::Program::load(disc);
@@ -325,7 +312,7 @@ int entrants(Disc& disc) {
 // A demonstration run's header, entries and controls (replay/license/<label>; "all": every file there, one line each).
 int demo(Disc& disc, const Args& a) {
     const sim::Program program = sim::Program::load(disc);
-    db::SpecDb sdb = open_db(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     gt3r::Volume& vol = disc.volume();
     std::vector<std::string> labels;
     if (a[1] == "all") {
@@ -400,8 +387,8 @@ int demo_run(Disc& disc, const Args& a, int hold) {
         std::printf("%s: %s\n", a[1].c_str(), err.c_str());
         return 1;
     }
-    db::SpecDb sdb = open_db(disc);
-    const db::RaceEvents ev(sdb, reader(disc));
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
+    const db::RaceEvents ev(sdb, gt4tool::disc_reader(disc));
     auto event = ev.event(a[1]);
     for (const std::string& l : db::race_labels(a[1].size() > 2 ? a[1].substr(2) : a[1], disc.info().region))
         if (!event) event = ev.event(l); // (another region's recording of the disc's test)
@@ -451,8 +438,8 @@ int cmd_ai(Disc& disc, const Args& args) {
     if (a[0] == "entrant" && a.size() > 1) return entrant(disc, a);
     if (a[0] == "entrants") return entrants(disc);
     if (a[0] == "equipment" && a.size() > 1) { // the equipment record's bytes of a car as sold or an ENEMY_CARS row
-        db::SpecDb sdb = open_db(disc);
-        const db::RaceEvents ev(sdb, reader(disc));
+        db::SpecDb sdb = sim::ai::open_specdb(disc);
+        const db::RaceEvents ev(sdb, gt4tool::disc_reader(disc));
         const sim::Program program = sim::Program::load(disc);
         sim::ai::GridEntry g;
         g.car = a[1];
@@ -467,8 +454,8 @@ int cmd_ai(Disc& disc, const Args& args) {
     if (a[0] == "demo" && a.size() > 1) return demo(disc, a);
     if (a[0] == "demo-run" && a.size() > 1) return demo_run(disc, a, int(option(args, "hold", 480)));
     if (a[0] == "events" || a[0] == "event" || a[0] == "race") {
-        db::SpecDb sdb = open_db(disc);
-        const db::RaceEvents ev(sdb, reader(disc));
+        db::SpecDb sdb = sim::ai::open_specdb(disc);
+        const db::RaceEvents ev(sdb, gt4tool::disc_reader(disc));
         if (a[0] == "events") {
             for (const std::string& l : ev.labels())
                 if (const auto e = ev.event(l))
@@ -557,7 +544,7 @@ int cmd_ai(Disc& disc, const Args& args) {
     };
     std::vector<sim::ai::FieldCar> entries;
     {
-        db::SpecDb sdb = open_db(disc);
+        db::SpecDb sdb = sim::ai::open_specdb(disc);
         const sim::Program program = sim::Program::load(disc);
         for (const std::string& c : cars) {
             sim::ai::FieldCar f;
@@ -568,12 +555,7 @@ int cmd_ai(Disc& disc, const Args& args) {
             }
             f.entry.start_speed = rolling;
             if (const int kind = int(option(args, "tires", -1)); kind >= 0) { // (both axles' tires of that kind from the car's parts file)
-                gt3r::Volume* vol = &disc.volume();
-                const auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-                    const gt3r::Volume::Entry* en = vol->find(path);
-                    return en ? std::optional<Bytes>(vol->read(*en)) : std::nullopt;
-                };
-                const auto parts = sim::fitting_parts(read, sdb, f.entry.equipment.part(sim::Equipment::Car));
+                const auto parts = sim::fitting_parts(gt4tool::disc_reader(disc), sdb, f.entry.equipment.part(sim::Equipment::Car));
                 for (int axle = 0; axle < 2; ++axle) {
                     const db::PartId id = sim::fitting_part(parts, u32(axle == 0 ? db::PartTable::FrontTire : db::PartTable::RearTire), u8(kind));
                     if (id != db::kNoPart) f.entry.equipment.set_part(axle == 0 ? sim::Equipment::FrontTire : sim::Equipment::RearTire, id);

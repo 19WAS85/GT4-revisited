@@ -803,7 +803,6 @@ ParamsResult run_garage(Disc& disc, bool print, size_t every, size_t builds, siz
         if (!gears_same && ++fg.off && fg.where.empty()) fg.where = what;
     };
 
-    const gt3r::Volume& vol = disc.volume();
     size_t index = 0, tuned = 0, no_row = 0, lacking = 0;
     std::map<u32, size_t> kinds_of_part; // the parts fitted alone, by table
     for (const db::CarEntry& c : sdb.cars()) {
@@ -912,10 +911,7 @@ ParamsResult run_garage(Disc& disc, bool print, size_t every, size_t builds, siz
     // The computer's cars: every `every` / 8th opponent of the disc, its equipment by the program and by ours, then its spec and
     // block with a computer's car's inputs and an event's power and weight percentages.
     if (pa_or_0(0x444690) != 0) {
-        const db::RaceEvents events(sdb, [&vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol.find(path);
-            return e ? std::optional<Bytes>(vol.read(*e)) : std::nullopt;
-        });
+        const db::RaceEvents events(sdb, disc_reader(disc));
         const db::Table *rows = sdb.table("ENEMY_CARS"), *sets = sdb.table("DEFAULT_PARTS");
         const char* each = std::getenv("GT4R_GARAGE_OPPONENTS"); // (every so many of them)
         const size_t step = std::max<size_t>(1, each ? size_t(std::atoi(each)) : every / 8);

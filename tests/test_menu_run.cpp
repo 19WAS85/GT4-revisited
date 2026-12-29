@@ -4,6 +4,7 @@
 
 #include "test_framework.h"
 #include "menu_run_flow.h"
+#include "menu_script.h"
 
 #include "disc/core_image.h"
 #include "gt4r/menu/faces_car.h"
@@ -26,11 +27,6 @@ using script::Value;
 
 namespace {
 
-menu::FileReader no_files() {
-    return [](const std::string&) -> std::optional<Bytes> { return std::nullopt; };
-}
-
-Value call(script::Vm& vm, const Value& of, const char* method, std::vector<Value> args = {}) { return vm.call(vm.attribute(of, method), args); }
 // The whole numbers in a text, in order ("1/1 cars" and "1 of 1 cars": 1, 1).
 std::vector<int> numbers_in(const std::string& s) {
     std::vector<int> v;
@@ -41,10 +37,6 @@ std::vector<int> numbers_in(const std::string& s) {
             v.push_back(n);
         }
     return v;
-}
-void assign(script::Vm& vm, const Value& of, const char* member, const Value& v) { vm.member(of, member)->set(vm, v); }
-Value native(std::function<Value(script::Vm&, script::Args)> fn) {
-    return script::Vm::native("test", [fn](script::Vm& vm, const Value&, script::Args a) { return fn(vm, a); });
 }
 
 // A page with two buttons side by side and a box of four rows that shows one at a time.

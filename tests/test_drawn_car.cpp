@@ -10,6 +10,7 @@
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/rail_simulation.h"
+#include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 #include "render/cinema_pass.h"
@@ -26,11 +27,7 @@ TEST(drawn_car_rides_its_suspension) {
     for (Disc* d : test::reference_discs())
         if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb([vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    }, [vol](const std::string& dir) { return vol->list_dir(dir); });
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     // The Impreza WRC on Grand Canyon's dirt (bumps of 14 .. 20 mm: its tires leave and meet the road every step or two) and
     // on Tsukuba's tarmac, 15 s each after 10 s.
     for (const char* course : {"grandcanyon", "tsukuba"}) {
@@ -236,10 +233,7 @@ TEST(drawn_car_keeps_its_tires_under_the_arches) {
         if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb([vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    }, [vol](const std::string& dir) { return vol->list_dir(dir); });
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const std::string car = "ac_427_sc_66";
     const Bytes file = vol->read(*vol->find("car/lod/ac__0014"));
     const car::TireTops tops = car::tire_tops(file, car::CarFile::parse(file));

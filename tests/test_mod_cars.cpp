@@ -803,11 +803,7 @@ TEST(mod_car_opponent) {
     const std::string list = write_car("gt4r_test_alfa_26.ini", "[car]\nlabel = gt4r_test_alfa_26\nname = Alfa Test `26\ndonor = _147_20_twinspark_02\n"
                                                                 "[opponent]\nraces = am_sunday_*, no_such_race\n");
     db::SpecDb plain = open_db(*disc, ""), sdb = open_db(*disc, list);
-    gt3r::Volume* vol = &disc->volume();
-    auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    auto read = test::reader(*disc);
     const db::RaceEvents before(plain, read), after(sdb, read);
     int joined = 0;
     for (const std::string& label : after.labels()) {

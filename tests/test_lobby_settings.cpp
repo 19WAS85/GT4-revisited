@@ -42,10 +42,7 @@ menu::RuntimeConfig sheet_config(Disc& d) {
 TEST(disc_net_online_lobby_settings) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    };
+    const menu::FileReader read = test::reader(*disc);
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     if (!program.known()) SKIP("the disc's program is not known");

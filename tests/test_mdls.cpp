@@ -11,6 +11,7 @@
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
 #include "gt4r/formats/model/model_script.h"
+#include "gt4r/sim/ai/run.h"
 
 #include <cmath>
 #include <cstddef>
@@ -645,12 +646,7 @@ TEST(disc_every_car_has_its_model) {
     for (const auto& disc : test::discs()) {
         if (disc->info().game != Game::GT4) continue;
         gt3r::Volume* vol = &disc->volume();
-        db::SpecDb sdb(
-            [vol](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = vol->find(path);
-                return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-            },
-            [vol](const std::string& dir) { return vol->list_dir(dir); });
+        db::SpecDb sdb = sim::ai::open_specdb(*disc);
         const std::string& language = sdb.language();
         const db::Table *link = sdb.table("CAR_VARIATION_" + language), *rows = sdb.table("VARIATION" + language);
         const db::Strings* pool = sdb.strings(language + "_StrDB");
@@ -719,12 +715,7 @@ TEST(disc_cars_assemble) {
     for (const auto& disc : test::discs()) {
         if (disc->info().game != Game::GT4) continue;
         gt3r::Volume* vol = &disc->volume();
-        db::SpecDb sdb(
-            [vol](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = vol->find(path);
-                return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-            },
-            [vol](const std::string& dir) { return vol->list_dir(dir); });
+        db::SpecDb sdb = sim::ai::open_specdb(*disc);
         db::SpecDb::WheelLayout l;
         CHECK(sdb.car_wheels("ac_427_sc_66", l));
         CHECK(near(l.wheelbase, 2.286f) && near(l.tire_diameter[0], 0.610f) && near(l.tire_diameter[1], 0.620f));
@@ -1271,12 +1262,7 @@ TEST(disc_car_grille_holes_keep_all_or_nothing) {
     for (const auto& disc : test::discs()) {
         if (disc->info().serial.rfind("SCUS_973.28", 0) != 0) continue;
         gt3r::Volume* vol = &disc->volume();
-        db::SpecDb sdb(
-            [vol](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = vol->find(path);
-                return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-            },
-            [vol](const std::string& dir) { return vol->list_dir(dir); });
+        db::SpecDb sdb = sim::ai::open_specdb(*disc);
         std::string model;
         for (const db::CarEntry& e : sdb.cars())
             if (e.label == "impreza_coupe_wrx_sti6_99") model = e.model;

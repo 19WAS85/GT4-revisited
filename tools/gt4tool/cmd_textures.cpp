@@ -6,6 +6,7 @@
 //                                                 (src/gt4r/settings/pcsx2_pack.h)
 
 #include "gt4r/disc/disc.h"
+#include "gt4r/menu/project.h"
 #include "gt4r/settings/pcsx2_pack.h"
 #include "gt4r/settings/texture_files.h"
 
@@ -17,14 +18,15 @@
 #include <string>
 #include <vector>
 
+namespace gt4tool {
+gt4r::menu::FileReader disc_reader(gt4r::Disc& disc); // cmd_menu.cpp
+}
+
 namespace gt4r::tool {
 
 int cmd_textures(Disc& disc, const std::vector<std::string>& args) {
     const std::string out = args[0], prefix = args.size() > 1 ? args[1] : std::string();
-    const settings::FileReader read = [&disc](const std::string& path) -> std::optional<Bytes> {
-        if (const auto* e = disc.volume().find(path)) return disc.volume().read(*e);
-        return std::nullopt;
-    };
+    const settings::FileReader read = gt4tool::disc_reader(disc);
     gt3r::texture_pack::Dump dump(out);
     std::map<std::string, std::pair<size_t, size_t>> by_folder; // folder -> files, textures
     std::set<u64> keys;
@@ -53,10 +55,7 @@ int cmd_pcsx2_pack(Disc& disc, const std::vector<std::string>& args) {
         std::printf("%s: no replacements folder (in it, or in its %s folder)\n", args[0].c_str(), disc.info().key.c_str());
         return 1;
     }
-    const settings::FileReader read = [&disc](const std::string& path) -> std::optional<Bytes> {
-        if (const auto* e = disc.volume().find(path)) return disc.volume().read(*e);
-        return std::nullopt;
-    };
+    const settings::FileReader read = gt4tool::disc_reader(disc);
     std::vector<std::string> paths;
     for (const ImageFile& f : disc.files())
         if (settings::has_pack_textures(f.path)) paths.push_back(f.path);

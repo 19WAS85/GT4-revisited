@@ -39,24 +39,6 @@ Disc* gt4_disc() {
     return nullptr;
 }
 
-db::SpecDb open_db(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-}
-
-db::SpecDb::Reader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 // A made-up driver file: the table of 32 offsets, the lines' section at 0x80, four sets after it.
 Bytes made_up_file(bool floats) {
     Bytes f(0x80, 0);
@@ -310,8 +292,8 @@ TEST(ai_disc_tsukuba_reference) {
 TEST(ai_disc_events) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
-    const db::RaceEvents ev(sdb, reader(*disc));
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     const std::vector<std::string> labels = ev.labels();
     CHECK(labels.size() == 709);
     int pools = 0, opponents = 0, unresolved = 0;
@@ -352,8 +334,8 @@ TEST(ai_disc_events) {
 TEST(ai_disc_opponent_equipment) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
-    const db::RaceEvents ev(sdb, reader(*disc));
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     const sim::Program program = sim::Program::load(*disc);
     const db::Labels* l = sdb.labels("ENEMY_CARS");
     CHECK(l != nullptr);
@@ -420,10 +402,7 @@ TEST(ai_disc_grid_paints) {
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
-    const db::RaceEvents events(db, [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    });
+    const db::RaceEvents events(db, test::reader(*disc));
     // Six of one car, every paint the race's to choose: each gets one of the car's paints, and with ten or more to choose
     // from no two share a colour.
     std::vector<sim::ai::GridEntry> grid(6);

@@ -8,6 +8,7 @@
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/race/demonstration_run.h"
 #include "gt4r/race/recorded_race.h"
+#include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
 
 #include <cstdio>
@@ -26,13 +27,7 @@ static std::vector<Disc*> japan_rules_discs() {
 
 static void demonstrations_on_japan_rules(Disc* disc) {
     CHECK(sim::Program::load(*disc).release() == sim::Release::Japan);
-    gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb(
-        [vol](const std::string& p) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(p);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     for (const char* label : {"jpl0a0003", "jpl0a0009", "jpl0a0013", "jpl0a0010", "jpl0b0005", "jplia0001", "jpl0s0003"}) {
         const race::DemonstrationRun r = race::run_demonstration(*disc, sdb, label);
         std::printf("  %s: recorded %d ms, ours %d ms (failed %d) %s\n", label, r.recorded_ms, r.ended_ms, r.fail, r.error.c_str());
@@ -47,12 +42,7 @@ static void demonstrations_on_japan_rules(Disc* disc) {
 static void replay_theater_races(Disc* disc) {
     gt3r::Volume* vol = &disc->volume();
     const sim::Program program = sim::Program::load(*disc);
-    db::SpecDb sdb(
-        [vol](const std::string& p) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(p);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     for (const char* name : {"Rdemo0", "Rdemo3", "Rdemo7", "Rdemo8", "Rdemo9", "Rdemo10", "Rdemo11", "Rdemo15"}) {
         const gt3r::Volume::Entry* e = vol->find(std::string("replay/") + name + "/" + name);
         CHECK(e != nullptr);

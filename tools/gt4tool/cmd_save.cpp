@@ -46,23 +46,8 @@ using gt4r::tool::split;
 namespace {
 
 db::SpecDb open_db(Disc& disc) {
-    auto read = [&disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc.volume().find(path);
-        if (!e) return std::nullopt;
-        return disc.volume().read(*e);
-    };
-    auto list = [&disc](const std::string& dir) {
-        std::vector<std::string> out;
-        const std::string folder = !dir.empty() && dir.back() == '/' ? dir : dir + "/";
-        for (const gt3r::Volume::Entry& e : disc.volume().entries()) {
-            if (e.path.compare(0, folder.size(), folder) != 0) continue;
-            const size_t slash = e.path.find('/', folder.size());
-            std::string name = e.path.substr(folder.size(), slash == std::string::npos ? slash : slash + 1 - folder.size());
-            if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
-        }
-        return out;
-    };
-    return db::SpecDb(read, list, "american");
+    const menu::FolderLister list = disc_lister(disc);
+    return db::SpecDb(disc_reader(disc), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, "american");
 }
 
 bool write_file(const std::string& path, ByteSpan b) {
@@ -255,12 +240,7 @@ int cmd_save(Disc& disc, const std::vector<std::string>& a) {
     }
     if (what == "card" && a.size() >= 2) {
         db::SpecDb db = open_db(disc);
-        auto read = [&disc](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = disc.volume().find(path);
-            if (!e) return std::nullopt;
-            return disc.volume().read(*e);
-        };
-        save::GameSave card(a[1], save::database_codes(db), read, disc.info().product);
+        save::GameSave card(a[1], save::database_codes(db), disc_reader(disc), disc.info().product);
         menu::GameState s;
         s.username = a.size() >= 3 ? a[2] : "Player", s.money = 10000;
         const save::Result r = card.save_new(s, "Game Data");

@@ -111,15 +111,15 @@ struct Field::Near {
     F threat_gap{1000.0f}, threat_rate{-1000.0f};
 };
 
-std::optional<course::AiData> Field::read(Disc& disc, const std::string& course) {
+static Field::Reader disc_reader(Disc& disc) {
     gt3r::Volume& vol = disc.volume();
-    return read(
-        [&vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol.find(path);
-            return e ? std::optional<Bytes>(vol.read(*e)) : std::nullopt;
-        },
-        course);
+    return [&vol](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = vol.find(path);
+        return e ? std::optional<Bytes>(vol.read(*e)) : std::nullopt;
+    };
 }
+
+std::optional<course::AiData> Field::read(Disc& disc, const std::string& course) { return read(disc_reader(disc), course); }
 
 std::optional<course::AiData> Field::read(const Reader& read, const std::string& course) {
     std::optional<Bytes> data = read("crs/" + course + ".ad");
@@ -133,14 +133,7 @@ std::optional<course::AiData> Field::read(const Reader& read, const std::string&
 }
 
 std::unique_ptr<Field> Field::open(Disc& disc, const std::string& course, const Session& session, std::span<const size_t> computer, const Pace& pace) {
-    gt3r::Volume& vol = disc.volume();
-    return open(
-        disc,
-        [&vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol.find(path);
-            return e ? std::optional<Bytes>(vol.read(*e)) : std::nullopt;
-        },
-        course, session, computer, pace);
+    return open(disc, disc_reader(disc), course, session, computer, pace);
 }
 
 std::unique_ptr<Field> Field::open(Disc& disc, const Reader& reader, const std::string& course, const Session& session,

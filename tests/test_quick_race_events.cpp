@@ -17,10 +17,7 @@
 TEST(disc_quick_race_every_event_offers_aspec) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    };
+    const menu::FileReader read = test::reader(*disc);
     menu::SaveEditor editor(read, editor_config(*disc));
     editor.start(menu::GameState{});
     // Quick race's own menus (a new game's).
@@ -74,10 +71,7 @@ TEST(disc_free_run_page_of_a_car_without_catalog_drivetrain) {
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     gt3r::Volume* vol = &disc->volume();
     db::SpecDb sdb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
+        test::reader(*disc),
         [vol](const std::string& dir) { return vol->list_dir(dir); });
     const db::Table* trains = sdb.table("DRIVETRAIN");
     const db::Labels* cars = sdb.labels("GENERIC_CAR");
@@ -121,10 +115,7 @@ TEST(disc_free_run_page_of_a_car_without_catalog_drivetrain) {
 TEST(disc_arcade_set_enemy_cars_large_field) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    };
+    const menu::FileReader read = test::reader(*disc);
     menu::Runtime rt(read, editor_config(*disc));
     rt.boot();
     rt.start_project("arcade");
@@ -162,10 +153,7 @@ TEST(disc_arcade_set_enemy_cars_large_field) {
 TEST(disc_quick_menu_large_field_shows_six_rows) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    };
+    const menu::FileReader read = test::reader(*disc);
     menu::Runtime rt(read, editor_config(*disc));
     rt.boot();
     menu::QuickWork& w = menu::quick_work(rt.game());

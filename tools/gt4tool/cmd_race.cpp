@@ -26,6 +26,7 @@
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/formats/replay/demonstration.h"
+#include "gt4r/menu/project.h"
 #include "gt4r/save/codec.h"
 #include "gt4r/race/demonstration_run.h"
 #include "gt4r/race/recorded_race.h"
@@ -36,6 +37,7 @@
 #include "gt4r/race/strobe.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
+#include "gt4r/sim/ai/run.h"
 
 #include <cmath>
 #include <cstdio>
@@ -48,6 +50,10 @@
 #include <vector>
 
 using namespace gt4r;
+
+namespace gt4tool {
+menu::FileReader disc_reader(Disc& disc); // cmd_menu.cpp
+}
 
 namespace {
 
@@ -269,12 +275,8 @@ int race_script(Disc& disc, const Args& a) {
 
 // The test rules of every event whose label starts with `prefix` (all with a rule when none is given).
 int race_license_rules(Disc& disc, const Args& a) {
-    gt3r::Volume* vol = &disc.volume();
-    auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-    db::SpecDb sdb(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    const auto read = gt4tool::disc_reader(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     const db::RaceEvents ev(sdb, read);
     const std::string prefix = a.size() > 1 ? a[1] : "";
     const bool online_test = disc.info().game == Game::GT4 && sim::Program::load(disc).release() == sim::Release::OnlineTest;
@@ -374,13 +376,7 @@ int race_recording(Disc& disc, const Args& a) {
     std::string error;
     std::optional<sim::ai::DemoRun> run = sim::ai::DemoRun::load_replay(file, program, a[1], &error);
     if (!run) return std::printf("%s: %s\n", a[1].c_str(), error.c_str()), 1;
-    gt3r::Volume* vol = &disc.volume();
-    db::SpecDb sdb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     const s32 time = run->demo.time_ms, best = run->demo.time2_ms;
     std::printf("%s: %zu bytes, %s, mode %u, %zu entries, %zu steps, %d ms, best lap %d ms\n", a[1].c_str(), file.size(), run->demo.race_class.c_str(), run->demo.race_mode, run->demo.entries.size(), run->steps(), time, best);
     s64 ran = -1;
@@ -406,11 +402,8 @@ int race_recording(Disc& disc, const Args& a) {
 // The license tests' demonstrations played by our own race (no picture), against their recorded times.
 int race_demos(Disc& disc, const Args& a) {
     gt3r::Volume* vol = &disc.volume();
-    auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-    db::SpecDb sdb(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    const auto read = gt4tool::disc_reader(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     const db::RaceEvents ev(sdb, read);
     const std::string prefix = a.size() > 1 ? a[1] : "us";
     const int trace = a.size() > 2 ? std::atoi(a[2].c_str()) : 0;
@@ -447,12 +440,8 @@ int race_demos(Disc& disc, const Args& a) {
 }
 
 int race_starts(Disc& disc, const Args&) {
-    gt3r::Volume* vol = &disc.volume();
-    auto read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-    db::SpecDb sdb(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    const auto read = gt4tool::disc_reader(disc);
+    db::SpecDb sdb = sim::ai::open_specdb(disc);
     for (const db::CourseEntry& c : sdb.courses()) {
         race::CourseStart st = race::course_start(sdb, c.label);
         const std::optional<Bytes> ad = read("crs/" + c.label + ".ad");

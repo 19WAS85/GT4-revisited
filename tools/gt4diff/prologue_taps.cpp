@@ -1,5 +1,6 @@
 // Prologue's record in Gran Turismo 3's layout and the taps of its race step (prologue_taps.h).
 
+#include "orig.h"
 #include "prologue_taps.h"
 
 #include "gt4r/sim/aids_prologue.h"
@@ -760,12 +761,7 @@ Pad test_drive(int i) {
 
 std::vector<PTapStat> check(Disc& disc, const std::string& course, const std::string& car, int steps, const std::string& which, std::string& err, u8 kind) {
     if (!is_prologue(disc)) return err = "not Prologue's program", std::vector<PTapStat>{};
-    db::SpecDb sdb(
-        [&disc](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = disc.volume().find(path);
-            return e ? std::optional<Bytes>(disc.volume().read(*e)) : std::nullopt;
-        },
-        [&disc](const std::string& dir) { return disc.volume().list_dir(dir); }, "american");
+    db::SpecDb sdb = open_db(disc);
     Ee ee;
     boot(ee, disc);
     Race r;

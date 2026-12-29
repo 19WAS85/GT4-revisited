@@ -22,6 +22,20 @@ menu::FolderLister disc_lister(Disc& disc); // cmd_menu.cpp
 
 namespace gt4r::tool {
 
+// The Car database page's configuration: the disc's lists, program, region and language.
+menu::RuntimeConfig car_db_config(Disc& disc) {
+    menu::RuntimeConfig config;
+    config.list = gt4tool::disc_lister(disc);
+    config.program_image = [&disc] { return disc.program_image(); };
+    config.region = disc.info().region, config.product = disc.info().product;
+    const std::vector<std::string> languages = menu::project_languages(config.list, disc.info().game == Game::Prologue ? "prologue" : "boot");
+    if (!languages.empty()) {
+        config.language = languages[0];
+        if (std::find(languages.begin(), languages.end(), disc.info().language) != languages.end()) config.language = disc.info().language;
+    }
+    return config;
+}
+
 namespace {
 
 void print_summary(const menu::CarDatabase& cdb) {
@@ -72,16 +86,7 @@ int cmd_cardb(Disc& disc, const std::vector<std::string>& a) {
         std::fprintf(stderr, "usage: gt4tool cardb <disc> --batch <specs|curve|parts|events|all> <label>...\n");
         return 2;
     }
-    menu::RuntimeConfig config;
-    config.list = gt4tool::disc_lister(disc);
-    config.program_image = [&disc] { return disc.program_image(); };
-    config.region = disc.info().region, config.product = disc.info().product;
-    const std::vector<std::string> languages = menu::project_languages(config.list, disc.info().game == Game::Prologue ? "prologue" : "boot");
-    if (!languages.empty()) {
-        config.language = languages[0];
-        if (std::find(languages.begin(), languages.end(), disc.info().language) != languages.end()) config.language = disc.info().language;
-    }
-    menu::CarDatabase cdb(gt4tool::disc_reader(disc), config);
+    menu::CarDatabase cdb(gt4tool::disc_reader(disc), car_db_config(disc));
     if (a[0] == "list") {
         print_summary(cdb);
         for (const menu::CarDatabase::Car& c : cdb.cars())

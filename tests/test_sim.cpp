@@ -61,16 +61,6 @@ course::Runway made_road() {
     return r;
 }
 
-db::SpecDb open_db(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-}
-
 std::shared_ptr<const course::Runway> open_road(Disc& disc, const std::string& name) {
     const gt3r::Volume::Entry* e = disc.volume().find("crs/" + name);
     if (!e) return nullptr;
@@ -329,7 +319,7 @@ TEST(sim_disc_program_tables) {
 TEST(sim_disc_car_specs) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     auto spec_of = [&](const char* label, sim::Spec& s) {
         sim::Equipment eq;
@@ -421,7 +411,7 @@ TEST(sim_disc_roads) {
 TEST(sim_disc_unknown_program_races_nothing) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     sim::Entry e;
     CHECK(sim::stock_car(sdb, sim::Program::load(*disc), "nsx_r_02", e.equipment));
     const std::shared_ptr<const course::Runway> road = open_road(*disc, "tsukuba");
@@ -440,7 +430,7 @@ TEST(sim_disc_unknown_program_races_nothing) {
 TEST(sim_disc_car_rests) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     for (const auto& [car, course] : {std::pair{"nsx_r_02", "tsukuba"}, std::pair{"civic_r_01", "seoul"}, std::pair{"focus_wrc_99", "grandcanyon"}}) {
         sim::Entry e;
@@ -469,7 +459,7 @@ TEST(sim_disc_car_rests) {
 TEST(sim_disc_acceleration) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     const std::shared_ptr<const course::Runway> road = open_road(*disc, "testcourse_1000m");
     CHECK(road != nullptr);
@@ -501,7 +491,7 @@ TEST(sim_disc_acceleration) {
 TEST(sim_disc_nitrous_boost) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     const auto road = open_road(*disc, "testcourse_1000m");
     sim::Entry entry;
@@ -551,7 +541,7 @@ TEST(sim_disc_nitrous_boost) {
 TEST(sim_disc_top_speed) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     const std::shared_ptr<const course::Runway> road = open_road(*disc, "testcourse");
     CHECK(road != nullptr);
@@ -574,7 +564,7 @@ TEST(sim_disc_top_speed) {
 TEST(sim_disc_cars_and_courses) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     struct Case {
         const char* car;
@@ -605,7 +595,7 @@ TEST(sim_disc_wet_courses) {
     // steps (the start's hold) and 10 s on the line, with the wheels on the wet road.
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     size_t wet_courses = 0;
     for (const std::string& name : disc->volume().list_dir("crs/")) {
@@ -682,7 +672,7 @@ TEST(sim_disc_session_open) {
 TEST(sim_disc_walls_hold) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     const std::shared_ptr<const course::Runway> road = open_road(*disc, "tsukuba");
     CHECK(road != nullptr);
@@ -716,7 +706,7 @@ TEST(sim_disc_walls_hold) {
 TEST(sim_disc_two_cars_meet) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     const std::shared_ptr<const course::Runway> road = open_road(*disc, "testcourse_1000m");
     CHECK(road != nullptr);

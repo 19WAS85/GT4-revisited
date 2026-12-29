@@ -133,11 +133,7 @@ bool OursBeside::begin(Ee& ee, OrigRace& o, db::SpecDb& sdb, const std::string& 
                 std::vector<size_t> cars(size_t(o.cars));
                 for (size_t i = 0; i < cars.size(); ++i) cars[i] = i;
                 sim::ai::Pace pace;
-                gt3r::Volume* vol = &m.disc.volume();
-                const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-                    const gt3r::Volume::Entry* f = vol->find(p);
-                    return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-                });
+                const db::RaceEvents events(sdb, disc_reader(m.disc));
                 for (const std::string& l : events.labels())
                     if (const auto ev = events.event(l); ev && ev->bytes == row) {
                         pace = sim::ai::pace_for(*ev);

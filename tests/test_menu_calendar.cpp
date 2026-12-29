@@ -12,6 +12,7 @@
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/save/game_data.h"
+#include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 
@@ -199,10 +200,7 @@ TEST(disc_car_gets_dirty) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb([vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    }, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     if (!program.known()) SKIP("the disc's program is not known");
     std::array<u8, 0x20> block{};
