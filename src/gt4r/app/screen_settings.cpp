@@ -1307,7 +1307,8 @@ private:
         if (m->for_disc) {
             selected_mod_ = id;
             std::string summary = "Priority " + std::to_string(m->priority);
-            if (!m->shader_params.empty()) summary += "   " + count_text(m->shader_params.size(), "shader parameter", "shader parameters");
+            if (!m->settings.empty()) summary += "   " + count_text(m->settings.size(), "custom setting", "custom settings");
+            else if (!m->shader_params.empty()) summary += "   " + count_text(m->shader_params.size(), "shader parameter", "shader parameters");
             rows_.action("Mod settings", summary, "open", [this, a, id] { configure_mod(*a, id); });
             rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
         } else {
