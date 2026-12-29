@@ -179,7 +179,7 @@ public:
         car_preview_.reset();
         if (campaign_) return;
         if (dirty_ && pages_.size() > 1) persist();
-        flush();
+        if (saved_) app_.rescan_mods(); // (the mods read again, once the creator closes: Gran Turismo mode lists the events)
     }
 
     bool landscape_ui() const override { return true; }
@@ -1232,10 +1232,6 @@ private:
             return void(note_ = "Could not save the event.");
         saved_ = true;
         LOG_INFO("Event creator: saved %s (%s)", ed_.title.c_str(), id_.c_str());
-    }
-    // The mods read again (Gran Turismo mode lists the events), once the creator closes.
-    void flush() {
-        if (std::exchange(saved_, false)) app_.rescan_mods();
     }
     void delete_event() {
         const std::string dir = mod_dir();

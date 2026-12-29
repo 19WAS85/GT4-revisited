@@ -836,7 +836,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
         for (u32 j = 0; j < 3; ++j) out[B + 0x6C + j] = s.b(Spec::tire_block(k) + 3 + j);
     }
     // 0x3B3998.
-    out[0x10] = 2;
     out[0x2D] = 0;
     if (label == "sl500_02" || label == "sl55_amg_02") out[0x11] = 7;
     if (label == "pod_tmv_01") out[0x11] = 1;
@@ -848,7 +847,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
             out[0x3A] = 0x3C, out[0x4A] = 0x32, out[0x67] = 100, out[0x66] = 100;
         }
     }
-    out[0x0A] = 0;
     // The aerodynamic devices (spec +0x0A .. +0x0E): the kind, two speeds (km/h), a rate, a downforce.
     auto device = [&](u8 kind, u8 lo, u8 hi, u8 rate) { out[0x0A] = kind, out[0x0B] = lo, out[0x0C] = hi, out[0x0D] = rate, out[0x0E] = 0; };
     if (label == "r35_gtr_tmv_01") device(1, 0x3C, 0x50, 0x14);
@@ -876,7 +874,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
     if (out[0x112] == 0) out[0x112] = 100;
     if (out[0x113] == 0) out[0x113] = 50;
     if (out[0x117] == 100) out[0x110] = 0;
-    out[0x12] = 1;
     for (u32 k = 0; k < 16; ++k) out[0x132 + k] = d.surface_class[k];
     // The front tire block's surfaces 12, 13, 14 from 0, 1, 9 when empty; each block's curve range (45 degrees) and curve B
     // when empty, and its empty surfaces from the front block's.

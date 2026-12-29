@@ -400,7 +400,6 @@ void suspension(ex::Car& c, BodyExtra& x, const ChassisExtra& ch, const WheelLay
     // The anti-roll bars, per wheel group (0x36A048).
     std::array<F, 4> bar{};
     for (int k = 0; k < l.groups && k < 4; ++k) {
-        bar[size_t(k)] = k0;
         const u8 first = l.group_first[size_t(k)];
         const u8 other = l.partner[size_t(first)];
         if (other == 0x7F) continue;

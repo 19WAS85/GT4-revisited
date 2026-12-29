@@ -845,7 +845,6 @@ void StrobePlayer::restart() {
     m.focus = nullptr;
     m.gone.clear();
     m.root = std::make_unique<Clip>();
-    m.root->index = 0;
     m.clock = 0, m.pressed = 0;
     m.enter(*m.root);
     m.run_queue();
