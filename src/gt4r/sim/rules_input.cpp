@@ -44,7 +44,7 @@ const F kThree = F::raw(0x40400000), kFour = F::raw(0x40800000), kEight = F::raw
 const F kThousandth = F::raw(0x3A83126E);
 
 F f_of(s32 v) { return int_to_f(v); }
-bool stepless(const ex::Driveline& d) { return u8(d.kind - 1) < 2; } // 0x3F1F98
+using ex::stepless; // 0x3F1F98
 bool one_speed(const ex::Driveline& d) { return d.kind == 3; }      // 0x368398
 s16 h(u16 v) { return gt3r::s16(v); }
 
