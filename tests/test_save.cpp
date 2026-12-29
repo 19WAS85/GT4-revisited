@@ -639,8 +639,8 @@ TEST(save_card_keeps_championship_entrants_past_six) {
     menu::GameState stock;
     CHECK(save::read_game(save::write_game(s, codes), stock, codes) && stock.series.entrants.size() == 6);
     const std::string sidecar = dir + "/BASCUS-97328GAMEDATA.modevents";
-    std::ifstream in(sidecar);
-    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    std::string text;
+    { std::ifstream in(sidecar); text.assign(std::istreambuf_iterator<char>(in), {}); }
     CHECK(text.find("@entrants am_x_m_many_0200") != std::string::npos);
     CHECK(text.find("@entrant 6 ") != std::string::npos && text.find("@entrant 7 ") != std::string::npos);
     // Entries outside the extended grid must leave the saved field intact.
