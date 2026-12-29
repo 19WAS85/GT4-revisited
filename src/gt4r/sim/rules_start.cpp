@@ -238,8 +238,6 @@ void standing_start(ex::Car& c, Extra& x, const WheelLayout& l) {
 }
 
 void start_fuel(ex::Car& c, Extra& x, u8 fuel_rule, const StartTables& t) {
-    StartExtra& s = x.start;
-    s.fuel_on = 1, s.fuel_least = k0, s.x4be = 0, s.x4c4 = k0, s.x4c8 = k0;
     // (0x354AF8 itself and the masses with the fuel, 0x354AC0: rules_fuel.h)
     fuel_start(c, x.drive.fuel, fuel_rule, t.fuel_less, x.chassis.mass, x.body.sprung_mass);
     x.aids.fuel = x.drive.fuel.fuel, x.aids.fuel_capacity = x.drive.fuel.capacity;

@@ -171,8 +171,7 @@ gt3r::GlbPlainLayer rnw4_layout_layer(ByteSpan rnw4, ByteSpan ad, const std::str
         gt3r::GlbPlainMesh m;
         m.name = "wall " + std::to_string(n_wall);
         gt3r::GlbPlainAttribute idx{"_GT3R_WALL_POINT", 1, {}}, fl{"_GT3R_WALL_FLAGS", 1, {}};
-        gt3r::GlbPlainPrimitive p{2, {}, true};
-        p.material = 0;
+        gt3r::GlbPlainPrimitive p{0, {}, true};
         for (size_t k = 0; k < n; ++k) {
             const Vec3& v = w[i + k].pos;
             m.positions.insert(m.positions.end(), {v.x, v.y, v.z});
@@ -367,7 +366,6 @@ Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad,
             }
             Runway::Checkpoint r;
             r.left = {c.a[0], c.a[1], c.a[2]}, r.right = {c.b[0], c.b[1], c.b[2]}, r.middle = mid3(r.left, r.right);
-            r.v = std::isfinite(c.distance) ? c.distance : 0;
             cps.push_back(r);
         }
         bool unchanged = cps.size() == was.size();

@@ -118,15 +118,13 @@ s32 rival_level(const PassBy& p, int i, int count, F lap, s32* who) {
 void moods(const ex::Car& c, Extra& x, const MoodTables& t, const WheelLayout& l, const std::array<u32, 32>& soft, s32 rival) {
     if (!pod(x)) return;
     special(x, 6) = 0;
-    bool timed = true; // (the moods asked for below go on to the time's count; the rest asks first)
     if (x.phases.finished != 0) set_mood(x, t, s8(c.rank) == 1 ? kMoodHappy : kMoodSad, 0);
     else if (x.phases.wrong_way == 1) set_mood(x, t, kMoodWrongWay, 0);
     else if (c.x535 & 0x10) set_mood(x, t, kMoodPit, 0);
     else if (rival == 5) set_mood(x, t, kMoodRival, kRivalTime);
     else if (c.slip_filter == kOne) set_mood(x, t, kMoodHappy, kRivalTime);
     else if (all_soft(c, l, soft)) set_mood(x, t, kMoodDirt, 0);
-    else timed = false;
-    if (!timed && special(x, 2) == 0) set_mood(x, t, kMoodRest, -1);
+    else if (special(x, 2) == 0) set_mood(x, t, kMoodRest, -1); // (the rest only once the mood's time has run out)
     // the mood's time
     if (const u8 left = special(x, 2); left != 0 && left != 0xFF) {
         special(x, 2) = u8(left - 1);

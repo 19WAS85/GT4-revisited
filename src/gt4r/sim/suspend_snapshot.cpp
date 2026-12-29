@@ -728,6 +728,15 @@ void write_flow(xs::Writer& w, const FlowSnapshot& f) {
     w.s32v(f.finishers);
     w.u8v(f.step_rate_fifty);
     w.s32v(f.player_finish_steps), w.s32v(f.started_steps);
+    if (std::any_of(f.cars.begin(), f.cars.end(), [](const auto& c) { return bool(c.steward); })) {
+        w.u32v(0x31545645); // EVT1. Absent on ordinary races.
+        for (const auto& c : f.cars) {
+            need(c.steward.has_value(), "missing event state");
+            const auto& a = *c.steward;
+            w.s32v(a.stops), w.s32v(a.penalties), w.s32v(a.contact_until_ms);
+            boolean(w, a.off), boolean(w, a.touching), boolean(w, a.finished);
+        }
+    }
 }
 FlowSnapshot read_flow(xs::Reader& r) {
     FlowSnapshot f;
@@ -756,6 +765,17 @@ FlowSnapshot read_flow(xs::Reader& r) {
     f.finishers = r.s32v();
     f.step_rate_fifty = r.u8v();
     f.player_finish_steps = r.s32v(), f.started_steps = r.s32v();
+    if (r.remaining()) {
+        need(r.u32v() == 0x31545645, "unknown event state");
+        for (auto& c : f.cars) {
+            auto& a = c.steward.emplace();
+            a.stops = r.s32v(), a.penalties = r.s32v(), a.contact_until_ms = r.s32v();
+            need(a.stops >= 0 && a.stops <= 1000000 && a.penalties >= 0 && a.penalties <= 86400 &&
+                 a.contact_until_ms >= -1, "invalid event state");
+            a.off = boolean(r), a.touching = boolean(r), a.finished = boolean(r);
+            need(a.finished == c.finished, "inconsistent event finish");
+        }
+    }
     return f;
 }
 
@@ -1279,18 +1299,6 @@ struct FlowAccess {
 
 void capture_session(const sim::Session& session, SessionGlobalState& global, std::vector<CarSnapshot>& cars) {
     SessionAccess::capture(session, global, cars);
-}
-SessionGlobalState capture_session_global(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> ignored;
-    SessionAccess::capture(session, g, ignored);
-    return g;
-}
-std::vector<CarSnapshot> capture_session_cars(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> cars;
-    SessionAccess::capture(session, g, cars);
-    return cars;
 }
 FieldSnapshot capture_field(const sim::ai::Field& field) { return FieldAccess::capture(field); } // (sim/ai/drivers.cpp)
 PitSnapshot capture_pits(const sim::ai::PitStops& pits) { return PitsAccess::capture(pits); }

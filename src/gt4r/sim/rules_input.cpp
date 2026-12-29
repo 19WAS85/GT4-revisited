@@ -691,7 +691,6 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
     }
     c.reverse_req = gt3r::s8(back != 0 ? 1 : 0);
     F p = k0;
-    u8 state = 0;
     if (t.online_test) {
         // The online public test's (0x20A690): a digital throttle rises in state 2 (3 with the back axis); run out, 2 ends
         // and 3 becomes 1, which an analog throttle with the back axis sets too. States 1 and 3 keep reverse asked for.
@@ -743,13 +742,11 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         if (th != 0) {
             p = p + t.ramp[0];
             if (kOne < p) p = kOne;
-            state = back != 0 ? 2 : 1;
-            x.throttle_state = state;
+            x.throttle_state = back != 0 ? 2 : 1;
         } else {
             p = p - t.ramp[1];
             if (p < k0) x.throttle_state = 0, p = k0;
-            state = x.throttle_state;
-            if (state == 2) c.reverse_req = 1;
+            if (x.throttle_state == 2) c.reverse_req = 1;
         }
     } else if (th != 0) {
         p = f_of(s32(th)) * kStick;
@@ -766,16 +763,12 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
             }
         }
         x.throttle_state = 0;
-        state = 0;
-    } else {
-        state = x.throttle_state;
-        if (state != 0) {
-            p = c.throttle_pedal - t.ramp[1];
-            if (p <= k0) x.throttle_state = 0, p = k0, state = 0;
-            else if (state == 2) c.reverse_req = 1;
-        }
+    } else if (x.throttle_state != 0) {
+        p = c.throttle_pedal - t.ramp[1];
+        if (p <= k0) x.throttle_state = 0, p = k0;
+        else if (x.throttle_state == 2) c.reverse_req = 1;
     }
-    if (state == 0 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
+    if (x.throttle_state == 0 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
     c.throttle_pedal = p;
     }
 

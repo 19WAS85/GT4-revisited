@@ -258,8 +258,11 @@ struct RaceWorld::Impl {
     render::CinemaFluidFrame fluid_frame;
     bool smoke_fog = false; // the course's fog thins the smoke (Env0 +0x10 bit 18)
     std::unique_ptr<race::RaceParticles> particles; // the sparks and the leaves
+    std::unique_ptr<race::RaceParticles> mod_particles;
+    std::vector<gt3r::overlay::Contact> contacts;
     bool leaf_ground = false;                       // the road has ground with leaves on it
     race::RoadReflection wet; // the road reflection (GT4's blur and composite over the shared engine's picture)
+    SDL_GPUTexture* wet_picture = nullptr; // its last picture (null: it failed)
     race::ReflectionStreaks streaks; // the cars' lamp streaks in it
     std::vector<std::vector<race::StreakLamp>> streak_lamps; // per car, this view's
     std::vector<race::ReflectionStreaks::Car> streak_cars;
@@ -341,22 +344,26 @@ struct CachedCinemaEnv {
 };
 } // namespace
 
-RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setup), computer_player_(setup.computer_player), impl_(std::make_unique<Impl>()) {
+RaceWorld::RaceWorld(App& app, const WorldSetup& setup, RaceParts kept) : app_(app), setup_(setup), computer_player_(setup.computer_player), impl_(std::make_unique<Impl>()) {
     Impl& m = *impl_;
     render::GpuContext& gpu = *app.gpu();
     app.begin_race_load(setup.course);
     // Ray tracing chosen: the race's models keep the triangles its trees are built from (before any is loaded).
     gpu.set_ray_tracing(app.effect_settings().rt_mode() > 0 || app.device_test_ray_tracing()); // (the device test's copy: its trial)
+    source_ = RaceParts::Source::of(app, setup);
+    if (!(kept.source == source_)) kept = {}; // (before anything is loaded)
+    course_ = std::move(kept.course);
+    if (course_) course_->begin_again();
     // The course the menus had read and built ahead, or still are; else read and built here.
-    const std::unique_ptr<race::CourseJob> ahead = app.course_ahead().take(app.vfs(), setup.course, setup.section);
+    const std::unique_ptr<race::CourseJob> ahead = course_ ? nullptr : app.course_ahead().take(app.vfs(), setup.course, setup.section);
     std::shared_ptr<const Bytes> course = ahead ? ahead->file() : nullptr;
-    if (!course)
+    if (!course && !course_)
         if (std::optional<Bytes> file = app.vfs()->read("crs/" + setup.course)) course = std::make_shared<const Bytes>(std::move(*file));
-    if (!course || !course::CourseFile::looks_like_course(*course)) throw FormatError("There is no course file crs/" + setup.course + ".");
+    if (!course_ && (!course || !course::CourseFile::looks_like_course(*course))) throw FormatError("There is no course file crs/" + setup.course + ".");
     if (setup.entries.empty()) throw FormatError("A race needs a car.");
     float reflection_c0 = -1, reflection_c1 = 0;
     {
-        const ByteSpan env = course::CourseFile::parse(*course).section(*course, course::kSlotEnv);
+        const ByteSpan env = course_ ? course_->section(course::kSlotEnv) : course::CourseFile::parse(*course).section(*course, course::kSlotEnv);
         night_ = env.size() >= 0x14 && (rd32(env, 0x10) & 0x8000) != 0;
         // The cars' reflection passes are weighted by the course's factors (0x397CE0 sets the draw's: C0 = +0x34,
         // C1 = +0x34 x +0x30).
@@ -418,7 +425,12 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                           app.vfs()->exists("car/open/" + entry->model);
         const std::string folder = open ? "car/open/" : "car/lod/";
         const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string());
-        if (const auto [at, fresh] = job_of.try_emplace(key, jobs.size()); fresh) {
+        if (auto it = kept.cars.find(key); it != kept.cars.end()) {
+            it->second->restart_animation();
+            m.visuals_by_model.insert(kept.cars.extract(it));
+        }
+        const bool again = m.visuals_by_model.count(key) != 0;
+        if (!again && job_of.try_emplace(key, jobs.size()).second) {
             CarJob& job = jobs.add();
             job.key = key, job.label = entry->label, job.spec = spec;
             job.file = race::read_race_body(*app.vfs(), folder + entry->model, spec_ii);
@@ -432,7 +444,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
             o.frame_alpha = app.per_pixel_reflections();
-            if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body;
+            if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body, o.spec_ii_places = spec_ii;
             if (!wing.empty()) job.wing = app.vfs()->read("wing/lod/" + wing);
             if (job.wing) o.wing = *job.wing;
             if (!wheel.empty() && car::CarFile::is_car(*file)) {
@@ -503,7 +515,12 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                 }
             jobs.ready();
         }
+        entries.push_back({entry, key});
         // What the pit crew needs of it.
+        if (again) {
+            m.pit_sizes.push_back(kept.pit_sizes[entries.size() - 1]);
+            continue;
+        }
         race::PitScene::CarSizes sizes;
         for (int a = 0; a < 2; ++a) sizes.tire_width[a] = spec.tire_width[a], sizes.tire_radius[a] = spec.tire_radius[a];
         if (const auto box = race::car_box(*app.db(), entry->label)) sizes.width = (*box)[1], sizes.front = (*box)[2], sizes.rear = (*box)[3];
@@ -512,7 +529,6 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             } catch (const std::exception&) {
             }
         m.pit_sizes.push_back(sizes);
-        entries.push_back({entry, key});
     }
     jobs.close();
     if (ahead) {
@@ -688,10 +704,22 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         m.particles = std::make_unique<race::RaceParticles>(prologue);
         const ByteSpan pictures = course_->section(course::kSlotParticles);
         if (prologue) m.particles->load(gpu, app.vfs()->read("race/particle.img"));
-        else if (!pictures.empty()) m.particles->load(gpu, Bytes(pictures.begin(), pictures.end()));
+        else if (!pictures.empty()) {
+            const std::optional<Bytes> image(std::in_place, pictures.begin(), pictures.end());
+            m.particles->load(gpu, image);
+            // Prepare the separate streak history and GPU buffers before the first collision.
+            if (app.overlays.effects_active()) {
+                m.mod_particles = std::make_unique<race::RaceParticles>();
+                m.mod_particles->load_sparks(gpu, image);
+            }
+        }
         for (const course::Runway::Triangle& t : course_->road().triangles) m.leaf_ground |= (t.kind & 0x20) != 0;
     }
     LOG_INFO("Drive: %zu lamps, %zu billboards, sun %s", m.lamps.count(), m.billboards.count(), m.sun.params().enabled ? "on" : "off");
+}
+
+RaceParts RaceWorld::take_parts() {
+    return {std::move(source_), std::move(course_), std::move(impl_->visuals_by_model), std::move(impl_->pit_sizes)};
 }
 
 RaceWorld::~RaceWorld() {
@@ -703,6 +731,10 @@ RaceWorld::~RaceWorld() {
 // The cars move by the simulation; the stand-in serves when it cannot be set up for this disc,
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
+    if (setup_.behavior && (setup_.lan_wear >= 0 || setup_.players != 1 || setup_.rail || setup_.split_screen ||
+        setup_.conductor != race::Conductor::Other || setup_.entries.size() > gt3r::rules::Book::kCars ||
+        std::any_of(setup_.entries.begin(), setup_.entries.end(), [](const auto& e) { return e.remote; })))
+        setup_.behavior.reset();
     const sim::StepRate::Scope at_rate(setup_.rate);
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
@@ -730,6 +762,8 @@ void RaceWorld::build_simulation() {
                 soft_[m] = program.prologue_values() ? (m < sim::kPrologueSoftCount ? program.w(sim::kPrologueSoft + 4 * m) : 0)
                                                      : program.w(sim::Program::kSoft + 4 * m);
             std::vector<sim::Entry> entries(setup_.entries.size());
+            const bool fuel_allowed = race::course_start(*app_.db(), setup_.course).fuel;
+            const bool fuel_forced = fuel_usage_forced(setup_.fuel_usage) && fuel_allowed;
             for (size_t i = 0; i < entries.size(); ++i) {
                 const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
                 if (we.equipment) entries[i].equipment = *we.equipment; // a garage car's own
@@ -739,14 +773,15 @@ void RaceWorld::build_simulation() {
                 entries[i].automatic = we.automatic, entries[i].pedal_style = we.pedal_style;
                 entries[i].asm_on = we.asm_on, entries[i].tcs_on = we.tcs_on, entries[i].wheel_aid = we.wheel_aid;
                 entries[i].driver = we.driver;
+                if (setup_.behavior) entries[i].event_ballast = setup_.behavior->cars[i].ballast_kg;
                 entries[i].control = players_car(i) ? 0 : i == 0 ? 1 : 2;
                 // An event's race counts fuel (0x35E108 sets the rule block's +0x4C to 80; vf26 0x34CA20 clears it on a course
                 // whose row's +0x14 is 0, a loose course and in a run alone, 0x3F7058 a training's and a mission's); a run
                 // without laps (practice, a free run) runs on the free-run conductor, whose rule block holds 0 there (the
                 // original's Practice state); an endurance race of a time limit has no laps and counts it.
-                entries[i].fuel = setup_.event_row.size() > 0x43 && (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0) &&
-                                  setup_.conductor == race::Conductor::Other &&
-                                  !setup_.pace.solo && race::course_start(*app_.db(), setup_.course).fuel;
+                const bool row_fuel = setup_.event_row.size() > 0x43 &&
+                                      (setup_.event_row[0x43] != 0 || race::row_time_limit_ms(setup_.event_row) > 0);
+                entries[i].fuel = (row_fuel || fuel_forced) && setup_.conductor == race::Conductor::Other && !setup_.pace.solo && fuel_allowed;
             }
             counts_fuel_ = !entries.empty() && entries[0].fuel;
             plan_starts(program, entries);
@@ -761,9 +796,12 @@ void RaceWorld::build_simulation() {
             }
             sim::Session::Options options;
             if (setup_.own_hold) options.hold_steps = 0;
+            if (!session_road_) session_road_ = std::make_shared<const course::Runway>(course_->road());
+            options.start_grid = &start_grid_;
             options.rules = race::event_rule_block(setup_.event_row);
+            if (fuel_forced && counts_fuel_) options.fuel_scale = fuel_usage_multiplier(setup_.fuel_usage);
             if (!setup_.event_row.empty()) options.rules[0x40] = u8(entries.size() - 1); // (the cars on the grid less one: 5 of six, 1 of two in the original's states)
-            session_ = std::make_unique<sim::Session>(*app_.db(), program, std::make_shared<const course::Runway>(course_->road()), entries,
+            session_ = std::make_unique<sim::Session>(*app_.db(), program, session_road_, entries,
                                                       sim::course_row(*app_.db(), setup_.course), &options);
             session_->set_loose_chase(setup_.spec_ii && setup_.spec_ii->loose_chase);
             if (!noted_)
@@ -782,10 +820,20 @@ void RaceWorld::build_simulation() {
             }
             if (setup_.event_row.size() >= 0x74) { // the event's tire wear (the rule block's +0x2C .. +0x34, 0x35E108)
                 u8 rule_block[0x80] = {};
-                sim::rules::event_wear_bytes(setup_.event_row.data(), rule_block);
+                const bool wear_allowed = race::course_start(*app_.db(), setup_.course).fuel;
+                const bool forced = tire_wear_forced(setup_.tire_wear);
+                std::vector<u8> forced_row;
+                const u8* row = setup_.event_row.data();
+                if (forced && wear_allowed) {
+                    forced_row = setup_.event_row;
+                    race::force_wear_curve(forced_row);
+                    row = forced_row.data();
+                }
+                sim::rules::event_wear_bytes(row, rule_block);
                 // (vf26 sets the wear's rules on a course that counts fuel alone)
-                if (!race::course_start(*app_.db(), setup_.course).fuel && !app_.db()->prologue()) std::memset(rule_block, 0, sizeof rule_block);
-                session_->set_wear_rules(rule_block, !session_->loose(), program);
+                if (!wear_allowed && !app_.db()->prologue()) std::memset(rule_block, 0, sizeof rule_block);
+                session_->set_wear_rules(rule_block, !session_->loose(), program,
+                                         forced ? tire_wear_multiplier(setup_.tire_wear) : 1.0f);
             }
             if (setup_.lan_wear >= 0) { // (a battle between machines: 0x354F30 in place of the event's)
                 u8 rule_block[0x80] = {};
@@ -866,6 +914,7 @@ void RaceWorld::build_simulation() {
                     pitted_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
+                    if (setup_.behavior) pits_->set_refuel_rate(u8(setup_.behavior->refuel_dl_s));
                     open_pit_scene();
                 } catch (const std::exception& e) {
                     if (!noted_) LOG_WARN("Drive: no computer drivers (%s); the simple driver drives", e.what());
@@ -875,6 +924,10 @@ void RaceWorld::build_simulation() {
             if (!noted_) LOG_WARN("Drive: the simulation could not be set up (%s); the cars follow the road's line", e.what());
             session_.reset();
         }
+    }
+    if (setup_.behavior && (!pits_ || !pits_->available())) {
+        for (size_t i = 0; i < setup_.entries.size(); ++i)
+            if (setup_.behavior->required(int(i))) throw FormatError("Mandatory stops require a course with pit service");
     }
     if (!sim_) {
         std::vector<race::RailCar> rails;
@@ -1056,6 +1109,18 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     if (field_) {
         driven.assign(inputs.begin(), inputs.end());
         driven.resize(car_visuals_.size());
+        if (const auto* book = setup_.behavior.get(); book && session_) {
+            // Run inside the world step so re-simulation sees the same decisions without
+            // extra log operations. The human player's shadow driver keeps its usual plan.
+            for (size_t i = 0; i < session_->cars().size(); ++i) {
+                const int stops = pit_stops(i);
+                const bool drive = !hold && !players_car(i) && field_->kind(i) < 2 && (i >= ended_.size() || !ended_[i]);
+                field_->set_event_profile(i, drive ? book->profile(int(i), session_->cars()[i].course_v, stops)
+                                                   : gt3r::rules::Driving{}, soft_);
+                if (drive && pits_ && book->due(int(i), stops, session_->crossings(i), setup_.laps))
+                    pits_->request(i);
+            }
+        }
         if (!hold && pits_) pits_->before(*field_, driven); // (a stop's timing, 0x35C0B8: the car standing in its box held)
         // B-spec: the driver's shift speeds into the gearbox (0x3F1E30, control source 1).
         if (computer_player_ && session_) session_->set_shift_factor(0, field_->shift_factor(0));
@@ -1090,9 +1155,8 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     else if (hold && session_) session_->hold_once(inputs);
     else if (hold) {
         // The stand-in has no hold: the cars stand on their brakes.
-        std::vector<race::CarInput> held(inputs.begin(), inputs.end());
-        held.resize(car_visuals_.size());
-        for (race::CarInput& in : held) in = {}, in.brake = 1;
+        std::vector<race::CarInput> held(car_visuals_.size());
+        for (race::CarInput& in : held) in.brake = 1;
         sim_->step(held, setup_.rate.length());
     } else sim_->step(inputs, setup_.rate.length());
     if (field_ && session_) taken_ = std::move(driven); // (the drivers' decisions written in)
@@ -1280,6 +1344,8 @@ void RaceWorld::apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice
 void RaceWorld::install_suspension(const WorldRecord& rec, const sim::suspend::RaceSnapshot& state) {
     if (rec.setup.entries.empty() || rec.setup.entries.size() != state.cars.size())
         throw FormatError("suspend: the record's cars disagree with the snapshot");
+    for (const auto& car : state.flow.cars)
+        if (car.steward.has_value() != bool(rec.setup.behavior)) throw FormatError("suspend: inconsistent event rules");
     if (rec.setup.course != setup_.course) throw FormatError("suspend: the checkpoint's course is not this race's");
     if (state.global.gt4_rules != 1 || state.global.step_rate_fifty != (rec.setup.rate.fifty() ? 1 : 0))
         throw FormatError("suspend: the snapshot's rules or step rate disagree with the record");
@@ -2244,6 +2310,18 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     if (want_vol_spray) m.vol_spray.end_step(setup_.rate.length());
 }
 
+void RaceWorld::step_mod_effects(const sim::Session* simulation) {
+    Impl& m = *impl_;
+    if (!m.mod_particles) return;
+    if (!simulation || !simulation->gt4_rules() || !app_.overlays.effects_active()) {
+        if (m.mod_particles->particles().active()) m.mod_particles->clear();
+        return;
+    }
+    race::effect_contacts(simulation->bodies(), simulation->hits(), m.contacts);
+    for (const auto& e : app_.overlays.contacts(m.contacts)) m.mod_particles->emit(e, course_->road());
+    m.mod_particles->update();
+}
+
 Bytes RaceWorld::particles_payload() const {
     return impl_->particles ? photo::film::particles_payload(impl_->particles->particles()) : photo::film::no_particles();
 }
@@ -2251,6 +2329,7 @@ Bytes RaceWorld::particles_payload() const {
 void RaceWorld::restore_particles(const std::optional<Bytes>& payload) {
     if (!impl_->particles) return;
     impl_->particles->clear();
+    if (impl_->mod_particles) impl_->mod_particles->clear();
     if (payload && !photo::film::read_particles(*payload, impl_->particles->particles())) LOG_WARN("Photo: the film's particles do not read");
 }
 
@@ -2258,6 +2337,7 @@ void RaceWorld::clear_effects() {
     impl_->smoke.clear();
     impl_->vol_spray.clear();
     if (impl_->particles) impl_->particles->clear();
+    if (impl_->mod_particles) impl_->mod_particles->clear();
 }
 
 void RaceWorld::quiet() {
@@ -2376,14 +2456,22 @@ void RaceWorld::Impl::add_pit_crew(std::vector<render::DrawItem>& out, size_t ca
     for (const race::PitScene::Wheel& w : pit_wheels) visual.add_loose_wheel(out, w.wheel, w.frame);
 }
 
-void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half) {
+void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half,
+                       bool covered, bool needed) {
     Impl& m = *impl_;
     const bool first_view = half <= 0;
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
     if (!v.view) v.view = std::make_unique<render::View3D>(*app_.gpu());
     const float aspect = rect.w / std::max(rect.h, 1.0f);
     const Uint64 start = SDL_GetTicksNS();
-    Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h);
+    // (The passes with a history, the trail, the optional passes and the shader mods, take in every picture.)
+    const bool history = trail_ > 0 || lens_ || effect_settings_.use_engine_passes() || CachedCinemaEnv::get().active || (app_.gpu() && app_.gpu()->mod_shaders());
+    // (A view's first picture at a size makes its targets: drawn under the cover, as the ones after it use them.)
+    std::array<int, 3> size{0, 0, int(std::lround(app_.gpu()->render_scale() * 1000))};
+    SDL_GetRenderOutputSize(ui.renderer(), &size[0], &size[1]);
+    const bool resized = size != std::exchange(view_size_, size);
+    const bool drawn = covered_.next(covered, needed || history || snapshot_ || resized, keep_last_);
+    Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h, drawn);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)
     scene.options.guard_near = pose.near;
@@ -2416,6 +2504,7 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
     if (eyes.empty() || eyes[0].h <= 0) return;
     const float aspect = float(eyes[0].w) / float(eyes[0].h);
     m.eyes = true;
+    covered_ = {}; // (the eyes' pictures are all drawn)
     Scene scene = collect(cars, head, focus, hidden, -1, aspect, float(Ui::kHeight));
     m.eyes = false;
     scene.options.reflection_view = reflection_view;
@@ -2449,9 +2538,10 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
 
 bool RaceWorld::all_nearest() const { return (lens_ && lens_->full_detail) || app_.car_detail() == settings::CarDetail::Full; }
 
-RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines) {
+RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines, bool drawn) {
     Impl& m = *impl_;
     Scene s;
+    s.drawn = drawn;
     const bool split = half >= 0, first_view = half <= 0;
     s.split = split, s.hidden = hidden;
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
@@ -2610,7 +2700,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // High car detail ([video] car_detail = high, ours; the shared engine's render/detail_plan.h): the room the frame rate
     // leaves goes to the cars' nearest models here, and to their showroom rims' copies once the items are made. The one view's
     // only: a split screen, a headset, the mirror and the photo modes keep the game's rule (the free photo mode its own).
-    if (app_.car_detail() == settings::CarDetail::High && !split && !m.eyes && !lens_ && !app_.scripted() && app_.gpu() && v.view) {
+    // (A covered picture leaves the plan as the last drawn one had it: it has no triangles to count.)
+    if (drawn && app_.car_detail() == settings::CarDetail::High && !split && !m.eyes && !lens_ && !app_.scripted() && app_.gpu() && v.view) {
         const float fovy = pose.fovy(aspect);
         m.detail.begin(app_.detail_budget(), {*app_.gpu(), *v.view, pose.eye, pose.view, render::perspective(fovy, aspect, 0.1f, 100.0f)}, v.view->stats().triangles, n);
         const int copies = m.detail.view().far_copies();
@@ -2623,7 +2714,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
                          same ? 0 : car.triangles(cars[i], level, copies));
         }
         m.detail.share_models();
-    } else {
+    } else if (drawn) {
         m.detail.stop();
     }
     const RVec ahead = -RVec{pose.view.at(2, 0), pose.view.at(2, 1), pose.view.at(2, 2)};
@@ -2678,6 +2769,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     m.detail.finish(m.items);
     if (!split) course_->add_after_items(m.items);
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
+    if (!split && m.mod_particles && !lens_)
+        m.mod_particles->add_items(m.items, pose.view, effects_blend_, false, env, 1);
     if (!split && m.particles)
         m.particles->add_items(m.items, pose.view, effects_blend_, lens_.has_value(), env, race::engine_multiplies_picture() ? course_->color_scale() : 1.0f);
     if (m.smoke.loaded()) {
@@ -2748,8 +2841,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             for (float& c : eo.clear) c = 0;
             eo.clear[3] = 1;
             const int size = lens_ && lens_->photo_map ? 256 : 128;
-            if (!m.eyes) v.view->begin_batch();
-            if (v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
+            if (drawn && !m.eyes) v.view->begin_batch();
+            if (drawn && v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
         }
     }
     if (first_view) m.lamps.tick(setup_.rate.length());
@@ -2813,7 +2906,13 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // The road's reflection: the mirrored scenery and its sky drawn into a small picture, which
     // goes on the road (where the road's mask lets it) after the scenery and before the cars.
     size_t wet_items = 0;
-    if (scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye)) {
+    const bool wet = scene.wet && m.wet.mask_visible(pose.view, proj, pose.eye);
+    if (wet && !scene.drawn && m.wet_picture) {
+        // (Under a cover its quads are still chosen: one made for a lens serves the lenses next to it, so the next picture's
+        // depends on the ones before.)
+        std::vector<render::DrawItem> unused;
+        m.wet.add_frame_items(unused, pose.view, frustum, m.wet_picture, pose.near);
+    } else if (wet && scene.drawn) {
         m.wet_items.clear();
         course_->add_reflection_sky_items(m.wet_items, pose.eye);
         const size_t sky_end = m.wet_items.size();
@@ -2849,7 +2948,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         render::DrawOptions wo = draw_options(*course_, far, !app_.db()->prologue());
         race::draw_below_picture_scale(wo, course_->color_scale());
         view3d.begin_batch();
-        SDL_GPUTexture* wet_t = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo);
+        SDL_GPUTexture* const wet_t = m.wet_picture = m.wet.render(view3d, pose.view, proj, pose.eye, m.wet_items, wo);
         if (wet_t) {
             std::vector<render::DrawItem> frame;
             m.wet.add_frame_items(frame, pose.view, frustum, wet_t, pose.near);
@@ -3024,6 +3123,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.trail = 0, o.keep_last = keep_last_;
     }
     if (export_width_ > 0 && export_height_ > 0 && &view3d == m.views[0].view.get()) o.fixed_width = export_width_, o.fixed_height = export_height_;
+    if (!scene.drawn) return;
     view3d.draw(ui.renderer(), rect, pose.view, proj, pose.eye, m.items, o);
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
 }

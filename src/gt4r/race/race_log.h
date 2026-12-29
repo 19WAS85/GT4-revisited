@@ -116,6 +116,7 @@ public:
 
 private:
     ByteWriter log_;
+    ByteWriter step_payload_; // reused between steps, bounded by the inputs of at most 32 cars
     std::vector<std::pair<CarInput, PadRecord>> last_; // each car's last logged input, its pad frame beside it
     u32 steps_ = 0;
 };
@@ -136,6 +137,7 @@ public:
     // The next operation, and a reader of its bytes.
     LogOp next(ByteReader& payload);
     // A step's bytes (`payload` of a LogOp::Step) as the step's inputs: the cars not in it keep their last.
+    // The reader owns the result, updated in place on each step.
     const LoggedStep& step(ByteReader& payload);
 
 private:

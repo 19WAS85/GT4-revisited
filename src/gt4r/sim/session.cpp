@@ -200,6 +200,10 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
         build_spec(db, program, e.equipment, course_kind_, specs_[i]);
+        if (e.event_ballast > 0) {
+            auto& spec = specs_[i];
+            spec.set_b(0x05, u32(std::min(255, int(spec.b(0x05)) + e.event_ballast)));
+        }
         const u8 assist = gt4_ready_ ? aid_switches(specs_[i], program, e.asm_on, e.tcs_on, e.wheel_aid, loose_) : 0;
         if (specs_[i].weight_kg() <= 0 || specs_[i].b(0xBF) == 0) throw std::runtime_error("session: a car without a chassis or an engine");
         ex::Spec spec;
@@ -224,6 +228,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             ci.control = e.control;
             if (options) ci.rules = options->rules;
             build_record(specs_[i], program, tables_, ci, r, &blocks_[i]);
+            if (options) rules::scale_fuel_usage(r.x.drive.fuel, options->fuel_scale);
             {
                 std::array<u32, 8> w;
                 std::memcpy(w.data(), condition.data(), condition.size()); // (into F + 0x5D8)
@@ -275,7 +280,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             req.needed = needed;
             req.car_half_width = max_half_width;
             req.car_length = max_length;
-            extended = build_start_grid(req).places;
+            extended = options && options->start_grid ? options->start_grid->places(road_, req) : build_start_grid(req).places;
         }
     }
     // Place each car: its own place first, then the road's grid, then the validated extension.
@@ -533,9 +538,10 @@ void Session::set_pit_hold(size_t car, u16 steps) {
     pit_by_caller_[car] = 1;
 }
 
-void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program) {
+void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale) {
     const auto b = rules::wear_rules_block(rule_block, second_on, program);
     tables_.wear = rules::wear_rules(b.data());
+    rules::scale_wear_thresholds(tables_.wear, wear_scale);
     if (steps_ == 0 && gt4_ready_) // (before the start: the cars' set-up fits new tires by the rules, 0x362E58)
         for (size_t i = 0; i < cars_.size(); ++i)
             for (int w = 0; w < 4; ++w) rules::new_tire(cars_[i], gx_[i].wear, w, tables_.wear);
@@ -666,14 +672,12 @@ void Session::place(size_t i, const course::Runway::Place& at, bool by_front, s3
     axes();
     c.pos.z = c.ground_pos.z + c.up.z * c.p.cog_height;
     rules::hub_offsets(c, prologue_cars_[i].layout);
-    c.lag_heading = c.heading, c.lag_pitch = c.pitch;
     rules::view_start(c, gx_[i].feel.view); // (0x3455F0)
     prologue::standing_start(c, prologue_cars_[i]); // (0x3C8E10)
     prologue::tyres_start(c, prologue_cars_[i], race_.prep.wear); // (0x3C8878)
     rules::step_length(c); // (0x3C9F00)
     c.best_lap = 0x157529FF;
     c.rank = gt3r::s8(i + 1);
-    c.x16d1 = 1;
     c.dist_total = k0;
     // (0x3B41E8, 0x3C8E10: the view's lags, the torque's share and the steering force's byte at rest)
     c.lag_heading = c.lag_pitch = k0, c.steer_force = 0, c.x16d0 = 1, c.x16d1 = 0;

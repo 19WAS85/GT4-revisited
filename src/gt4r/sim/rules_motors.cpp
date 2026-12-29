@@ -36,7 +36,6 @@ F engine_share(const ex::Car& c, const MotorTables& t) {
     return p / (p + t.rear + t.rear);
 }
 
-// A front motor's torque limits by its wheel's speed (356418's loops).
 } // namespace
 
 MotorTables motor_tables(const u8* b) {
@@ -71,8 +70,6 @@ MotorTables motor_tables(const Program& program) {
     for (u32 k = 0; k < sizeof b; ++k) b[k] = program.b(kMotorBytes + k);
     return motor_tables(b);
 }
-
-F motor_store(const HybridState& h) { return h.engine_target; }
 
 void motor_start(HybridState& h, const MotorTables& t) {
     h.engine_target = kOne * t.capacity;
