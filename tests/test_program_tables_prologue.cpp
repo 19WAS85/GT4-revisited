@@ -165,7 +165,7 @@ TEST(disc_prologue_program_kept_per_disc) {
 
 // What a Prologue race makes again at every restart (its session, computer drivers and rules): no search of the program.
 TEST(disc_prologue_race_made_again_without_a_search) {
-    Disc* disc = the_prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("no Prologue disc");
     const sim::Program first = sim::Program::load(*disc);
     const u32 before = sim::PrologueProgram::searches();

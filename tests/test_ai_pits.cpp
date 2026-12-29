@@ -253,7 +253,7 @@ TEST(ai_pits_online_boxes) {
 
 // Every car of a field of 32 has one of the line's six boxes; the program's six cars keep theirs.
 TEST(ai_pits_big_field_boxes) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const std::vector<std::string> labels{"s500_63", "ka_01"};
     auto session = sim::Session::open(*disc, "tsukuba", labels);
