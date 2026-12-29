@@ -1562,7 +1562,7 @@ public:
     // Whether a suspend checkpoint may capture the race now: a live race of the game's own simulation, none of the
     // states a checkpoint never holds (docs/formats/suspend.md "What a checkpoint never holds").
     bool suspend_capture_eligible() const {
-        if (!world_ || !world_->suspend_capture_possible()) return false;
+        if (!world_->suspend_capture_possible()) return false;
         if (net_ || menu_scene_ || replaying_ || over_ || page_demo_ || demo_run_ || live_demo_) return false;
         if (setup_.world_record || setup_.online || setup_.rail) return false;
         if (flow_.player_finished() || run_ended_ || over_) return false;
@@ -1871,7 +1871,6 @@ public:
     // A parsed checkpoint installed into this race's objects: the world's state, then the flow's, then the hash of it
     // all re-captured against the checkpoint's pinned one — the restore never papers over a mismatch.
     bool install_suspension(const race::suspend::Checkpoint& cp) {
-        if (!world_) return false;
         try {
             const WorldRecord rec = WorldRecord::decode(cp.record);
             world_->install_suspension(rec, cp.snapshot.state);
@@ -1960,7 +1959,6 @@ public:
         int phase = 0; // 0 to the capture, 1 recording the run's own state, 2 verifying after the install
         int ticks = 0, at = 0;
         race::suspend::Checkpoint parsed;
-        bool have = false, have_hash = false;
         bool saved_pit_pending = false;
         u64 expected_hash = 0;
         sim::suspend::JudgeState expected_judge;
@@ -1983,7 +1981,7 @@ public:
 
     bool suspend_check_hash(u64& out) const {
         sim::suspend::RaceSnapshot now;
-        if (!world_ || !world_->fill_suspension(now, false)) return false;
+        if (!world_->fill_suspension(now, false)) return false;
         now.flow = sim::suspend::capture_flow(flow_);
         out = sim::suspend::snapshot_hash(now);
         return true;
@@ -1998,7 +1996,6 @@ public:
             if (std::optional<Bytes> bytes = capture_suspension(3)) {
                 try {
                     c.parsed = race::suspend::parse_checkpoint(*bytes);
-                    c.have = true;
                     c.saved_pit_pending = pit_pending_;
                     c.phase = 1, c.at = 0;
                     c.cars = world_->cars().size();
@@ -2017,14 +2014,13 @@ public:
             c.expected_judge = judge_state();
             c.expected_failure = judge_.fail();
             c.expected_failed = license_failed_;
-            c.have_hash = suspend_check_hash(c.expected_hash);
-            if (!c.have_hash) {
+            if (!suspend_check_hash(c.expected_hash)) {
                 LOG_WARN("Suspend check: cannot capture reference final hash");
                 c.failed = c.done = true;
                 return;
             }
             c.phase = 2, c.at = 0;
-            if (!c.have || !install_suspension(c.parsed) || judge_state() != c.parsed.launch.judge) {
+            if (!install_suspension(c.parsed) || judge_state() != c.parsed.launch.judge) {
                 LOG_WARN("Suspend check: the checkpoint does not install");
                 c.failed = c.done = true;
             } else {
@@ -2104,7 +2100,7 @@ public:
     // `player`: the controller's answer (input/player_controls.h).
     void step(const input::RaceInput& player, bool auto_drive) {
         const sim::StepRate::Scope at_rate(world_->step_rate());
-        clutch_shown_ = player.has_clutch && !setup_.player.automatic && world_ && world_->clutch_pedal_works(0);
+        clutch_shown_ = player.has_clutch && !setup_.player.automatic && world_->clutch_pedal_works(0);
         clutch_throw_ = !auto_drive && clutch_shown_ ? float(player.frame.clutch) / 255.0f : 0.0f;
         step_narration();
         if (menu_scene_ && preview_ && guide_ == 1) {
@@ -8920,7 +8916,7 @@ private:
             // The test's recorded run (the event's label names its file), else the computer drives.
             const std::string code = license_code();
             quick_ = false, spectator_ = false, demo_ = true, reported_ = false, clock_ = 0;
-            if (menus_) race_->set_sound_options(menus_->game().options);
+            race_->set_sound_options(menus_->game().options);
             if (!race_->begin_demo(app, code)) start_run(true, true);
         } else if (command == "COMMAND_REPLAY" && race_->has_run()) {
             quick_ = false;
@@ -8955,7 +8951,7 @@ private:
             menus_->game().ghost_course = setup_.course, menus_->game().ghost_car = race_->world().setup().entries[0].label;
             menus_->game().next_menu_arg = "MODE_LOAD_BESTLAP_REPLAY";
             menus_->start_project(prologue_hud_ ? "memcard" : "labomode");
-        } else if (command == "COMMAND_LOGGER" && !prologue_hud_ && race_) {
+        } else if (command == "COMMAND_LOGGER" && !prologue_hud_) {
             // The Analyzer (0x10FEE8): the project logger with the race's two tracks; CanLogger kept to be put back.
             logger_ = true, logger_load_ = -1, logger_can_ = w.get("CanLogger"), logger_loaded_a_ = false;
             open_logger();
@@ -9085,7 +9081,6 @@ private:
     // sequence ends with NEXT_RACE and 0x10FCD0 names the next test, run at once). False when there
     // is none: the sequence ends.
     bool next_race(App& app) {
-        if (!menus_) return false;
         menu::GameState& g = menus_->game();
         menu::RaceRequest q = g.race;
         LOG_INFO("Drive: NEXT_RACE in the %s sequence after %s", sequence_.c_str(), q.race.c_str());

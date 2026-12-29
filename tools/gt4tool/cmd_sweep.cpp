@@ -596,7 +596,6 @@ int cmd_sweep(Disc& disc, const std::vector<std::string>& a) {
     if (a[0] == "stop") return sweep_stop(disc, a);
     if (a[0] == "grid") return sweep_grid(disc, a);
     if (a[0] == "wall") return sweep_wall(disc, a);
-    if (a.empty()) return 2;
     if (a[0] == "courses") return sweep_courses(disc, a);
     if (a[0] == "cars") return sweep_cars(disc, a);
     if (a[0] == "pad") return sweep_pad(disc, a);

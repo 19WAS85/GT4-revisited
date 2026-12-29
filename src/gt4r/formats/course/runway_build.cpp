@@ -643,9 +643,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             const bool from_own = !walls_made && (!new_walls || identity);
             wall_table = rnw4_wall_lookups(walls.size(), lists, words, from_own ? orig.wall_indices : std::vector<s16>{});
             for (size_t i = 0; i < which.size(); ++i) tris[which[i]].flags = words[i];
-        } else if (new_walls && !identity) {
-            std::vector<u32> none;
-            wall_table = rnw4_wall_lookups(walls.size(), {}, none, {});
         }
     }
     const bool new_wall_table = walls_made || wall_table != orig.wall_indices;

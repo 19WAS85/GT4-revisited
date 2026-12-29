@@ -241,7 +241,6 @@ std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std:
     for (size_t k = 1; k < n; ++k) {
         size_t at = size_t(rank[k]);
         while (at < n && taken[at]) ++at;
-        if (at >= n) at = n - 1;
         places[k] = int(at), taken[at] = true;
     }
     return places;

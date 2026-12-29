@@ -34,7 +34,6 @@ bool back_from_lobby(Flow& f) {
 TEST(disc_hub_online_battle) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("Prologue has no Multi-LAN Race");
     // The shortcut asks as the arcade's own icon does, with the same saved game's cars (where the helper reaches the title
     // from power on: the European disc's boot asks for the language first).
     Flow icon(*disc), shortcut(*disc);

@@ -1221,7 +1221,6 @@ void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place) {
     const float o = s.opacity;
     const Picture& car = picture("tire_wear");
     const DisplayRect at = race::place_rect(place, car.w, car.h, true);
-    if (at.w <= 0 || at.h <= 0) return;
     draw_picture(car, at, 0x80877B80u, o, 1, true); // (RaceTireWearDisplay's +0x1C)
     static const int kAt[4][2] = {{4, 8}, {30, 8}, {4, 50}, {30, 50}};
     const float sx = at.w / 40, sy = at.h / 68;
@@ -1262,7 +1261,7 @@ void RaceHud::Impl::draw_small_parts(const HudState& s, bool driver) {
     if (!form.side && s.show_g_meter && !s.steering_shown) {
         const DisplayRect base = draw_at("g_meter_base", {0, C, B, 214, 24, 2, u8(driver ? 2 : 1)}, kNeutral, o);
         const Picture& pt = picture("g_meter_point");
-        if (pt.texture && base.w > 0) {
+        if (pt.texture) {
             // (RaceSideGravityMeter::vf5 0x3AB240: the value within +-2 (+0x20) as a share of 2, the point's middle that share
             // of 0.9439 (+0x24) of the half width right of the middle, 8 below the top.)
             const float k = std::clamp(s.lateral_g, -2.0f, 2.0f) / 2.0f;
@@ -1276,7 +1275,7 @@ void RaceHud::Impl::draw_small_parts(const HudState& s, bool driver) {
     // throttle's at x + w - 5 in the meters' blue, from the bottom (RaceSimpleBarMeter).
     {
         const Picture& p = picture("pedals");
-        const DisplayRect at = race::place_rect({0, L + at_pedals, B, 22, 66, left, 1}, p.w > 0 ? p.w : 22, p.h > 0 ? p.h : 66, true);
+        const DisplayRect at = race::place_rect({0, L + at_pedals, B, 22, 66, left, 1}, p.w, p.h, true);
         draw_picture(p, at, kNeutral, o);
         auto bar = [&](float x, float v, u32 color) {
             const Rgba8 c = text_color(color, 1);

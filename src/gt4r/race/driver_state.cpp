@@ -339,8 +339,7 @@ void DriverState::step(const Cockpit& c, F follow, F dt, const HandSpeeds& speed
     const F rate_of = f(1) / dt;
     // The wheel (0x403F90): 0.4 of the follower, 480 degrees each way (90 in a car with a yoke).
     const bool yoke = c.lever_kind == 1;
-    F most = f(8.37757969f), least = -most;
-    if (yoke) most = min(f(1.57079625f), most), least = max(f(-1.57079625f), least);
+    const F most = yoke ? f(1.57079625f) : f(8.37757969f), least = -most;
     const F angle = min(max((-follow) * f(0.399999976f), least), most);
     const F rate = (angle - after.at(0x34)) * rate_of;
     after.at(0x34) = angle;

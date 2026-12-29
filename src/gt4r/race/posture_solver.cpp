@@ -195,20 +195,6 @@ void solve_arms(Controls& c, Skeleton& s, const Target& t) { // 0x41D140
     const V3 axis[2] = {axis_x(), -axis_x()};
     s[kLClavicle].pos = apply(chest, scap.left);
     s[kRClavicle].pos = apply(chest, scap.right);
-    if (c.auto_clavicle) {
-        const V3 reach[2] = {{s[kLClavicle].len, f(0), f(0)}, {-s[kRClavicle].len, f(0), f(0)}};
-        const V3 joint[2] = {scap.left, scap.right};
-        for (int k = 0; k < 2; ++k) {
-            const V3 d = t.hand[k] - apply(chest, joint[k] + reach[k]);
-            const F sum = (s[kUpper[k]].len + s[kFore[k]].len) + s[kHand[k]].len;
-            const F ratio = clamp(dot(d, d) / (sum * sum), f(0), f(1));
-            F far = f(0);
-            if (!(ratio < f(0.5f))) far = (ratio - f(0.5f)) + (ratio - f(0.5f));
-            const F range = f(0.314159214f) - f(0);
-            c.clavicle[k] = clamp(((far + ((c.elbow[k] - f(0.5f)) * f(0.299999982f))) + ((c.grip_side[k] - f(0.5f)) * f(0.049999997f))) * range,
-                                  f(0), f(0.314159214f));
-        }
-    }
     const Quat turn[2] = {about_y_z(-c.clavicle[0], c.clavicle_forward[0]), about_y_z(c.clavicle[1], -c.clavicle_forward[1])};
     V3 shoulder[2], side[2];
     for (int k = 0; k < 2; ++k) {

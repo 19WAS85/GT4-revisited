@@ -752,9 +752,9 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
-    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
+    void icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
@@ -768,7 +768,6 @@ private:
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
         gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
-        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.

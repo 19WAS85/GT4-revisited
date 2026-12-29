@@ -771,7 +771,7 @@ private:
         o.now = who < 0 ? custom_.car : custom_.opponents[size_t(who)];
         app_.push(make_car_picker(app_, cars_, o, [this, who](const PickedCar& c) {
             if (who < 0) custom_.car = c;
-            else if (who < int(custom_.opponents.size())) custom_.opponents[size_t(who)] = c;
+            else custom_.opponents[size_t(who)] = c;
             keep_custom();
         }));
     }
@@ -803,7 +803,6 @@ private:
         write_saved(), keep_custom();
     }
     void remove_saved(size_t i) {
-        if (i >= saved_.size()) return;
         if (custom_.name == saved_[i].name) custom_.name.clear(), keep_custom();
         saved_.erase(saved_.begin() + long(i));
         write_saved();

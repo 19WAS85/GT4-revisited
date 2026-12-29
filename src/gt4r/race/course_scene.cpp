@@ -1282,7 +1282,6 @@ bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const rend
 }
 
 void CourseScene::add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const {
-    if (light.highlight_count <= 0) return;
     constexpr float kPlaceDist = 2.0f; // > 0.1 m env-cube near plane and nearer than overhead lamps
     for (int i = 0; i < light.highlight_count; ++i) {
         const CarLight::Highlight& h = light.highlights[size_t(i)];
