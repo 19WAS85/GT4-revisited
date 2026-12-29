@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <utility>
 
 namespace gt4r::menu {
 
@@ -159,11 +160,7 @@ s32 QuickWork::get(const std::string& name) const {
     return it == ints.end() ? 0 : it->second;
 }
 
-std::string QuickWork::take_command() {
-    std::string c = command;
-    command = "COMMAND_NOTHING";
-    return c;
-}
+std::string QuickWork::take_command() { return std::exchange(command, "COMMAND_NOTHING"); }
 
 QuickWork& quick_work(GameState& game) {
     if (!game.quick_work) game.quick_work = std::make_shared<QuickWork>();

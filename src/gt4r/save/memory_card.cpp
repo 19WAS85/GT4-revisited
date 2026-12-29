@@ -386,12 +386,7 @@ Result GameSave::load_game(GameState& s, Load what) {
     const std::optional<Bytes> file = read(name_);
     if (!file) return Result::DeviceError;
     if (for_resume && (prologue_ || earlier_japan())) return Result::InvalidFile;
-    if (prologue_) {
-        GameState loaded = s;
-        if (!read_prologue(*file, loaded)) return Result::InvalidFile;
-        s.saved_image = std::move(loaded.saved_image), s.username = loaded.username, s.prologue_license = std::move(loaded.prologue_license);
-        return Result::Ok;
-    }
+    if (prologue_) return read_prologue(*file, s) ? Result::Ok : Result::InvalidFile;
     if (earlier_japan()) {
         // An earlier build's save of the Japanese release, in Prologue's format: it kept the profile's name and nothing else
         // of the game (no garage file), so the game is the one there is with that name; the next save writes the release's.

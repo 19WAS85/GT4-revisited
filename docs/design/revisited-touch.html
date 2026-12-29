@@ -6273,10 +6273,9 @@ body:has(#review.expanded) {
     }
     const vertical = key === 'ArrowUp' || key === 'ArrowDown',
       sign = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1;
-    const rect = (n) => logicalRect(n);
     function distance(n) {
       if (el === n) return Infinity;
-      const c = rect(n);
+      const c = logicalRect(n);
       const a = vertical ? b.y + b.height / 2 : b.x + b.width / 2,
         t = vertical ? c.y + c.height / 2 : c.x + c.width / 2;
       let main = (t - a) * sign;

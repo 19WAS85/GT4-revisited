@@ -21,10 +21,8 @@ std::shared_ptr<script::Reference> method(const std::string& name, script::Nativ
 }
 float num(const Value& v) { return v.is_number() ? v.as_float() : 0.0f; }
 
-const char* find_type(const LiveWidget& w, const char* type) { return w.is(type) ? type : nullptr; }
-
 std::shared_ptr<LiveWidget> find_in(const std::shared_ptr<LiveWidget>& w, const char* type) {
-    if (find_type(*w, type)) return w;
+    if (w->is(type)) return w;
     for (const auto& c : w->children)
         if (auto f = find_in(c, type)) return f;
     return nullptr;

@@ -661,9 +661,7 @@ std::optional<std::array<u8, 0x178>> tuned_equipment(Disc& disc, db::SpecDb& sdb
     sim::Equipment eq;
     if (!sim::parts_equipment(sdb, *with, eq)) return std::nullopt;
     sim::computed_gears(sdb, program, eq);
-    std::array<u8, 0x178> out{};
-    std::copy(eq.bytes.begin(), eq.bytes.end(), out.begin());
-    return out;
+    return eq.bytes;
 }
 
 // Cars as a garage tunes them: the program's part settings, gears, spec builder, converter and showroom figures against

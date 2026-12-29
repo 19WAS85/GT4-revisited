@@ -39,8 +39,6 @@ std::string layout() {
            option_menu("High", 30, 5, true) + option_menu("Tall", 200, 25) + "} } } }";
 }
 
-float screen_y(const std::shared_ptr<menu::LiveWidget>& w) { return w->screen_rect().y; }
-
 } // namespace
 
 TEST(menu_option_menu_places_its_list) {
@@ -64,7 +62,7 @@ TEST(menu_option_menu_places_its_list) {
     rt.settle();
     // The chosen row lies on the menu: the list 2 rows up; its shadow 4 right and 4 down.
     CHECK(mid->data.number("is_popuped") != 0 && rt.focused() == list->children[3].get());
-    CHECK(screen_y(list) == 200 - 48 && list->data.rect("geometry")->h == 5 * 24);
+    CHECK(list->screen_rect().y == 200 - 48 && list->data.rect("geometry")->h == 5 * 24);
     CHECK(shadow->data.rect("geometry")->y == list->data.rect("geometry")->y + 4 && shadow->data.rect("geometry")->x == 4 &&
           shadow->data.rect("geometry")->h == 120);
     // The chosen row is active (its dot); the popup fades in by a tenth a picture.
@@ -98,7 +96,7 @@ TEST(menu_option_menu_places_its_list) {
     rt.set_focus(*top, high);
     rt.key(menu::Key::Accept);
     rt.settle();
-    CHECK(screen_y(high->child("popup")->child("vbox")) == 24);
+    CHECK(high->child("popup")->child("vbox")->screen_rect().y == 24);
     rt.key(menu::Key::Down);
     rt.settle();
     CHECK(high->index() == 0);
@@ -113,13 +111,13 @@ TEST(menu_option_menu_places_its_list) {
     rt.set_focus(*top, tall);
     rt.key(menu::Key::Accept);
     rt.settle();
-    CHECK(screen_y(tlist) == 200 - 9 * 24);
+    CHECK(tlist->screen_rect().y == 200 - 9 * 24);
     for (int i = 0; i < 12; ++i) rt.key(menu::Key::Down);
     rt.settle();
     CHECK(tall->index() == 21);
     // Row 21 ends at 200 + 13 x 24 = 512 before the list moves: it scrolls so the row ends at 456.
     for (int i = 0; i < 120; ++i) rt.update();
-    const float end = screen_y(tlist) + 22 * 24;
+    const float end = tlist->screen_rect().y + 22 * 24;
     CHECK(std::fabs(end - 456) < 0.5f);
 }
 

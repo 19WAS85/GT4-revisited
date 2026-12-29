@@ -32,7 +32,6 @@ constexpr u32 kPenalty = 0x35FCC8, kLicense = 0x35FE80, kLicenseVirtual = 0x3F69
 bool online_test() { return running_release() == sim::Release::OnlineTest; }
 
 F f(Ee& ee, int r) { return F::raw(ee.fpr[r]); }
-u32 car_at(u32 cond, u32 i) { return cond_car(cond, int(i)); }
 u32 cond_of(Ee& ee, u32 car) { return ee.r32(car + 4); }
 u32 car_a1(Ee& e) { return u32(e.a(1)); }
 
@@ -341,7 +340,7 @@ void add_taps_phases(Taps& taps) {
     taps.add({0x4149D8, "phases: pod rival",
               [](Ee& e) {
                   const u32 cond = e.r32(u32(e.a(0)));
-                  return u32(e.a(1)) < 6 ? car_at(cond, u32(e.a(1))) : 0u;
+                  return u32(e.a(1)) < 6 ? cond_car(cond, int(u32(e.a(1)))) : 0u;
               },
               [](TapCall& t) {
                   const u32 cond = t.ee.r32(u32(t.ee.a(0)));

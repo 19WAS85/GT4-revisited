@@ -244,8 +244,6 @@ struct LoggerControl : Object {
     LoggerControl() : Object("MLoggerControl") {}
 };
 
-std::shared_ptr<LiveWidget> widget_in(const Value& v) { return v.p ? std::dynamic_pointer_cast<LiveWidget>(v.p) : nullptr; }
-
 } // namespace
 
 // A value the face keeps (its control, progress, grab: widget_class_member).
@@ -326,7 +324,7 @@ void install_logger_natives(Runtime& rt, script::Module& menu) {
         auto faces = [](std::shared_ptr<LiveWidget>* slot) {
             return [slot](Vm&, const Value&, Args a) {
                 const s32 t = arg_int(a, 0, -1);
-                if (t >= 0 && t < 2 && a.size() > 1) slot[t] = widget_in(a[1]);
+                if (t >= 0 && t < 2 && a.size() > 1) slot[t] = a[1].as<LiveWidget>();
                 return Value{};
             };
         };
@@ -334,7 +332,7 @@ void install_logger_natives(Runtime& rt, script::Module& menu) {
         o->method("setSpeedCurrent", faces(L->speed_face));
         o->method("setSpeedAverage", [](Vm&, const Value&, Args) { return Value{}; }); // (no page gives it a face)
         o->method("setCourseMap", [L](Vm&, const Value&, Args a) {
-            if (!a.empty()) L->map_face = widget_in(a[0]);
+            if (!a.empty()) L->map_face = a[0].as<LiveWidget>();
             return Value{};
         });
         o->set("mode", Value::integer(1)); // (0x618718: 1 from the sequence)
@@ -366,9 +364,7 @@ void step_logger_face(Runtime& rt, LiveWidget& face) {
             if (auto* o = dynamic_cast<Object*>(p.p.get())) o->set("value", Value::number(L->progress_of ? float(L->progress_at) / float(L->progress_of) : 0.0f));
         }
     } else if (face_value(face, "grab").truthy() && rt.current_page() == face.page()) {
-        float sticks[4];
-        for (int i = 0; i < 4; ++i) sticks[i] = rt.pad().sticks[i];
-        L->input(sticks);
+        L->input(rt.pad().sticks);
     }
     // The tracks' times and speeds at the middle.
     for (int t = 0; t < 2; ++t) {

@@ -30,9 +30,6 @@ bool ask_for_a_run(Flow& f) {
 
 // The result as RaceScreen makes it: the place from the game's request, the driver's record from the book the race was
 // given, up by `gain`.
-template <class Result> void start_book(Result& r, const std::array<u16, 3 * 64>& book) {
-    if constexpr (requires { r.bspec_start; }) r.bspec_start = book;
-}
 menu::RaceResult bspec_run(const std::array<u16, 3 * 64>& book, const std::string& car, int place, u16 gain) {
     menu::RaceResult r;
     r.kind = menu::RaceResult::Kind::Event, r.race = "am_sunday_0001", r.course = "tsukuba", r.finished = true, r.place = place;
@@ -40,7 +37,7 @@ menu::RaceResult bspec_run(const std::array<u16, 3 * 64>& book, const std::strin
     const u16 v = u16(rec[0] | rec[1] << 8) + gain;
     rec[0] = u8(v), rec[1] = u8(v >> 8);
     r.bspec_record = rec, r.bspec_class = kClass;
-    start_book(r, book);
+    r.bspec_start = book;
     for (int e = 0; e < 6; ++e) {
         menu::RaceResult::Finisher f;
         f.entry = e == place ? 0 : (e < place ? e + 1 : e), f.car = car;

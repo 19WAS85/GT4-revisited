@@ -415,7 +415,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             }
             Bytes row(set_row.begin(), set_row.end());
             const std::optional<Bytes> fits = db.car_file(*car);
-            auto fitting = [&](int type, int category) { return fitting_part(fits, type, category); };
             for (const std::string& item : t.parts) {
                 const TunePart* p = tune_part(item);
                 if (!p) {
@@ -423,7 +422,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                     continue;
                 }
                 for (int type = p->type; type <= (p->type == 25 ? 26 : p->type); ++type) {
-                    const std::optional<u32> part = fitting(type, p->category);
+                    const std::optional<u32> part = fitting_part(fits, type, p->category);
                     if (!part) {
                         st.warnings.push_back("tune:" + t.name + ": " + item + " does not fit " + t.car);
                         break;

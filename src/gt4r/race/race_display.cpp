@@ -209,13 +209,12 @@ namespace ee = gt3r::ee;
 // VU0's products and sums: each rounded toward zero.
 u32 vu_mul(u32 a, u32 b) { return ee::from_double(ee::to_double(a) * ee::to_double(b), ee::Round::Chop); }
 u32 vu_add(u32 a, u32 b) { return ee::add(a, b, ee::Round::Chop); }
-float host(u32 b) { return ee::to_host(b); }
 // The canvas' edges as the program passes them: 0, 640, and with the wide flag -106.66666 (0xC2D55554) and 746.66666
 // (0x443AAAAA); other sides of ours as they are.
 constexpr u32 kWideLeft = 0xC2D55554u, kWideRight = 0x443AAAAAu;
 bool is_wide(float side) { return std::fabs(side - 320.0f / 3) < 0.01f; }
-float side_left(float side) { return side <= 0.001f ? 0.0f : is_wide(side) ? host(kWideLeft) : -side; }
-float side_right(float side) { return side <= 0.001f ? 640.0f : is_wide(side) ? host(kWideRight) : 640 + side; }
+float side_left(float side) { return side <= 0.001f ? 0.0f : is_wide(side) ? ee::to_host(kWideLeft) : -side; }
+float side_right(float side) { return side <= 0.001f ? 640.0f : is_wide(side) ? ee::to_host(kWideRight) : 640 + side; }
 
 } // namespace
 
@@ -251,8 +250,8 @@ FramePlace frame_place(const DisplayFrame& f, float x, float y) {
     const u32 nx = vu_add(vu_mul(ee::from_host(x), m00), m30), ny = vu_add(vu_mul(ee::from_host(y), m11), m31);
     const u32 one = ee::from_host(1.0f), half = ee::from_host(0.5f);
     FramePlace p;
-    p.x = host(ee::mul(ee::mul(ee::add(nx, one), ee::from_int(f.width)), half));
-    p.y = host(ee::mul(ee::mul(ee::sub(one, ny), ee::from_int(f.height)), half));
+    p.x = ee::to_host(ee::mul(ee::mul(ee::add(nx, one), ee::from_int(f.width)), half));
+    p.y = ee::to_host(ee::mul(ee::mul(ee::sub(one, ny), ee::from_int(f.height)), half));
     return p;
 }
 
@@ -262,8 +261,8 @@ TextStart text_start(const DisplayFrame& f, float x, float y, int flags, float w
     TextStart s;
     const u32 w = ee::from_host(width);
     switch (flags & 3) {
-    case 2: s.x = host(ee::sub(ee::from_int(ix), w)); break; // (the box 0 .. ix, the line at its right)
-    case 3: s.x = host(ee::add(ee::from_int(ix - 320), ee::mul(ee::sub(ee::from_int(640), w), ee::from_host(0.5f)))); break; // (ix - 320 .. ix + 320, centered)
+    case 2: s.x = ee::to_host(ee::sub(ee::from_int(ix), w)); break; // (the box 0 .. ix, the line at its right)
+    case 3: s.x = ee::to_host(ee::add(ee::from_int(ix - 320), ee::mul(ee::sub(ee::from_int(640), w), ee::from_host(0.5f)))); break; // (ix - 320 .. ix + 320, centered)
     case 1: s.x = 0; break;
     default: s.x = float(ix); break;
     }

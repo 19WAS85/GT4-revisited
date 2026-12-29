@@ -51,8 +51,29 @@ s16 h(u16 v) { return gt3r::s16(v); }
 // x + j (1 - x): an analog axis once it moves.
 F jump(const PadTables& t, F x) { return x + t.analog_jump * (kOne - x); }
 
+int count(const WheelLayout& l) { return l.count < 4 ? l.count : 4; }
+
+// The brake pedal onto the layout's wheels (0x343CF8).
+void set_brakes(ex::Car& c, const WheelLayout& l, F p) {
+    for (int w = 0; w < count(l); ++w) c.w[size_t(w)].brake = p;
+}
+
+// The slip aid's angle (the steering's correction of the slip direction): atan2 of the side speed less the yaw's
+// (with the yaw acceleration's share `k`) at the front axle, over the speed.
+F slip_aim(const ex::Car& c, F yaw_acc, F k) {
+    const F y = -(c.lat_speed - (c.yaw_rate + yaw_acc * k) * c.p.dist_front);
+    return ex::atan2(behaviour(), y, c.speed);
+}
+
+} // namespace
+
+void brake_pedal(ex::Car& c, const WheelLayout& l, F p) {
+    c.brake_pedal = p;
+    set_brakes(c, l, p);
+}
+
 // 0x35A818: a pedal curve from its kind and percentage.
-PedalCurve make_curve(u32 kind, s32 pct) {
+PedalCurve pedal_curve_of(u32 kind, s32 pct) {
     PedalCurve k;
     k.kind = kind;
     if (kind == 1) {
@@ -76,29 +97,6 @@ PedalCurve make_curve(u32 kind, s32 pct) {
     }
     return k;
 }
-
-int count(const WheelLayout& l) { return l.count < 4 ? l.count : 4; }
-
-// The brake pedal onto the layout's wheels (0x343CF8).
-void set_brakes(ex::Car& c, const WheelLayout& l, F p) {
-    for (int w = 0; w < count(l); ++w) c.w[size_t(w)].brake = p;
-}
-
-// The slip aid's angle (the steering's correction of the slip direction): atan2 of the side speed less the yaw's
-// (with the yaw acceleration's share `k`) at the front axle, over the speed.
-F slip_aim(const ex::Car& c, F yaw_acc, F k) {
-    const F y = -(c.lat_speed - (c.yaw_rate + yaw_acc * k) * c.p.dist_front);
-    return ex::atan2(behaviour(), y, c.speed);
-}
-
-} // namespace
-
-void brake_pedal(ex::Car& c, const WheelLayout& l, F p) {
-    c.brake_pedal = p;
-    set_brakes(c, l, p);
-}
-
-PedalCurve pedal_curve_of(u32 kind, s32 pct) { return make_curve(kind, pct); }
 
 // ---- the frame -------------------------------------------------------------------------------------------------
 
@@ -187,7 +185,7 @@ PadTables pad_tables(const Program& program, u8 course_road) {
     t.least_lock_a = {f_of(b(0x5D)) * kDeg, f_of(b(0x5E)) * kDeg};
     auto ratio = [&](u8 v) { return v == 0 ? kStick : kNineHundred / (f_of(s32(v) * 60) * k4096); };
     t.wheel6_ratio = {ratio(b(0x61)), ratio(b(0x64)), ratio(b(0x62))};
-    t.curve = {make_curve(b(0x65), b(0x66)), make_curve(b(0x6C), b(0x6D)), make_curve(b(0x70), b(0x71))};
+    t.curve = {pedal_curve_of(b(0x65), b(0x66)), pedal_curve_of(b(0x6C), b(0x6D)), pedal_curve_of(b(0x70), b(0x71))};
     // read as they are
     t.least_lock_b = {w(0x620254), w(0x620258)};
     t.slew_analog = b(0x11), t.lock_by_yaw = b(0x26), t.lock_by_slip = b(0x22);

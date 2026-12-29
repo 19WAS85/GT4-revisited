@@ -489,11 +489,9 @@ public:
     }
 
     void set_result_words(race::ResultBoard::Words w) { result_words_ = w, board_.set_words(std::move(w)); }
-    void set_choice(size_t i, const RaceWorld::PlayerChoice& c) { world_->set_player(c, i); }
     RaceWorld& world() { return *world_; }
     const race::RaceFlow& flow() const { return flow_; }
     race::ResultBoard& board() { return board_; }
-    const std::string& car_short_name(size_t i) const { return world_->car_short_name(i); }
 
 private:
     // What a player's half keeps.
@@ -951,7 +949,7 @@ private:
     void again() {
         result_.reset(), result_tried_ = result_exit_ = false;
         if (menus_)
-            for (size_t i = 0; i < kPlayers; ++i) race_->set_choice(i, player_choice(i));
+            for (size_t i = 0; i < kPlayers; ++i) race_->world().set_player(player_choice(i), i);
         race_->begin_run();
         clock_ = 0;
     }
@@ -999,7 +997,7 @@ private:
             if (n == "CB_ISVISIBLE") return V::boolean(row != nullptr);
             if (n == "CB_STABLE") return V::boolean(row && board.take_changed(size_t(i)));
             if (n == "CB_PLAYERRANK") return V::number(board.player_row());
-            if (n == "CB_GETNAME") return V::string(row && row->car >= 0 ? race_->car_short_name(size_t(row->car)) : std::string());
+            if (n == "CB_GETNAME") return V::string(row && row->car >= 0 ? race_->world().car_short_name(size_t(row->car)) : std::string());
             if (n == "CB_GETTIME") return V::string(row ? row->time : std::string());
             if (n == "CB_ENABLEEXIT") return V::number(1);
             if (n == "CB_RACEEXIT") result_exit_ = true;

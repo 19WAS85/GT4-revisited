@@ -84,26 +84,24 @@ bool MenuSound::start(int group, int number, bool restart) {
     if (!restart && group == group_ && active()) return true;
     if (active()) stop_music();
     const std::vector<MusicPiece> pieces = library_->music_pieces(group);
+    if (pieces.empty()) return false;
     MusicBank bank;
     if (async_banks_) { // (a bank not read yet: read on the library's thread, below)
-        if (pieces.empty()) return false;
         if (const std::optional<MusicBank> b = library_->loaded_music_bank(pieces.front().file)) bank = *b;
     } else {
-        bank = library_->music_bank(group);
+        bank = library_->music_bank(pieces.front().file);
         if (!bank) return false;
     }
     group_ = group;
     if (number < 0) number = size_t(group) < next_.size() ? next_[size_t(group)] : 0;
-    if (!pieces.empty()) {
-        const MusicPiece& piece = pieces[size_t(number) % pieces.size()];
-        number = piece.number;
-        // Ours: a mod's recording of the piece plays in its place.
-        if (recordings_.find && recordings_.play) {
-            const std::string stem = piece.title.substr(0, piece.title.rfind('.'));
-            if (const std::string file = stem.empty() ? std::string() : recordings_.find(stem); !file.empty() && recordings_.play(file, recording_level())) {
-                recording_ = file, recording_number_ = number;
-                return true;
-            }
+    const MusicPiece& piece = pieces[size_t(number) % pieces.size()];
+    number = piece.number;
+    // Ours: a mod's recording of the piece plays in its place.
+    if (recordings_.find && recordings_.play) {
+        const std::string stem = piece.title.substr(0, piece.title.rfind('.'));
+        if (const std::string file = stem.empty() ? std::string() : recordings_.find(stem); !file.empty() && recordings_.play(file, recording_level())) {
+            recording_ = file, recording_number_ = number;
+            return true;
         }
     }
     if (!bank) {
