@@ -97,13 +97,7 @@ void Taps::enter(size_t tap) {
         if (race_.car(i) == car) index = i;
     if (index < 0) return;
     Pending p{tap, ee_.g32(29) + t.leave_sp, car, index, read_image(ee_, car), sim::Record{}, {}};
-    p.mine.car.behaviour = sim::rules::behaviour();
-    load(p.mine, p.before);
-    {
-        u8 row[sim::rules::kWheelLayoutSize];
-        ee_.read_bytes(da(sim::rules::kWheelLayouts) + sim::rules::kWheelLayoutSize * p.before.params[0x30], row, sizeof row);
-        p.mine.layout = sim::rules::wheel_layout(row);
-    }
+    seed_record(ee_, p.before, p.mine);
     TapCall call{ee_, race_, index, p.mine, p.mine.car, inputs_, {}};
     // (ours could not read what it needs from this program, a release whose places it does not know: the call is counted
     // and left out)
@@ -123,6 +117,14 @@ void Taps::enter(size_t tap) {
     const bool fresh = pending_.find(ra) == pending_.end();
     pending_[ra].push_back(std::move(p));
     if (fresh) ee_.add_probe(ra, [this, ra](Ee&) { leave(ra); });
+}
+
+void seed_record(Ee& ee, const Image& image, sim::Record& r) {
+    r.car.behaviour = sim::rules::behaviour();
+    load(r, image);
+    u8 row[sim::rules::kWheelLayoutSize];
+    ee.read_bytes(da(sim::rules::kWheelLayouts) + sim::rules::kWheelLayoutSize * image.params[0x30], row, sizeof row);
+    r.layout = sim::rules::wheel_layout(row);
 }
 
 void Taps::after(u32 address, std::function<void(Ee&)> fn) {

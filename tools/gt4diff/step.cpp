@@ -32,8 +32,6 @@ namespace gt4r::diff {
 
 namespace {
 
-// A routine's car, where it is its first argument.
-[[maybe_unused]] u32 car_a0(Ee& e) { return u32(e.a(0)); }
 const sim::Program* g_program = nullptr; // (the run's program, for the taps that read its tables)
 
 // The race's wear rules a car's routines read (its conductor + 4).

@@ -237,22 +237,15 @@ void check_lines(Ee& ee, const OrigRace& o, const sim::ai::Field& field, std::ma
                             double(ee.rf(P + 0x14)), double(q.dist), double(ee.rf(P + 0x1C)), double(q.slope), double(ee.rf(P + 0x20)), double(q.bank),
                             double(ee.rf(P + 4)), double(q.x), double(ee.rf(P + 8)), double(q.y)),
                 std::printf("      height %9.3f / %9.3f\n", double(ee.rf(P + 0x0C)), double(q.height));
-            if (!wide) {
-                t["fixed-point line surface"].add(w, ee.r8(P + 0x12), q.surface, 0);
-                t["fixed-point line radius"].bits(w, ee.r32(P + 0x18), gt3r::ee::F(q.radius));
-                t["fixed-point line slope"].bits(w, ee.r32(P + 0x1C), gt3r::ee::F(q.slope));
-                t["fixed-point line bank"].bits(w, ee.r32(P + 0x20), gt3r::ee::F(q.bank));
-                t["fixed-point line heading"].bits(w, ee.r32(P + 0x24), gt3r::ee::F(q.heading));
-                continue;
-            }
+            t[wide ? "line surface" : "fixed-point line surface"].add(w, ee.r8(P + 0x12), q.surface, 0);
+            t[wide ? "line radius" : "fixed-point line radius"].bits(w, ee.r32(P + 0x18), gt3r::ee::F(q.radius));
+            t[wide ? "line slope" : "fixed-point line slope"].bits(w, ee.r32(P + 0x1C), gt3r::ee::F(q.slope));
+            t[wide ? "line bank" : "fixed-point line bank"].bits(w, ee.r32(P + 0x20), gt3r::ee::F(q.bank));
+            t[wide ? "line heading" : "fixed-point line heading"].bits(w, ee.r32(P + 0x24), gt3r::ee::F(q.heading));
+            if (!wide) continue;
             t["line height"].bits(w, ee.r32(P + 0x0C), gt3r::ee::F(q.height));
             t["line x"].bits(w, ee.r32(P + 0x04), gt3r::ee::F(q.x));
             t["line y"].bits(w, ee.r32(P + 0x08), gt3r::ee::F(q.y));
-            t["line radius"].bits(w, ee.r32(P + 0x18), gt3r::ee::F(q.radius));
-            t["line heading"].bits(w, ee.r32(P + 0x24), gt3r::ee::F(q.heading));
-            t["line slope"].bits(w, ee.r32(P + 0x1C), gt3r::ee::F(q.slope));
-            t["line bank"].bits(w, ee.r32(P + 0x20), gt3r::ee::F(q.bank));
-            t["line surface"].add(w, ee.r8(P + 0x12), q.surface, 0);
             t["line kind"].add(w, ee.r8(P + 0x00), q.kind, 0);
             t["line length"].bits(w, ee.r32(P + 0x2C), gt3r::ee::F(q.length));
             t["line rise"].bits(w, ee.r32(P + 0x30), gt3r::ee::F(q.rise));
@@ -788,28 +781,18 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
     // The rubber band off (the race's set-up from an event row is left out: the conductor's own values would hurry the
     // cars behind car 0; GT4R_AI_BAND keeps them).
     if (!options.band) ee.wf(o.cond + cond_off(0x7C), 0.0f), ee.wf(o.cond + cond_off(0x88), 0.0f), ee.wf(o.cond + cond_off(0x94), 1.0f);
-    // GT4R_AI_AIDS: the driving aids' taps (taps_aids.cpp) on the computer drivers' cars.
+    // On the computer drivers' cars, GT4R_AI_AIDS: the driving aids' taps (taps_aids.cpp), GT4R_AI_STEER: the steering
+    // phase's taps (taps_steer.cpp), GT4R_AI_STEPTAPS: the step's other ported routines' taps (step.cpp).
     std::unique_ptr<ex::RaceInputs> aid_inputs;
     std::unique_ptr<Taps> aid_taps;
-    if (std::getenv("GT4R_AI_AIDS")) {
+    const bool aids = std::getenv("GT4R_AI_AIDS"), steer = std::getenv("GT4R_AI_STEER"), step_taps = std::getenv("GT4R_AI_STEPTAPS");
+    if (aids || steer || step_taps) {
         aid_inputs = std::make_unique<ex::RaceInputs>(ex::race_inputs(sim::core_program(sim::Program::load(disc)), ex::Conductor::SinglePlayer, ex::RaceConfig{}, false, 0));
         aid_taps = std::make_unique<Taps>(ee, o, *aid_inputs);
-        add_taps_aids(*aid_taps);
     }
-    // GT4R_AI_STEER: the steering phase's taps (taps_steer.cpp) on the computer drivers' cars.
-    if (std::getenv("GT4R_AI_STEER")) {
-        if (!aid_taps) {
-            aid_inputs = std::make_unique<ex::RaceInputs>(ex::race_inputs(sim::core_program(sim::Program::load(disc)), ex::Conductor::SinglePlayer, ex::RaceConfig{}, false, 0));
-            aid_taps = std::make_unique<Taps>(ee, o, *aid_inputs);
-        }
-        add_taps_steer(*aid_taps);
-    }
-    // GT4R_AI_STEPTAPS: the step's other ported routines' taps (step.cpp) on the computer drivers' cars.
-    if (std::getenv("GT4R_AI_STEPTAPS")) {
-        if (!aid_taps) {
-            aid_inputs = std::make_unique<ex::RaceInputs>(ex::race_inputs(sim::core_program(sim::Program::load(disc)), ex::Conductor::SinglePlayer, ex::RaceConfig{}, false, 0));
-            aid_taps = std::make_unique<Taps>(ee, o, *aid_inputs);
-        }
+    if (aids) add_taps_aids(*aid_taps);
+    if (steer) add_taps_steer(*aid_taps);
+    if (step_taps) {
         static const sim::Program step_program = sim::Program::load(disc); // (the taps that read the program's tables)
         set_step_program(&step_program);
         add_step_taps(*aid_taps);

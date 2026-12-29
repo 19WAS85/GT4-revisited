@@ -31,23 +31,6 @@
 
 namespace gt4r::diff::prologue {
 
-namespace {
-
-// The pad of a test drive at step i: a standing start at full throttle, a lift, turns each way and the brakes.
-Pad drive(int i) {
-    Pad p;
-    const int t = i - 150;
-    if (t < 0) return p;
-    p.throttle = 1.0f;
-    if (t > 500 && t < 560) p.throttle = 0.0f;
-    if (t > 600 && t < 700) p.steer = 0.35f;
-    if (t > 760 && t < 860) p.steer = -0.5f;
-    if (t > 900) p.throttle = 0.0f, p.brake = 0.8f;
-    return p;
-}
-
-} // namespace
-
 // GT4R_WHOLESTEP: every step from the program's state: the record (and Prologue's part of it) loaded into our session, a
 // step of each, every field of the record compared; the fields listed by the step they first differ in.
 int whole_step(Disc& disc, const std::string& course, const std::string& car, int steps, std::vector<std::string>* fields = nullptr) {
@@ -158,7 +141,7 @@ int whole_step(Disc& disc, const std::string& course, const std::string& car, in
         });
     }
     for (int i = 0; i < steps; ++i) {
-        const Pad p = drive(i);
+        const Pad p = test_drive(i);
         r.pad[0] = p;
         if (i >= from) {
             gt3r::sim::exact::Car before;
@@ -175,33 +158,27 @@ int whole_step(Disc& disc, const std::string& course, const std::string& car, in
             session->load_state(0, before, session->gt4_record(0));
             session->load_prologue_part(0, part);
             session->set_vu0_random(ee.vr); // (the flaps' random stream)
-        }
-        if (front && i >= from) {
-            namespace ex = gt3r::sim::exact;
-            ex::Car mine;
-            load(mine);
-            sim::prologue::CarPart part = session->prologue_part(0);
-            for (size_t w = 0; w < 4; ++w) part.offset_rate[w] = mine.t[w].steer_sin, part.tires.steer_offset[w] = mine.t[w].steer_cos;
-            ex::PadFrame f;
-            f.flags = 1 | 2 | 4, f.kind = 3;
-            auto axis = [](float v) { return s32(std::lround(std::clamp(v, -1.0f, 1.0f) * 4096.0f)); };
-            f.steer = gt3r::s16(-axis(p.steer)), f.throttle = u16(axis(p.throttle)), f.brake = u16(axis(p.brake));
-            ex::save_previous(mine);
-            ex::prep(mine, inputs.prep);
-            sim::prologue::driver_input_pad(mine, inputs.pad, f, 0, part.layout, tables);
-            sim::prologue::wheel_steer(mine, part, tables);
-            sim::prologue::slip_ratios(mine, part.tires, part.layout, tables);
-            ex::aids(mine, inputs.aids);
-            sim::prologue::dynamics(mine, part, inputs.statics, inputs.gears, inputs.class_grip, tables);
-            ex::brake_heat(mine, inputs.brake_heat);
-            ex::clear_feedback(mine);
-            seen19 = false;
-            step(ee, r);
-            for (size_t w = 0; w < 4; ++w) mine.t[w].steer_sin = part.offset_rate[w], mine.t[w].steer_cos = part.tires.steer_offset[w];
-            // (the collision's outputs)
-            mine.pos = at19.pos, mine.vel = at19.vel, mine.heading = at19.heading, mine.yaw_rate = at19.yaw_rate;
-            compare(at19, mine, st);
-            continue;
+            if (front) {
+                namespace ex = gt3r::sim::exact;
+                ex::Car& mine = before;
+                const ex::PadFrame f = pad_frame(p);
+                ex::save_previous(mine);
+                ex::prep(mine, inputs.prep);
+                sim::prologue::driver_input_pad(mine, inputs.pad, f, 0, part.layout, tables);
+                sim::prologue::wheel_steer(mine, part, tables);
+                sim::prologue::slip_ratios(mine, part.tires, part.layout, tables);
+                ex::aids(mine, inputs.aids);
+                sim::prologue::dynamics(mine, part, inputs.statics, inputs.gears, inputs.class_grip, tables);
+                ex::brake_heat(mine, inputs.brake_heat);
+                ex::clear_feedback(mine);
+                seen19 = false;
+                step(ee, r);
+                for (size_t w = 0; w < 4; ++w) mine.t[w].steer_sin = part.offset_rate[w], mine.t[w].steer_cos = part.tires.steer_offset[w];
+                // (the collision's outputs)
+                mine.pos = at19.pos, mine.vel = at19.vel, mine.heading = at19.heading, mine.yaw_rate = at19.yaw_rate;
+                compare(at19, mine, st);
+                continue;
+            }
         }
         seen19 = false;
         step(ee, r);
@@ -303,7 +280,6 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
     }
     if (std::getenv("GT4R_WHOLESTEP")) return whole_step(disc, course, car, steps);
     if (std::getenv("GT4R_CONVERT")) return convert_check(disc, course, car);
-    set_disc(disc);
     db::SpecDb sdb = open_db(disc);
     Ee ee;
     boot(ee, disc);
@@ -332,13 +308,14 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
         std::printf("\n");
     }
     std::printf("prologue: the race is set up (%s, %s); the mean slip switch %u, steering mode %u\n", course.c_str(), car.c_str(), ee.r8(0x506612), ee.r32(0x714880));
+    const sim::Program program = sim::Program::load(disc);
+    const gt3r::sim::exact::ProgramData data = sim::core_program(program);
+    const sim::prologue::Tables pt = sim::prologue::tables(program);
     // The parameter block the program's converter made, against the engine's converter (Gran Turismo 3's, 0x1DBFD8) on the
     // program's own spec: word by word, the program's block read at the engine's offset + 0, 24 or 44.
     if (!their_spec.empty()) {
         std::vector<u8> theirs(kParamsSize);
         ee.read_bytes(r.params(0), theirs.data(), kParamsSize);
-        const sim::Program program = sim::Program::load(disc);
-        const gt3r::sim::exact::ProgramData data = sim::core_program(program);
         gt3r::sim::exact::ConvertInputs in;
         in.data = &data, in.base = r.params(0), in.control = 0;
         in.physics_globals();
@@ -431,15 +408,13 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
     };
     if (dump_at == 0) dump();
     // GT4R_TAPS: the engine's routines compared with Prologue's at every call (prologue_taps.h).
-    const sim::Program taps_program = sim::Program::load(disc);
-    const gt3r::sim::exact::ProgramData taps_data = sim::core_program(taps_program);
     gt3r::sim::exact::RaceInputs inputs =
-        gt3r::sim::exact::race_inputs(taps_data, gt3r::sim::exact::Conductor::SinglePlayer, gt3r::sim::exact::RaceConfig{}, false, 0);
-    sim::prologue::race_inputs(inputs, sim::prologue::tables(taps_program));
+        gt3r::sim::exact::race_inputs(data, gt3r::sim::exact::Conductor::SinglePlayer, gt3r::sim::exact::RaceConfig{}, false, 0);
+    sim::prologue::race_inputs(inputs, pt);
     std::unique_ptr<PTaps> taps;
     if (std::getenv("GT4R_TAPS")) {
         taps = std::make_unique<PTaps>(ee, r, inputs);
-        if (std::string(std::getenv("GT4R_TAPS")) == "prologue") add_prologue_taps(*taps, disc, course);
+        if (std::string(std::getenv("GT4R_TAPS")) == "prologue") add_prologue_taps(*taps, disc, program, course);
         else if (std::string(std::getenv("GT4R_TAPS")) == "input") add_input_taps(*taps, r);
         else add_engine_taps(*taps);
     }
@@ -457,7 +432,7 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
     const bool ground_check = std::getenv("GT4R_GROUND_CHECK") != nullptr;
     try {
         for (int i = 0; i < steps; ++i) {
-            r.pad[0] = drive(i);
+            r.pad[0] = test_drive(i);
             step(ee, r);
             if (ground_check)
                 for (u32 w = 0; w < 4; ++w) {
@@ -513,8 +488,6 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
         // program's, word by word in Prologue's layout (GT4R_CONVERT compares the converter on every car).
         std::vector<u8> theirs(kParamsSize);
         ee.read_bytes(r.params(0), theirs.data(), kParamsSize);
-        const sim::Program program = sim::Program::load(disc);
-        const sim::prologue::Tables pt = sim::prologue::tables(program);
         sim::Equipment eq;
         int same = 0, off = 0;
         if (sim::stock_car(sdb, program, car, eq)) {
@@ -547,7 +520,7 @@ int run(Disc& disc, const std::string& course, const std::string& car, int steps
                 if (mine[k] != their_spec[k]) std::printf("    +%03zX  the program's %3u  ours %3u\n", k, their_spec[k], mine[k]);
     }
     for (int i = 0; i < steps; ++i) {
-        const Pad p = drive(i);
+        const Pad p = test_drive(i);
         race::CarInput in;
         in.steer = p.steer, in.throttle = p.throttle, in.brake = p.brake;
         session->step_once({&in, 1});
