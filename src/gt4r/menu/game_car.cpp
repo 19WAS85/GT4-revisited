@@ -1026,15 +1026,19 @@ void add_car_members(GameNatives& n, CarObject* car) {
         out[4] = number(n);
         sim::Equipment e;
         std::memcpy(e.bytes.data(), rec().active(), sim::Equipment::kSize);
-        // (A gearbox that cannot be set has no page of its own: its ratios as they are.)
+        // A gearbox that cannot be set (+0x25 0) has the page too. The program makes its gears all the same, from its slider of 0:
+        // every one is past the s16 (-1), so no gear's lower end is under its upper and the page's initSlider closes them all.
+        // Ours: both ends at the ratio, which it closes as well.
         if (n > 0 && db().db) {
-            sim::computed_gears(*db().db, db().program, e);
+            const bool made = sim::computed_gears(*db().db, db().program, e);
             auto ratio = [&e](int g) { return s32(s16(u16(e.bytes[0x110 + 2 * size_t(g)] | e.bytes[0x111 + 2 * size_t(g)] << 8))); };
             std::array<s32, 8> lo{}, hi{};
             hi[1] = ratio(1) * 9 / 8;
             for (int g = 1; g < n; ++g) lo[size_t(g)] = (2 * ratio(g) + ratio(g + 1)) / 3, hi[size_t(g) + 1] = (ratio(g) + 2 * ratio(g + 1)) / 3;
             lo[size_t(n)] = ratio(n) * 7 / 8;
             lo[0] = ratio(0) * 7 / 8, hi[0] = ratio(0) * 9 / 8;
+            if (!made)
+                for (int g = 0; g <= n; ++g) lo[size_t(g)] = hi[size_t(g)] = ratio(g);
             for (int g = 0; g <= n; ++g) out[size_t(7 + 2 * g)] = number(lo[size_t(g)]), out[size_t(8 + 2 * g)] = number(hi[size_t(g)]);
         }
         return Value::array(std::move(out));
