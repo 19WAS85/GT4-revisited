@@ -969,13 +969,9 @@ void CourseScene::build_proxy_table() const {
                     const render::Vec3 a = m.transform.transform_point({gv0[0], gv0[1], gv0[2]});
                     const render::Vec3 b = m.transform.transform_point({gv1[0], gv1[1], gv1[2]});
                     const render::Vec3 c = m.transform.transform_point({gv2[0], gv2[1], gv2[2]});
-                    const render::Vec3 e1{b.x - a.x, b.y - a.y, b.z - a.z};
-                    const render::Vec3 e2{c.x - a.x, c.y - a.y, c.z - a.z};
-                    const float cx = e1.y * e2.z - e1.z * e2.y;
-                    const float cy = e1.z * e2.x - e1.x * e2.z;
-                    const float cz = e1.x * e2.y - e1.y * e2.x;
-                    // 0.5 * |e1 x e2| >= 1.5 m^2  <=>  |e1 x e2|^2 >= 9.0
-                    if (cx * cx + cy * cy + cz * cz < 9.0f) continue;
+                    const render::Vec3 normal = render::cross(b - a, c - a);
+                    // 0.5 * |normal| >= 1.5 m^2  <=>  |normal|^2 >= 9.0
+                    if (render::dot(normal, normal) < 9.0f) continue;
                     SoftwareOccluder::Tri t;
                     t.v[0][0] = a.x, t.v[0][1] = a.y, t.v[0][2] = a.z;
                     t.v[1][0] = b.x, t.v[1][1] = b.y, t.v[1][2] = b.z;

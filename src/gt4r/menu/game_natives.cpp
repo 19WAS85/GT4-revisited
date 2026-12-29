@@ -64,8 +64,6 @@ Value option_value(const OptionValue& v) {
     return Value::string(std::get<std::string>(v));
 }
 
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 } // namespace
 
 // ---- helpers shared by the game natives' files

@@ -773,11 +773,7 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                 // Cut to the box's width, "..." after the longest start that fits with it.
                 std::string cut = words;
                 while (!cut.empty()) {
-                    while (!cut.empty()) { // one whole UTF-8 character off the end
-                        const unsigned char c = static_cast<unsigned char>(cut.back());
-                        cut.pop_back();
-                        if ((c & 0xC0) != 0x80) break;
-                    }
+                    cut.resize(menu::utf8_before(cut, cut.size())); // one whole UTF-8 character off the end
                     lay = menu::layout_menu_text_in(cut + "...", st, bx, by, bw, bh, align);
                     if (lay.width <= bw) break;
                 }

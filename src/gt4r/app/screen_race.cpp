@@ -4129,20 +4129,24 @@ public:
         // The hybrid's panel layout (4) gives the status line no place (0x3A1970: its entry names the text line alone): none shown.
         if (h.hybrid) h.status.clear(), h.status_opacity = 0, h.status_red = false, h.status_shadow = false, h.wrong_way = false;
         h.event.clear(), h.event_opacity = 0, h.event_gap.clear(), h.event_gap_opacity = 0, h.event_gap_car = -1, h.event_gap_lead = false, h.event_notice = false;
+        // The gap under a split's or a lap's time, 2.85 s: to the best lap's time there (a lead in blue), else to the first car through.
+        const auto event_gap = [&](int steps, s64 gap_ms, int car, bool to_best) {
+            if (to_best) {
+                h.event_gap = race::format_gap(gap_ms);
+                h.event_gap_lead = gap_ms < 0;
+                h.event_gap_opacity = h.event_opacity * window(steps, 2.85f, 0.15f);
+            } else if (gap_ms > 0) {
+                h.event_gap = race::format_gap(gap_ms);
+                h.event_gap_car = car;
+                h.event_gap_opacity = h.event_opacity * window(steps, 2.85f, 0.15f);
+            }
+        };
         if (!line_waits_ && split_steps_ >= 0 && split_steps_ < 200 && (event_steps_ < 0 || event_steps_ >= 200)) {
             // "T1   0'27.247" for three seconds; the gap to the first car through that split this lap under it.
             h.event = (gt3_road_ ? std::string() : hud.word("WordOfSectionTime") + std::to_string(split_index_ + 1) + "   ") + race::format_lap_time(split_ms_); // (Prologue: the time alone, 0x38CB50)
             h.event_opacity = std::min(1.0f, float(split_steps_) / 9.0f) * window(split_steps_, 3.0f, 0.15f);
             if (!split_timed_) h.event.clear(); // (a mission's: the gap alone, ✔ the original's mission 21, "+ 0'11.549" by the leader's picture)
-            if (split_to_best_) { // (to the best lap's time there: a lead in blue)
-                h.event_gap = race::format_gap(split_gap_ms_);
-                h.event_gap_lead = split_gap_ms_ < 0;
-                h.event_gap_opacity = h.event_opacity * window(split_steps_, 2.85f, 0.15f);
-            } else if (split_gap_ms_ > 0) {
-                h.event_gap = race::format_gap(split_gap_ms_);
-                h.event_gap_car = split_gap_car_;
-                h.event_gap_opacity = h.event_opacity * window(split_steps_, 2.85f, 0.15f);
-            }
+            event_gap(split_steps_, split_gap_ms_, split_gap_car_, split_to_best_);
         }
         // (B-spec's finish shows no lap line: ✔ the original's 03-race B-spec race and 30-championship race 2, the line there on
         // the other laps; ❓ the program's cause not read)
@@ -4154,15 +4158,7 @@ public:
                       : (gt3_road_ || !lap_word_ ? std::string() : hud.word("WordOfLapTime") + std::to_string(event_lap_) + (setup_.laps > 0 ? "/" + std::to_string(setup_.laps) : std::string()) + "   ") +
                             race::format_lap_time(flow.car(target).last_lap_ms);
             h.event_opacity = std::min(1.0f, float(event_steps_) / 9.0f) * window(event_steps_, 3.0f, 0.15f);
-            if (event_to_best_ && !gt3_road_) { // (to the best lap's time: a lead in blue)
-                h.event_gap = race::format_gap(event_gap_ms_);
-                h.event_gap_lead = event_gap_ms_ < 0;
-                h.event_gap_opacity = h.event_opacity * window(event_steps_, 2.85f, 0.15f);
-            } else if (event_gap_ms_ > 0 && !gt3_road_) {
-                h.event_gap = race::format_gap(event_gap_ms_);
-                h.event_gap_car = event_gap_car_;
-                h.event_gap_opacity = h.event_opacity * window(event_steps_, 2.85f, 0.15f);
-            }
+            if (!gt3_road_) event_gap(event_steps_, event_gap_ms_, event_gap_car_, event_to_best_);
         }
         // A mission's lap line: the gap to the first car through it alone (✔ the original's mission 21: "+ 0'15.141" by the
         // winner's picture over FINISH, no time).

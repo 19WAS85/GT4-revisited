@@ -91,12 +91,11 @@ void steer_indicators(ex::Car& c, const CarPart& x, const AidTables& g) {
     }
     F q = gt3r::ee::sqrt(v * v + c.lat_speed * c.lat_speed) * F::raw(0x3C9374BD);
     if (kOne < q) q = kOne;
-    const F deg = F::raw(0x3C8EFA34), tenth = F::raw(0x3DCCCCCC);
-    const F a0 = gt3r::ee::int_to_f(g.over_angle[0]) * deg, a1 = gt3r::ee::int_to_f(g.over_angle[1]) * deg;
+    const F a0 = gt3r::ee::int_to_f(g.over_angle[0]) * kDeg, a1 = gt3r::ee::int_to_f(g.over_angle[1]) * kDeg;
     const F th = q * (a1 - a0) + a0;
     if (!(th <= m)) return;
     m = m - th;
-    const F g1 = gt3r::ee::int_to_f(g.over_gain[1]) * tenth, g0 = gt3r::ee::int_to_f(g.over_gain[0]) * tenth;
+    const F g1 = gt3r::ee::int_to_f(g.over_gain[1]) * kTenth, g0 = gt3r::ee::int_to_f(g.over_gain[0]) * kTenth;
     const F span = F::raw(0x3FC90FD9) - th;
     F o = (q * (g1 - g0) + g0) * m / span;
     if (kOne < o) o = kOne;

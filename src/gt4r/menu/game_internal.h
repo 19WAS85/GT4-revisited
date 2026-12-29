@@ -33,6 +33,14 @@ constexpr u64 make_code(u32 table, u32 row) { return (u64(table) << 32) | row; }
 // The tables codes name.
 constexpr u32 kCarTable = 0, kWheelTable = 29, kWingTable = 30, kCourseTable = 0x22, kRaceTable = 0x23, kEnemyTable = 0x26;
 
+// A database row's little-endian words; 0 past the row's end.
+inline u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
+inline u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
+// A record's little-endian words at an offset inside it.
+inline u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
+inline void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
+inline u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
+
 // The disc's car database, read when first asked.
 struct Database {
     Runtime* rt = nullptr;

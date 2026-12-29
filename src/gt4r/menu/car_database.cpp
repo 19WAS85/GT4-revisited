@@ -24,9 +24,6 @@ using script::Value;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 std::string string_of(const Value& v) { return v.kind == Kind::String ? v.as_string() : std::string(); }
 s32 int_of(const Value& v) { return v.kind == Kind::Int ? v.i : v.is_number() ? s32(v.as_float()) : 0; }
 

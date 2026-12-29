@@ -15,24 +15,21 @@ namespace {
 
 Bytes read_file(const fs::path& p) { return host::read(p.string()).value_or(Bytes{}); }
 bool write_file(const fs::path& p, ByteSpan data) { return host::write(p.string(), data); }
-void put32(Bytes& d, size_t o, u32 v) {
-    for (int i = 0; i < 4; ++i) d[o + size_t(i)] = u8(v >> (8 * i));
-}
 
 } // namespace
 
 Bytes encode_play_list(const std::vector<u64>& entries) {
     Bytes d(kPlayListBytes, 0);
     const size_t n = std::min(entries.size(), size_t(kPlayListSize));
-    for (size_t i = 0; i < n; ++i) put32(d, i * 8, u32(entries[i])), put32(d, i * 8 + 4, u32(entries[i] >> 32));
-    put32(d, 0xC80, u32(n));
+    for (size_t i = 0; i < n; ++i) gt3r::wr64(d, i * 8, entries[i]);
+    gt3r::wr32(d, 0xC80, u32(n));
     return d;
 }
 
 std::optional<std::vector<u64>> decode_play_list(ByteSpan d) {
     if (d.size() < 0xC84 || rd32(d, 0xC80) > u32(kPlayListSize)) return std::nullopt;
     std::vector<u64> out;
-    for (u32 i = 0; i < rd32(d, 0xC80); ++i) out.push_back(u64(rd32(d, i * 8)) | u64(rd32(d, i * 8 + 4)) << 32);
+    for (u32 i = 0; i < rd32(d, 0xC80); ++i) out.push_back(gt3r::rd64(d, i * 8));
     return out;
 }
 

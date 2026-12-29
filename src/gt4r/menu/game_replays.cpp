@@ -612,8 +612,7 @@ void install_demo_list(GameNatives& n, Object& manager, bool sub) {
         Database& db = np->db();
         std::string car;
         if (d.run && !d.run->entries.empty()) {
-            const std::string label = db.label(u64(d.run->entries[0].equipment.bytes[0]) | u64(d.run->entries[0].equipment.bytes[1]) << 8 |
-                                               u64(d.run->entries[0].equipment.bytes[2]) << 16 | u64(d.run->entries[0].equipment.bytes[3]) << 24);
+            const std::string label = db.label(rd32(d.run->entries[0].equipment.bytes, 0));
             if (!label.empty()) car = np->rt.vm().attribute(make_car_object(np->rt, label, 0), "short_name").to_string();
         }
         // The course's label: the page's script translates it (CourseNameCaption).

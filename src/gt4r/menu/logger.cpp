@@ -49,10 +49,7 @@ float area(float a, float b, float va, float vb, float lo, float hi) {
 
 std::string logger_time_text(s64 ms) {
     if (ms < 0 || ms >= 359999999) return "\x7F'\x7F\x7F.\x7F\x7F\x7F";
-    char b[40];
-    if (ms >= 3600000) std::snprintf(b, sizeof b, "%d:%02d'%02d.%03d", int(ms / 3600000), int(ms / 60000 % 60), int(ms / 1000 % 60), int(ms % 1000));
-    else std::snprintf(b, sizeof b, "%d'%02d.%03d", int(ms / 60000), int(ms / 1000 % 60), int(ms % 1000));
-    return b;
+    return time_text(u32(ms));
 }
 
 std::string logger_tenths(int v) {

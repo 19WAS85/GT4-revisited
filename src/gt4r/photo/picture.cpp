@@ -5,8 +5,8 @@
 #include "gt4r/save/codec.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
-#include <cstring>
 
 namespace gt4r::photo {
 
@@ -247,11 +247,7 @@ Bytes encode_jpeg(const std::vector<u8>& rgb, int w, int h, int quality, const s
         o.byte(0);
         auto le = [&o](u32 v) { o.byte(int(v & 255)), o.byte(int(v >> 8 & 255)), o.byte(int(v >> 16 & 255)), o.byte(int(v >> 24)); };
         le(1), le(3);
-        for (float v : {focus->x, focus->y, focus->x0, focus->y0, focus->x1, focus->y1}) {
-            u32 bits;
-            std::memcpy(&bits, &v, 4);
-            le(bits);
-        }
+        for (float v : {focus->x, focus->y, focus->x0, focus->y0, focus->x1, focus->y1}) le(std::bit_cast<u32>(v));
     }
     for (int t = 0; t < 2; ++t) {
         o.word(0xFFDB), o.word(67), o.byte(t);
