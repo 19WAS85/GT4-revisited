@@ -795,7 +795,8 @@ over it are the program's, with their addresses in save.md and here:
   the slider and final drive give (0x354FF8), each gear's ends a third of the way to its
   neighbours' ratios, the first gear's top 9/8 of its ratio, the last's bottom 7/8, the reverse
   gear 7/8 and 9/8 (0x355278; thousandths, truncated); in the array [7 + 2g] the lower end of gear
-  g and [8 + 2g] the upper. The charts (`sim::Showroom::charts`): `buildEngineCurveData([own = 1, [PS
+  g and [8 + 2g] the upper. A gearbox that cannot be set has a slider of 0, whose gears are all -1: no range, and the page's
+  `initSlider` (closed when min >= max) leaves only `--`; ours gives the ratio as both ends. The charts (`sim::Showroom::charts`): `buildEngineCurveData([own = 1, [PS
   = 1000, [kgf m = 200]]])` (0x148B60: the sheet in use's spec 0x4413C8, then 0x34B960: the engine and
   driveline blocks, the engine's figures 0x34F3F8 with the car's condition, the driveline's extra on the
   peak) answers [power points, torque points, peak PS, peak kgf m, the first point's rpm, the rev limit],
