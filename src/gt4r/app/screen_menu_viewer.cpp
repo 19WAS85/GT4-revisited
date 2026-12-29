@@ -1539,8 +1539,6 @@ std::unique_ptr<Screen> make_resumed_game_screen(App& app, race::suspend::Checkp
 
 // ---- The running menus drawn over another screen (menu_painter.h).
 
-#include "gt4r/app/menu_painter.h"
-
 namespace gt4r {
 
 namespace {

@@ -753,9 +753,6 @@ void arcade_tires(App& app, Setup& setup, const menu::RaceRequest& q) {
     }
 }
 
-// A recorded race of the disc's (the Replay Theater's Demo tab: docs/formats/replay.md): its course, laps, cars with their
-// parts, settings and places, its event's row; false when the disc has none by that path.
-bool load_recorded_race(App& app, Setup& setup, const std::optional<Bytes>& file);
 // Any of the pad's buttons pressed this frame.
 bool any_button_pressed(const MenuInput& m) {
     for (size_t b = 0; b < gt3r::kPadButtonCount; ++b)
@@ -822,6 +819,8 @@ std::optional<sim::ai::DemoRun> prologue_recorded_race(App& app, const Bytes& fi
     return r;
 }
 
+// A recorded race of the disc's (the Replay Theater's Demo tab: docs/formats/replay.md): its course, laps, cars with their
+// parts, settings and places, its event's row; false when the disc has none by that path.
 bool load_recorded_race(App& app, Setup& setup, const std::optional<Bytes>& file) {
     db::SpecDb* sdb = app.db();
     Disc* disc = app.disc();

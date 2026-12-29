@@ -132,7 +132,6 @@ TEST(disc_mod_maker_dealer) {
         for (menu::Key k : keys) rt->key(k), rt->settle();
     };
     auto page = [&] { return rt->current_page() ? rt->current_page()->name : std::string(); };
-    auto focus = [&] { return rt->focused() ? rt->focused()->name : std::string(); };
     menu::GameState& game = rt->game();
     game.card.has_game_data = true, game.username = "Player", game.money = 500000;
     rt->boot();

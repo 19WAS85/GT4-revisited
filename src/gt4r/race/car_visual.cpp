@@ -937,9 +937,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             mv.parts.push_back(std::move(part));
         }
     }
-    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
+    const auto body_levels = [&](int brake, int turned, const std::map<u16, float>& weights = {}) {
         mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
-        base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
         base.turned = turned;
@@ -977,7 +976,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
         // With turned parts: the body without them, and each part alone.
         const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
-        scene::Model m = own ? std::move(*own) : body_levels(brake, -1, turned);
+        scene::Model m = own ? std::move(*own) : body_levels(brake, turned);
         if (!own && mod && mod->fit) gt3r::fit_body(m, *mod->fit);
         if (moving_ && !moving_->weights.empty()) {
             std::vector<scene::Model> ends;
@@ -985,7 +984,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 for (auto& pose : poses) ends.push_back(std::move(pose.model));
             } else {
                 for (u16 w : moving_->weights) {
-                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    ends.push_back(body_levels(brake, turned, {{w, 1.0f}}));
                     if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
                 }
             }
@@ -993,7 +992,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
         if (moving_)
             for (Moving::Part& part : moving_->parts) {
-                scene::Model pm = body_levels(brake, -1, int(part.cell));
+                scene::Model pm = body_levels(brake, int(part.cell));
                 if (mod && mod->fit) gt3r::fit_body(pm, *mod->fit);
                 to_gpu(part.gpu[size_t(brake)], std::move(pm));
             }

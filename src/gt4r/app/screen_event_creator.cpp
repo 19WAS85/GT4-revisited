@@ -201,7 +201,7 @@ public:
         }
         if (question_.open()) return question_.update(app);
         if (typing_ != Typing::None) return edit_text(app);
-        take_files(app);
+        take_files();
         if (!campaign_ && pages_.size() > 1 && dirty_) persist();
         PageState& p = pages_.back();
         build(p);
@@ -778,13 +778,12 @@ private:
         return name;
     }
 
-    PageRow& sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
+    void sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
         PageRow& row = r.action(std::move(label), money(v), "Enter an amount", [this, &v, cap] { type_sum(&v, cap); });
         row.kind = PageRow::Kind::Choice;
         row.change = [this, &v, cap](int d) {
             v = u32(std::clamp<s64>(s64(v) + d * s64(kPrizeStep), 0, cap)), dirty_ = true;
         };
-        return row;
     }
 
     void build_prizes(PageRows& r) {
@@ -1246,7 +1245,7 @@ private:
     }
 
     // The file windows' answers: a picture chosen, the .zip's place.
-    void take_files(App& app) {
+    void take_files() {
         std::string path, error;
         if (picture_window_.take(path, error)) {
             if (!error.empty()) note_ = error;
@@ -1265,7 +1264,6 @@ private:
             const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes());
             note_ = gt3r::write_host_file(path, zip) ? "Exported: others install it from the Mods page." : "Could not save the .zip.";
         }
-        (void)app;
     }
 
     // ---- Typing --------------------------------------------------------------------------------------------------------

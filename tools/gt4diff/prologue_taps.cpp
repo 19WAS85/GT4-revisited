@@ -417,7 +417,7 @@ void add_prologue_taps(PTaps& taps, const Disc& disc, const std::string& course)
                   sim::prologue::AidRace r;
                   r.speed_cap = {c.ee.r8(rules + 0x42), c.ee.r8(rules + 0x43)}, r.penalty_cap = c.ee.r8(rules + 0x4B);
                   r.penalty = c.ee.r8(c.car_addr + 0xD8 + 0x51E) != 0 || c.ee.r8(c.car_addr + 0xD8 + 0x51F) != 0;
-                  sim::prologue::aids(c.car, part, g, r, c.inputs.aids);
+                  sim::prologue::aids(c.car, part, g, r);
               }});
     taps.add({0x3C4D80, "engine's ground frame, GT4's axes", [=](PTapCall& c) {
                   ex::ground_frame(c.car);

@@ -136,7 +136,6 @@ TEST(disc_narration_japan) {
         Bytes head(audio::SpeexClip::kHeaderBytes);
         s->read(0, head.data(), head.size());
         const bool sized = rd32(head, 4) == s->size - 8 && rd32(head, 0x28) == s->size - audio::SpeexClip::kHeaderBytes;
-        head.resize(0x24);
         const Bytes form = make_clip({});
         if (sized && std::memcmp(head.data() + 8, form.data() + 8, 0x1C) == 0 && std::memcmp(head.data(), "PXSP", 4) == 0) ++same;
     }

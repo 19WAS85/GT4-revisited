@@ -109,7 +109,7 @@ const rules::Tables& tables(TapCall& t) {
         t.ee.read_bytes(0x100000, image.data(), u32(image.size()));
         // (the online public test's: the disc's, which names its own rules)
         const sim::Program program = online_test() && t.race.disc ? sim::Program::load(*t.race.disc) : sim::Program::from_image(std::move(image), 0x100000);
-        made = std::make_unique<rules::Tables>(rules::tables(program, t.inputs.statics));
+        made = std::make_unique<rules::Tables>(rules::tables(program));
         std::printf("  phases: the race's tables %s\n", program.known() ? "from the program" : "(no known program: the engine's)");
     }
     static rules::Tables now;

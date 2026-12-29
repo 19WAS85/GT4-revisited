@@ -786,10 +786,8 @@ bool Runtime::advance() {
     else if (sequence_ == "boot" && next != "boot") game_->last_sequence = sequence_, sequence_ = "menu";
     game_->next_sequence.clear();
     game_->next_menu_project.clear();
-    const std::string arg = game_->next_menu_arg;
     start_project(next);
     game_->next_menu_arg.clear();
-    (void)arg;
     return true;
 }
 
@@ -875,7 +873,7 @@ void Runtime::run(const Value& callee, std::vector<Value> args, std::string what
     if (at < running_.size()) running_[at].task = std::move(task);
 }
 
-void Runtime::run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<Value> args, std::function<void(bool)> done) {
+void Runtime::run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<Value> args) {
     for (; at < chain.size(); ++at) {
         const Value callee = chain[at]->handler(name);
         if (callee.is_nil()) continue;
@@ -883,22 +881,19 @@ void Runtime::run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t a
         // The title's Save Game is the saved games' page (no_card.h).
         if (!config_.console_card && name == "onActivate" && project_name_ == "arcade" && chain[at]->name == "Save" && current_page() && current_page()->name == "TopRoot") {
             saves_asked_ = true;
-            if (done) done(true);
             return;
         }
         // An activate or cancel function also gets the widget it belongs to (the scripts'
         // `object.getFocusedWidget()` on a page). ❓ From the scripts' use.
         std::vector<Value> call_args = args;
         if (name == "onActivate" || name == "onCancel") call_args.push_back(widget_value(chain[at]));
-        run(callee, call_args, what, [this, chain, at, name, args, done](const Value& result) mutable {
+        run(callee, call_args, what, [this, chain, at, name, args](const Value& result) mutable {
             // A number other than 0 ends it (the program's STOP 1 and FILTER 2).
-            if (result.is_number() && result.as_float() != 0) {
-                if (done) done(true);
-            } else run_chain(std::move(chain), at + 1, std::move(name), std::move(args), std::move(done));
+            if (result.is_number() && result.as_float() != 0) return;
+            run_chain(std::move(chain), at + 1, std::move(name), std::move(args));
         });
         return;
     }
-    if (done) done(false);
 }
 
 void Runtime::enter_event_loop() {
@@ -1010,7 +1005,7 @@ void Runtime::dispatch(Event& e) {
         if (object->label == "MActivateEvent") {
             std::vector<std::shared_ptr<LiveWidget>> up;
             for (LiveWidget* w = target.get(); w; w = w->parent_widget()) up.push_back(w->self());
-            return run_chain(std::move(up), 0, "onActivate", {render_context_, e.value}, {});
+            return run_chain(std::move(up), 0, "onActivate", {render_context_, e.value});
         }
         for (const KeyCode& c : kKeys)
             if (s32(object->number("keysym")) == c.sym) return object->label == "MKeyPressEvent" ? dispatch_key(c.key, target) : dispatch_release(c.key, target);
@@ -1469,7 +1464,7 @@ void Runtime::dispatch_key(Key pressed, const std::shared_ptr<LiveWidget>& to) {
                 e->set("widget", widget_value(target)), e->set("context", render_context_);
                 std::vector<std::shared_ptr<LiveWidget>> up;
                 for (LiveWidget* w = target.get(); w; w = w->parent_widget()) up.push_back(w->self());
-                run_chain(std::move(up), 0, accept ? "onActivate" : "onCancel", {render_context_, object_value(e)}, {});
+                run_chain(std::move(up), 0, accept ? "onActivate" : "onCancel", {render_context_, object_value(e)});
             } else if (k == Key::Up || k == Key::Down || k == Key::Left || k == Key::Right) navigate(k);
             return;
         }
@@ -1508,7 +1503,7 @@ void Runtime::dispatch_release(Key k, const std::shared_ptr<LiveWidget>& to) {
     event->set("keysym", Value::integer(keysym(k)));
     event->set("state", Value::integer(0)), event->set("port", Value::integer(0));
     event->set("widget", widget_value(page)), event->set("context", render_context_);
-    run_chain(std::move(chain), 0, "onKeyRelease", {render_context_, object_value(event)}, {});
+    run_chain(std::move(chain), 0, "onKeyRelease", {render_context_, object_value(event)});
 }
 
 // The focus moves as the program's search orders the page's candidates (0x270118; the

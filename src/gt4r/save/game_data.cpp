@@ -171,7 +171,6 @@ Codes database_codes(db::SpecDb& db) {
 
 Bytes new_game_payload() {
     Bytes b(kPayloadSize, 0);
-    const GameState fresh;
     // The named blocks' values of a new game come from write_game below; here the rest.
     // Options (Option+8 on): the block's own size, the sound's switches and volumes (115), the
     // play lists, the race and replay settings (MOption's constructors).
@@ -198,7 +197,6 @@ Bytes new_game_payload() {
     // ❓ The network block's three set words.
     put32(b, kNetwork + 0x40, 1), put32(b, kNetwork + 0x104, 1), put32(b, kNetwork + 0x1CC, 0x50);
     std::memset(b.data() + kLogger, 1, 5);
-    (void)fresh;
     return b;
 }
 

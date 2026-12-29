@@ -39,9 +39,7 @@ std::shared_ptr<script::Reference> map_member(Runtime& rt, const std::string& n)
     Runtime* r = &rt;
     // (Without a shoot, a page only looked at: the attributes of a shoot of its own that nothing shows.)
     static PhotoShoot idle{photo::PhotoCourse{}, {}};
-    PhotoShoot* s = rt.photo ? rt.photo.get() : &idle;
     auto shoot = [r] { return r->photo ? r->photo.get() : &idle; };
-    (void)s;
     if (n == "operate_mode")
         return attribute([shoot] { return Value::string(photo::mode_name(shoot()->mode)); }, [shoot](const Value& v) { shoot()->mode = photo::mode_by_name(v.to_string()); });
     if (n == "view_angle") return attribute([shoot] { return Value::number(shoot()->view_angle); }, [shoot](const Value& v) { shoot()->view_angle = num(v); });

@@ -363,7 +363,7 @@ void driven(u8 lay, bool out[2]) {
 
 // 0x3DFE98: an axle's tire radius, width and sidewall from the spec's size bytes (a width of 0 reads as 10 mm); a special
 // car's radius and width from the program's table (+0 / +4 front, +8 / +0xC rear) with half the width for the sidewall.
-F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
+void tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
     const Img& s = c.s;
     const u8 w = s.b(0x11A + axle);
     const s32 w5 = w ? s32(w) * 5 : 10;
@@ -381,7 +381,6 @@ F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
         radius = row_f(r, axle ? 8 : 0);
         sidewall = width * kHalf;
     }
-    return radius;
 }
 
 // 0x3DF2A8: layout, differentials, gear ratios, tire sizes, inertias, launch and shift speeds, gear speed factors.

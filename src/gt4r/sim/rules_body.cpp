@@ -240,13 +240,11 @@ BumpTables bump_tables(const Program& program, u8 course_kind) {
 
 void road_bumps(ex::Car& c, const WheelLayout& l, const BumpTables& t, const std::array<u8, 4>& surface, const std::array<u8, 4>& material) {
     const int n = count(l);
-    int on = 0, soft = 0;
+    int soft = 0;
     for (int w = 0; w < n; ++w) {
         if (c.g[size_t(w)].miss) continue;
-        ++on;
         if (t.soft[material[size_t(w)] & 31]) ++soft;
     }
-    (void)on;
     const bool all_soft = n == soft;
     for (int w = 0; w < n; ++w) {
         ex::Wheel& wh = c.w[size_t(w)];
