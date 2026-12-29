@@ -951,7 +951,6 @@ void engine_speed(ex::Car& c, DriveExtra& x, const WheelLayout& l, const DriveTa
             }
             s = 1;
             c.clutch = 1;
-            w = c.omega;
         } else {
             const F e0 = c.clutch_engine, w0 = c.clutch_wheel;
             bool lock = (e0 <= w0 && ws <= w) || (w0 <= e0 && w <= ws); // the speeds crossed: locked

@@ -750,8 +750,6 @@ void add_input_taps(PTaps& taps, const Race& race) {
                   for (u32 k = 0; k < bytes.size(); ++k) bytes[k] = c.ee.r8(0x504950 + k);
                   t.controls = sim::prologue::controls(bytes.data());
                   t.pedal_ramps = bytes[0x11] != 0;
-                  t.throttle_up = t.controls.throttle_up, t.throttle_down = t.controls.throttle_down;
-                  t.brake_up = t.controls.brake_up, t.brake_down = t.controls.brake_down;
                   static bool checked = false;
                   if (!checked) {
                       checked = true;

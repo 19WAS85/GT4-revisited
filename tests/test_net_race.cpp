@@ -249,7 +249,7 @@ TEST(net_lan_rules) {
     };
     std::printf("  wear 1:"), show(one), std::printf("; 2:"), show(two);
     // (a faster wear for 2: shorter distances; both on, past the same load)
-    CHECK(one[0] > two[0] && one[0] > 0 && one[1] == two[1] && one[2] == two[2]);
+    CHECK(one[0] > two[0] && two[0] > 0 && one[1] == two[1] && one[2] == two[2]);
     sim::ai::Pace p0, p1, p2;
     net::lan_boost(program, 0, p0), net::lan_boost(program, 1, p1), net::lan_boost(program, 2, p2);
     std::printf("; boost 1: %d %% from %d m to %d m, 2: %d %% from %d m to %d m\n", p1.fast_pct, p1.fast_start_m, p1.fast_full_10m * 10, p2.fast_pct, p2.fast_start_m, p2.fast_full_10m * 10);

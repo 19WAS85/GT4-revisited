@@ -71,8 +71,6 @@ MotorTables motor_tables(const Program& program) {
     return motor_tables(b);
 }
 
-F motor_store(const HybridState& h) { return h.engine_target; }
-
 void motor_start(HybridState& h, const MotorTables& t) {
     h.engine_target = kOne * t.capacity;
     h.store.bits &= ~0xFFFFu;
@@ -203,7 +201,6 @@ void front_motors(ex::Car& c, DriveExtra& x, const TireExtra& tires, const Wheel
             }
         }
         for (int i = 0; i < 2; ++i) {
-            out[size_t(i)] = kZero;
             if (!slow[size_t(i)]) {
                 const F rim = c.w[size_t(i)].rim_speed;
                 F s = share[size_t(i)] * (t.front * torque_k / rim);

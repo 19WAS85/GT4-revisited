@@ -35,8 +35,6 @@ u8 ascc_on(const AidTables& g, const ex::Aids& a) {
     return a.on[3] != 0 ? 1 : 0;
 }
 
-F curve_a_byte(F curve_a) { return int_to_f(u8(gt3r::ee::to_int(curve_a * F::raw(0x43000000)))) * kByte; }
-
 AidTables aid_tables(const Program& program) {
     AidTables g;
     const u32 s = PrologueProgram::kStatic;

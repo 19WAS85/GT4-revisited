@@ -57,7 +57,7 @@ void MenuSound::update() {
 }
 
 void MenuSound::play_piece(const MusicBank& bank, int number) {
-    driver_.set_volume(SoundDriver::Kind::Music, music_volume_ * music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
+    driver_.set_volume(SoundDriver::Kind::Music, music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
     driver_.play_music(bank.bank, bank.sequences, number);
 }
 
@@ -76,7 +76,7 @@ void MenuSound::stop_music() {
     }
 }
 
-float MenuSound::recording_level() const { return music_volume_ * music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Stream); }
+float MenuSound::recording_level() const { return music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Stream); }
 
 bool MenuSound::start(int group, int number, bool restart) {
     if (group < 0) return false;
@@ -229,7 +229,7 @@ bool MenuSound::is_playing_stream() const { return streams_.playing && streams_.
 
 void MenuSound::set_music_option(float v) {
     music_option_ = std::clamp(v, 0.0f, 1.0f);
-    driver_.set_volume(SoundDriver::Kind::Music, music_volume_ * music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
+    driver_.set_volume(SoundDriver::Kind::Music, music_option_ * library_->levels().level(kStereo, sound::VolumeTable::Sequence));
     if (!recording_.empty() && recordings_.set_level) recordings_.set_level(recording_level());
 }
 

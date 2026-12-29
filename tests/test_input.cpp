@@ -118,9 +118,10 @@ TEST(input_program_settings_and_frames_equal) {
     const u32 data = ee.alloc(0x30, 16), frame = ee.alloc(0x40, 16), in = ee.alloc(0x200, 16);
     std::mt19937 rng(4);
     const auto below = [&](u32 n) { return int(rng() % n); };
-    int equal = 0, runs = 0, shown = 0;
+    constexpr int kRuns = 3000;
+    int equal = 0, shown = 0;
     int kinds[7] = {};
-    for (int run = 0; run < 3000; ++run) {
+    for (int run = 0; run < kRuns; ++run) {
         PortConfig c;
         if (run % 3) {
             for (size_t dev = 0; dev < kDeviceCount; ++dev) {
@@ -171,10 +172,10 @@ TEST(input_program_settings_and_frames_equal) {
             for (u8 v : mine) std::printf(" %02x", v);
             std::printf("  %x %x %x\n", got.views, got.menu, got.special);
         }
-        ++runs, equal += same;
+        equal += same;
         if (got.frame.kind < 7) ++kinds[got.frame.kind];
     }
-    CHECK(runs == 3000 && equal == runs);
+    CHECK(equal == kRuns);
     CHECK(kinds[0] > 100 && kinds[2] > 100 && kinds[3] > 100 && kinds[4] > 100 && kinds[6] > 50);
 
     // What the port sends to the devices (0x43D520): the pad's two motors as the race's block has them with the vibration on,

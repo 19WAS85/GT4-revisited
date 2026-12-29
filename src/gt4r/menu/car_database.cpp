@@ -110,7 +110,6 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
     // The database and the program alone first: Prologue's whole page, and what tells the games apart.
     own_ = std::make_unique<Database>();
     Database& d = *own_;
-    d.tried = true;
     // The names in the menus' language when the app's font draws it, else the American ones (the Japanese discs have both).
     d.language = database_language(config.language);
     if (d.language == "japanese" || d.language == "korean" || d.language == "big5" || d.language == "chinese") d.language = "american";
@@ -122,15 +121,12 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
         };
         d.db = open(d.language);
         if (d.db->language() == "japanese") d.db = open("american"); // (a language without names of its own)
-        d.language = d.db->language();
     } catch (const std::exception& e) {
         error_ = std::string("This disc has no car database: ") + e.what();
         return;
     }
     d.cars = d.db->cars();
-    for (size_t i = 0; i < d.cars.size(); ++i) d.by_label[d.cars[i].label] = i;
     for (const db::CarEntry& c : d.cars) names_[c.label] = c.name;
-    d.courses = d.db->courses();
     try {
         if (const std::shared_ptr<const gt3r::CoreImage> image = config.image()) {
             d.names = ProgramTables::of(image);
@@ -179,7 +175,6 @@ const CarDatabase::Car* CarDatabase::car(const std::string& label) const {
 bool CarDatabase::drawable(const std::string& s) { return drawable_text(s); }
 
 void CarDatabase::read_cars() {
-    cars_.clear();
     std::map<size_t, int> tuner; // car -> its tuner's number
     Database& d = db();
     if (!d.db) return;
@@ -505,7 +500,6 @@ std::vector<CarDatabase::Event> CarDatabase::events(const std::string& label) {
                 std::string key = e.code.size() > 5 ? e.code.substr(0, e.code.size() - 5) : e.code;
                 if (key.size() > 3 && key[2] == '_') key = key.substr(3);
                 else if (key.size() > 5 && key.compare(2, 1, "r") == 0) key = key.substr(5);
-                ev.name.clear();
                 for (std::string_view w : gt3r::split(key, '_')) { // ("ff" -> "FF", "sunday" -> "Sunday")
                     std::string word(w);
                     for (size_t i = 0; i < word.size(); ++i)

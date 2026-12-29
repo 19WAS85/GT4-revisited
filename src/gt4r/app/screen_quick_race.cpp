@@ -165,7 +165,6 @@ struct CustomRace {
         tire_wear = tire_wear_setting_from_key(get("tire_wear")).value_or(TireWearSetting::Default);
         fuel_usage = fuel_usage_setting_from_key(get("fuel_usage")).value_or(FuelUsageSetting::Default);
         car = parse(get("car"));
-        opponents.clear();
         chosen = cfg.get(section, "opponents").has_value();
         const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, kMaxOpponents);
         for (int k = 1; k <= n; ++k) opponents.push_back(parse(cfg.get(section, "opponent" + std::to_string(k)).value_or("")));
@@ -781,7 +780,6 @@ private:
         keep();
     }
     void read_saved() {
-        saved_.clear();
         for (int n = 1; n < 1000; ++n) {
             const std::string section = kSavedSection + std::to_string(n);
             if (!app_.config().find(section)) break;

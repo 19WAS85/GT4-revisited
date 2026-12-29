@@ -38,9 +38,6 @@ struct AidRace {
     bool penalty = false;
 };
 
-// The wheel's curve A byte (+0x27, 0x3BB138: the curve's value x 128) as its readers take it: x 1 / 128.
-F curve_a_byte(F curve_a);
-
 // 0x3E11A8: the stability control's switches on: channel A or D; with 0x504B02 also C, or E without 0x504B04.
 u8 ascc_on(const AidTables& g, const ex::Aids& a);
 // 0x3E11F8: the axles' ABS targets scaled (P +0xE58), then with `enabled` the stability control's channels by the brake pedal

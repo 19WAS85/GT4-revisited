@@ -790,7 +790,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             out.insert(out.end(), d.begin() + s, d.begin() + e);
         }
     }
-    moved[u32(size)] = u32(out.size());
     auto remap = [&](u32 v) -> u32 {
         if (v < starts.front()) return v;
         if (v >= size) return u32(out.size()) + (v - u32(size));
