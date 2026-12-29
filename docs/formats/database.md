@@ -264,8 +264,8 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
 - The donor's rows the car names are its sets (the `DEFAULT_PARTS` row its `GENERIC_CAR` row names; `df_pt_`, `df_pt_sim_`,
   `df_pt_d_`, `df_pt_s_<donor>`) and the parts that fit it (its `CARS/` file). Of `BRAKE`, `SUSPENSION`, `CHASSIS`,
   `RACINGMODIFY`, `FRONTTIRE`, `REARTIRE` every one is cloned (the shop's parts take the car's weight, tires and treads too);
-  of `ENGINE`, `DRIVETRAIN`, `GEAR`, `LSD`, `STEER`, `BRAKECONTROLLER` the stock rows (the last three only for the file's
-  `[raw.*]`: the differential, steering lock and brake balance range as sold). `[raw.<TABLE>.all]` or
+  of `ENGINE`, `DRIVETRAIN`, `GEAR` the stock rows; of `LSD`, `STEER`, `BRAKECONTROLLER` and the tune shops' engine and
+  driveline tables (8, 13 .. 23, 27, 28) the stock rows only for the file's `[raw.*]`, and `TURBINEKIT`'s for its aspiration. `[raw.<TABLE>.all]` or
   `[raw.<TABLE>.<n>]` also clones that table's shop parts, keeping each one's values unless explicitly overridden. A stock
   part cloned is the clone in the `CARS/` file too, so fitting stock again fits the car's own. The
   other tables' rows stay the donor's unless the car changes their prices or its tire compounds and sizes.
@@ -278,6 +278,13 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   The dirt and snow sets keep their own tires. When the shop omits those tires, a race can still fit the pair
   from the corresponding set. A pit stop can replace a fitted compound even when absent from the shop.
   The `CARS/` list stays in table order and retains each entry's trailing bytes. The format uses no extra factory slots.
+- The `[powertrain]` key `aspiration` sets the car's factory induction system. The stock `TURBINEKIT` row
+  stores the boost cap and two stages at +0x09 .. +0x0F. A car without a turbo has zero boost. A turbo donor
+  keeps its boost settings unless overridden. A new or overridden turbo uses one stage whose peak equals
+  the cap, so the conversion from raw to capped boost preserves the supplied torque curve.
+  `GENERIC_CAR` +0x17 is 1 for a factory supercharger. The 19 supercharged disc cars have no separate
+  `SUPERCHARGER` part. The menus' `isTurbo` and `getAspiration`, event entry rules, exhaust sound and
+  boost gauge use these fields.
 - `CHASSIS` +0x1D stores yaw inertia in units of 100 kg·m². The `[body]` key `yaw_inertia` defaults to `legacy`,
   scaling the donor byte by the ratio of mass × (length² + width²). For `estimated`, the fit to European disc cars is
   `f = max(18, 13.05 + 0.566 × mass × (length² + width²) / 1200)` in kg and metres. The new byte is

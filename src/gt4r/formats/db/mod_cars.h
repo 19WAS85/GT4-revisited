@@ -76,6 +76,10 @@ struct ModCarDef {
     std::optional<u8> output_pct;
     std::optional<u16> sound_id;
     std::string layout_text, aspiration_text, displacement_text;
+    // [powertrain] aspiration = na, turbo or supercharger: how the car breathes as sold (any other text is only shown).
+    enum class Aspiration : u8 { Na, Turbo, Supercharger };
+    std::optional<Aspiration> aspiration;
+    std::optional<float> boost_bar, boost_rpm; // a turbo's greatest boost and the engine speed it is reached at
 
     // [parts] and [parts.prices]. One tire selection covers both axles. A missing
     // shop list inherits all upgrades, an explicit empty set sells none.

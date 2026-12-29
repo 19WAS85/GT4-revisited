@@ -22,6 +22,7 @@
 #include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/race_tires.h"
 #include "vfs/vfs.h"
+#include "gt4r/sim/showroom.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -1651,6 +1652,65 @@ TEST(mod_car_upgrades_and_body_mounts) {
     CHECK(!rx8_asp.empty());
     CHECK(mod_asp == rx8_asp);
     CHECK(cp && stock_asp == std::set<u64>{u64(cp->part(db::PartTable::TurbineKit))});
+}
+
+// [powertrain] aspiration: the turbo or supercharger as sold, whatever the donor's.
+TEST(mod_car_aspiration) {
+    // The file's keys.
+    std::string error;
+    std::vector<std::string> warnings;
+    const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n";
+    using Aspiration = db::ModCarDef::Aspiration;
+    const auto keys = db::parse_mod_car(base + "[powertrain]\naspiration = Turbo\nboost_bar = 1.2\nboost_rpm = 2500\n"
+                                               "[raw.TURBINEKIT]\n0x0C = 90\n",
+                                        &error, &warnings);
+    CHECK(keys && warnings.empty() && keys->aspiration == Aspiration::Turbo && keys->boost_bar == 1.2f && keys->boost_rpm == 2500.0f);
+    const auto text = db::parse_mod_car(base + "[powertrain]\naspiration = Twin charged\n", &error);
+    CHECK(text && !text->aspiration && text->aspiration_text == "Twin charged"); // (another text is only shown)
+    for (const char* bad : {"[powertrain]\nboost_bar = 9\n", "[powertrain]\nboost_rpm = 10\n"})
+        CHECK(!db::parse_mod_car(base + bad, &error));
+
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto car = [&](const std::string& n, const std::string& donor, const std::string& rest) {
+        return write_car("gt4r_test_asp_" + n + ".ini", "[car]\nlabel = gt4r_test_asp_" + n + "\nname = Asp " + n + "\ndonor = " + donor + "\n" + rest);
+    };
+    const std::string curve = "[powertrain]\nmax_rpm = 6000\ncurve = 1000:200 2000:350 3000:400 5000:380 6000:300\n";
+    db::SpecDb sdb = open_db(*disc, car("plain", "m3_04", curve) + car("turbo", "m3_04", curve + "aspiration = turbo\n") +
+                                        car("boost", "m3_04", curve + "aspiration = turbo\nboost_bar = 1.5\nboost_rpm = 2000\n") +
+                                        car("raw", "m3_04", curve + "aspiration = turbo\n[raw.TURBINEKIT]\n0x0C = 77\n") +
+                                        car("na", "supra_rz_97", "[powertrain]\naspiration = na\n") + car("same", "supra_rz_97", "[powertrain]\naspiration = turbo\n") +
+                                        car("sc", "supra_rz_97", "[powertrain]\naspiration = supercharger\n") + car("nosc", "mini_cooper_s_02", "[powertrain]\naspiration = NA\n") +
+                                        car("bad", "m3_04", "[powertrain]\nboost_bar = 1\n"));
+    for (const auto& s : sdb.mod_cars().statuses()) CHECK(s.loaded() == (s.label != "gt4r_test_asp_bad"));
+    auto turbine = [&](const std::string& label) {
+        const auto p = db::car_parts(sdb, label);
+        CHECK(p);
+        const ByteSpan r = p ? db::part_row(sdb, p->part(db::PartTable::TurbineKit)) : ByteSpan();
+        CHECK(r.size() >= 0x12);
+        return r.size() >= 0x12 ? std::vector<int>(r.begin() + 9, r.begin() + 0x12) : std::vector<int>(9);
+    };
+    auto charged = [&](const std::string& label) {
+        const auto p = db::car_parts(sdb, label);
+        return p && p->car_row.size() > 0x17 && p->car_row[0x17] != 0;
+    };
+    const std::vector<int> none(9, 0);
+    CHECK(turbine("m3_04") == none && turbine("gt4r_test_asp_plain") == none);
+    CHECK(turbine("gt4r_test_asp_turbo") == std::vector<int>({8, 8, 30, 100, 0, 0, 0, 0, 0})); // (at its greatest torque's 3,000 rpm)
+    CHECK(turbine("gt4r_test_asp_boost") == std::vector<int>({15, 15, 20, 100, 0, 0, 0, 0, 0}));
+    CHECK(turbine("gt4r_test_asp_raw")[3] == 77);
+    CHECK(turbine("supra_rz_97") != none && turbine("gt4r_test_asp_same") == turbine("supra_rz_97"));
+    CHECK(turbine("gt4r_test_asp_na") == none && !charged("gt4r_test_asp_na"));
+    CHECK(turbine("gt4r_test_asp_sc") == none && charged("gt4r_test_asp_sc"));
+    CHECK(charged("mini_cooper_s_02") && !charged("gt4r_test_asp_nosc"));
+    // The torque curve is the one the turbo reaches: the same figures with and without it.
+    const sim::Program program = sim::Program::load(*disc);
+    if (program.known()) {
+        const sim::Showroom room(sdb, program);
+        const auto a = room.stock("gt4r_test_asp_plain"), b = room.stock("gt4r_test_asp_turbo"), c = room.stock("gt4r_test_asp_na"), d = room.stock("supra_rz_97");
+        CHECK(a && b && std::fabs(a->power.host() - b->power.host()) < 1 && std::fabs(a->torque.host() - b->torque.host()) < 0.5f);
+        CHECK(c && d && std::fabs(c->power.host() - d->power.host()) < 1);
+    }
 }
 
 // The wing's flag is the donor's on racing cars too, [raw.<TABLE>.all] writes every table's shop parts, and the stock part in

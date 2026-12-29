@@ -654,7 +654,9 @@ front_track_mm = 1500        ;   rear_track_mm, ride_height_mm, cd, frontal_area
 [powertrain]
 power_kw = 220               ; or power_hp / power_ps: the donor's curve made this strong; or torque_nm / torque_lbft
 max_rpm = 8000               ; the rev limit; also idle_rpm, output_pct, sound_id (an engine sound of the disc),
-; curve = 1000:200 4000:260  ;   layout, aspiration, displacement (the specs' texts); curve: rpm:Nm, up to 24 points
+; curve = 1000:200 4000:260  ;   layout, displacement (the specs' texts); curve: rpm:Nm, up to 24 points
+aspiration = turbo           ; na | turbo | supercharger, as sold (below; the donor's when left out)
+boost_bar = 0.9              ; optional (turbo): its greatest boost, and boost_rpm = the engine speed it is reached at
 [drivetrain]
 drive = FR                   ; FF | FR | MR | RR | AWD; front_torque_pct for AWD
 gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11
@@ -693,7 +695,9 @@ Carmine Red = #9B1B24
 races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may be drawn among (gt4tool ai <disc> events
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
 [raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
-0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
+0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE, REARTIRE, LIGHTWEIGHT, NATUNE, TURBINEKIT,
+                             ;   PORTPOLISH, ENGINEBALANCE, DISPLACEMENT, COMPUTER, INTERCOOLER, MUFFLER, CLUTCH, FLYWHEEL,
+                             ;   PROPELLERSHAFT, NOS or SUPERCHARGER (docs/formats/database.md),
                              ;   its stock rows; [raw.<TABLE>.all] the shop's parts too, [raw.<TABLE>.<n>] one of
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
@@ -856,6 +860,14 @@ a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's
 | `camera_side_left`, `camera_side_right` | replays: beside the cabin, looking back |
 | `camera_wheel_left_ahead`, `camera_wheel_right_ahead`, `camera_wheel_left_back`, `camera_wheel_right_back` | replays: low beside the car, looking at its wheels |
 | `camera_behind`, `camera_ahead` | replays: outside the car, behind (not on Spec II, whose interior view has its place) and ahead of it |
+
+`[powertrain] aspiration` is how the car breathes as sold, whatever its donor: the garage's column, the events' entry rules,
+the exhaust's sound, the boost gauge and the turbo's lag follow it. A turbo whose donor has one keeps the donor's boost unless
+`boost_bar` or `boost_rpm` is given; otherwise it is 0.8 bar, reached at the engine speed of the greatest torque. `curve` is the torque with
+the turbo at work, so the figures do not change. A kit of the shop's fitted by `[parts] stock` (`tbk_1`...) takes the place of this turbo,
+boost and power included. The game marks supercharged cars but adds no part or sound for it: the
+curve holds its effect. Any other text is only shown in the specs, and the donor's turbo stays. The game has no fuel type
+(its one diesel, the BMW 120d, is a turbo like any other), and only its two Priuses and the Insight, as donors, are hybrids.
 
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
 Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
