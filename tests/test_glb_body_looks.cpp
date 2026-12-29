@@ -1,7 +1,7 @@
 // A mod car body made in a 3D program (a plain glTF: no "gt3r" draw state, materials known by their names) is lit and
 // reflects like Gran Turismo 4's own cars: own_body's looks (race::own_body_looks) are the states the disc's race bodies
-// most often have for each kind of surface, measured here over every car file and each of its paints, as the engine's
-// test of the same name measures Gran Turismo 3's.
+// most often have for each kind of surface, measured here over every car file and each of its first 12 paints that
+// builds, as the engine's test of the same name measures Gran Turismo 3's.
 
 #include "test_framework.h"
 

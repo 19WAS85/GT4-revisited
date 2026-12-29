@@ -376,8 +376,7 @@ struct StrobePlayer::Impl {
         return a.to_number() == b.to_number();
     }
     static bool strict_equal(const Value& a, const Value& b) {
-        const auto ka = a.kind == Value::Bool ? Value::Number : a.kind, kb = b.kind == Value::Bool ? Value::Number : b.kind;
-        if (a.kind != b.kind && !(ka == kb && a.kind != Value::Bool && b.kind != Value::Bool)) return false;
+        if (a.kind != b.kind) return false;
         return loose_equal(a, b);
     }
 
@@ -818,9 +817,12 @@ struct StrobePlayer::Impl {
                 set_clip(d, clip);
                 out.push_back(std::move(d));
             } else if (t.kind == 0 && size_t(t.index) < movie->shapes.size()) { // (kind 1: a morph shape, none in these movies)
+                std::string owner;
+                for (const Clip* k = c.name.empty() ? nullptr : &c; k && k->parent; k = k->parent)
+                    if (!k->name.empty()) owner = k->name + (owner.empty() ? "" : "." + owner);
                 for (const Movie::Shape::Group& g : movie->shapes[t.index].groups) {
                     Draw d;
-                    d.group = &g;
+                    d.group = &g, d.owner = owner;
                     std::memcpy(d.m, w, sizeof w), std::memcpy(d.mul, wm, sizeof wm), std::memcpy(d.add, wa, sizeof wa);
                     set_clip(d, clip);
                     out.push_back(std::move(d));

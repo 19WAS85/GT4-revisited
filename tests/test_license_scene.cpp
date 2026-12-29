@@ -38,6 +38,7 @@ TEST(license_section_gadgets_disc) {
         CHECK(b3.placements[3].kind == 3 && b3.placements[4].kind == 3);
         // Tsukuba's road keeps its own 18 and adds a section's after them.
         const gt3r::Volume::Entry* t = disc->volume().find("crs/tsukuba");
+        CHECK(t != nullptr);
         if (!t) continue;
         const Bytes td = disc->volume().read(*t);
         const course::CourseFile tf = course::CourseFile::parse(td);

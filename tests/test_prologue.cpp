@@ -103,7 +103,8 @@ TEST(disc_prologue_brake_parts) {
         with_parts += parts;
     }
     std::printf("  %zu cars: %zu with both axles' parts, %zu axles with a caliper, %zu with a glowing rotor\n", cars, with_parts, calipers, glows);
-    CHECK(cars > 70 && with_parts == cars);
+    CHECK(cars > 70 && with_parts == cars && calipers > 0 && glows > 0);
+    if (disc->info().serial == "SCPS_150.55") CHECK(cars == 82 && calipers == 149 && glows == 150);
 }
 
 // Showroom wheels in races: each car's showroom file gives four rims and tires, the rims with more to them than the race's.
@@ -1059,8 +1060,8 @@ TEST(disc_prologue_lesson_rules) {
                     race::prologue::fail_mode(r, others, race::LicenseFail::OffCourse));
         CHECK(r.kind >= 0 && r.kind <= 6);
         CHECK(race::prologue::end_mode(r, others) >= 1 && race::prologue::end_mode(r, others) <= 3);
-        // (a run of the gold time takes the gold with no other car ahead; a minute over the last target nothing, or the first
-        // one that is not set)
+        // (a run of the gold time takes the gold with no other car ahead; a millisecond over the last of three set targets
+        // nothing with fewer than three other cars, else the gold by place)
         const std::array<s64, 3> t{s64(e->target_ms[0]), s64(e->target_ms[1]), s64(e->target_ms[2])};
         CHECK(race::prologue::grade(t, t[0], r, 1, 1000, rr.mileage) == 0);
         if (t[0] > 0 && t[1] > 0 && t[2] > 0) CHECK(race::prologue::grade(t, t[2] + 1, r, 1, 1000, rr.mileage) == (r.opponents < 3 ? 3 : 0));

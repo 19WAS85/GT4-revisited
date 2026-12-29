@@ -348,8 +348,8 @@ TEST(disc_shared_conversions_build_the_same) {
             }
         }
         std::printf("  %zu builds compared\n", builds);
-        CHECK(differ == 0);
-        ran |= builds > 0;
+        CHECK(builds > 0 && differ == 0);
+        ran = true;
     }
     if (!ran) SKIP("no Gran Turismo 4 disc");
 }

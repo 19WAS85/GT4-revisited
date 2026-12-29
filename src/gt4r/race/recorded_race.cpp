@@ -25,7 +25,6 @@ namespace gt4r::race {
 
 struct RecordedRace::Parts {
     std::shared_ptr<const sim::Program> program;
-    std::unique_ptr<StartCourse> starts;
     std::unique_ptr<sim::Session> session;
     std::unique_ptr<sim::ai::Field> field;
     std::unique_ptr<sim::ai::PitStops> pits;
@@ -81,10 +80,10 @@ RecordedRace::RecordedRace(Disc& disc, db::SpecDb& sdb, sim::ai::DemoRun run) : 
         start = cs.free_speed_kmh > 0 ? StartType::Rolling : StartType::Ten;
         speed = cs.free_speed_kmh / 3.6f, back = cs.free_distance_m, start_kind = 3;
     }
-    p.starts = std::make_unique<StartCourse>(*road, file.section(*data, course::kSlotRunway), cs.way);
-    const StartRace& race = p.starts->set_race(Conductor::Other, ev->bytes, -1);
+    StartCourse starts(*road, file.section(*data, course::kSlotRunway), cs.way);
+    const StartRace& race = starts.set_race(Conductor::Other, ev->bytes, -1);
     const std::optional<course::AiData> ad = sim::ai::Field::read(disc, course_);
-    if (ad && (start == StartType::Rolling || p.starts->may_need_lines(d.entries.size()))) p.starts->add_lines(*ad, sim::ai::Tables::load(program));
+    if (ad && (start == StartType::Rolling || starts.may_need_lines(d.entries.size()))) starts.add_lines(*ad, sim::ai::Tables::load(program));
 
     std::vector<sim::Entry> entries = run_.entries();
     std::vector<PlannedStart> planned;

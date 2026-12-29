@@ -115,6 +115,7 @@ TEST(driver_record_blend) {
     const rp::DriverRecord r = rp::blend_records(a, b, rp::f(0.5f));
     CHECK(std::fabs(r.at(0x0C).host() - 2) < 1e-6f);
     CHECK(std::fabs(r.at(0x48).host() + 2) < 1e-6f && std::fabs(r.at(0x40).host() + 1) < 1e-6f && std::fabs(r.at(0x50).host() - 0.75f) < 1e-6f);
+    CHECK(std::fabs(r.at(0xE0).host() - 0.5f) < 1e-5f); // (half way from 2.9 on through the start to 0.1)
 }
 
 TEST(driver_figure_disc) {

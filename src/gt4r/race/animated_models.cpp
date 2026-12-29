@@ -4,12 +4,15 @@
 #include "gt4r/formats/model/mdls.h"
 #include "render/deferred_uploads.h"
 
+#include <SDL3/SDL_cpuinfo.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <future>
 #include <map>
 #include <set>
+#include <system_error>
 #include <thread>
 
 namespace gt4r::race {
@@ -18,8 +21,8 @@ namespace {
 
 namespace scene = gt3r::scene;
 
-// What a model's draw program reads of the registers: the first key-shape switch and morph weight;
-// `other`: it also moves, turns or colors by registers (not handled here).
+// What a model's draw program reads of the registers: its key-shape switches and morph weights, and the moves of the
+// whole model before its shapes; `other`: it reads them in any other way (not handled here).
 struct ProgramUse {
     int switch_cell = -1, weight_cell = -1, cases = 0;
     int switch2_cell = -1, cases2 = 0; // a second switch on another register (Ice Arena's people)
@@ -216,7 +219,7 @@ float as_f(u32 v) {
 
 } // namespace
 
-AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode) {
+AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode, const std::atomic<bool>* beside) {
     if (!mdls::is_mdls(set)) return;
     const mdls::Header h = mdls::read_header(set);
     script_ = mdls::Script::parse(set);
@@ -224,8 +227,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     state_ = mdls::ScriptState(script_);
     time_cell_ = script_.host_cell("time"), step_cell_ = script_.host_cell("deltaT");
 
-    // The models to animate: a draw script, and a program that reads a key shape or a weight
-    // from the registers and nothing else of them.
     std::set<u32> used_sets, calling;
     int most_cases = 1;
     bool any_weight = false;
@@ -399,7 +400,7 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
         const size_t ahead = std::clamp<size_t>(std::thread::hardware_concurrency() / 4, 1, 3);
         std::vector<std::future<Built>> made(batches.size());
         for (size_t i = 0; i < batches.size(); ++i) {
-            for (size_t k = i; k < batches.size() && k <= i + ahead; ++k)
+            for (size_t k = i; k < batches.size() && k <= i + ahead - (beside && *beside ? 1 : 0); ++k)
                 if (!made[k].valid()) made[k] = std::async([&build, &b = batches[k]] { return build(b); });
             store(batches[i], made[i].get());
             made[i] = {};
@@ -519,6 +520,23 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     // (Every script draws from one generator of random numbers, the main thread's.)
     if (!gt3r::render::DeferredUploads::current()) restart();
     LOG_INFO("Animated models: %zu of the set's, %d key shapes at most, %zu poses decoded", models_.size(), most_cases, meshes);
+}
+
+AnimatedModels::Making AnimatedModels::begin(ByteSpan set, float color_scale, const gt3r::gtm1::Options& decode) {
+    Making m;
+    const auto make = [set, color_scale, decode, beside = m.beside_] {
+        gt3r::render::DeferredUploads none;
+        const gt3r::render::DeferredUploads::Scope scope(none); // (the scripts are left to the caller)
+        return AnimatedModels(set, color_scale, decode, beside.get());
+    };
+    // (beside the scenery, the allocator holds 40 to 150 MB more on Grand Canyon: not under 8 GB, which a device reports as a little less)
+    if (std::thread::hardware_concurrency() >= 4 && SDL_GetSystemRAM() >= 7 * 1024) try {
+            m.made_ = std::async(std::launch::async, make);
+            return m;
+        } catch (const std::system_error&) {
+        }
+    m.made_ = std::async(std::launch::deferred, make);
+    return m;
 }
 
 std::vector<u32> AnimatedModels::models() const {

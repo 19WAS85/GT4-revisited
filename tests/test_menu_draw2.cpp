@@ -372,7 +372,7 @@ TEST(disc_menu_text_layout) {
         }
         const float measured[] = {0, 57, 75, 107, 154, 169, 229, 247, 284, 318, 362};
         CHECK(starts.size() >= 11);
-        for (size_t i = 0; i < 11 && i < starts.size(); ++i) CHECK(std::fabs(starts[i] - starts[0] - measured[i]) <= 1.5f);
+        for (size_t i = 1; i < 11 && i < starts.size(); ++i) CHECK(std::fabs(starts[i] - starts[0] - measured[i]) <= 1.5f);
         // Centred lines each by itself.
         st.align = gt3r::text::HAlign::Center;
         const menu::TextLayout two = menu::layout_menu_text("Wide line here\nNo", st, 300, 0);
@@ -420,8 +420,7 @@ TEST(disc_menu_stage_motion) {
     if (!any) SKIP("set GT4R_DISC");
 }
 
-// A flash face's movie: the license center's background cross-fades its pictures; the
-// dealers' banners from the disc.
+// A flash face's movie from the disc (a dealer's banner, the US Daihatsu tuner's): its two pictures cross-fade.
 TEST(disc_menu_flash_movies) {
     bool any = false;
     for (const auto& disc : test::discs()) {
@@ -443,6 +442,16 @@ TEST(disc_menu_flash_movies) {
         CHECK(m.at(float(m.frames) / m.rate + 1).empty());
     }
     if (!any) SKIP("set GT4R_DISC to the US disc");
+}
+
+TEST(menu_graph_rpm_range) {
+    const auto range = menu::graph_rpm_range(" 1000", "8000 ");
+    CHECK(range && range->first == 1000 && range->second == 8000);
+    CHECK(!menu::graph_rpm_range("", "8000"));
+    CHECK(!menu::graph_rpm_range("-1", "8000"));
+    CHECK(!menu::graph_rpm_range("8000", "8000"));
+    CHECK(!menu::graph_rpm_range("0", "8,000"));
+    CHECK(!menu::graph_rpm_range("0", "8000 rpm"));
 }
 
 // A graph face's points as the scripts give them, and the segments of each type.
