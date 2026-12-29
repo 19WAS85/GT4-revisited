@@ -296,7 +296,6 @@ int race_license_rules(Disc& disc, const Args& a) {
     return 0;
 }
 
-// The license tests' demonstrations played by our own race (no picture), against their recorded times.
 // The disc's recorded races (replay/<name>/<name>): class, event, course, entries and controls.
 int race_replays(gt4r::Disc& disc, const std::vector<std::string>& a) {
     const sim::Program program = sim::Program::load(disc);
@@ -333,7 +332,6 @@ int race_replays(gt4r::Disc& disc, const std::vector<std::string>& a) {
                 }
         }
         if (a.size() > 2) {
-            const Bytes body = file;
             const u32 hdr = u32(file[0]) | u32(file[1]) << 8, len = u32(file[4]) | u32(file[5]) << 8 | u32(file[6]) << 16;
             const u32 key = u32(file[0xC]) | u32(file[0xD]) << 8 | u32(file[0xE]) << 16 | u32(file[0xF]) << 24;
             if (const std::optional<Bytes> plain = replay::decipher_body(ByteSpan(file.data() + hdr, len), key, program)) {
@@ -400,6 +398,7 @@ int race_recording(Disc& disc, const Args& a) {
     return exact ? 0 : 1;
 }
 
+// The license tests' demonstrations played by our own race (no picture), against their recorded times.
 int race_demos(Disc& disc, const Args& a) {
     gt3r::Volume* vol = &disc.volume();
     const auto read = gt4tool::disc_reader(disc);

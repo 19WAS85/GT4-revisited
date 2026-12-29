@@ -48,10 +48,11 @@ struct Flow {
     // `region`: another region's lists than the disc's own (empty: the disc's). `files`: what the menus read (a file layer with
     // mods); empty: the disc's files.
     explicit Flow(Disc& d, const std::string& language = "US", const std::string& data_dir = {}, bool console_card = true, const std::string& new_card = {},
-                  const std::string& region = {}, menu::FileReader files = {})
+                  const std::string& region = {}, menu::FileReader files = {}, std::shared_ptr<const campaign::Resolved> career = {})
         : disc(d) {
         menu::Runtime::Config config;
         config.language = language;
+        config.campaign = std::move(career);
         config.data_dir = data_dir;
         config.console_card = console_card, config.new_card = new_card;
         config.list = test::lister(d);

@@ -25,8 +25,8 @@ constexpr F kKw = F::raw(0x3F3C49BA);        // 0.7355 (kW per PS)
 constexpr F kDriveline4 = F::raw(0x41598A02); // 13.596193 PS
 constexpr F kScale = F::raw(0x40200000);     // 2.5
 constexpr F kFloor = F::raw(0x3C23D70A);     // 0.01
-constexpr u32 kMotorBytes = 0x62045A;
-constexpr u32 kShowroomRules = 0x6203C8;       // the rule block ShowRoomCar's build passes (0x364868)        // the motors' figures (0x355978 -> 0x8438C0 / 0x8438C4)
+constexpr u32 kMotorBytes = 0x62045A;        // the motors' figures (0x355978 -> 0x8438C0 / 0x8438C4)
+constexpr u32 kShowroomRules = 0x6203C8;     // the rule block ShowRoomCar's build passes (0x364868)
 
 } // namespace
 

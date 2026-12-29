@@ -6,11 +6,13 @@
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/grid_rows.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/save_editor.h"
 #include "gt4r/script/vm.h"
 
 #include <cstdio>
+#include <tuple>
 
 TEST(disc_quick_race_every_event_offers_aspec) {
     Disc* disc = gt4_disc();
@@ -169,4 +171,55 @@ TEST(disc_quick_menu_large_field_shows_six_rows) {
     CHECK(vm.attribute(work, "playerGridNumber").i == 5);
     w.set("numberOfEntries", 6);
     CHECK(vm.attribute(work, "numberOfEntries").i == 6);
+}
+
+// The race's own pages with 32 cars: a row for each, the scripts told of all of them, six on the screen at a time in turn. With
+// six cars the pages stay as the game has them.
+TEST(disc_quick_pages_large_field_in_turn) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = disc->volume().find(path);
+        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+    };
+    menu::Runtime rt(read, editor_config(*disc));
+    rt.boot();
+    const auto open = [&](const char* project, int cars, bool after) {
+        menu::QuickWork& w = menu::quick_work(rt.game());
+        w.rows.assign(size_t(cars), menu::QuickRow{});
+        for (menu::QuickRow& row : w.rows) row.car = "ka_01";
+        w.set("numberOfEntries", cars), w.set("playerGridNumber", cars - 1);
+        w.player_car = "ka_01", w.course_label = "tsukuba";
+        w.set("IsSessionFinished", after), w.set("canReplay", after);
+        rt.game().during_quick_menu = true;
+        rt.start_project(project);
+        rt.settle();
+    };
+    script::Vm& vm = rt.vm();
+    // (an event and a championship have a page before the race and one after it, a mission one after it)
+    for (const auto& [project, name, after] : {std::tuple{"quick-arcade", "ArcadeRoot", false}, {"quick-event", "RaceEventRoot", false}, {"quick-event", "AfterRoot", true},
+                                               {"quick-championship", "ChampionshipRoot", false}, {"quick-championship", "AfterRoot", true}, {"quick-mission", "AfterRoot", true},
+                                               {"quick-practice", "PracticeRoot", false}}) {
+        open(project, 32, after);
+        CHECK(rt.current_page() && rt.current_page()->name == name);
+        const script::Value work = vm.call(vm.lookup("menu::MQuickWork"), {});
+        CHECK(vm.attribute(work, "numberOfEntries").i == 32 && vm.attribute(work, "playerGridNumber").i == 31);
+        const menu::LiveWidget* const page = rt.current_page();
+        const auto y = [&](int k) {
+            const std::shared_ptr<menu::LiveWidget> row = page ? page->child("Grid" + std::to_string(k)) : nullptr;
+            const std::optional<menu::Rect> r = row ? row->data.rect("geometry") : std::nullopt;
+            return r ? r->y : -1.0f;
+        };
+        CHECK(y(32) >= 480 && y(33) == -1);
+        const float first = y(1), step = y(2) - y(1);
+        for (int turn = 0; turn < 7; ++turn) { // (1 to 6, 7 to 12, ... 31 and 32, and 1 to 6 again)
+            menu::turn_grid_rows(rt, menu::kGridTurnShort * turn + 1);
+            int shown = 0, right = 0;
+            for (int k = 1; k <= 32; ++k) shown += y(k) < 480, right += (k - 1) / 6 == turn % 6 && y(k) == first + step * float((k - 1) % 6);
+            CHECK(shown == (turn == 5 ? 2 : 6) && right == shown);
+        }
+        open(project, 6, after);
+        CHECK(rt.current_page() && rt.current_page()->child("Grid6") && !rt.current_page()->child("Grid7"));
+        CHECK(menu::quick_work(rt.game()).page_rows == menu::kGridRows);
+    }
 }

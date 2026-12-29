@@ -100,7 +100,6 @@ struct Runway {
     bool height_at(float x, float z, float y_max, float& y, int* triangle = nullptr) const;
     // The light on the road under a point, from its vertices (+0x0E / 255 the sun's, +0x0F bits 0-6 / 127 the sky's, between
     // the triangle's corners; 0x3E5A30): 1 and 1 in the open. False (and 1, 1) without a triangle or on a GTRW road.
-    // (`triangle`: the road triangle under it, -1 none.)
     bool light_at(float x, float z, float y_max, float& sun, float& sky) const;
 
     // Made by parse(): the triangles by square cells of the ground, for a column spanning several clusters

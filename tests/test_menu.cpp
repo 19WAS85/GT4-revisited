@@ -117,7 +117,7 @@ TEST(layout_parses) {
 }
 
 TEST(text_table_reads) {
-    // Two pages: "Demo::Top" with two pairs, "Empty" with none.
+    // Two pages: "Demo::Top" with two pairs, "Em" with none.
     Bytes f = {'R', 'T', '0', '3'};
     put32(f, 0xC, 2);
     put32(f, 0x10, 0x40), put32(f, 0x14, 2), put32(f, 0x18, 0x50), put32(f, 0x1C, 0x5E5E5E5E);

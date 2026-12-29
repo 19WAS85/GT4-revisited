@@ -1,7 +1,7 @@
 // gt4tool: command line access to a Gran Turismo 4 disc image (your own), for format research.
 //
 //   gt4tool info <disc>                    identify the disc, its volumes and its program
-//   gt4tool ls <disc> [folder]             list a folder of the volumes
+//   gt4tool ls <disc> [folder...]          list folders of the volumes
 //   gt4tool survey <disc>                  count the files by folder, extension and magic
 //   gt4tool extract <disc> <prefix> <dir>  write the files under a prefix (unpacked) to a folder
 //   gt4tool tex <disc> <path> <dir>        decode every texture set in a file to PNGs
@@ -11,7 +11,8 @@
 //                                          what it asks for; keys: up down left right accept cancel
 //   gt4tool run <disc> [path]              runs a script's top level with stand-ins for the program's own
 //                                          classes and lists what it asked of them; without a path, every script
-//   gt4tool db <disc> [cars | courses | <table> [rows]]   the car database
+//   gt4tool db <disc> [cars | wheels | courses | <table> [rows]]   the car database
+//   gt4tool db <disc> --batch <rows> <table>...           up to this many rows from each table
 //   gt4tool model <disc> <path>            describe a file's model sets as decoded
 //   gt4tool runway-survey <disc> [prefix]  read every course's road
 //   gt4tool model-survey <disc> [prefix] [textures]   decode every model set under a prefix
@@ -38,13 +39,16 @@
 #include "gt4r/sim/ai/run.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -128,8 +132,7 @@ int cmd_info(Disc& disc, const Args&) {
     return 0;
 }
 
-int cmd_ls(Disc& disc, const Args& a) {
-    const std::string dir = a.empty() ? "" : a[0];
+void list_folder(Disc& disc, const std::string& dir) {
     for (const std::string& name : disc.volume().list_dir(dir)) {
         if (name.back() == '/') {
             std::printf("%12s  %s\n", "", name.c_str());
@@ -139,6 +142,11 @@ int cmd_ls(Disc& disc, const Args& a) {
         const gt3r::Volume::Entry* e = disc.volume().find(prefix + name);
         std::printf("%12u  %s\n", e ? e->size : 0, name.c_str());
     }
+}
+
+int cmd_ls(Disc& disc, const Args& a) {
+    if (a.empty()) list_folder(disc, "");
+    for (const std::string& dir : a) list_folder(disc, dir);
     return 0;
 }
 
@@ -295,7 +303,7 @@ int cmd_runway_survey(Disc& disc, const Args& a) {
         try {
             const course::Runway r = course::Runway::parse(file.section(data, course::kSlotRunway));
             ++n;
-            // The grid stands on the road, and every triangle is found through the tree.
+            // The grid stands on the road, and every 7th triangle is found through the tree.
             size_t on_road = 0, through_tree = 0;
             for (const course::Runway::Place& g : r.grid) {
                 float y;
@@ -332,7 +340,31 @@ int cmd_runway_survey(Disc& disc, const Args& a) {
     return bad ? 1 : 0;
 }
 
-// The car database: its tables; a table's rows; the cars and courses by name.
+std::optional<size_t> row_limit(const std::string& value) {
+    size_t limit;
+    const char* end = value.data() + value.size();
+    const auto result = std::from_chars(value.data(), end, limit);
+    if (result.ec != std::errc{} || result.ptr != end) return std::nullopt;
+    return limit;
+}
+
+int print_table(db::SpecDb& sdb, const std::string& name, size_t limit) {
+    const db::Table* t = sdb.table(name);
+    if (!t) {
+        std::fprintf(stderr, "error: no table named %s\n", name.c_str());
+        return 1;
+    }
+    const db::Labels* l = sdb.labels(name);
+    for (size_t i = 0; i < t->size() && i < limit; ++i) {
+        const u32 id = t->ids()[i];
+        const std::string* label = l ? l->label(id) : nullptr;
+        std::printf("%5u %-28s", id, label ? label->c_str() : "");
+        for (u8 b : t->row_at(i)) std::printf(" %02x", b);
+        std::printf("\n");
+    }
+    return 0;
+}
+
 int cmd_db(Disc& disc, const Args& a) {
     db::SpecDb sdb = sim::ai::open_specdb(disc);
     if (a.empty()) {
@@ -365,21 +397,18 @@ int cmd_db(Disc& disc, const Args& a) {
         for (const db::CourseEntry& c : sdb.courses()) std::printf("%5u  %-24s %s\n", c.id, c.label.c_str(), c.name.c_str());
         return 0;
     }
-    const db::Table* t = sdb.table(a[0]);
-    if (!t) {
-        std::fprintf(stderr, "error: no table named %s\n", a[0].c_str());
-        return 1;
+    if (a[0] == "--batch") {
+        const auto limit = a.size() >= 3 ? row_limit(a[1]) : std::nullopt;
+        if (!limit) {
+            std::fprintf(stderr, "usage: gt4tool db <disc> --batch <nonnegative rows> <table>...\n");
+            return 2;
+        }
+        int status = 0;
+        for (size_t i = 2; i < a.size(); ++i)
+            if (print_table(sdb, a[i], *limit)) status = 1;
+        return status;
     }
-    const db::Labels* l = sdb.labels(a[0]);
-    const size_t limit = a.size() > 1 ? size_t(std::atoi(a[1].c_str())) : t->size();
-    for (size_t i = 0; i < t->size() && i < limit; ++i) {
-        const u32 id = t->ids()[i];
-        const std::string* label = l ? l->label(id) : nullptr;
-        std::printf("%5u %-28s", id, label ? label->c_str() : "");
-        for (u8 b : t->row_at(i)) std::printf(" %02x", b);
-        std::printf("\n");
-    }
-    return 0;
+    return print_table(sdb, a[0], a.size() > 1 ? size_t(std::atoi(a[1].c_str())) : SIZE_MAX);
 }
 
 // A script's listing, or with no path how many of the disc's scripts read.
@@ -594,7 +623,7 @@ struct Command {
 };
 const Command kCommands[] = {
     {"info", "<disc>", 0, cmd_info},
-    {"ls", "<disc> [folder]", 0, cmd_ls},
+    {"ls", "<disc> [folder...]", 0, cmd_ls},
     {"survey", "<disc>", 0, cmd_survey},
     {"extract", "<disc> <prefix> <outdir>", 2, cmd_extract},
     {"tex", "<disc> <path> <outdir>", 2, cmd_tex},
@@ -606,7 +635,7 @@ const Command kCommands[] = {
     {"xfer", "<disc> texts <project> [page] | rtext <path> [page] | read <file> | find <GT3R folder> [card folder] (cmd_xfer.cpp)", 1, [](Disc& d, const Args& a) { return gt4tool::cmd_xfer(d, a); }},
     {"db-strings", "<disc> <pool> [index...]", 1, [](Disc& d, const Args& a) { return gt4tool::cmd_db_strings(d, a); }},
     {"run", "<disc> [path]", 0, cmd_run},
-    {"db", "<disc> [cars | wheels | courses | <table> [rows]]", 0, cmd_db},
+    {"db", "<disc> [cars | wheels | courses | <table> [rows] | --batch <rows> <table>...]", 0, cmd_db},
     {"model", "<disc> <path>", 1, cmd_model},
     {"runway-survey", "<disc> [prefix]", 0, cmd_runway_survey},
     {"model-survey", "<disc> [prefix] [textures]", 0, cmd_model_survey},
@@ -628,7 +657,7 @@ const Command kCommands[] = {
     {"regions", "<disc> map <reference image> <functions.tsv> <out prefix> (cmd_regions.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_regions(d, a); }},
     {"modcar", "<disc> <mods folder | a mod's folder> [disc:<label> ...] (cmd_modcar.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_modcar(d, a); }},
     {"car-lamps", "<disc> <car label>: its lamps as a mod car's [lamps] section (cmd_carlamps.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_carlamps(d, a); }},
-    {"cardb", "<disc> list | <car label> [specs | curve | parts | events] (cmd_cardb.cpp)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_cardb(d, a); }},
+    {"cardb", "<disc> list | <label> [what] | --batch <what> <label>... (specs | curve | parts | events | all)", 1, [](Disc& d, const Args& a) { return gt4r::tool::cmd_cardb(d, a); }},
     {"course-glb", "<disc> <course> <out.glb> [nomodels] [notextures]; course-import <course.glb> <out> takes no disc (cmd_course.cpp)", 2,
      [](Disc& d, const Args& a) { return gt4r::tool::cmd_course_glb(d, a); }},
     {"course-recipe", "<disc> <mod>/courses/<label>.ini <out>: the course file a recipe makes, its drivers' file as <out>.ad (cmd_course.cpp)", 2,

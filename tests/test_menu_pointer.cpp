@@ -439,7 +439,7 @@ TEST(menu_pointer_drags_the_map) {
     rt.settle();
     const std::shared_ptr<menu::LiveWidget> map = top->child("Map"), space = map->child("clip")->child("space");
     CHECK(rt.focused() == space->child("West").get());
-    // A drag left by 500: the space follows, held (the window does not pull it back to the focus) and kept in the clip.
+    // A drag left by 300, then by 900 in all: the space follows, held (the window does not pull it back to the focus) and kept in the clip.
     menu::PointerDrag drag;
     CHECK(menu::pointer_drag(rt, boxes_of(top), drag, 600, 100, 300, 100, false));
     CHECK(space->get("x").as_float() == -300);

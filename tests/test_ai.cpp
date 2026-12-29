@@ -217,14 +217,12 @@ TEST(ai_disc_lines_prepared) {
         CHECK(main.size() > 2);
         // The main line runs the lap: its distances rise through it, and each stretch, evaluated, ends on the next point.
         bool rising = true;
-        float worst = 0;
         for (size_t i = 0; i + 1 < main.size(); ++i) {
             if (main[i + 1].dist <= main[i].dist) rising = false;
             float x, y, h;
-            if (cl.evaluate(6, int(i + 1), main[i + 1].dist - 0.01f, x, y, h)) worst = std::max(worst, std::hypot(x - main[i + 1].x, y - main[i + 1].y));
+            CHECK(cl.evaluate(6, int(i + 1), main[i + 1].dist - 0.01f, x, y, h) && std::hypot(x - main[i + 1].x, y - main[i + 1].y) < 0.1f);
         }
         CHECK(rising);
-        CHECK(worst < 0.1f);
         // The points stand on the road (the file's frame is the simulation's turned half round).
         int on = 0;
         for (const auto& p : main) {

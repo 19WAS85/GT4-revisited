@@ -140,6 +140,29 @@ TEST(mod_car_file) {
     CHECK(!db::parse_mod_car(base + "[raw.SUSPENSION.bad]\n0x34 = 80\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nexhaust = 1 2\n", &error));
     CHECK(!db::parse_mod_car(base + "[model]\nwing = 0 1 -2 0\n", &error));
+    // Camera places of a body of its own.
+    {
+        const auto at = [](const std::string& name) {
+            size_t i = 0;
+            while (i < db::kModCarCameraCount && name != db::kModCarCameras[i].name) ++i;
+            return i;
+        };
+        const auto c = db::parse_mod_car(base + "[model]\ncamera_bonnet = 0 1.05 0.6\ncamera_roof = 0 1.4 -0.3 -2\ncamera_interior = 0.35 1.1 -0.2 -2 60\ncamera_side_left = 0.9 0.8 0.4 6 52 -165\n", &error);
+        CHECK(c);
+        if (c) {
+            const auto &bonnet = c->cameras[at("bonnet")], &roof = c->cameras[at("roof")], &inside = c->cameras[at("interior")], &side = c->cameras[at("side_left")];
+            CHECK(bonnet && !bonnet->pitch && !bonnet->fov && std::fabs(bonnet->pos[2] - 0.6f) < 1e-6f);
+            CHECK(roof && roof->pitch == -2.0f && !roof->fov);
+            CHECK(inside && inside->pos[0] == 0.35f && inside->fov == 60.0f && !inside->yaw);
+            CHECK(side && side->yaw == -165.0f && !c->cameras[at("driver")]);
+        }
+        for (const db::ModCarCameraPlace& p : db::kModCarCameras) {
+            const auto one = db::parse_mod_car(base + "[model]\ncamera_" + p.name + " = 0 1 0\n", &error);
+            CHECK(one && one->cameras[at(p.name)]);
+        }
+        for (const char* bad : {"camera_roof = 0 1\n", "camera_roof = 0 1 x\n", "camera_roof = 0 1 0 90\n", "camera_roof = 0 1 0 0 5\n", "camera_roof = 0 1 0 0 60 200\n", "camera_roof = 0 1 0 0 60 1 1\n"})
+            CHECK(!db::parse_mod_car(base + "[model]\n" + bad, &error) && error.find("camera_roof") != std::string::npos);
+    }
     // The driver's side: [model] driver, else [car] driver_side (the other game's key), any case; nothing else.
     {
         const auto side = [&](const std::string& text) {
@@ -161,8 +184,9 @@ TEST(mod_car_file) {
         CHECK(db::parse_mod_car(base + "[model]\nfile = a.glb\ndriver = left\n", &error, &warnings));
         CHECK(std::none_of(warnings.begin(), warnings.end(), [](const std::string& w) { return w.find("driver") != std::string::npos; }));
     }
-    // A row's id is the label's, whatever else is loaded.
-    CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) == db::mod_row_id("a", "GENERIC_CAR", 0));
+    // A row's id is the label's, whatever else is loaded: FNV-1a over the label, the table and the number, so a save keeps it.
+    CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) == 0x67BD6DA4u);
+    CHECK(db::mod_row_id("a", "CHASSIS", 0) == 0x7433F8E8u && db::mod_row_id("a", "GENERIC_CAR", 1) == 0x77E9ACB5u);
     CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) != db::mod_row_id("b", "GENERIC_CAR", 0));
     CHECK(db::mod_row_id("a", "CHASSIS", 0) >= 0x40000000u && db::mod_row_id("a", "CHASSIS", 0) <= 0x7FFFFFFFu);
 }
@@ -679,23 +703,24 @@ TEST(mod_car_dealer_warning_at_load) {
     const std::string base = "\ndonor = impreza_wrx_sti_00\n";
     const std::string list = write_car("gt4r_test_nodealer.ini", "[car]\nlabel = gt4r_test_nodealer\nname = No Dealer\nmaker = " + no_dealer + base) +
                              write_car("gt4r_test_spoon.ini", "[car]\nlabel = gt4r_test_spoon\nname = Test Spoon\nmaker = Spoon" + base);
-    const auto warned = [&](db::SpecDb& sdb, const std::string& label) {
+    // (none when the car is not loaded)
+    const auto warned = [&](db::SpecDb& sdb, const std::string& label) -> std::optional<bool> {
         for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
-            if (st.label == label)
+            if (st.label == label && st.loaded())
                 return std::any_of(st.warnings.begin(), st.warnings.end(), [](const std::string& w) { return w.find("no dealer sells") != std::string::npos; });
-        return false;
+        return std::nullopt;
     };
     db::SpecDb sdb = open_db(*disc, list);
     sdb.set_names(names.makers, names.tuners, names.countries);
     sdb.set_dealer_lists(lists_file);
-    CHECK(warned(sdb, "gt4r_test_nodealer"));
-    CHECK(!warned(sdb, "gt4r_test_spoon")); // (Spoon's complete cars sell it)
+    CHECK(warned(sdb, "gt4r_test_nodealer") == true);
+    CHECK(warned(sdb, "gt4r_test_spoon") == false); // (Spoon's complete cars sell it)
     for (const db::ModCarStatus& st : sdb.mod_cars().statuses())
         if (st.label == "gt4r_test_nodealer" && !st.warnings.empty()) std::printf("  %s: %s\n", st.label.c_str(), st.warnings.back().c_str());
     // Without the lists file the database alone has no word on the dealers.
     db::SpecDb plain = open_db(*disc, list);
     plain.set_names(names.makers, names.tuners, names.countries);
-    CHECK(!warned(plain, "gt4r_test_nodealer"));
+    CHECK(warned(plain, "gt4r_test_nodealer") == false);
 }
 
 // A save with a mod car whose mod was removed: the place is kept as it was (vacant to the pages), the car driven too, and the
@@ -802,6 +827,131 @@ TEST(mod_car_opponent) {
     }
 }
 
+// A car that fails leaves no trace, at whichever step it does: every table, label, text and file is as without it, its message
+// aside, whether it stands before, between or after cars that want the same tire size, texts and races.
+TEST(mod_car_failed_leaves_nothing) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    gt3r::Volume* vol = &disc->volume();
+    const auto list_dir = [vol](const std::string& dir) { return vol->list_dir(dir); };
+    // `hidden`: a table's file the disc is taken to lack.
+    const auto open = [&](std::shared_ptr<const std::string> list, const std::string& hidden) {
+        return db::SpecDb(
+            [vol, list, hidden](const std::string& path) -> std::optional<Bytes> {
+                if (path == "mods/.cars") return Bytes(list->begin(), list->end());
+                if (!hidden.empty() && path.size() > hidden.size() && path.compare(path.size() - hidden.size() - 1, std::string::npos, "/" + hidden) == 0) return std::nullopt;
+                const gt3r::Volume::Entry* e = vol->find(path);
+                return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
+            },
+            list_dir, "american");
+    };
+    // What the first difference is in, else empty.
+    const auto difference = [](db::SpecDb& a, db::SpecDb& b) -> std::string {
+        std::vector<std::string> pools{"UnistrDB"};
+        for (const std::string& name : a.table_names()) {
+            const db::Table *t = a.table(name), *u = b.table(name);
+            if (!t != !u || (t && t->ids() != u->ids())) return name + "'s rows";
+            for (size_t i = 0; t && i < t->size(); ++i)
+                if (const ByteSpan r = t->row_at(i), s = u->row_at(i); !std::equal(r.begin(), r.end(), s.begin(), s.end())) return name + " row " + std::to_string(t->ids()[i]);
+            const db::Labels *l = a.labels(name), *m = b.labels(name);
+            if (!l != !m || (l && l->entries != m->entries)) return name + "'s labels";
+            if (name.rfind("CAR_NAME_", 0) == 0) pools.push_back(name.substr(9) + "_StrDB");
+        }
+        for (const std::string& pool : pools)
+            if (const db::Strings *s = a.strings(pool), *t = b.strings(pool); !s != !t || (s && s->strings != t->strings)) return pool;
+        if (const db::Labels* races = a.labels("RACE"))
+            for (const auto& [label, id] : races->entries)
+                if (a.race_file(id) != b.race_file(id)) return "the pool of " + label;
+        for (const auto& [label, id] : a.labels("GENERIC_CAR")->entries)
+            if (a.car_file(id) != b.car_file(id)) return "the parts of " + label;
+        return {};
+    };
+    const auto check = [&](const std::string& what, const std::string& list, const std::string& without, const std::string& hidden) {
+        db::SpecDb with = open(std::make_shared<const std::string>(list), hidden), other = open(std::make_shared<const std::string>(without), hidden);
+        const std::string d = difference(with, other);
+        CHECK(d.empty() && with.mod_cars().labels() == other.mod_cars().labels());
+        if (!d.empty()) std::printf("  %s: %s\n", what.c_str(), d.c_str());
+    };
+    const auto car = [](const std::string& label, const std::string& more, const std::string& donor = "impreza_wrx_sti_00") {
+        return write_car(label + ".ini", "[car]\nlabel = " + label + "\nname = Same Name\ndonor = " + donor + "\n" + more);
+    };
+    const std::string looks = "[powertrain]\npower_kw = 199\nlayout = Same layout\ndisplacement = 7cc\n[raw.LSD]\n0x1A = 3\n[model]\nfile = none.glb\n[paints]\nSame Red = #FF0000\n";
+    const std::string tires = "[tires]\nfront = 235/45R17\nrear = 265/40R16.5\ngrip_pct = 90\n", races = "[opponent]\nraces = am_sunday_*\n";
+    std::string lost = looks; // (the failing car's own texts)
+    lost.replace(lost.find("Same layout"), 4, "Lost");
+    // Each step a car of a donor can fail at, those after its first rows with the tires and texts the good cars want.
+    struct Case {
+        const char *what, *error;
+        std::string text, donor, hidden;
+    };
+    const std::vector<Case> cases{
+        {"no donor", "is not a car of this disc", lost, "gt4r_no_such_car", ""},
+        {"a mod car for a donor", "is not a car of this disc", lost, "gt4r_test_undo_a", ""},
+        {"no body", "is not a car of this disc", "model = gt4r_no_such_car\n" + lost, "impreza_wrx_sti_00", ""},
+        {"electric", "no electric drive", lost + "[powertrain]\ntype = electric\n", "impreza_wrx_sti_00", ""},
+        {"no engine donor", "engine_fits_donor", "engine_fits_donor = gt4r_no_such_car\n" + lost, "impreza_wrx_sti_00", ""},
+        {"no tire sizes", "no tire sizes", lost + tires, "impreza_wrx_sti_00", "TIRESIZE.dbt"},
+        {"curve", "two points", lost + tires + "[powertrain]\ncurve = 1000:100 1010:120\n", "impreza_wrx_sti_00", ""},
+        {"raw row", "is past the", lost + tires + races + "[raw.BRAKE.900]\n0 = 1\n", "impreza_wrx_sti_00", ""},
+        {"raw offset", "is past the row's", lost + tires + races + "[raw.BRAKE.all]\n0x999 = 1\n", "impreza_wrx_sti_00", ""},
+        {"no races", "races are not read", lost + tires + races, "impreza_wrx_sti_00", "RACE.idi"},
+    };
+    for (const Case& c : cases) {
+        const std::string with_tires = c.hidden == "TIRESIZE.dbt" ? "" : tires, with_races = c.hidden == "RACE.idi" ? "" : races;
+        const std::string a = car("gt4r_test_undo_a", looks + with_tires + with_races), b = car("gt4r_test_undo_b", looks + with_tires + with_races, "_147_20_twinspark_02");
+        const std::string bad = car("gt4r_test_undo_bad", c.text, c.donor);
+        check(c.what, bad + a + b, a + b, c.hidden);
+        check(c.what, a + bad + b, a + b, c.hidden);
+        check(c.what, a + b + bad, a + b, c.hidden);
+        db::SpecDb sdb = open(std::make_shared<const std::string>(a + bad + b), c.hidden);
+        const std::vector<db::ModCarStatus>& st = sdb.mod_cars().statuses();
+        const bool told = st.size() == 3 && st[0].loaded() && st[2].loaded() && st[1].label == "gt4r_test_undo_bad" && st[1].error.find(c.error) != std::string::npos;
+        CHECK(told);
+        if (!told) std::printf("  %s: '%s'\n", c.what, st.size() == 3 ? st[1].error.c_str() : "");
+    }
+    // A car made from its records: whole, then without its car row (found missing once every other row is in).
+    db::SpecDb plain = open(std::make_shared<const std::string>(), "");
+    std::optional<db::CarRecords> rec = db::collect_car_records(plain, "nsx_r_02");
+    CHECK(rec);
+    if (rec) {
+        const auto write = [&](const std::string& label) {
+            const std::string line = car(label, "records = " + label + ".records\n", "gt4r_no_such_car");
+            const std::string ini = line.substr(line.find('\t') + 1, line.size() - line.find('\t') - 2);
+            gt3r::write_host_file(ini.substr(0, ini.size() - 4) + ".records", rec->serialize());
+            return line;
+        };
+        for (db::CarRecords::Row& r : rec->rows)
+            if (!r.bytes.empty() && !r.label.empty()) r.label += "_elsewhere"; // (rows this disc lacks)
+        const std::string whole = write("gt4r_test_undo_rec");
+        std::erase_if(rec->rows, [](const db::CarRecords::Row& r) { return r.table == "GENERIC_CAR"; });
+        const std::string bad = write("gt4r_test_undo_norow"), a = car("gt4r_test_undo_a", looks + tires + races);
+        check("records", bad + whole + a, whole + a, "");
+        check("records", whole + bad + a, whole + a, "");
+        check("records", whole + a + bad, whole + a, "");
+        db::SpecDb sdb = open(std::make_shared<const std::string>(whole + bad), "");
+        const std::vector<db::ModCarStatus>& st = sdb.mod_cars().statuses();
+        CHECK(st.size() == 2 && st[0].loaded() && st[1].error.find("no car row") != std::string::npos);
+        CHECK(sdb.mod_car_file(db::mod_row_id("gt4r_test_undo_rec", "GENERIC_CAR", 0)) && !sdb.mod_car_file(db::mod_row_id("gt4r_test_undo_norow", "GENERIC_CAR", 0)));
+    }
+    // A failing car among cars added while the game runs, a replaced one, then the cars taken out again.
+    const std::string a = car("gt4r_test_undo_a", looks + tires + races), b = car("gt4r_test_undo_b", looks + tires + races, "_147_20_twinspark_02");
+    const std::string c = car("gt4r_test_undo_c", tires + races, "nsx_r_02"), bad = car("gt4r_test_undo_bad", looks + tires + races + "[raw.BRAKE.all]\n0x999 = 1\n");
+    const std::string twice = write_car("gt4r_test_undo_twice.ini", "[car]\nlabel = gt4r_test_undo_b\nname = Earlier\ndonor = nsx_r_02\n" + tires);
+    check("replaced", twice + a + bad + b, a + b, "");
+    auto list = std::make_shared<std::string>(a), good = std::make_shared<std::string>(a);
+    db::SpecDb with = open(list, ""), other = open(good, "");
+    with.mod_cars(), other.mod_cars();
+    *list += bad + b + c, *good += b + c;
+    CHECK(with.add_mod_cars() == std::vector<std::string>({"gt4r_test_undo_b", "gt4r_test_undo_c"}) && other.add_mod_cars().size() == 2);
+    CHECK(difference(with, other).empty());
+    *list = bad + a + c, *good = a + c;
+    CHECK(with.remove_mod_cars() == std::vector<std::string>{"gt4r_test_undo_b"} && other.remove_mod_cars().size() == 1);
+    CHECK(difference(with, other).empty());
+    *list = *good = "";
+    CHECK(with.remove_mod_cars().size() == 2 && other.remove_mod_cars().size() == 2 && with.mod_cars().empty());
+    CHECK(difference(with, other).empty());
+}
+
 // An electric drive is refused, with the reason (the game has none of its own).
 TEST(mod_car_electric_refused) {
     Disc* disc = gt4_disc();
@@ -841,8 +991,8 @@ TEST(mod_car_body) {
     CHECK(!gt3r::load_glb(glb).meshes.empty());
 
     std::string list = write_car("gt4r_test_own_26.ini", "[car]\nlabel = gt4r_test_own_26\nname = Own `26\ndonor = impreza_wrx_sti_00\n"
-                                                          "model = rx8_03\n[body]\nlength_mm = 4800\nwheelbase_mm = 2850\n"
-                                                          "driver_side = right\n[model]\nfile = models/own.glb\nlower_mm = 10\ndriver = left\n"
+                                                          "model = rx8_03\ndriver_side = right\n[body]\nlength_mm = 4800\nwheelbase_mm = 2850\n"
+                                                          "[model]\nfile = models/own.glb\nlower_mm = 10\ndriver = left\n"
                                                          "[material.paint]\nreflection = 1\n"
                                                          "[paints]\nRed = #FF0000\nPearl White = #E7E5DF\nBlue = #0000FF\n");
     list += write_car("gt4r_test_long_26.ini", "[car]\nlabel = gt4r_test_long_26\nname = Long `26\ndonor = impreza_wrx_sti_00\ndriver_side = left\n"
@@ -897,6 +1047,9 @@ TEST(mod_car_body) {
         race::ModCarBody right = *own, unset = *own;
         right.driver_left = false, unset.driver_left.reset();
         CHECK(right.key() != own->key() && unset.key() != own->key() && unset.key() != right.key());
+        race::ModCarBody seen = *own;
+        seen.cameras[0] = db::ModCarCamera{{0.35f, 1.1f, -0.2f}, {}, {}, {}};
+        CHECK(seen.key() != own->key());
     }
     for (const db::ModCarStatus& s : sdb.mod_cars().statuses())
         if (s.label == "gt4r_test_long_26")
@@ -1025,9 +1178,11 @@ TEST(mod_car_tire_picture) {
     gt3r::write_host_file((dir / "models" / "tire_huge.png").string(), png(4096, 8, 0xFF000000u));
     using Pictures = std::array<std::shared_ptr<const gt3r::scene::Texture>, 2>;
     const auto body = [&](const std::string& file, const std::string& keys) {
-        db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
-        CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
-        const std::optional<race::ModCarBody> b = race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+        const std::optional<race::ModCarBody> b = [&] {
+            db::SpecDb sdb = open_db(*disc, write_car(file, std::string(kCar) + "\n[model]\n" + keys));
+            CHECK(sdb.mod_cars().def("gt4r_test_coupe_26"));
+            return race::mod_car_body(sdb, "gt4r_test_coupe_26", false, 0, 0);
+        }();
         return std::pair{b, b ? b->tire_pictures() : Pictures{}}; // (read after the database is gone: the reader keeps them)
     };
     {

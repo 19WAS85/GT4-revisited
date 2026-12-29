@@ -54,18 +54,16 @@ DemoRunResult demo_run(Disc& disc, bool print, const std::string& label) {
         r.error = "the demonstration's event is not in the database";
         return r;
     }
-    std::vector<std::string> labels;
-    std::vector<std::array<u8, 0x178>> equipment;
-    for (const replay::DemoEntry& en : d->entries) {
+    // (the license tests' runs: one car, the player's)
+    std::vector<std::string> labels(1);
+    std::vector<std::array<u8, 0x178>> equipment(1);
+    if (!d->entries.empty()) {
+        const replay::DemoEntry& en = d->entries.front();
         const db::Labels* l = sdb.labels("GENERIC_CAR");
         const std::string* s = l ? l->label(u32(u64(en.equipment.part(sim::Equipment::Car)))) : nullptr;
-        labels.push_back(s ? *s : "");
-        std::array<u8, 0x178> b{};
-        std::copy(en.equipment.bytes.begin(), en.equipment.bytes.end(), b.begin());
-        equipment.push_back(b);
+        labels[0] = s ? *s : "";
+        equipment[0] = en.equipment.bytes;
     }
-    // (the license tests' runs: one car, the player's)
-    labels.resize(1), equipment.resize(1);
     Ee ee;
     boot(ee, disc, sdb);
     OrigRace o;

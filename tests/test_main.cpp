@@ -197,6 +197,15 @@ TEST(test_runner_batch_summary) {
     CHECK(ran == 2 && skipped == 1 && failed == 5);
 }
 
+// Each new process has to open its own discs. Keep up to four tests together even near the end,
+// but leave at least two batches per worker for a small selection when there are enough tests.
+constexpr size_t batch_size(size_t total, size_t left, size_t jobs) {
+    const size_t minimum = std::clamp<size_t>(total / jobs / 2, 1, 4);
+    return std::min(left, std::clamp<size_t>(left / jobs / 4, minimum, 16));
+}
+static_assert(batch_size(4, 4, 4) == 1 && batch_size(70, 70, 10) == 3);
+static_assert(batch_size(1290, 1290, 4) == 16 && batch_size(1290, 10, 4) == 4 && batch_size(1290, 2, 4) == 2);
+
 // -j: the tests run in `jobs` processes at a time, each a run of this program on a batch of them (--tests). Each worker
 // takes the next batch as its process ends, the batches shrinking toward the end (a share of what is left), so a long test
 // holds up only its own worker. The batches are of a shuffled order (always the same one): a file's tests are neighbors
@@ -219,7 +228,7 @@ int run_parallel(const char* self, std::vector<size_t> tests, int jobs) {
                 {
                     std::lock_guard<std::mutex> lock(mu);
                     if (next >= tests.size()) return;
-                    count = std::clamp<size_t>((tests.size() - next) / (size_t(jobs) * 4), 1, 16);
+                    count = batch_size(tests.size(), tests.size() - next, size_t(jobs));
                     first = next;
                     next += count;
                 }

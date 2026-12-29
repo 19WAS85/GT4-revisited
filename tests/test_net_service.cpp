@@ -27,7 +27,7 @@ int other_kind(const sim::PitTires& t, int axle, bool hardest = false) {
     return -1;
 }
 
-// Machine 0's car is driven by its computer driver (B-spec) and sent into the pits at `pit_at` s, where it takes the other
+// Machine 0's car is driven by its computer driver (B-spec) and sent into the pits at 20 s, where it takes the other
 // kind of tires and fuel; its pit stop's events go into its service log, as the race screen's hooks put them there.
 struct PitOwner {
     std::unique_ptr<sim::ai::Field> field;
