@@ -6,6 +6,9 @@
 
 #include "gt4r/menu/layout.h"
 
+#include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace gt4r::menu {
@@ -26,5 +29,8 @@ GraphFaceSettings graph_face_settings(const Widget& face);
 
 // The segments a graph draws, as pairs of points (0x218548 / 0x218740).
 std::vector<std::pair<GraphPoint, GraphPoint>> graph_segments(const GraphFaceSettings& s);
+
+// Only use fully numeric labels from the engine graph's live RPM axis.
+std::optional<std::pair<int, int>> graph_rpm_range(std::string_view low, std::string_view high);
 
 } // namespace gt4r::menu

@@ -8,9 +8,11 @@
 // are at fixed places in the recognized build, each checked against the routines that address it
 // (docs/formats/prologue.md "The program"). Addresses are SCPS-15055 v1.01's; at() gives the other build's.
 
+#include "disc/core_image.h"
 #include "gt4r/base/types.h"
 #include "sim/exact/program_data.h"
 
+#include <memory>
 #include <vector>
 
 namespace gt4r::sim {
@@ -56,9 +58,15 @@ public:
     // The car set-up's (0x3C93A0): set, an entry with the stability control off keeps its switches' bits 6 and 7.
     static constexpr u32 kAsmKeep = 0x504B04;
 
-    // Finds the build's routines in a program image loaded at `load_address`.
+    // Finds the build's routines in a program image loaded at `load_address`: a search of the whole program.
     static PrologueProgram locate(ByteSpan image, u32 load_address);
+    // The same of an unpacked program that does not change (Disc::program_image's; not null): searched once, whichever thread
+    // asks first, and kept as long as the image is ("not recognized" too).
+    static std::shared_ptr<const PrologueProgram> of(const std::shared_ptr<const gt3r::CoreImage>& image);
+    // What was found in the program's image when the Program was made: no search.
     static PrologueProgram locate(const Program& program);
+    // The searches made so far (the tests').
+    static u32 searches();
     enum class Build { Scps15055, Scaj20066 }; // Japan's v1.01, the Traditional Chinese release's v1.00
     // Every routine found where one of the builds has it.
     bool recognized() const { return recognized_; }

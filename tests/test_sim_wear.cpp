@@ -5,6 +5,7 @@
 
 #include "diff.h"
 #include "gt4r/formats/db/race_events.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program.h"
@@ -164,4 +165,26 @@ TEST(sim_program_motors_equal) {
         }
     }
     CHECK(motors == 7);
+}
+
+TEST(disc_forced_wear_curve_and_scale) {
+    Disc* disc = wear_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const sim::Program program = sim::Program::load(*disc);
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
+    const db::RaceEvents ev(sdb, wear_reader(*disc));
+    const std::optional<db::RaceEvent> e = ev.event("s_sunday_b_0001");
+    CHECK(e.has_value());
+    if (!e) return;
+    CHECK(!race::has_wear_curve(e->bytes));
+    db::RaceEvent forced = *e;
+    race::force_wear_curve(forced.bytes);
+    CHECK(race::has_wear_curve(forced.bytes));
+    const sim::rules::WearRules base = event_rules(forced, program);
+    CHECK(base.tread_on == 1 && base.tread_max.host() == 80000.0f);
+    sim::rules::WearRules scaled = base;
+    sim::rules::scale_wear_thresholds(scaled, 2.0f);
+    CHECK(scaled.tread_max.host() == 40000.0f && scaled.tread_knee2.host() == 25000.0f);
+    CHECK(scaled.tread_knee1.host() == 20000.0f && scaled.tread_neg.host() == -5000.0f);
+    CHECK(scaled.tread_max_loss.host() == base.tread_max_loss.host() && scaled.tread_pit.host() == base.tread_pit.host());
 }

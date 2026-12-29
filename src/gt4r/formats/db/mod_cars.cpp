@@ -117,6 +117,7 @@ bool every_row(u32 t) {
            t == u32(PartTable::FrontTire) || t == u32(PartTable::RearTire);
 }
 constexpr u32 kDefaultParts = 36, kEnemyCars = 38, kVariation = 42;
+constexpr u32 kModRows = 0x40000000; // the first id of the mods' rows (mod_row_id)
 
 std::optional<u32> table_id_of(std::string_view name) {
     for (u32 t = 0; t < u32(PartTable::Count); ++t)
@@ -398,6 +399,26 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     }
                     if (!(f[3] > 0)) return fail("[model] wing: width must be positive");
                     d.wing = ModCarDef::WingSpec{{f[0], f[1], f[2]}, f[3]};
+                } else if (const auto place = std::find_if(std::begin(kModCarCameras), std::end(kModCarCameras),
+                                                           [&](const ModCarCameraPlace& p) { return key == std::string("camera_") + p.name; });
+                           place != std::end(kModCarCameras)) {
+                    const std::vector<std::string> ws = words(v);
+                    if (ws.size() < 3 || ws.size() > 6) return fail("[model] " + key + ": expected 'x y z [pitch [fov [yaw]]]'");
+                    float f[6] = {};
+                    for (size_t i = 0; i < ws.size(); ++i) {
+                        const auto n = number(ws[i]);
+                        if (!n) return fail("[model] " + key + ": not a number: '" + ws[i] + "'");
+                        f[i] = float(*n);
+                    }
+                    ModCarCamera c;
+                    c.pos = {f[0], f[1], f[2]};
+                    if (ws.size() > 3) c.pitch = f[3];
+                    if (ws.size() > 4) c.fov = f[4];
+                    if (ws.size() > 5) c.yaw = f[5];
+                    if (c.pitch && !(std::fabs(*c.pitch) <= 60)) return fail("[model] " + key + ": pitch: -60 to 60 degrees");
+                    if (c.fov && !(*c.fov >= 20 && *c.fov <= 120)) return fail("[model] " + key + ": fov: 20 to 120 degrees");
+                    if (c.yaw && !(std::fabs(*c.yaw) <= 180)) return fail("[model] " + key + ": yaw: -180 to 180 degrees");
+                    d.cameras[size_t(place - std::begin(kModCarCameras))] = c;
                 } else if (key == "driver") {
                     const std::string side = to_lower(v);
                     if (side != "left" && side != "right") return fail("[model] driver is left or right, not '" + v + "'");
@@ -490,7 +511,7 @@ u32 mod_row_id(std::string_view car_label, std::string_view table, u32 n) {
     for (char c : table) add(u8(c));
     add(0);
     for (int i = 0; i < 4; ++i) add(u8(n >> (8 * i)));
-    return 0x40000000u | (h & 0x3FFFFFFFu);
+    return kModRows | (h & 0x3FFFFFFFu);
 }
 
 // The program's tuner (or maker, given the makers' list) a car file's `maker` names (as gt3r::data::maker_match_key compares
@@ -520,10 +541,24 @@ struct ModCarBuilder {
     const std::map<int, std::string>& makers;
     std::map<std::string, std::set<u32>> used; // the ids taken in each table by the cars before
 
+    // What was there before the car being added. A car adds to the ends of the lists only, so their sizes tell its part of them.
+    struct Start {
+        std::map<std::string, size_t> rows, labels, strings;
+        size_t paint_groups = 0;
+        std::vector<std::pair<std::string, u32>> ids; // the ids it took: table, id
+        std::map<u32, Bytes> race_files;              // the pools it joined, as they were (empty: not in race_files_)
+    } start;
+    void begin_car();
+    // The car's part taken out of `out` and `used`: one that fails leaves nothing behind.
+    void undo_car();
+    // The car's part noted, for its removal while the game runs.
+    ModCars::Owned car_part() const;
+
     // A table's rows by id as the disc has them (and the cars built before).
     ByteSpan disc_row(const std::string& table, u32 id) {
-        for (const auto& [rid, bytes] : out.rows_[table])
-            if (rid == id) return ByteSpan(bytes);
+        if (id >= kModRows) // (the cars' rows are all numbered from there: a disc car's is not looked for among them)
+            for (const auto& [rid, bytes] : out.rows_[table])
+                if (rid == id) return ByteSpan(bytes);
         const Table* t = db.table(table);
         return t ? t->row(id) : ByteSpan();
     }
@@ -539,8 +574,9 @@ struct ModCarBuilder {
     u32 new_id(const std::string& label, const std::string& table, u32 n) {
         u32 id = mod_row_id(label, table, n);
         std::set<u32>& taken = used[table];
-        while (taken.count(id)) id = 0x40000000u | ((id + 1) & 0x3FFFFFFFu); // (another mod car's: the next one)
+        while (taken.count(id)) id = kModRows | ((id + 1) & 0x3FFFFFFFu); // (another mod car's: the next one)
         taken.insert(id);
+        start.ids.emplace_back(table, id);
         return id;
     }
     u32 pool_index(const std::string& pool, const std::string& s) {
@@ -567,6 +603,51 @@ struct ModCarBuilder {
     // An exported car this disc lacks: its rows from its records file (car_export.h).
     bool import(const ModCarDef& d, ModCarStatus& st);
 };
+
+void ModCarBuilder::begin_car() {
+    auto sizes = [](const auto& lists) {
+        std::map<std::string, size_t> n;
+        for (const auto& [name, list] : lists) n.emplace(name, list.size());
+        return n;
+    };
+    start = {sizes(out.rows_), sizes(out.labels_), sizes(out.strings_), out.paint_groups_.size(), {}, {}};
+}
+
+void ModCarBuilder::undo_car() {
+    auto cut = [](auto& lists, const std::map<std::string, size_t>& sizes) {
+        for (auto it = lists.begin(); it != lists.end();) {
+            const auto was = sizes.find(it->first);
+            if (was == sizes.end()) it = lists.erase(it);
+            else it->second.resize(was->second), ++it;
+        }
+    };
+    cut(out.rows_, start.rows), cut(out.labels_, start.labels), cut(out.strings_, start.strings);
+    std::erase_if(out.pool_sizes_, [&](const auto& pool) { return !start.strings.count(pool.first); });
+    out.paint_groups_.resize(start.paint_groups);
+    for (const auto& [table, id] : start.ids) {
+        used[table].erase(id);
+        if (table == "GENERIC_CAR") out.car_files_.erase(id);
+    }
+    for (auto& [race, was] : start.race_files)
+        if (was.empty()) out.race_files_.erase(race);
+        else out.race_files_[race] = std::move(was);
+}
+
+ModCars::Owned ModCarBuilder::car_part() const {
+    ModCars::Owned o;
+    auto added = [](const auto& lists, const std::map<std::string, size_t>& sizes, auto& to) {
+        for (const auto& [name, list] : lists) {
+            const auto was = sizes.find(name);
+            for (size_t k = was == sizes.end() ? 0 : was->second; k < list.size(); ++k) to[name].push_back(list[k].first);
+        }
+    };
+    added(out.rows_, start.rows, o.rows), added(out.labels_, start.labels, o.labels);
+    for (size_t k = start.paint_groups; k < out.paint_groups_.size(); ++k) o.paint_ids.push_back(out.paint_groups_[k].to);
+    for (const auto& [table, id] : start.ids)
+        if (table == "GENERIC_CAR" && out.car_files_.count(id)) o.car_files.push_back(id);
+    if (const auto it = o.rows.find("ENEMY_CARS"); it != o.rows.end()) o.enemies = it->second;
+    return o;
+}
 
 namespace {
 
@@ -1148,7 +1229,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             put32(entry, 0, enemy), put32(entry, 4, kEnemyCars);
             f.insert(f.end(), entry.begin(), entry.end());
             put32(f, 0, n + 1);
-            out.race_files_[race] = std::move(f);
+            Bytes& pool = out.race_files_[race];
+            start.race_files.emplace(race, std::move(pool));
+            pool = std::move(f);
             ++joined;
         }
         if (!joined) st.warnings.push_back("[opponent] races: no race of this disc with a pool of opponents matches");
@@ -1480,7 +1563,6 @@ void ModCars::merge(ModCars&& more) {
         if (size->second == mine->second + have.size()) have.insert(have.end(), strings.begin(), strings.end());
     }
     paint_groups_.insert(paint_groups_.end(), more.paint_groups_.begin(), more.paint_groups_.end());
-    names_.insert(names_.end(), more.names_.begin(), more.names_.end());
     for (auto& [code, f] : more.car_files_) car_files_[code] = std::move(f);
     for (auto& [race, f] : more.race_files_) race_files_[race] = std::move(f); // (made on these)
     for (auto& [label, o] : more.owned_) owned_[label] = std::move(o);
@@ -1535,7 +1617,7 @@ ModCars::Removed ModCars::remove(const std::set<std::string>& files) {
 
 ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::map<int, std::string>& makers, const ModCars* before) {
     ModCars out;
-    ModCarBuilder b{db, out, makers, {}};
+    ModCarBuilder b{db, out, makers, {}, {}};
     if (before) // (the ids its cars took)
         for (const auto& [table, rows] : before->rows_)
             for (const auto& [id, bytes] : rows) b.used[table].insert(id);
@@ -1551,32 +1633,13 @@ ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::
             out.statuses_.push_back(std::move(st));
             continue;
         }
-        // A car that fails leaves nothing behind.
-        ModCars before = out;
-        std::map<std::string, std::set<u32>> used = b.used;
+        b.begin_car();
         if (b.add(d, st)) {
-            // What it added (for its removal while the game runs).
-            Owned& o = out.owned_[d.label];
-            o = {};
-            for (const auto& [table, rows] : out.rows_) {
-                const auto was = before.rows_.find(table);
-                for (size_t k = was == before.rows_.end() ? 0 : was->second.size(); k < rows.size(); ++k) o.rows[table].push_back(rows[k].first);
-            }
-            for (const auto& [table, labels] : out.labels_) {
-                const auto was = before.labels_.find(table);
-                for (size_t k = was == before.labels_.end() ? 0 : was->second.size(); k < labels.size(); ++k) o.labels[table].push_back(labels[k].first);
-            }
-            for (size_t k = before.paint_groups_.size(); k < out.paint_groups_.size(); ++k) o.paint_ids.push_back(out.paint_groups_[k].to);
-            for (const auto& [code, f] : out.car_files_)
-                if (!before.car_files_.count(code)) o.car_files.push_back(code);
-            if (const auto it = o.rows.find("ENEMY_CARS"); it != o.rows.end()) o.enemies = it->second;
+            out.owned_[d.label] = b.car_part();
             out.defs_[d.label] = d;
             if (!d.records.empty() && !db.labels("GENERIC_CAR")->id(d.donor)) out.defs_[d.label].imported = true;
-        }
-        else {
-            std::vector<ModCarStatus> statuses = std::move(out.statuses_);
-            out = std::move(before), b.used = std::move(used);
-            out.statuses_ = std::move(statuses);
+        } else {
+            b.undo_car();
         }
         out.statuses_.push_back(std::move(st));
     }

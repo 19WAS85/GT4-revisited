@@ -265,13 +265,15 @@ private:
         };
         return library;
     }
-    // Guests need the course offer as soon as the host chooses it, before anyone presses Ready.
-    void publish_course() {
+    // The session carries the course offer and HUD rule. Publish both before guests ready up.
+    void publish_room_settings() {
         auto& session = net::lobby().session();
         if (!session.is_host()) return;
         auto settings = session.settings();
         prepare_course(settings);
-        if (settings.course != session.course() || settings.course_mod != session.settings().course_mod) {
+        settings.hud_overlays = hud_overlays_;
+        if (settings.course != session.course() || settings.course_mod != session.settings().course_mod ||
+            settings.hud_overlays != session.settings().hud_overlays) {
             starting_ = false;
             session.set_settings(settings);
         }
@@ -282,7 +284,7 @@ private:
         ready_ = starting_ = false;
         prompts_.clear(), players_seen_ = 0;
         l.enter_sync();
-        publish_course();
+        publish_room_settings();
         announce();
     }
 
@@ -337,7 +339,7 @@ private:
     }
     void settings_changed() override {
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
-        publish_course();
+        publish_room_settings();
         announce();
         push_cpu();
         if (page_ == Page::Cars) car_pages_.refresh();
@@ -1308,7 +1310,7 @@ private:
     std::optional<u32> paint_of(const std::string& label, int paint) {
         if (!catalog_ || !catalog_->find(label)) return std::nullopt;
         const std::vector<CarCatalog::Paint>& p = catalog_->paints(label);
-        if (paint >= 0 && size_t(paint) < p.size()) return rgb_of(p[size_t(paint)]);
+        if (const int place = catalog_->place(label, paint); place >= 0) return rgb_of(p[size_t(place)]);
         // (a colour another player's car wears, added for the session)
         if (const gt3r::race::CustomPaint* c = gt3r::race::custom_paints()->at(gt3r::to_lower(label), paint)) return c->rgb & 0xFFFFFFu;
         return std::nullopt;

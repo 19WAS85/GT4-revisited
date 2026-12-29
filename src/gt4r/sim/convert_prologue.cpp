@@ -326,7 +326,6 @@ void layout(Ctx& c, u32 Dv) {
     case 3: {
         p.set8(Dv + 0, 5);
         const F k = p.f(Dv + 4) * kAwd3;
-        p.set(Dv + 4, k);
         const F gain = cvt(c.d.awd3_gain) / k100;
         const F capacity = cvt(s32(c.d.awd3_cap) * 10) * kG;
         p.set(Dv + 4, k * gain);
@@ -1150,11 +1149,9 @@ void convert(ex::Spec& spec, const ConvertData& d, const ConvertIn& in, u32 base
     // the sprung mass (less each wheel's unsprung mass by the wheel layout's wheels on each axle) and its loads by axle.
     if (const s16 kg = s.sh(0x2A); kg != 0) {
         F m = cvt(kg);
-        p.set(0x48, m);
         if (p.b(0x1F8) == 7) m = m + cvt(c.st(3));
         else m = m + cvt(s32(c.st(3)) + c.st(4));
         p.set(0x48, m);
-        m = p.f(0x48);
         const F inv = k1 / m;
         p.set(0xE68, m * kG);
         p.set(0x4C, inv);

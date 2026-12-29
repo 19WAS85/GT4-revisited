@@ -15,7 +15,6 @@ struct KnownStandIn {
     const char* why;
 };
 
-std::span<const KnownStandIn> known_stand_ins();
 // The entry that covers `what` (a stand-in's name, its member's, its call's: "X", "X.y", "X()"); null when none does.
 const KnownStandIn* known_stand_in(const std::string& what);
 

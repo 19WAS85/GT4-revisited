@@ -259,7 +259,11 @@ count, from +0x30 six entrants {u64 car, s32 paint, s32 points}, the player's fi
   in that same order, whatever the points.
 - The session's code (0x3EF388) is the series' label with its last two digits races run + 1. Each race
   of a series has its own RACE row by that code ("jp_mazda_roadster_0504" the cup's fourth race), whose
-  first code is its course: the order of the courses is the event's own, nothing drawn or saved.
+  first code is its course: the order of the courses is the event's own, nothing drawn or saved. The
+  field is drawn from that row's pool and its drivers race by that row, the first race's too. On the
+  retail discs every series row's pool and drivers are its first race's; Spec II's GT300, GT500,
+  Clubman League and Eight+ Cylinder Shootout series rows have no pool (the last one car), their
+  races' rows have the event's opponents.
 - Exit (0x119618): when no race was run since the menus opened (the race's work +0x480 0) the series
   is kept as it is; after a race it is kept with the races run counted (0x3EF088), or closed when that
   race was its last (0x3EF330). 0x119BD8 always writes the kept flag; when kept, it writes the rest of
@@ -267,8 +271,9 @@ count, from +0x30 six entrants {u64 car, s32 paint, s32 points}, the player's fi
   championship left before its first race is kept with its field). RETIRE_CHAMPIONSHIP and a series run
   to its end write the flag clear.
 
-Ours: `menu::start_quick_work` names the series at the sequence's start, the Drive screen records the
-field it draws (`menu::record_championship_field`), `GameState::suspend_series` keeps or closes it,
+Ours: `menu::start_quick_work` names the series at the sequence's start, the Drive screen draws the
+field from the session's race (`menu::championship_session_race`) and records it
+(`menu::record_championship_field`), `GameState::suspend_series` keeps or closes it,
 `menu::complete_race_request` takes the session's course from its RACE row, and
 `menu::resumed_championship_field` enters the kept entrants again.
 
@@ -689,6 +694,8 @@ computer drives the player's car), u32 the hold's steps left, u8 the cars, u32 a
 each such input (f32 steer, throttle, brake, steering command; u8 the switches; u8 the shift lock; u8 the control; with a
 pad frame its 32 bytes). `save=<n>` saves a run at its step n. The Drive screen (a card's own replay file too) plays one
 with `GT4R_RACE="replay_file=<path>"` through the course's replay cameras; each game's Replay Theater lists its own.
+Which game a file is of is read from its first 4 KB (`ReplayFile::decode_start`: `GAME` and `INFO` come before the picture and
+the recordings); a file whose start does not say, and in either game one that says it is Prologue's, is read whole.
 
 Save Replay in the race's menus (COMMAND_SAVE_REPLAY) opens `labomode` on its save page: the run is the list's new file
 (`GameState::pending_replay`; its title by the mode's name and number, as the page's script makes it), "Create new file" or a
@@ -936,4 +943,4 @@ engine's Gran Turismo 3 code). The player notices them roughly in this order.
 | A mod course's weather: rain, lightning with thunder, darkness | `race_world.cpp` (`collect`, `draw_view`, `present`), `db::SpecDb::course_weather` | **engine** (`gt3r::race::Rain`, `LightningSchedule`, `add_weather_overlay`, `WeatherSound`); **ours, no counterpart in GT4** ([course.md](course.md) "Course recipes", `[weather]`). The rain's streaks are drawn after the cars and the smoke with the scene's depth in every view the race draws whole: the one-player view, both halves of a split screen, the replays, the photos and a headset's eyes; not in the mirrors nor in the wet road's reflection (their items are gathered apart). The darkness and the flash go first in the view's overlay, so the sun's glare and the lamps' glows shine through them; each half of a split screen gets its own. The clock is the race's steps since the run began (`RaceWorld::Animations::weather_steps`, stepped with the course's animations): a replay run again, a replay of states, its keyframes and a photo's moment all carry it, so the flashes fall on the same steps (the thunder log line, `Race: thunder of strike ...`, gives the same strikes at the same times in a run and its replay). The rain's hiss plays while the race's sound does (not while paused); thunder for the strikes the clock passed since the last picture, none across a seek. Settings > Display > Weather effects (`[video] weather_effects`, taken as a race loads): Automatic (Full on computers, Reduced on phones and tablets), Full (4,000 streaks at heavy rain), Reduced (2,400), Off (no rain, flashes, thunder or darkening) | |
 | Cone and board shadows | `course_scene.cpp` `CourseScene::add_items` | GT4 (0x3E4A28, 0x3E4968, 0x3E50E0; [course.md](course.md) "Cones and boards") | how the shadow factor becomes opacity |
 
-Port-side large fields: mod single races and Quick Race custom races can field up to 32 cars. The road's six-place start grid is extended behind its last pair of columns for standing starts; rolling starts keep a six-car front and extend the tail backwards; the HUD draws a two-digit place; more than six cars use the plain paged results page (16 rows a page) and leave the disc's six-row results movie unused; the Race Monitor keeps its top six rows and draws cars past six as map dots; no GT4 demonstration recording is made above eight entries.
+Port-side large fields: mod single races and Quick Race custom races can field up to 32 cars. The road's six-place start grid is extended behind its last pair of columns for standing starts (the places follow from the road, the start surface, the course's way, the number of places and the widest and the longest car alone, and a restart with the same of each keeps them); rolling starts keep a six-car front and extend the tail backwards; the HUD draws a two-digit place; the race's own pages (its grid, an event's results after it) and the results movie, all of six rows, show more than six cars six places at a time in turn (`menu/grid_rows.cpp`, `turn_results`; without the movie a plain page of 16 rows a page); the Race Monitor keeps its top six rows and draws cars past six as map dots; no GT4 demonstration recording is made above eight entries.

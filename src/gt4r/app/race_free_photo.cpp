@@ -101,7 +101,6 @@ RaceFreePhoto::RaceFreePhoto(App& app, Race race, const race::ViewPose& from) : 
     }
     camera_.begin(eye, view, from.fovy(), car);
     camera_.set_ground(race_.ground);
-    target_ = race_.followed;
     resolve_follow(); // (no focus yet: Roadside stays put, Fixed to car rides the followed car)
     LOG_INFO("Photo mode: on");
 }
@@ -135,10 +134,8 @@ race::ViewPose RaceFreePhoto::pose(const Vec3& eye, const Mat4& view, float aspe
 }
 
 void RaceFreePhoto::resolve_follow() {
-    const race3::PhotoMode mode = race3::photo_follow_mode(camera_.follow(), focus_car_ >= 0);
-    const int target = focus_car_ >= 0 ? focus_car_ : race_.followed;
-    if (mode == mode_ && target == target_) return;
-    mode_ = mode, target_ = target;
+    mode_ = race3::photo_follow_mode(camera_.follow(), focus_car_ >= 0);
+    target_ = focus_car_ >= 0 ? focus_car_ : race_.followed;
 }
 
 void RaceFreePhoto::focus() {

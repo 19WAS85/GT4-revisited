@@ -228,14 +228,17 @@ void LobbySide::sound(const char* name) { page_sound(app_, name); }
 std::vector<gt3r::PaintInfo> LobbySide::paints(const gt3r::PickerCar& c) {
     std::vector<gt3r::PaintInfo> out;
     if (cars_)
-        for (const CarCatalog::Paint& p : cars_->paints(c.label)) out.push_back({u32(p.rgb[0]) | u32(p.rgb[1]) << 8 | u32(p.rgb[2]) << 16, p.name});
+        for (const CarCatalog::Paint& p : cars_->paints(c.label)) {
+            if (factory_only && p.custom) break;
+            out.push_back({u32(p.rgb[0]) | u32(p.rgb[1]) << 8 | u32(p.rgb[2]) << 16, p.name});
+        }
     if (out.empty()) out.push_back({0x808080, ""});
     // The catalog numbers unnamed colors. Avoid a second number next to
     // the lobby counter and give the lone finish a useful label.
     for (size_t i = 0; i < out.size(); ++i)
         if (out[i].name == "Color " + std::to_string(i + 1))
             out[i].name = out.size() == 1 ? "Fixed finish" : "";
-    if (c.garage >= 0) return {out[size_t(std::clamp(c.paint, 0, int(out.size()) - 1))]}; // (its own)
+    if (c.garage >= 0) return {out[size_t(std::clamp(cars_ ? cars_->place(c.label, c.paint) : c.paint, 0, int(out.size()) - 1))]}; // (its own)
     return out;
 }
 
@@ -263,7 +266,7 @@ bool LobbySide::maker_logo(const std::string& maker, const SDL_FRect& dst, float
 }
 
 void LobbySide::draw_card(const SDL_FRect& dst, const gt3r::PickerCar& c, int paint) {
-    if (!card_car_.draw(app_, dst, c, c.garage >= 0 ? c.paint : paint)) car_icon(c, dst);
+    if (!card_car_.draw(app_, dst, c, c.garage >= 0 ? c.paint : cars_ ? cars_->pick(c.label, paint) : paint)) car_icon(c, dst);
 }
 
 } // namespace gt4r

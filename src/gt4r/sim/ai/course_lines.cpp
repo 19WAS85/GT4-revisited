@@ -254,14 +254,26 @@ int CourseLines::span(int k, int hint, float s, int& from, int& to) const {
     return 0;
 }
 
-bool CourseLines::place(int line, int hint, F s, F& x, F& y, F& h) const { return place_at(line, hint, s, nullptr, x, y, h); }
-
-bool CourseLines::place_along(int line, int hint, F s, F along, F& x, F& y, F& h) const {
-    if (line == kPitStop) return place_at(line, hint, s + along, nullptr, x, y, h);
-    return place_at(line, hint, s, &along, x, y, h);
+F CourseLines::DistanceSample::distance(const RoadGround& road, F x, F y, F h) {
+    if (road_ != &road || x_.bits != x.bits || y_.bits != y.bits || h_.bits != h.bits) {
+        const F where[3] = {x, h, -y};
+        distance_ = road.course_distance(where, -1);
+        road_ = &road;
+        x_ = x, y_ = y, h_ = h;
+    }
+    return distance_;
 }
 
-bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, F& h) const {
+bool CourseLines::place(int line, int hint, F s, F& x, F& y, F& h, DistanceSample* sample) const {
+    return place_at(line, hint, s, nullptr, x, y, h, sample);
+}
+
+bool CourseLines::place_along(int line, int hint, F s, F along, F& x, F& y, F& h, DistanceSample* sample) const {
+    if (line == kPitStop) return place(line, hint, s + along, x, y, h, sample);
+    return place_at(line, hint, s, &along, x, y, h, sample);
+}
+
+bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, F& h, DistanceSample* sample) const {
     if (line < 0 || line > 7) return false;
     const std::vector<LinePoint>& p = lines_[size_t(line)];
     if (p.empty()) return false;
@@ -350,8 +362,8 @@ bool CourseLines::place_at(int line, int hint, F s, const F* along, F& x, F& y, 
     // (x, height, -y), the road under it): the wanted distance less it, within half a lap, over the span, clamped to [0, 1].
     if (online_test_ && ground_) {
         at(t);
-        const F where[3] = {x, h, -y};
-        F e = s - ground_->course_distance(where, -1);
+        DistanceSample local;
+        F e = s - (sample ? *sample : local).distance(*ground_, x, y, h);
         if (lap * half < e) e = e - lap;
         else if (e < -lap * half) e = e + lap;
         t = t + e / den;
