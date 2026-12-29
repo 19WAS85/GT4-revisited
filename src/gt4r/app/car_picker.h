@@ -7,8 +7,9 @@
 //   std::shared_ptr<CarCatalog> cars = CarCatalog::of(app);            // once per disc; throws FormatError without one
 //   app.push(make_car_picker(app, cars, {"Your car", now}, [](const PickedCar& c) { ... }));
 //
-// The picker is a screen of its own over the page that opened it: Cross on a car, then on a color, calls `chosen` and closes it;
-// Triangle steps back (from the makers it closes without a choice). Pad, keyboard, mouse and touch as the app's other pages.
+// Open a maker to browse models. A single model lists its paints.
+// Cross confirms model and paint together. Triangle returns to Makers,
+// where Triangle cancels without changing the current vehicle.
 
 #include "gt4r/base/types.h"
 #include "gt4r/menu/runtime.h"
@@ -31,7 +32,7 @@ bool can_show(std::string_view text);
 
 struct PickedCar {
     std::string label; // the car's label in the database ("ka_01")
-    int paint = 0;     // its color by index (the car's paints as the menus count them)
+    int paint = 0;     // its color by index, or -1 for a random color on entry
 };
 
 class CarCatalog {
@@ -39,6 +40,8 @@ public:
     struct Paint {
         std::string name;
         std::array<u8, 3> rgb{};
+        int pick = 0; // full paint index, including a hidden factory paint before the first livery
+        bool custom = false;
     };
     struct Car {
         std::string label, name, maker; // the maker as the menus name it ("Toyota"); "" when the disc names none
@@ -54,6 +57,9 @@ public:
     std::string name(const std::string& label) const; // the label itself when the disc has no such car
     const std::vector<Paint>& paints(const std::string& label); // read when first asked; at least one
 
+    int pick(const std::string& label, int place);
+    int place(const std::string& label, int pick); // -1 if not listed
+
     struct Impl;
     ~CarCatalog();
 
@@ -67,12 +73,13 @@ private:
 
 struct CarPickerOptions {
     std::string title = "Choose a car"; // the page's
-    PickedCar now;                       // shown first (its maker's list, its color)
+    PickedCar now;                       // pin this choice above Makers and focus its maker
     // Which cars may be chosen (null: all); the others are not listed.
     std::function<bool(const CarCatalog::Car&)> allowed;
-    bool colors = true; // a color page after the car (else paint 0, or now.paint when the car is now's)
+    bool colors = true; // allow paint changes (else preserve the current paint or use 0)
     // Called every frame while the picker is shown (the page under it does not run then); false closes it without a choice.
     std::function<bool(App&)> keep_open;
+    bool factory_only = false; // a garage prize or used offer must have a factory finish
 };
 
 // The menus' configuration for reading the disc's projects without running them (no data folder: nothing is written), in

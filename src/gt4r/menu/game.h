@@ -320,7 +320,7 @@ struct GameState {
     // The mods' events' races' records (formats/db/mod_events.h), by race code, each a word as race_units' (none: 0xFFF0). Not
     // in the game's save: a file beside it (save/memory_card.h).
     std::map<std::string, u32> mod_race_units;
-    Bytes license_record, course_record, machine_record;
+    Bytes license_record, course_record, machine_record; // (course_record: the save's 128 units, then the mods' courses', kept beside the save)
     // Gran Turismo 4 Prologue's license units as its save holds them (48 x 0x2E0; save/prologue_data.h); empty: none.
     Bytes prologue_license;
 
@@ -361,7 +361,6 @@ struct GameState {
         s32 repeat = 4;        // +0x50 the tries a time-out makes (repeat_time)
         s32 left = 0;          // +0x54 of them left
         s32 skip_time = 3;     // +0x58
-        s32 skip_at = 0;       // +0x5C
         s32 restart = 0;       // +0x60 restart_from_beginning
         s32 card_at = 0;       // +0x64 the card's replays' next
         u32 card_seed = 0;     // +0x68 their shuffled order's seed (0x434950)
@@ -401,6 +400,7 @@ struct GameState {
         struct Entrant {
             u64 code = ~u64(0);
             s32 paint = 0, points = 0;
+            std::string livery{}; // optional mod/folder, paint is then the factory fallback
         };
         std::vector<Entrant> entrants;
     } series;

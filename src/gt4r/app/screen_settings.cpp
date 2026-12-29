@@ -4,6 +4,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
+#include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/mod_makers.h"
@@ -13,6 +14,7 @@
 #include "gt4r/app/screen_saves.h"
 #include "gt4r/app/settings_vr.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/sound_editor.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/app/text_field.h"
 #include "gt4r/app/updates.h"
@@ -23,6 +25,8 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "app/frame_rate_choices.h"
+#include "app/overlay_settings.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -40,6 +44,8 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <map>
+#include <set>
 #include <thread>
 
 namespace gt4r {
@@ -95,12 +101,15 @@ private:
 };
 
 class SettingsScreen : public Screen {
+    gt3r::FrameRateMenu frame_rates_;
+
 public:
-    enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kPages };
+    enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kTouch, kPages };
     static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
 
     SettingsScreen(App& app, int page, std::string install) : scripted_(app.scripted()), page_(std::clamp(page, 0, int(kPages) - 1)), install_(std::move(install)) {}
 
+    bool landscape_ui() const override { return true; }
     bool menu_input_any_device() const override { return true; }
     // (nothing is taken in while a job reads the disc or the mods)
     bool takes_dropped_file(const std::string& path) const override { return dump_.running() || job_ || is_zip(path); }
@@ -108,12 +117,18 @@ public:
 
     void on_event(App& app, const SDL_Event& e) override {
         if (name_field_.active()) return name_field_.event(e);
+        if (!sub_page() && !rows_.choosing() && !question_.open() && !job_ && !dump_.running()) {
+            const bool was_focused = sections_.focused;
+            if (int d = sections_.key_event(e, app.menu())) return turn_by(app, d, sections_.focused);
+            if (was_focused && !sections_.focused) rows_.reveal();
+        }
         if (e.type == SDL_EVENT_DROP_FILE && e.drop.data && is_zip(e.drop.data)) install(app, e.drop.data);
         // (back from a file manager: what was copied in or taken away)
         if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) look_again_ = true;
     }
 
-    void update(App& app, double) override {
+    void update(App& app, double seconds) override {
+        if (editing_sound_) sound_editor_->update(seconds);
         if (!install_.empty()) {
             const std::string path = std::move(install_);
             install_.clear();
@@ -139,28 +154,37 @@ public:
         bench_running_ = bench_running;
         if (dump_.running()) {
             if (m.pressed(PadButton::Triangle)) dump_.cancel();
+            for (const auto& a : app.pointer())
+                if (a.kind == Pointer::Kind::Click && stop_.contains(a.x, a.y)) dump_.cancel();
             return;
         }
         build(app);
-        if (!sub_page()) // (a sub-page: its own page, no tabs)
-            for (const Pointer& a : app.pointer()) {
-                if (a.kind != Pointer::Kind::Click) continue;
-                for (int i = 0; i < kPages; ++i)
-                    if (tabs_[i].contains(a.x, a.y)) return turn_to(app, i);
-            }
+        if (rows_.choosing()) {
+            rows_.update(app);
+            return build(app);
+        }
+        if (!sub_page()) {
+            const int next = sections_.input(app.pointer(), app.menu_dt());
+            if (next >= 0 && next < (app.touch_ui() ? kPages : kTouch)) return turn_to(app, page_at(app, next));
+        }
         if (m.pressed(PadButton::Triangle)) {
             back(app);
             return build(app); // (the page it came back to, drawn this frame)
         }
         if (!sub_page() && (m.pressed(PadButton::L1) || m.pressed(PadButton::R1)))
-            return turn_to(app, (page_ + (m.pressed(PadButton::R1) ? 1 : kPages - 1)) % kPages);
-        if (on_tabs_) {
-            if (m.horizontal()) return turn_to(app, (page_ + m.horizontal() + kPages) % kPages, true);
-            if (m.vertical() > 0 || m.pressed(PadButton::Cross)) on_tabs_ = false;
-            return;
+            return turn_by(app, m.pressed(PadButton::R1) ? 1 : -1, false);
+        if (sections_.focused) {
+            if (m.vertical()) return turn_by(app, m.vertical(), true);
+            if (m.horizontal() > 0 || m.pressed(PadButton::Cross)) {
+                sections_.focused = false;
+                return rows_.reveal();
+            }
+            if (app.pointer().empty()) return;
+            for (const Pointer& a : app.pointer())
+                if (a.kind == Pointer::Kind::Click) sections_.focused = false;
         }
         const PageRows::Done done = rows_.update(app);
-        if (done.above && !sub_page()) on_tabs_ = true;
+        if (done.above && !sub_page()) sections_.focused = true;
         build(app);
     }
 
@@ -170,49 +194,76 @@ public:
             return name_field_.draw(ui);
         }
         const bool sub = sub_page();
-        if (sub) { // a sub-page: its name in the title, back to its tab, and no tabs
-            page_header(app, ui, "SETTINGS  >  " + page_title_, "", std::string("< ") + kNames[page_]);
-            for (gt3r::UiRect& t : tabs_) t = {};
-        } else {
-            page_header(app, ui, "SETTINGS", "GT4 Revisited " GT4R_VERSION);
-            float x = 20;
-            for (int i = 0; i < kPages; ++i) {
-                tabs_[i] = {x, 25, ui.tab_width(kNames[i]), 17};
-                ui.tab(x, 25, 17, kNames[i], i == page_, on_tabs_ && i == page_);
-                x += tabs_[i].w + 6;
-            }
+        page_header(app, ui, sub ? page_title_ : "Settings", "GT4 Revisited " GT4R_VERSION,
+                    sub ? kNames[page_] : "Back");
+        UiRect area = gt3r::menu_body(ui);
+        if (!sub) {
+            const size_t count = app.touch_ui() ? kPages : kTouch;
+            const char* names[kPages];
+            for (size_t i = 0; i < count; ++i) names[i] = kNames[page_at(app, int(i))];
+            area = sections_.draw(ui, area, {names, count}, section(app));
         }
-        if (page_ == kMods && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
-            ui.text(30, 150, "No mods are installed.", colors::kDim);
-        rows_.render(ui, sub ? gt3r::UiRect{20, 28, 600, 17 * 17 + 1} : gt3r::UiRect{20, 48, 600, 17 * 16 + 1}, !on_tabs_);
-        if (name_field_.active()) ui.text(24, 327, Ui::elide("Type its name, then Enter: " + name_field_.text + "_", 590), colors::kAccent);
-        else if (!message_.empty()) ui.text(24, 327, Ui::elide(message_, 590), message_bad_ ? colors::kBad : colors::kGood);
-        std::string hint = on_tabs_ ? std::string("{Left/Right}: page") : rows_.hint();
-        hint += (hint.empty() ? "" : "  ") + (sub ? std::string("{Triangle}: back to ") + kNames[page_] : std::string(on_tabs_ ? "" : "{L1} {R1}: page  ") + "{Triangle}: back");
-        ui.footer(hint);
+        if (name_field_.active()) area = gt3r::menu_message(ui, area, name_field_.text + "_");
+        else if (editing_sound_ && !sound_editor_->message().empty())
+            area = gt3r::menu_message(ui, area, sound_editor_->message(), sound_editor_->error());
+        else if (!message_.empty()) area = gt3r::menu_message(ui, area, message_, message_bad_);
+        else if (page_ == kMods && !editing_sound_ && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
+            area = gt3r::menu_message(ui, area, "No mods installed.");
+        rows_.render(ui, area, !sections_.focused);
+        const std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
+        const bool keyboard = Ui::prompts_keyboard() && !sub;
+        const auto cycle = sub ? "" : keyboard ? "   {L1|Tab} Next section" : "   {L1} {R1} Section";
+        ui.footer(hint + cycle + (keyboard && !sections_.focused ? "   {Triangle|Escape} Sections" : "   {Triangle} Back"));
+        rows_.overlay(ui);
         if (job_ && (job_->stage() == InstallJob::Stage::Reading || job_->stage() == InstallJob::Stage::Installing)) work(ui, job_->stage() == InstallJob::Stage::Reading ? "Reading the archive" : "Installing", job_->progress());
         if (dump_.running()) work(ui, "Saving the textures (" + std::to_string(dump_.saved()) + ")", dump_.progress(), "{Triangle}: stop");
         if (question_.open()) question_.render(ui);
     }
 
 private:
-    static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods"};
+    static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods", "Touch"};
+
+    // Keep the public page numbers stable for launch shortcuts.
+    static constexpr Page kTouchOrder[] = {kDisplay, kAudio, kControls, kTouch, kViews, kDisc, kMods};
+    int section(App& app) const {
+        if (app.touch_ui())
+            for (int i = 0; i < kPages; ++i)
+                if (kTouchOrder[i] == page_) return i;
+        return page_;
+    }
 
     // A sub-page (a camera's, the song list, the benchmark's results, a mod's): its own page under its tab, back one step to it.
     bool sub_page() const {
         return (page_ == kViews && camera_page_) || (page_ == kAudio && song_list_) || (page_ == kDisplay && bench_results_) ||
-               (page_ == kMods && !mod_.empty());
+               (page_ == kMods && (editing_sound_ || !mod_.empty()));
     }
 
+    static int page_at(App& app, int index) { return app.touch_ui() ? int(kTouchOrder[index]) : index; }
+    void turn_by(App& app, int delta, bool keep_tabs) {
+        const int count = app.touch_ui() ? kPages : kTouch;
+        turn_to(app, page_at(app, (section(app) + delta + count) % count), keep_tabs);
+    }
     void turn_to(App& app, int page, bool keep_tabs = false) {
-        if (page == page_) return;
+        if (page == page_) {
+            sections_.focused = keep_tabs;
+            return;
+        }
         stop_preview(app);
         page_ = page, mod_.clear(), message_.clear(), song_list_ = false, bench_results_ = false, camera_page_ = 0;
         rows_.selected = 0, rows_.scroll.first = 0;
-        on_tabs_ = keep_tabs;
+        sections_.focused = keep_tabs;
         look_again_ = page == kMods || page == kDisc;
+        rows_.reveal();
+        build(app);
     }
     void back(App& app) {
+        if (editing_sound_) {
+            if (sound_editor_->busy()) return;
+            sound_editor_->stop();
+            editing_sound_ = false;
+            rows_.selected = list_row_, rows_.scroll.first = list_first_;
+            return;
+        }
         if (camera_page_) { // a camera's page: back to the list, at it
             select_camera_ = std::exchange(camera_page_, 0);
             return;
@@ -235,12 +286,19 @@ private:
     }
     void say(std::string text, bool bad = false) { message_ = std::move(text), message_bad_ = bad; }
 
-    static void work(Ui& ui, const std::string& what, float done, const char* hint = nullptr) {
+    void work(Ui& ui, const std::string& what, float done, const char* hint = nullptr) {
+        const auto& p = ui.palette();
+        const auto s = ui.safe();
+        const float w = std::min(390.0f, s.w - 20), h = hint ? 124.0f : 80.0f;
+        const float x = s.x + (s.w - w) / 2, y = s.y + (s.h - h) / 2;
         ui.fill(0, 0, ui.width(), ui.height(), Color{0, 0, 0, 170});
-        ui.fill_round(170, 150, 300, 60, 6, colors::kPanel);
-        ui.text_center(162, what, colors::kText);
-        ui.bar(190, 182, 260, 6, done, colors::kAccent);
-        if (hint) ui.text_center(194, hint, colors::kDim);
+        ui.fill(x, y, w, h, p.panel);
+        ui.label({x + 15, y, w - 30, 48}, what, 17, p.ink);
+        ui.bar(x + 15, y + 52, w - 30, 5, done, p.bright);
+        if (hint) {
+            stop_ = {x + w - 117, y + 69, 105, 48};
+            gt3r::menu_button(ui, stop_, ui.touch() ? "Stop" : "{Triangle} Stop");
+        }
     }
 
     void build(App& app) {
@@ -259,11 +317,23 @@ private:
             return display(app), vr_display_rows(app, rows_); // (a headset's build: its rows first)
         case kAudio: return song_list_ ? song_list(app) : audio(app);
         case kControls: return controls(app);
+        case kTouch: return touch(app);
         case kViews: return views(app);
         case kDisc: return disc(app);
         default:
+            if (editing_sound_) {
+                page_title_ = "Car sound editor";
+                return sound_editor_->build(app, rows_, question_);
+            }
             // Both the list and a mod's details show counts, including for disabled mods after a rescan.
             if (app.vfs()) app.vfs()->list_textures();
+            // Campaigns live outside the shared engine's list of add-ons.
+            // Scan manifests once per change, including disabled packs.
+            if (app.vfs() && app.disc() && mods_seen_ != app.mods_generation()) {
+                campaigns_ = campaign::discover(app.vfs()->mods(), app.disc()->info());
+                check_mod_formats(app);
+                mods_seen_ = app.mods_generation();
+            }
             return mod_.empty() ? mods(app) : mod(app);
         }
     }
@@ -300,13 +370,9 @@ private:
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
-        {
-            const double hz = app.frame_rate_setting_hz(), rate = settings::limited_rate(hz, true);
-            const std::string all = hz > 0 ? "Match display (" + std::to_string(int(std::lround(hz))) + " fps)" : "Match display";
-            const std::string less = rate > 0 ? std::to_string(int(std::lround(rate))) + " fps" : hz > 0 ? all : "60 fps";
-            PageRow& r = rows_.choice("Frame rate", {all, less}, v.limit_60fps, [set](size_t i) { set([&](auto& n) { n.limit_60fps = i == 1; }); });
-            if (hz > 0 && rate <= 0) r.enabled = false, r.value = all;
-        }
+        auto rates = frame_rates_.choices(app.window(), v.frame_rate_target);
+        rows_.choice("Frame rate target", std::move(rates.labels), rates.selected,
+                     [set, targets = std::move(rates.targets)](size_t i) { set([&](auto& n) { n.frame_rate_target = targets.at(i); }); });
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
         // ([video] thermal: the frame rate stepped down as the device warms and back up as it cools; app/app_thermal.cpp)
         rows_.choice("Thermal control", {"Automatic", "Off"}, !v.thermal, [set](size_t i) { set([&](auto& n) { n.thermal = i == 0; }); });
@@ -315,12 +381,12 @@ private:
         rows_.slider("Gamma", v.gamma, gt3r::render::kGammaMin, gt3r::render::kGammaMax, gt3r::render::kGammaStep,
                      [](float g) {
                          char b[32];
-                         std::snprintf(b, sizeof b, gt3r::render::gamma_changes(g) ? "%.2f" : "%.2f, unchanged", double(g));
+                         std::snprintf(b, sizeof b, "%.2f", double(g));
                          return std::string(b);
                      },
                      [set](float g) { set([&](auto& n) { n.gamma = gt3r::render::gamma_changes(g) ? g : 1.0f; }); });
         PageRow& gamma = rows_.rows.back();
-        gamma.other = [set] { set([](auto& n) { n.gamma = 1.0f; }); }, gamma.other_hint = "unchanged";
+        gamma.other = [set] { set([](auto& n) { n.gamma = 1.0f; }); }, gamma.other_hint = "Reset gamma";
         gamma.enabled = app.gpu() != nullptr;
 
         // The device test (app/device_test.cpp): what Automatic means on this device for anti-aliasing, tire smoke, car detail
@@ -568,10 +634,9 @@ private:
         rows_.choice("Show track on pause", {"Off", "On ({L1} / {R1} to skip)"}, app.show_song(), [keep](size_t i) { keep("show_song", i ? "on" : "off"); });
     }
 
-    // The player's songs, each checked (on the list) or not.
     // The performance benchmark's results (app/device_test.cpp): what it measured and what each Automatic setting is now.
     static constexpr const char* kBenchRow = "Performance benchmark";
-    void open_bench_results() { bench_results_ = true, page_ = kDisplay, on_tabs_ = false, rows_.selected = 0, rows_.scroll.first = 0; }
+    void open_bench_results() { bench_results_ = true, page_ = kDisplay, sections_.focused = false, rows_.selected = 0, rows_.scroll.first = 0; }
     void bench_results(App& app) {
         const App::DeviceTestStatus t = app.device_test_status();
         const gt3r::render::device_test::FileState* f = app.device_test_result();
@@ -695,7 +760,6 @@ private:
         PageRow& xbox = rows_.choice("Xbox controllers", {"XInput", "Raw Input (trigger vibration)"}, in.xbox_rawinput(), [&in, keep](size_t i) { in.set_xbox_rawinput(i == 1), keep(); });
         if (const char* started = SDL_GetHint(SDL_HINT_JOYSTICK_RAWINPUT); started && in.xbox_rawinput() != (*started == '1')) xbox.tag = "after a restart";
 #endif
-        if (app.touch_ui()) touch(app);
         rows_.heading("Connected");
         const std::vector<std::string> names = in.device_names();
         for (const std::string& n : names) rows_.info(n, "");
@@ -959,7 +1023,7 @@ private:
                 if (!open && k.there) a->request_disc(k.path);
             });
             r.bad = !k.there;
-            r.other = [this, a, path = k.path] { a->forget_disc(path), discs_known_ = false; }, r.other_hint = "remove from library";
+            r.other = [this, a, path = k.path] { a->forget_disc(path), discs_known_ = false; }, r.other_hint = "Forget disc";
         }
         save_rows(app);
         rows_.action("Saved games", "", "manage saves", [a] { a->push(make_saves_screen(*a)); });
@@ -1131,19 +1195,73 @@ private:
 
     // --- Mods ---
 
-    static std::string contents(const gt3r::ModInfo& m) {
-        std::string out;
+    size_t campaign_count(const std::string& mod) const {
+        return size_t(std::count_if(campaigns_.begin(), campaigns_.end(), [&](const auto& c) { return c.mod == mod; }));
+    }
+
+    bool standalone_overlay(const gt3r::ModInfo& m) const {
+        // GT Mode discovers campaigns separately from the shared mod catalog.
+        return gt3r::overlay::standalone(m) && campaign_count(m.id) == 0;
+    }
+
+    std::string contents(const gt3r::ModInfo& m) const {
+        std::string out = m.overlay ? gt3r::overlay::menu_labels(*m.overlay).section : "";
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "manufacturer", "manufacturers"));
         if (!m.cars.empty()) add(count_text(m.cars.size(), "car", "cars"));
         if (!m.courses.empty()) add(count_text(m.courses.size(), "course", "courses"));
+        if (const auto n = campaign_count(m.id)) add(count_text(n, "campaign", "campaigns"));
         if (!m.events.empty()) add(count_text(m.events.size(), "event", "events"));
         if (!m.liveries.empty()) add(count_text(m.liveries.size(), "livery", "liveries"));
         if (!m.wheels.empty()) add(count_text(m.wheels.size(), "wheel", "wheels"));
         if (m.texture_count() != 0) add(count_text(m.texture_count(), "texture", "textures"));
         if (!m.shaders.empty()) add(count_text(m.shaders.size(), "shader pass", "shader passes"));
         return out.empty() ? "No supported files found" : out;
+    }
+
+    void open_mod(const std::string& id) {
+        if (mod_ == id) return;
+        mod_ = id;
+        message_.clear();
+        list_row_ = rows_.selected;
+        list_first_ = rows_.scroll.first;
+        rows_.selected = rows_.scroll.first = 0;
+    }
+
+    void enable_mod(App& app, const std::string& id, bool on) {
+        app.set_mod_enabled(id, on);
+        if (on) check_installed_.insert(id);
+    }
+
+    // One dialog for an install or enable, even for a pack of many cars. Mods copied into
+    // the folder get the same warning on the list without interrupting a rescan.
+    void check_mod_formats(App& app) {
+        format_warnings_.clear();
+        const auto& mods = app.vfs()->mods();
+        if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.active() && !m.cars.empty(); })) {
+            if (db::SpecDb* sdb = app.db(); sdb && !sdb->prologue()) {
+                const auto& cars = sdb->mod_cars();
+                for (const auto& status : cars.statuses()) {
+                    if (!status.loaded()) continue;
+                    const auto* car = cars.def(status.label);
+                    if (car && !car->skipped_settings.empty())
+                        format_warnings_[status.mod].insert(car->skipped_settings.begin(), car->skipped_settings.end());
+                }
+            }
+        }
+        std::vector<std::string> lines;
+        std::string first;
+        for (const auto& m : mods) {
+            const auto it = format_warnings_.find(m.id);
+            if (it == format_warnings_.end() || !check_installed_.count(m.id)) continue;
+            if (first.empty()) first = m.id;
+            lines.push_back(m.name);
+            lines.insert(lines.end(), it->second.begin(), it->second.end());
+        }
+        check_installed_.clear();
+        if (!lines.empty())
+            question_.ask("Mod warning", lines, "View details", "OK", [this, first] { open_mod(first); });
     }
 
     void mods(App& app) {
@@ -1177,17 +1295,34 @@ private:
                               if (!pack_picking_) say("Could not open the folder picker.", true);
                           });
         });
+        rows_.action("Car sound editor", "Build engine and exhaust banks", "open", [this, a] {
+            if (!sound_editor_) sound_editor_ = std::make_unique<SoundEditor>(a->audio().voices());
+            list_row_ = rows_.selected;
+            list_first_ = rows_.scroll.first;
+            rows_.selected = rows_.scroll.first = 0;
+            editing_sound_ = true;
+            message_.clear();
+        });
         if (!app.vfs() || app.vfs()->mods().empty()) return;
         rows_.heading("Mods higher in the list take priority");
         for (const settings::ModPlace& place : places(app))
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
-                    PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
-                    r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
-                    r.enabled = true;
-                    if (!m.for_disc) r.change = nullptr;
-                    r.press = [this, id = m.id] { mod_ = id, message_.clear(), list_row_ = rows_.selected, list_first_ = rows_.scroll.first, rows_.selected = 0, rows_.scroll.first = 0; }, r.press_hint = "open";
-                    r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "remove";
+                    const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
+                    auto open = [this, id = m.id] { open_mod(id); };
+                    const auto* ext = app.overlays.find(m.id);
+                    const bool single = ext && standalone_overlay(m);
+                    PageRow& r = single
+                        ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
+                        : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [this, a, id = m.id](size_t i) { enable_mod(*a, id, i == 1); });
+                    if (!single) {
+                        r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
+                        if (format_warnings_.count(m.id)) r.value += "   Warning", r.bad = true;
+                        if (!m.for_disc) r.change = nullptr;
+                        r.press = open;
+                        r.press_hint = "open";
+                    }
+                    r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "Remove mod";
                 }
     }
 
@@ -1205,6 +1340,38 @@ private:
         return nullptr;
     }
 
+    void overlay_rows(App& app, const gt3r::ModInfo& mod, bool single) {
+        const auto* ext = app.overlays.find(mod.id);
+        if (!ext) return;
+        const auto labels = gt3r::overlay::menu_labels(*ext);
+        if (!single) rows_.heading(labels.section);
+        for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
+        if (!ext->available()) return;
+        auto change = [a = &app, id = mod.id, single, enabled = mod.enabled](int index, int choice) {
+            const auto* e = a->overlays.find(id);
+            if (!e) return;
+            if (index < 0) {
+                const bool on = choice != 0;
+                e->allow(a->config(), on);
+                if (single && enabled != on) return a->set_mod_enabled(id, on);
+            } else e->set(a->config(), size_t(index), choice);
+            a->save_config();
+            a->overlays.reload(a->vfs(), a->config(), a->disc()->info().key);
+        };
+        const bool on = ext->approved && (!single || mod.enabled);
+        rows_.choice(labels.action, {"Off", "On"}, on, [change](size_t i) { change(-1, int(i)); });
+        rows_.info(ext->permissions(), "");
+        if (!on) rows_.info(gt3r::overlay::trust_notice, "");
+        else if (!mod.enabled) rows_.info("Enable the mod to use this feature.", "");
+        for (size_t i = 0; i < ext->settings.size(); ++i) {
+            const auto& s = ext->settings[i];
+            if (s.toggle) rows_.choice(s.label, {"Off", "On"}, s.value, [change, i](size_t v) { change(int(i), int(v)); });
+            else rows_.slider(s.label, float(s.value), float(s.min), float(s.max), float(s.step),
+                              [](float v) { return std::to_string(std::lround(v)); },
+                              [change, i, lo = s.min, step = s.step](float v) { change(int(i), (int(std::lround(v)) - lo) / step); });
+        }
+    }
+
     // One mod's page.
     void mod(App& app) {
         App* a = &app;
@@ -1216,12 +1383,17 @@ private:
         page_title_ = m->name;
         rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
         const std::string id = m->id;
-        if (m->for_disc) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
-        else {
+        const bool single = standalone_overlay(*m);
+        if (m->for_disc) {
+            if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [this, a, id](size_t i) { enable_mod(*a, id, i == 1); });
+        } else {
             std::string discs;
             for (const std::string& d : m->discs) discs += (discs.empty() ? "" : ", ") + d;
             rows_.info("Compatible discs", discs);
         }
+        if (const auto it = format_warnings_.find(id); it != format_warnings_.end())
+            for (const auto& warning : it->second) rows_.info("Warning", warning).bad = true;
+        overlay_rows(app, *m, single);
         const std::vector<settings::ModPlace> all = places(app);
         size_t at = 0;
         for (size_t i = 0; i < all.size(); ++i)
@@ -1233,6 +1405,18 @@ private:
         rows_.info("Contents", contents(*m));
         if (!m->author.empty()) rows_.info("Author", m->author);
         for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
+        if (campaign_count(id)) {
+            rows_.heading("GT Mode campaigns");
+            for (const auto& c : campaigns_) {
+                if (c.mod != id) continue;
+                rows_.info(c.name, c.problem.empty() ? c.id : c.problem).bad = !c.problem.empty();
+                if (!c.discs.empty()) rows_.info("Disc", campaign::join(c.discs, " or "));
+                if (!c.parents.empty()) rows_.info("Parent campaigns", campaign::join(c.parents));
+                if (!c.mods.empty()) rows_.info("Required mods", campaign::join(c.mods));
+                if (!c.liveries.empty()) rows_.info("Required liveries", campaign::join(c.liveries));
+            }
+            rows_.info("Start a campaign", "Saved games > New game");
+        }
         mod_shader_errors(app, *m);
         mod_makers(app, *m);
         mod_cars(app, *m);
@@ -1348,7 +1532,9 @@ private:
         App* a = &app;
         const gt3r::ModInfo* m = find(app, id);
         if (!m) return;
-        question_.ask("Remove " + m->name + "?", {"This will delete the mod folder and all its contents.", Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
+        const auto message = campaign_count(id) ? "All mod files and drafts will be deleted. Saves stay." :
+                                                  "This will delete the mod folder and all its contents.";
+        question_.ask("Remove " + m->name + "?", {message, Ui::elide(m->root, 340)}, "Remove", "Keep", [this, a, id] {
             std::string error;
             a->course_ahead().forget(); // (it may be reading the mod's files)
             if (gt3r::remove_mod_folder(a->mods_dir(), id, &error)) say("Removed.");
@@ -1360,7 +1546,7 @@ private:
 
     void install(App& app, const std::string& path) {
         if (job_ || dump_.running()) return;
-        page_ = kMods, mod_.clear(), on_tabs_ = false;
+        page_ = kMods, mod_.clear(), sections_.focused = false;
         say("");
         job_ = std::make_unique<InstallJob>(path, app.mods_dir(), app.data_dir() + "mods-staging");
     }
@@ -1420,7 +1606,10 @@ private:
         }
         case InstallJob::Stage::Done: {
             std::string names;
-            for (const gt3r::ArchiveMod& m : job_->plan().mods) names += (names.empty() ? "" : ", ") + m.name;
+            for (const gt3r::ArchiveMod& m : job_->plan().mods) {
+                names += (names.empty() ? "" : ", ") + m.name;
+                check_installed_.insert(m.id);
+            }
             job_.reset();
             app.rescan_mods();
             say("Installed: " + names);
@@ -1443,14 +1632,17 @@ private:
 
     bool scripted_ = false;
     int page_ = 0, list_row_ = 0, list_first_ = 0;
-    bool on_tabs_ = false, look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
+    bool look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
     bool bench_results_ = false, bench_running_ = false; // (the benchmark's results page; a run seen going)
     std::string page_title_, select_label_; // a sub-page's name in the title; the row to select when the page is built next
     bool song_list_ = false, music_picking_ = false, music_refused_ = false; // (Your music)
     PageRows rows_;
-    UiRect tabs_[kPages];
+    gt3r::MenuSections sections_;
+    UiRect stop_{};
     PageQuestion question_;
     std::vector<Known> discs_;
+    std::unique_ptr<SoundEditor> sound_editor_;
+    bool editing_sound_ = false;
     FileWindow archive_;
     // The save folder as the page shows it (looked at again when it changes).
     struct SavesView {
@@ -1462,6 +1654,10 @@ private:
     std::unique_ptr<InstallJob> job_;
     TextureDump dump_;
     std::string install_, message_, mod_;
+    std::optional<u32> mods_seen_;
+    std::set<std::string> check_installed_;
+    std::map<std::string, std::set<std::string>> format_warnings_;
+    std::vector<campaign::Manifest> campaigns_;
     // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
     int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
     FileWindow camera_file_;

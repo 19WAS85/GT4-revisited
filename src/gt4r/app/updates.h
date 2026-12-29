@@ -85,7 +85,7 @@ private:
     State state_ = State::Idle;
     bool startup_due_ = false;
     struct Dialog {
-        bool open = false, wait_release = false;
+        bool open = false, wait_release = false, ready = false;
         gt3r::net::UpdatePrompt kind = gt3r::net::UpdatePrompt::None;
         int focus = 0; // 0 Download update, 1 Later, 2 Release notes
         gt3r::UiRect items[3];

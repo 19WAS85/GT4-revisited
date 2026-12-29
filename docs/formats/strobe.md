@@ -180,6 +180,16 @@ no fade). The rows appear one frame after the panel.
 - A key-down clip event on the `BRIGHTNESS` instance: `s = _root.getSel()` (the slider named by `sel`,
   0 for none); key code 37 (left) calls `s.dec()`, 39 (right) `s.inc()`.
 
+### Ours: SUSPEND
+
+`race/pause_suspend.*` adds a row to the parsed movie where the race can be suspended ([suspend.md](suspend.md)); the file
+is not changed. The row is EXIT's sprite and button again with the word SUSPEND, in EXIT's place in each of the four
+menus; EXIT and what is under it move down 30, and the panel and its lower corners with them. Its press goes to
+`SUSPEND_CONFIRM`, frames added after the last: `CONFIRM`'s page with our question, OK (the focus;
+`EXIT_MENU("suspend")`) and CANCEL (back to `topMenu`). A movie not laid out this way is left as it is.
+Only the new fields get translated when the movie is made. The Japanese and the two Chinese releases get our words
+(`suspend_word`: JP 中断セーブ, TW 存檔點, CN 存档点 and their questions), other languages the English.
+
 ## The pause as the program drives it
 
 - `RacePause::vf2` (0x3C2FC0, "open/reset"): makes a player (0x19C bytes, 0x474F38) on the loaded
@@ -393,6 +403,14 @@ step x the header's 12 frames a second, a movie frame each time it reaches 1), n
 (place, scale, turn and colour) by the time since the last frame, so on a 60 Hz display the rows
 slide and fade in about 60 pictures a second instead of 12. The frames, their scripts and their
 timing stay the program's.
+
+A race of more than six cars (ours) shows its places six at a time in turn: the movie goes back to frame 1, its rows asked for
+the next six, and the places past the sixth are written as numbers over `RANK`, whose pictures are 1 to 6 (`MovieNumber`). The
+first turn stays 5.6 s from the rows' coming in, the others 3.5 s (5.5 s with two turns); left and right turn at once, and the
+button leaves as before (the page does not go on by itself, as the movie does some 10 s after its rows). A championship's times and its
+Point Ranking turn the same way (`race::kResultPages`): the race's rows come in from frame 1 and stop at frame 20, a championship's
+times from frame 32 to 51 and its Point Ranking from frame 112 to 131 (✔ the US and Japanese discs); Drivers Point keeps the six
+places the times were left on.
 
 
 ## The license test's results (`menu/<language>/result_license.strb`)

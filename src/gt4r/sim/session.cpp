@@ -9,6 +9,7 @@
 #include "gt4r/sim/rules_wheels.h"
 #include "gt4r/sim/rules_build.h"
 #include "gt4r/sim/rules_start.h"
+#include "gt4r/sim/start_grid.h"
 
 #include "base/ee_math.h"
 #include "gt4r/disc/disc.h"
@@ -114,7 +115,7 @@ std::optional<CourseRow> course_row(db::SpecDb& db, const std::string& course) {
     if (row.size() < 0x11) return std::nullopt;
     CourseRow r;
     r.kind = row[0x10] == 0xFF ? 0 : row[0x10];
-    if (row.size() > 0x12) r.road = row[0x12];
+    if (row.size() > 0x12) r.way = row[0x12];
     return r;
 }
 
@@ -145,7 +146,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     }
     if (places.empty()) throw std::runtime_error("session: no start place is on the road");
     course_kind_ = course ? course->kind : loose_surface(surface_index(start.material, start.flags)) ? 2 : 0;
-    course_road_ = course ? course->road : 0;
+    course_road_ = course ? course->way : 0;
     loose_ = u8(course_kind_ - 2) < 2;
     const u8 category = loose_ ? 2 : 0;
     const ex::RaceConfig config{};
@@ -160,7 +161,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     gt4_ready_ = program.known();
     gt4_rules_ = gt4_ready_;
     if (gt4_rules_ && options) rule_kind_ = options->rules[2];
-    if (gt4_ready_) tables_ = rules::tables(options && options->skip_module ? program.without_module() : program, race_.statics), tables_.pad = rules::pad_tables(program, course_road_);
+    if (gt4_ready_) tables_ = rules::tables(options && options->skip_module ? program.without_module() : program), tables_.pad = rules::pad_tables(program, course_road_);
     // (the active steering aims along the driving line, 0x4649F0 on the computer drivers' line object: it runs for a car only
     // while its caller gives the line's heading, set_line_heading)
     active_on_ = tables_.pad.active_on;
@@ -194,10 +195,15 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     specs_.resize(entries.size());
     equipment_.resize(entries.size()), blocks_.resize(entries.size());
     states_.resize(entries.size());
+    // Build every car's records first: the extension's car size is the largest among the entries.
     for (size_t i = 0; i < entries.size(); ++i) {
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
         build_spec(db, program, e.equipment, course_kind_, specs_[i]);
+        if (e.event_ballast > 0) {
+            auto& spec = specs_[i];
+            spec.set_b(0x05, u32(std::min(255, int(spec.b(0x05)) + e.event_ballast)));
+        }
         const u8 assist = gt4_ready_ ? aid_switches(specs_[i], program, e.asm_on, e.tcs_on, e.wheel_aid, loose_) : 0;
         if (specs_[i].weight_kg() <= 0 || specs_[i].b(0xBF) == 0) throw std::runtime_error("session: a car without a chassis or an engine");
         ex::Spec spec;
@@ -222,6 +228,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             ci.control = e.control;
             if (options) ci.rules = options->rules;
             build_record(specs_[i], program, tables_, ci, r, &blocks_[i]);
+            if (options) rules::scale_fuel_usage(r.x.drive.fuel, options->fuel_scale);
             {
                 std::array<u32, 8> w;
                 std::memcpy(w.data(), condition.data(), condition.size()); // (into F + 0x5D8)
@@ -247,6 +254,38 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             speed_tables_[i] = prologue::speed_tables(program, block[0x33]); // (feel_prologue.h)
         }
         c.pedal_style = e.pedal_style >= 0 ? u8(e.pedal_style) : e.automatic ? 0 : 1;
+    }
+    float max_half_width = 0.0f, max_length = 0.0f;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        const ex::Params& p = cars_[i].p;
+        max_half_width = std::max(max_half_width, p.body_width.host() * 0.5f);
+        max_length = std::max(max_length, p.body_front.host() + p.body_rear.host());
+    }
+    // Larger fields continue behind the road's grid; the first places stay as the road has them.
+    std::vector<course::Runway::Place> extended;
+    if (gt4_rules_) {
+        int needed = 0;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const Entry& e = entries[i];
+            if (e.place || e.line_start || (!std::isnan(e.start_distance) && road_->length > 0)) continue; // (placed without the grid)
+            const int want = e.grid_place >= 0 ? e.grid_place : int(i);
+            if (want + 1 > needed) needed = want + 1;
+        }
+        if (needed > int(road_->grid.size())) {
+            StartGridRequest req;
+            req.ground = ground_.get();
+            req.road = road_.get();
+            req.material = start.material;
+            req.way = course ? course->way : 0;
+            req.needed = needed;
+            req.car_half_width = max_half_width;
+            req.car_length = max_length;
+            extended = options && options->start_grid ? options->start_grid->places(road_, req) : build_start_grid(req).places;
+        }
+    }
+    // Place each car: its own place first, then the road's grid, then the validated extension.
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const Entry& e = entries[i];
         // The start place: the entry's, or one further back along the first place's line when the grid is shorter;
         // a rolling start's on the road's middle at its distance along the course (❓ the program's on the course's
         // driving line there, 0x34C5E0 through the line object 0x46ADE8: the session has no line). The start's kind
@@ -268,12 +307,19 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos = point, at.heading = std::atan2(dir.x, dir.z);
             GroundHit h;
             if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
-        } else if (gt4_rules_ && online_test_ && !road_->grid.empty()) {
-            // (the online public test's set-up, 0x210380: the road's place of the start place modulo its count, 0.5 m higher)
-            at = road_->grid[size_t(want) % road_->grid.size()];
+        } else if (gt4_rules_ && online_test_ && size_t(want) < road_->grid.size()) {
+            // (the online public test's set-up, 0x210380: the road's place of the start place modulo its count, 0.5 m higher;
+            // places past the road's count use the extension rather than wrapping over the original grid)
+            at = road_->grid[size_t(want)];
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();
         } else if (gt4_rules_ && size_t(want) < road_->grid.size()) {
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
+        } else if (gt4_rules_ && size_t(want) < extended.size()) {
+            at = extended[size_t(want)];
+        } else if (gt4_rules_ && e.line_start) {
+            // (a driver-line start stands on the line's place, not the grid's: its place below overrides the grid)
+        } else if (gt4_rules_) {
+            throw std::runtime_error("session: the course's grid cannot hold place " + std::to_string(want + 1));
         } else if (size_t(want) >= places.size()) {
             at = places[0];
             const float back = 8.0f * float(want);
@@ -492,9 +538,10 @@ void Session::set_pit_hold(size_t car, u16 steps) {
     pit_by_caller_[car] = 1;
 }
 
-void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program) {
+void Session::set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale) {
     const auto b = rules::wear_rules_block(rule_block, second_on, program);
     tables_.wear = rules::wear_rules(b.data());
+    rules::scale_wear_thresholds(tables_.wear, wear_scale);
     if (steps_ == 0 && gt4_ready_) // (before the start: the cars' set-up fits new tires by the rules, 0x362E58)
         for (size_t i = 0; i < cars_.size(); ++i)
             for (int w = 0; w < 4; ++w) rules::new_tire(cars_[i], gx_[i].wear, w, tables_.wear);
@@ -625,14 +672,12 @@ void Session::place(size_t i, const course::Runway::Place& at, bool by_front, s3
     axes();
     c.pos.z = c.ground_pos.z + c.up.z * c.p.cog_height;
     rules::hub_offsets(c, prologue_cars_[i].layout);
-    c.lag_heading = c.heading, c.lag_pitch = c.pitch;
     rules::view_start(c, gx_[i].feel.view); // (0x3455F0)
     prologue::standing_start(c, prologue_cars_[i]); // (0x3C8E10)
     prologue::tyres_start(c, prologue_cars_[i], race_.prep.wear); // (0x3C8878)
     rules::step_length(c); // (0x3C9F00)
     c.best_lap = 0x157529FF;
     c.rank = gt3r::s8(i + 1);
-    c.x16d1 = 1;
     c.dist_total = k0;
     // (0x3B41E8, 0x3C8E10: the view's lags, the torque's share and the steering force's byte at rest)
     c.lag_heading = c.lag_pitch = k0, c.steer_force = 0, c.x16d0 = 1, c.x16d1 = 0;
@@ -954,7 +999,6 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             if (gt4_rules_ && gx_[i].drive.d.kind == 4) c.clutch_req = one;
             else if (gt4_rules_ && (c.race_hold != 0 || c.hold != 0)) {} // (kept)
             else if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) c.clutch_req = F();
-            else if (!gt4_rules_) c.clutch_req = one;
             else if (c.clutch == 0) c.clutch_req = s32(c.rpm) > ((s32(gx_[i].drive.d.up_rpm) * 3) >> 2) ? one : F();
             else c.clutch_req = s32(c.rpm) < s32(c.p.e.idle) ? F() : one;
             // (a hybrid one-speed box's: 0x348368)
@@ -1036,7 +1080,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             r.dirt = loose_, r.speed_cap = aid_race_.speed_cap, r.penalty_cap = aid_race_.start_cap;
             r.penalty = c.driver_kind != 5 && prologue_feel_[i].penalty != 0;
             if (r.penalty) --prologue_feel_[i].penalty; // (0x3C5FE8)
-            prologue::aids(c, prologue_cars_[i], prologue_aids_, r, race_.aids);
+            prologue::aids(c, prologue_cars_[i], prologue_aids_, r);
         }
         if (gt4_rules_) rules::dynamics(c, gx_[i], layouts_[i], tables_, grip);
         else prologue::dynamics(c, prologue_cars_[i], race_.statics, race_.gears, race_.class_grip, *prologue_);
@@ -1230,7 +1274,8 @@ void Session::publish(size_t i) {
         const F at[3] = {c.pos.x, c.pos.z, -c.pos.y};
         const F d = ground_->course_distance(at, c.road_seg, &along), was = cars_[i].f3e4;
         cars_[i].f3e4 = d;
-        // (0x358608: the distance's change a step x 60, across the line by a lap, from the distances as they stand: 0 where no gate holds)
+        // (0x358608: the distance's change a step x steps a second, across the line by a lap, from the distances as they stand:
+        // 0 where no gate holds)
         if ((x.has_v || steps_ > 0) && road_->length > 0 && i < gx_.size()) {
             const F lap(road_->length), hz = rate_.a_second();
             if (was <= d) gx_[i].near.course_rate = (was + lap * kHalf < d ? d - (was + lap) : d - was) * hz;
@@ -1243,11 +1288,6 @@ void Session::publish(size_t i) {
         const F d = course_query_->progress(c.pos.x, c.pos.z, -c.pos.y, c.road_seg);
         cars_[i].f3e4 = d;
         v = d.host(), along = d.bits != 0;
-    } else {
-        along = ground_->distance_along(cog, v, &x.checkpoint);
-        // Only this lookup needs wrapping. The program's course_distance keeps a reading
-        // exactly at the lap length on the old lap until the car moves past the line.
-        if (along && road_->length > 0 && v >= road_->length) v -= road_->length;
     }
     if (along) {
         if (x.has_v && road_->length > 0) {
@@ -1263,7 +1303,6 @@ void Session::publish(size_t i) {
                 if (was <= s) rate = (was + lap * kHalf < s ? s - (was + lap) : s - was) * hz;
                 else rate = (s + lap * kHalf < was ? (s + lap) - was : s - was) * hz;
             }
-            if ((!gt4_rules_ || prologue_) && !course_query_) cars_[i].f3e4 = F(v);
             if (!gt4_rules_ || prologue_) gx_[i].near.course_rate = rate;
         }
         // A start place behind the line: the first lap begins when the car crosses it.

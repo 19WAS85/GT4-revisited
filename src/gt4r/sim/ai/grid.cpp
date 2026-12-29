@@ -1,8 +1,12 @@
 #include "gt4r/sim/ai/grid.h"
 
+#include "sim/exact/car_record.h"
+
 #include <algorithm>
 
 namespace gt4r::sim::ai {
+
+static_assert(size_t(kMaxRaceCars) == gt3r::sim::exact::kMaxCars);
 
 RaceRandom& race_random() {
     static RaceRandom r;
@@ -34,10 +38,15 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request) {
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
+        if ((e.id & 0x40000000u) != 0) return std::min(e.grid, kMaxRaceCars); // (a mod event's own grid)
         const int most = events.course_cars(request.course.empty() ? e.course : request.course);
         return most > 0 ? std::min(e.grid, most) : e.grid;
     }
-    if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? std::min(e.grid, request.max_entry) : e.grid;
+    if (request.sequence == "single_race" || request.sequence == "practice") {
+        if (request.max_entry <= 0) return e.grid;
+        if (request.max_entry > 6) return std::min(request.max_entry, kMaxRaceCars); // (port: Quick Race custom's request)
+        return std::min(e.grid, request.max_entry);
+    }
     return e.grid;
 }
 
@@ -77,8 +86,22 @@ std::vector<GridEntry> draw_pool(const std::vector<db::Opponent>& pool, int plac
     return out;
 }
 
+// In a listed lineup, choose the entries themselves in order. Sorting a random
+// draw by model loses both the selected variants and repeated models' liveries.
+static std::vector<GridEntry> event_grid(const db::RaceEvents& events, const db::RaceEvent& event, int count,
+                                         RaceRandom& random, const std::string& skip = {}) {
+    const auto pool = events.pool(event);
+    if (pool.empty() || !events.listed_grid(event)) return draw_pool(pool, count, random, skip);
+    std::vector<GridEntry> out;
+    for (int i = 0; i < count; ++i) {
+        const auto& o = pool[size_t(i) % pool.size()];
+        out.push_back({o.car, o.paint, o.parts, o.param, o.enemy});
+    }
+    return out;
+}
+
 std::vector<GridEntry> preview_grid(const db::RaceEvents& events, const db::RaceEvent& event, RaceRandom& random) {
-    std::vector<GridEntry> out = draw_pool(events.pool(event), event.grid, random);
+    std::vector<GridEntry> out = event_grid(events, event, event.grid, random);
     out.erase(std::remove_if(out.begin(), out.end(), [](const GridEntry& g) { return g.car.empty(); }), out.end());
     return out;
 }
@@ -89,7 +112,7 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
     const std::optional<db::RaceEvent> event = request.race.empty() ? std::nullopt : events.event(request.race);
     const int places = event ? grid_places(events, *event, request) : 0;
     // The event's pool, drawn for every opponent place.
-    if (event) out = draw_pool(events.pool(*event), places - 1, random, skip_player_car ? request.car : std::string());
+    if (event) out = event_grid(events, *event, places - 1, random, skip_player_car ? request.car : std::string());
     GridEntry me;
     me.car = request.car, me.paint = request.paint, me.player = true;
     if (drawn) {

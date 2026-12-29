@@ -1,5 +1,8 @@
 #include "gt4r/race/car_spec.h"
 
+#include "gt4r/formats/model/car_model.h"
+#include "vfs/vfs.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -26,6 +29,25 @@ ByteSpan part_row(db::SpecDb& db, const std::string& car, const char* table, con
         if (best) id = best->second;
     }
     return id ? t->row(*id) : ByteSpan{};
+}
+
+// A car's rows of VARIATIONamerican (by its CAR_VARIATION_american row): the table, the first row and how many; none (0) without.
+struct PaintRows {
+    const db::Table* rows = nullptr;
+    size_t first = 0, count = 0;
+};
+PaintRows paint_rows(db::SpecDb& db, const std::string& car) {
+    PaintRows out;
+    const db::Labels* cars = db.labels("GENERIC_CAR");
+    const db::Table* link = db.table("CAR_VARIATION_american");
+    const db::Table* rows = db.table("VARIATIONamerican");
+    const std::optional<u32> id = cars ? cars->id(car) : std::nullopt;
+    if (!id || !link || !rows) return out;
+    const ByteSpan l = link->row(*id);
+    if (l.size() < 4) return out;
+    out.rows = rows;
+    out.count = rows->rows(rd32(l, 0), out.first);
+    return out;
 }
 
 } // namespace
@@ -103,17 +125,9 @@ float CarIconSize::yaw_degrees() const {
 }
 
 std::optional<std::array<float, 4>> car_box(db::SpecDb& db, const std::string& car) {
-    const db::Labels* cars = db.labels("GENERIC_CAR");
-    const db::Table* link = db.table("CAR_VARIATION_american");
-    const db::Table* rows = db.table("VARIATIONamerican");
-    if (!cars || !link || !rows) return std::nullopt;
-    const std::optional<u32> id = cars->id(car);
-    if (!id) return std::nullopt;
-    const ByteSpan l = link->row(*id);
-    if (l.size() < 4) return std::nullopt;
-    size_t first = 0;
-    if (!rows->rows(rd32(l, 0), first)) return std::nullopt;
-    const ByteSpan r = rows->row_at(first);
+    const PaintRows v = paint_rows(db, car);
+    if (!v.count) return std::nullopt;
+    const ByteSpan r = v.rows->row_at(v.first);
     if (r.size() < 0x20) return std::nullopt;
     std::array<float, 4> out{};
     for (size_t i = 0; i < 4; ++i) std::memcpy(&out[i], r.data() + 0x10 + 4 * i, 4), out[i] *= 0.001f;
@@ -122,19 +136,9 @@ std::optional<std::array<float, 4>> car_box(db::SpecDb& db, const std::string& c
 
 std::vector<u32> car_paints(db::SpecDb& db, const std::string& car) {
     std::vector<u32> out;
-    const std::string language = "american";
-    const db::Labels* cars = db.labels("GENERIC_CAR");
-    const db::Table* link = db.table("CAR_VARIATION_" + language);
-    const db::Table* rows = db.table("VARIATION" + language);
-    if (!cars || !link || !rows) return out;
-    const std::optional<u32> id = cars->id(car);
-    if (!id) return out;
-    const ByteSpan l = link->row(*id);
-    if (l.size() < 4) return out;
-    size_t first = 0;
-    const size_t n = rows->rows(rd32(l, 0), first);
-    for (size_t i = 0; i < n; ++i) {
-        const ByteSpan r = rows->row_at(first + i);
+    const PaintRows v = paint_rows(db, car);
+    for (size_t i = 0; i < v.count; ++i) {
+        const ByteSpan r = v.rows->row_at(v.first + i);
         if (r.size() >= 8 && rd32(r, 4) >= 1) out.push_back(rd32(r, 4) - 1);
     }
     // The game lists a car's paints by their number (the Ford Ka's Capri-Blau, paint 1, first),
@@ -145,17 +149,9 @@ std::vector<u32> car_paints(db::SpecDb& db, const std::string& car) {
 
 std::array<u32, 4> paint_chip(db::SpecDb& db, const std::string& car, u32 paint) {
     std::array<u32, 4> out{};
-    const db::Labels* cars = db.labels("GENERIC_CAR");
-    const db::Table* link = db.table("CAR_VARIATION_american");
-    const db::Table* rows = db.table("VARIATIONamerican");
-    const std::optional<u32> id = cars ? cars->id(car) : std::nullopt;
-    if (!id || !link || !rows) return out;
-    const ByteSpan l = link->row(*id);
-    if (l.size() < 4) return out;
-    size_t first = 0;
-    const size_t n = rows->rows(rd32(l, 0), first);
-    for (size_t i = 0; i < n; ++i) {
-        const ByteSpan r = rows->row_at(first + i);
+    const PaintRows v = paint_rows(db, car);
+    for (size_t i = 0; i < v.count; ++i) {
+        const ByteSpan r = v.rows->row_at(v.first + i);
         if (r.size() < 0x27 || rd32(r, 4) != paint + 1) continue;
         for (size_t k = 0; k < 4 && r.size() >= 0x34; ++k) out[k] = rd32(r, 0x24 + 4 * k);
         if (!(out[0] & 0x1000000u)) out[0] = u32(r[0x24]) | u32(r[0x25]) << 8 | u32(r[0x26]) << 16 | 0x1000000u; // (Prologue's: one color)
@@ -176,6 +172,16 @@ int open_top_kind(db::SpecDb& db, const std::string& car) {
 bool open_body(int kind, size_t cars, bool dirt_course, bool split_screen) {
     if (kind >= 2) return true;
     return kind == 1 && cars < 3 && !dirt_course && !split_screen;
+}
+
+std::optional<Bytes> read_race_body(const gt3r::Vfs& vfs, const std::string& path, bool spec_ii) {
+    auto file = vfs.read(path);
+    if (!spec_ii || path != "car/open/jay_0001" || !file || vfs.source_of(path) != "disc" || !car::CarFile::is_car(*file)) return file;
+    // Spec II duplicates the driverless lod body here. Restore the open car's cockpit kind in the race copy
+    // so the character choice and the pose both use the classic driver (docs/formats/spec_ii.md).
+    const car::CarFile c = car::CarFile::parse(*file);
+    if (!c.driver && c.info && u64(c.info) + 4 <= file->size() && (*file)[c.info + 2] == 0) (*file)[c.info + 2] = 6;
+    return file;
 }
 
 RailCar rail_car(const CarSpec& spec) {

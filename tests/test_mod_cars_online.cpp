@@ -3,17 +3,22 @@
 // same car (the same digest).
 
 #include "test_framework.h"
+#include "gt4r/audio/render.h"
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/mod_wheels.h"
 #include "gt4r/net/car_choice.h"
 #include "gt4r/net/lobby.h"
 #include "gt4r/net/mod_car_package.h"
 #include "gt4r/race/mod_car_body.h"
+#include "gt4r/net/wheel_package.h"
+#include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program.h"
 
 #include "base/file.h"
 #include "base/sha256.h"
 #include "net_ports.h"
+#include "vfs/vfs.h"
 
 #include <chrono>
 #include <filesystem>
@@ -41,10 +46,13 @@ bool pump(std::vector<Machine*> all, const std::function<bool()>& done, int ms =
     return false;
 }
 
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4) return d;
-    return nullptr;
+// The first machine hosting on the loopback as "One", the second joined to it as "Two", each in its lobby.
+void host_and_join(Machine& a, Machine& b) {
+    std::string error;
+    CHECK(test::on_free_port([&](u16 port) { return a.session.host(port, "One", "", 0, &error); }));
+    a.lobby.begin("One");
+    CHECK(b.session.join("127.0.0.1:" + std::to_string(a.session.port()), "Two", "", 0, &error));
+    b.lobby.begin("Two");
 }
 
 std::unique_ptr<db::SpecDb> open_db(Disc& disc, const std::string& list) {
@@ -63,15 +71,13 @@ void write(const fs::path& p, const std::string& text) {
     gt3r::write_host_file(p.string(), ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()));
 }
 
-// A picture of w x h, as PNG.
-Bytes picture(u32 w, u32 h);
-
 } // namespace
 
 #include "formats/model/gltf_export.h"
 #include "formats/png_writer.h"
 
 namespace {
+// A picture of w x h, as PNG.
 Bytes picture(u32 w, u32 h) {
     std::vector<u32> rgba(size_t(w) * h, 0xFF2040C0u);
     return gt3r::encode_png(w, h, rgba);
@@ -95,7 +101,9 @@ TEST(mod_car_package_format) {
     refused("cars/extra.ini", 1);
     refused("models/tire.jpg", 1);
     refused("models/turning.png", (4u << 20) + 1);
-    refused("models/car.glb", (16u << 20) + 1);
+    ModPackage big = p;
+    big.files.push_back({"models/car.glb", Bytes(gt3r::net::kMaxRelayPackage + 1)});
+    CHECK(net::parse_package(serialize_mod_package(std::move(big))));
     p.files[0].data.resize((64u << 10) + 1);
     CHECK(!net::parse_package(serialize_mod_package(p)));
     p.files[0].data.resize(1);
@@ -112,14 +120,113 @@ TEST(mod_car_package_format) {
     CHECK(!net::parse_package(all));
 }
 
+// A garage car with a mod wheel, on a machine that has only the stock one. Both choices must race with
+// identical parameters. Only the wheel named by the offer can be absent.
+TEST(disc_online_wheel_package) {
+    Disc* disc = test::reference_gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const fs::path root = fs::temp_directory_path() / "gt4r_test_online_wheel_package", mods = root / "other";
+    fs::remove_all(root);
+    write(root / "owner/rims/wheels/mesh_racer.ini", "[wheel]\nbrand = BBS\nmodel = disc:acra0001\n");
+    gt3r::Vfs source(&disc->volume()), dest(&disc->volume());
+    for (auto* v : {&source, &dest}) v->set_wheel_dirs({"wheel/lod/", "wheel/menu/"});
+    source.scan_mods((root / "owner").string(), nullptr);
+    dest.scan_mods(mods.string(), nullptr);
+    const auto open = [](gt3r::Vfs& v) {
+        return std::make_unique<db::SpecDb>([&v](const std::string& p) { return v.read(p); },
+                                            [&v](const std::string& d) { return v.list_dir(d); }, "american");
+    };
+    auto owner = open(source), other = open(dest);
+    const sim::Program program = sim::Program::load(*disc);
+    const auto* rim = owner->mod_wheels().find("mesh_racer");
+    CHECK(rim && !other->mod_wheels().find("mesh_racer"));
+    if (!rim) return;
+    net::CarBuilder cars(*owner, program, [&](const std::string& p) { return source.read(p); });
+    net::CarChoice car;
+    car.garage = true, car.label = "nsx_r_02", car.condition = net::new_condition();
+    CHECK(sim::stock_car(*owner, program, car.label, car.equipment));
+    const auto stock = car.equipment.part(sim::Equipment::Wheel), fitted = db::part_id(u32(db::PartTable::Wheel), rim->row);
+    car.equipment.set_part(sim::Equipment::Wheel, fitted);
+    car.digest = cars.digest(car);
+    CHECK(car.digest && cars.problem(car).empty());
+
+    Session::set_advertise_lan(false);
+    Machine a, b;
+    gt3r::game::WheelCache cache;
+    host_and_join(a, b);
+    a.lobby.describe_wheels = [&](net::CarChoice& c) { net::describe_wheels(a.session, cache, *owner, source, c); };
+    b.lobby.ask_downloads = true;
+    b.lobby.wants_wheel = [&](const std::string& label) { return net::wants_wheel(*other, label); };
+    b.lobby.on_wheel = [&](const gt3r::game::WheelOffer& w, const Bytes& blob, const std::string& from) {
+        const auto folder = mods / ("dl-" + w.hash.substr(0, 12));
+        // A wheel this game cannot mount must leave no download behind.
+        CHECK(!net::install_wheel(dest, mods.string(), w, from, blob, [] { return false; }).empty());
+        CHECK(!fs::exists(folder));
+        const auto reload = [&] {
+            dest.scan_mods(mods.string(), nullptr);
+            other = open(dest);
+            return other->mod_wheels().find(w.label) != nullptr;
+        };
+        const auto why = net::install_wheel(dest, mods.string(), w, from, blob, reload);
+        // Even a repeat of the same offer cannot replace an existing folder.
+        CHECK(!net::install_wheel(dest, mods.string(), w, from, blob, reload).empty() && fs::exists(folder));
+        return why;
+    };
+    CHECK(pump({&a, &b}, [&] { return b.lobby.active() && a.lobby.count() == 2 && b.lobby.heard(0); }));
+    a.lobby.change([&](net::Member& m) { m.choice = car, m.limits.mods = false; });
+    CHECK(pump({&a, &b}, [&] { return b.lobby.member(0).choice && !b.lobby.member(0).limits.mods; }));
+    CHECK(b.lobby.offers().empty() && b.lobby.fetching().empty());
+    a.lobby.change([](net::Member& m) { m.limits.mods = true; });
+    std::vector<net::Lobby::Offer> offers;
+    CHECK(pump({&a, &b}, [&] { return !(offers = b.lobby.offers()).empty(); }));
+    CHECK(offers.size() == 1 && offers[0].wheels.size() == 1);
+    if (offers.empty() || offers[0].wheels.empty()) return;
+    const auto& offer = offers[0].wheels.front();
+    const auto& seen = offers[0].car;
+    CHECK(seen.wheel == "mesh_racer" && seen.wheel == offer.label && offer.size);
+    b.lobby.decline(offer.hash);
+    CHECK(b.lobby.fetching().empty() && b.lobby.offers().empty() && !b.lobby.stand_in(0, seen));
+    const auto read = [&](const std::string& p) { return dest.read(p); };
+    {
+        net::CarBuilder guest(*other, program, read);
+        const auto eq = guest.raced(seen, 0);
+        CHECK(eq && eq->part(sim::Equipment::Wheel) == stock);
+        CHECK(guest.problem(seen).empty() && guest.digest(seen) == car.digest);
+        net::CarChoice bad = seen;
+        bad.wheel.clear();
+        CHECK(!guest.problem(bad).empty());
+        bad = seen;
+        bad.equipment.set_part(sim::Equipment::Engine, fitted);
+        CHECK(!guest.problem(bad).empty());
+    }
+    b.lobby.accept(offer.hash);
+    std::vector<net::Lobby::Fetched> done;
+    CHECK(pump({&a, &b}, [&] { return !(done = b.lobby.take_fetched()).empty(); }));
+    CHECK(done.size() == 1 && done[0].why.empty() && done[0].wheel && done[0].label == "wheel " + seen.wheel);
+    CHECK(other->mod_wheels().find(seen.wheel) && !net::wants_wheel(*other, seen.wheel));
+    net::CarBuilder installed(*other, program, read);
+    const auto eq = installed.raced(seen, 0);
+    CHECK(eq && eq->part(sim::Equipment::Wheel) == fitted);
+    CHECK(installed.problem(seen).empty() && installed.digest(seen) == car.digest);
+    a.lobby.end(), b.lobby.end();
+    fs::remove_all(root);
+}
+
 TEST(mod_car_package) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("no Gran Turismo 4 disc");
     const fs::path root = fs::temp_directory_path() / "gt4r_test_mod_car_package";
     fs::remove_all(root);
     const fs::path mod = root / "owner" / "mods" / "fast";
     write(mod / "cars" / "gt4r_net_coupe_26.ini", "[car]\nlabel = gt4r_net_coupe_26\nname = Net Coupe\ndonor = nsx_r_02\nprice = 50000\n[body]\nweight_kg = 1150\n[powertrain]\npower_kw = 240\n[dealer]\nthumb = images/thumb.png\n"
-          "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\n");
+          "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\ndriver = no\n"
+          "[sounds]\nengine = sounds/custom.engn\nexhaust_3 = sounds/custom.engn\nturbo = sounds/a.wav\ngear_whine = sounds/a.wav\n[parts]\nstock = muf_racing\n[parts.prices]\nmuf_racing = 1234\n");
+    fs::create_directories(mod / "sounds");
+    Bytes bank(0x50, 0);
+    std::memcpy(bank.data(), "ENGN", 4);
+    bank[0x10] = 16, bank[0x14] = 0x40, bank[0x18] = 1, bank[0x1c] = 0x30, bank[0x31] = 4;
+    CHECK(gt3r::write_host_file((mod / "sounds/custom.engn").string(), bank));
+    CHECK(gt3r::write_host_file((mod / "sounds/a.wav").string(), audio::wav_file(std::vector<s16>(1000, 1500))));
     const Bytes thumb = picture(102, 54);
     fs::create_directories(mod / "images");
     gt3r::write_host_file((mod / "images" / "thumb.png").string(), thumb);
@@ -129,15 +236,29 @@ TEST(mod_car_package) {
     std::unique_ptr<db::SpecDb> owner = open_db(*disc, list), other = open_db(*disc, "");
     CHECK(owner->mod_cars().def("gt4r_net_coupe_26"));
 
-    // The package: the car file, its thumbnail and both tire pictures.
+    // The package: the car file, its thumbnail, both tire pictures and each shared sound once.
     std::string why;
     const std::optional<Bytes> blob = net::build_package(*owner, "gt4r_net_coupe_26", &why);
     CHECK(blob);
     if (!blob) return std::printf("  %s\n", why.c_str()), void();
     const std::optional<gt3r::game::ModPackage> p = net::parse_package(*blob, &why);
-    CHECK(p && p->files.size() == 4 && net::package_donor(*p) == "nsx_r_02");
+    CHECK(p && p->files.size() == 6 && net::package_donor(*p) == "nsx_r_02");
     CHECK(p && net::validate_package(*p, *other, "gt4r_net_coupe_26", &why));
     if (!p) return;
+    auto damaged = *p;
+    auto& clip = damaged.files.at(4);
+    CHECK(clip.path == "sounds/a.wav");
+    clip.path = "sounds/extra.wav";
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    clip.path = "sounds/a.wav";
+    clip.data.clear();
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    damaged = *p;
+    CHECK(damaged.files.back().path == "sounds/custom.engn");
+    damaged.files.back().data.clear();
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    damaged.files.pop_back();
+    CHECK(net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
     for (const char* path : {"images/tire.png", "images/turning.png"}) {
         auto bad = *p;
         std::erase_if(bad.files, [&](const auto& f) { return f.path == path; });
@@ -209,7 +330,7 @@ TEST(mod_car_package) {
     CHECK(!net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = no_car\n"), *other, "gt4r_net_coupe_26", &why));
     CHECK(!net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n[body]\nweight_kg = 99999\n"), *other, "gt4r_net_coupe_26", &why));
     CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n"), *other, "gt4r_net_coupe_26", &why));
-    for (const char* bad : {"engine_fits_donor = no_car\n", "[model]\nwing = 0 1 -2 900\n", "[model]\nwing = 0 1 -200 1.5\n", "[model]\nexhaust = 0 0.3 -200\n"})
+    for (const char* bad : {"engine_fits_donor = no_car\n", "[model]\nwing = 0 1 -2 900\n", "[model]\nwing = 0 1 -200 1.5\n", "[model]\nexhaust = 0 0.3 -200\n", "[model]\ncamera_interior = 0.3 1 -200\n"})
         CHECK(!net::validate_package(with_ini(std::string("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n") + bad), *other, "gt4r_net_coupe_26", &why));
     CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\nengine_fits_donor = rx8_03\n[model]\nwing = 0 1.1 -2 1.5\nexhaust = 0.4 0.3 -2.1\n"), *other, "gt4r_net_coupe_26", &why));
     // A body of its own: carried when its file is one the loader reads.
@@ -237,19 +358,11 @@ TEST(mod_car_package) {
 
     // Through the lobby: the second machine fetches, checks and installs it; its database read again builds the same car.
     const sim::Program program = sim::Program::load(*disc);
-    gt3r::Volume* vol = &disc->volume();
-    const sim::FileReader read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const sim::FileReader read = test::reader(*disc);
     net::CarBuilder owner_cars(*owner, program, read);
     Session::set_advertise_lan(false);
     Machine a, b;
-    std::string error;
-    CHECK(test::on_free_port([&](u16 port) { return a.session.host(port, "One", "", 0, &error); }));
-    a.lobby.begin("One");
-    CHECK(b.session.join("127.0.0.1:" + std::to_string(a.session.port()), "Two", "", 0, &error));
-    b.lobby.begin("Two");
+    host_and_join(a, b);
     CHECK(pump({&a, &b}, [&] { return b.lobby.active() && a.lobby.count() == 2 && b.lobby.heard(0); }));
     a.lobby.describe_car = [&](net::CarChoice& c) {
         const std::string hash = gt3r::sha256_hex(*blob);
@@ -260,7 +373,7 @@ TEST(mod_car_package) {
     const fs::path mods = root / "other" / "mods";
     fs::create_directories(mods);
     b.lobby.wants_package = [&](const net::CarChoice& c) { return !other->labels("GENERIC_CAR")->id(c.label) && other->labels("GENERIC_CAR")->id(c.donor); };
-    b.lobby.on_package = [&](const std::string& hash, Bytes got, const net::CarChoice& c, const std::string& from) -> std::string {
+    b.lobby.on_package = [&](const std::string& hash, const Bytes& got, const net::CarChoice& c, const std::string& from) -> std::string {
         std::string w;
         const std::optional<gt3r::game::ModPackage> pk = net::parse_package(got, &w);
         if (!pk || !net::validate_package(*pk, *other, c.label, &w)) return "refused: " + w;
@@ -276,20 +389,17 @@ TEST(mod_car_package) {
     b.lobby.ask_downloads = true; // (as the app's lobby: nothing comes before the player says so)
     a.lobby.change([&](net::Member& m) { m.choice = choice, m.car = choice.label; });
     std::vector<net::Lobby::Offer> offers;
-    CHECK(pump({&a, &b}, [&] {
-        for (net::Lobby::Offer& o : b.lobby.offers()) offers.push_back(std::move(o));
-        return !offers.empty();
-    }));
+    CHECK(pump({&a, &b}, [&] { return !(offers = b.lobby.offers()).empty(); }));
     CHECK(offers.size() == 1 && offers[0].from == "One" && offers[0].car.label == choice.label && offers[0].car.package_size == blob->size());
     if (offers.empty()) return;
     pump({&a, &b}, [] { return false; }, 100);
     CHECK(installed.empty() && b.lobby.fetching().empty() && b.lobby.offers().empty()); // (asked once)
     // Declined, its donor stands in for it; then taken after all.
-    b.lobby.decline(offers[0].hash);
-    CHECK(b.lobby.member(0).choice && b.lobby.stand_in(*b.lobby.member(0).choice));
+    b.lobby.decline(offers.front().hash);
+    CHECK(b.lobby.member(0).choice && b.lobby.stand_in(0, *b.lobby.member(0).choice));
     pump({&a, &b}, [] { return false; }, 100);
     CHECK(installed.empty());
-    b.lobby.accept(offers[0].hash);
+    b.lobby.accept(offers.front().hash);
     CHECK(pump({&a, &b}, [&] { return !installed.empty(); }, 15000));
     std::vector<net::Lobby::Fetched> done = b.lobby.take_fetched();
     CHECK(done.size() == 1 && done[0].why.empty() && done[0].from == "One" && done[0].label == choice.label);
@@ -301,8 +411,11 @@ TEST(mod_car_package) {
         net::CarBuilder cars(*again, program, read);
         CHECK(cars.problem(*seen.choice).empty());
         CHECK(cars.digest(*seen.choice) == choice.digest);
+        const auto* downloaded = again->mod_cars().def(choice.label);
+        CHECK(downloaded && downloaded->engine_bank == "sounds/custom.engn" && downloaded->effects[0] == "sounds/a.wav" && downloaded->skipped_settings.empty());
         const auto sent = race::mod_car_body(*owner, choice.label, false, 0, 0);
         const auto got = race::mod_car_body(*again, choice.label, false, 0, 0);
+        CHECK(sent && got && !sent->show_driver && !got->show_driver);
         const auto sent_tire = sent ? sent->tire_pictures() : decltype(sent->tire_pictures()){};
         const auto got_tire = got ? got->tire_pictures() : decltype(got->tire_pictures()){};
         for (size_t i = 0; i < 2; ++i)

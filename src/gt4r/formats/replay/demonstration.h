@@ -113,6 +113,7 @@ struct DemoEntry {
 enum class CipherMath { Console, Emulator };
 
 struct Demonstration {
+    static constexpr size_t kMaxEntries = 8; // the race header holds eight entries
     u32 key = 0;              // the Serialize header's +0xC: the body's key (CRC-32's low 24 bits, the first byte on top)
     u16 layout = 4;           // the Serialize header's +0xA: ReplayData's version (Layout)
     u32 version = 0;          // the race header's +8 (0x40000; version 5's 0x40010)
@@ -129,7 +130,7 @@ struct Demonstration {
     // The controls: recorder 0 only (mode 0: count 0, one stream), or one stream per recorder (count n).
     std::vector<ControlStream> streams;
 
-    // nullopt (with *error) when the file is not a deciphered ReplayData of the program's layout. The cipher's
+    // nullopt (with *error) when the file is not a deciphered ReplayData of version 4 or 5 (either layout). The cipher's
     // tables are the program's (0x655C90, 0x655888): a program that is not the mapped build gives nullopt.
     static std::optional<Demonstration> parse(ByteSpan file, const sim::Program& program, std::string* error = nullptr);
     // The file of it as the program writes one (Serialize::ReplayData, then not scrambled): its body enciphered under its key.

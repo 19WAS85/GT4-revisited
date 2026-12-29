@@ -1,7 +1,8 @@
-// Gran Turismo 4's side of the shared car and course pages (lobby_side.h).
+// Gran Turismo 4's side of the shared car page (lobby_side.h).
 
 #include "gt4r/app/lobby_side.h"
 
+#include "gt4r/app/car_icon.h"
 #include "gt4r/app/mod_car_pictures.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/formats/model/car_model.h"
@@ -40,23 +41,11 @@ void DiscPictures::clear() {
     pictures_.clear();
 }
 
-bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha, float bright, bool cover) {
+bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha, float bright) {
     auto [it, fresh] = pictures_.try_emplace(path);
     Picture& p = it->second;
     if (fresh && app.vfs()) {
-        auto decode = [&app](const std::string& file) -> std::optional<gt3r::Tex1::Image> {
-            try {
-                const std::optional<Bytes> data = app.vfs()->read(file);
-                if (!data || !gt3r::Tex1::is_tex1(*data)) return std::nullopt;
-                const gt3r::Tex1 set = gt3r::Tex1::parse(*data);
-                if (set.textures.empty()) return std::nullopt;
-                gt3r::GsMemory gs;
-                set.upload(*data, gs);
-                return set.decode(gs, 0);
-            } catch (const std::exception&) {
-                return std::nullopt; // (no picture)
-            }
-        };
+        const auto decode = tex1_picture_reader(app);
         std::optional<gt3r::Tex1::Image> img = decode(path);
         if (!img && path.rfind("piece/car_mini/", 0) == 0) img = mod_car_picture(app, path, decode);
         // (a picture with nothing on it is none: the American disc's BMW logo)
@@ -71,13 +60,8 @@ bool DiscPictures::draw(App& app, const std::string& path, const SDL_FRect& dst,
     if (!p.texture || dst.w <= 0 || dst.h <= 0) return false;
     SDL_FRect at = dst, from{0, 0, float(p.texture->w), float(p.texture->h)};
     const float want = dst.w / dst.h;
-    if (cover) {
-        if (want > p.aspect) from.h *= p.aspect / want, from.y = (float(p.texture->h) - from.h) / 2;
-        else from.w *= want / p.aspect, from.x = (float(p.texture->w) - from.w) / 2;
-    } else {
-        if (want > p.aspect) at.w = dst.h * p.aspect, at.x += (dst.w - at.w) / 2;
-        else at.h = dst.w / p.aspect, at.y += (dst.h - at.h) / 2;
-    }
+    if (want > p.aspect) at.w = dst.h * p.aspect, at.x += (dst.w - at.w) / 2;
+    else at.h = dst.w / p.aspect, at.y += (dst.h - at.h) / 2;
     const u8 b = u8(std::clamp(bright, 0.0f, 1.0f) * 255 + 0.5f);
     SDL_SetTextureColorMod(p.texture, b, b, b);
     SDL_SetTextureAlphaModFloat(p.texture, std::clamp(alpha, 0.0f, 1.0f));
@@ -95,8 +79,8 @@ struct TurningCar::State {
     std::unique_ptr<race::CarVisual> sending, visual; // built and being sent to the GPU; drawn
     race::CarSpec next_spec, spec;
     std::unique_ptr<render::View3D> view;
-    // The car page's motion: the yaw spinning up from its start, the distance easing out; `frames` drives the fade.
-    float yaw = 190, yaw_v = 0, dist = 0.4f, dist_v = 0;
+    // Keep the whole car in the frame, even on the first preview.
+    float yaw = 145, yaw_v = 0;
     int frames = 0;
     u64 ticks = 0;
 };
@@ -138,7 +122,7 @@ bool TurningCar::draw(App& app, const SDL_FRect& dst, const gt3r::PickerCar& car
                 race::CarVisual::Shadow sh;
                 sh.on = true, sh.light_factor = 0, sh.lift = 0; // (the shadow under the car alone)
                 s.visual->set_shadow(sh);
-                if (new_car) s.yaw = 190, s.yaw_v = 0, s.dist = 0.4f, s.dist_v = 0, s.frames = 0, s.ticks = gt3r::frame_clock::now_ns();
+                if (new_car) s.yaw = 145, s.yaw_v = 0, s.frames = 0, s.ticks = gt3r::frame_clock::now_ns();
             }
         }
     }
@@ -180,15 +164,12 @@ bool TurningCar::draw(App& app, const SDL_FRect& dst, const gt3r::PickerCar& car
     const int steps = std::clamp(int(double(now - s.ticks) / 1e9 * 60.0 + 0.5), 0, 30);
     if (steps > 0) s.ticks = now;
     for (int i = 0; i < steps; ++i) {
-        s.dist_v += (1.0f - s.dist) * 6.0f / 60.0f;
-        s.dist_v -= s.dist_v * 6.0f / 60.0f;
-        s.dist += s.dist_v / 60.0f;
         s.yaw_v += -10.0f / 60.0f;
         s.yaw_v -= s.yaw_v * 0.5f / 60.0f;
         s.yaw += s.yaw_v / 60.0f;
         ++s.frames;
     }
-    const float fade = std::clamp(float(s.frames - 5) / 40.0f, 0.0f, 1.0f);
+    const float fade = std::min(float(s.frames) / 8.0f, 1.0f);
     if (fade <= 0) return false;
 
     // At rest on the floor at the origin, the front at -z.
@@ -207,7 +188,7 @@ bool TurningCar::draw(App& app, const SDL_FRect& dst, const gt3r::PickerCar& car
     const float vfov = 2.0f * std::atan(std::tan(hfov * 0.5f) / aspect);
     const float radius = 0.5f * std::hypot(1.7f * s.spec.wheelbase, 2.2f * s.spec.half_track[0]);
     const float fit = std::max(radius / std::tan(hfov * 0.5f), (0.7f + 0.35f * radius) / std::tan(vfov * 0.5f));
-    const float dist = std::max(0.5f, fit * 1.05f * s.dist), yaw = s.yaw * kDegrees;
+    const float dist = std::max(0.5f, fit * 1.05f), yaw = s.yaw * kDegrees;
     const render::Vec3 target{0, 0.55f, 0};
     const render::Vec3 eye = target + render::Vec3{std::sin(yaw) * std::cos(elev), std::sin(elev), std::cos(yaw) * std::cos(elev)} * dist;
     const render::Mat4 view = render::look_at(eye, target, {0, 1, 0}), proj = render::perspective(vfov, aspect, 0.1f, 1000.0f);
@@ -231,9 +212,17 @@ void LobbySide::sound(const char* name) { page_sound(app_, name); }
 std::vector<gt3r::PaintInfo> LobbySide::paints(const gt3r::PickerCar& c) {
     std::vector<gt3r::PaintInfo> out;
     if (cars_)
-        for (const CarCatalog::Paint& p : cars_->paints(c.label)) out.push_back({u32(p.rgb[0]) | u32(p.rgb[1]) << 8 | u32(p.rgb[2]) << 16, p.name});
+        for (const CarCatalog::Paint& p : cars_->paints(c.label)) {
+            if (factory_only && p.custom) break;
+            out.push_back({u32(p.rgb[0]) | u32(p.rgb[1]) << 8 | u32(p.rgb[2]) << 16, p.name});
+        }
     if (out.empty()) out.push_back({0x808080, ""});
-    if (c.garage >= 0) return {out[size_t(std::clamp(c.paint, 0, int(out.size()) - 1))]}; // (its own)
+    // The catalog numbers unnamed colors. Avoid a second number next to
+    // the lobby counter and give the lone finish a useful label.
+    for (size_t i = 0; i < out.size(); ++i)
+        if (out[i].name == "Color " + std::to_string(i + 1))
+            out[i].name = out.size() == 1 ? "Fixed finish" : "";
+    if (c.garage >= 0) return {out[size_t(std::clamp(cars_ ? cars_->place(c.label, c.paint) : c.paint, 0, int(out.size()) - 1))]}; // (its own)
     return out;
 }
 
@@ -260,20 +249,8 @@ bool LobbySide::maker_logo(const std::string& maker, const SDL_FRect& dst, float
     return false;
 }
 
-bool LobbySide::course_picture(const char* folder, const std::string& course, const SDL_FRect& dst, float alpha, bool cover) {
-    const std::string base = std::string("piece/") + folder + "/";
-    if (pictures_.draw(app_, base + course + ".img", dst, alpha, 1, cover)) return true;
-    return course.rfind("r_", 0) == 0 && pictures_.draw(app_, base + course.substr(2) + ".img", dst, alpha, 1, cover);
-}
-bool LobbySide::course_icon(const std::string& c, const SDL_FRect& dst, float alpha) { return course_picture("crs_mini", c, dst, alpha); }
-bool LobbySide::course_map(const std::string& c, const SDL_FRect& dst, float alpha) { return course_picture("crs_map", c, dst, alpha); }
-bool LobbySide::course_logo(const std::string& c, const SDL_FRect& dst, float alpha) { return course_picture("crs_logo", c, dst, alpha); }
-bool LobbySide::course_still(const std::string& c, const SDL_FRect& dst, bool cover, float alpha) {
-    return course_picture("crs_pict", c, dst, alpha, cover) || course_picture("crs_mini", c, dst, alpha, cover);
-}
-
 void LobbySide::draw_card(const SDL_FRect& dst, const gt3r::PickerCar& c, int paint) {
-    if (!card_car_.draw(app_, dst, c, paint)) car_icon(c, dst);
+    if (!card_car_.draw(app_, dst, c, c.garage >= 0 ? c.paint : cars_ ? cars_->pick(c.label, paint) : paint)) car_icon(c, dst);
 }
 
 } // namespace gt4r

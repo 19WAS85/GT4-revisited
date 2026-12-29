@@ -15,7 +15,7 @@
 // label that opponent of the disc, `tune:<name>` the car with the parts the [tune:<name>] section names (a DEFAULT_PARTS set
 // of its own); without any, the base race's pool. The menus list the series on a league page (menu/mod_event_lists.cpp).
 
-#include "game/data/mod_event_def.h"
+#include "gt4r/formats/db/event_paints.h"
 #include "gt4r/formats/db/specdb.h"
 
 #include <functional>
@@ -39,6 +39,9 @@ namespace gt4r::db {
 //   [raceN] time_limit   +0x18, minutes up to 1440 (the disc's 24-hour races); the race then has no laps, +0x43 0, as the
 //                        disc's timed races
 
+// Event Creator saves this preset as ordinary [event] points. An empty list uses the disc's table.
+inline const std::vector<int> kTopTenPoints{25, 18, 15, 12, 10, 8, 6, 4, 2, 1};
+
 enum class ModEventHall { Beginner, Professional, Extreme, Japanese, American, European, Endurance, Rally, Dealer };
 ModEventHall mod_event_hall(const std::string& league);
 // Where the event is listed, as the menus name it ("European Events"; a dealer's "One-make: Ford" with `maker`, the maker's name
@@ -58,10 +61,11 @@ struct ModEventStatus {
 
 struct ModEventSeries {
     std::string series, mod, title, description;
+    std::string original; // disc series stem for a campaign variant's artwork and translations
     std::map<std::string, std::string> titles, descriptions; // localized by uppercase lang code
     std::string level;               // optional difficulty level: "easy", "normal", "hard", or ""
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
-    std::string item;                // the code the league's list gets: the championship's, else the first race's
+    std::string item;                // the code the league's list gets: the championship's, a single race's, or <series>_0000
     std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
     std::string flyer_disc;          // stand-in disc flyer for size and fallback: the base race's ("piece/event_flyer/am_sunday.img")
     std::vector<std::string> races;  // the race codes, in order
@@ -75,7 +79,10 @@ struct ModEventSeries {
 struct ModRaceRules {
     int start = -1; // -1 the course's start, 0 a standing start, 1 a rolling start
     int grid = 0;   // 0 the game's grid; 1 the opponents in their pool's order from the front
-    int place = 0;  // 0 the player behind the opponents; 1 on pole
+    int place = 0;  // one-based player position (0 or beyond the field = last)
+    TireWearSetting tire_wear = TireWearSetting::Default; // the file's tire_wear_scale
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // the file's fuel_usage_scale
+    gt3r::rules::Options behavior;
 };
 
 class ModEvents {
@@ -91,6 +98,8 @@ public:
     void extend(const std::string& table, Table& t) const;
     void extend(const std::string& table, Labels& l) const;
     std::optional<Bytes> race_file(u32 race_row) const;
+    bool adds_opponent(const std::string& label) const;
+    int opponent_paint(u32 row, u32 place, const std::string& car, int fallback) const;
     std::optional<ModPicture> picture(std::string_view path) const;
     // A race code's (a race's or its championship's) series and rules; none for a code not of a mod event.
     const ModEventSeries* series_of(const std::string& code) const;
@@ -103,6 +112,7 @@ private:
     std::vector<std::pair<u32, Bytes>> allow_rows_, enemy_rows_, parts_rows_;
     std::vector<std::pair<std::string, u32>> labels_, enemy_labels_, parts_labels_;
     std::map<u32, Bytes> pools_;
+    std::map<std::pair<u32, u32>, EventPaint> liveries_;
     std::map<std::string, ModRaceRules> rules_;
 };
 
@@ -110,6 +120,10 @@ private:
 
 // For Dealer append the dealer key to "dealer:".
 const char* mod_event_league(ModEventHall h);
+// The opponents a race may draw: 31 for both; `cars` unset stays five.
+int mod_race_opponent_room(bool championship);
+// The opponents its RACE row records: `cars` clamped to the room; unset (-1) is five (ModEventDef::kDefaultOpponents).
+int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship);
 // A file name made from a title: lower-case letters, digits and '_', at most 32 ("event" for none).
 std::string mod_event_id(const std::string& title);
 
@@ -134,15 +148,15 @@ using PaintName = std::function<std::string(const std::string& car, int paint)>;
 // The names `prize_cars` gives, one a car of the parsed event's ("" for a number or none).
 std::vector<std::string> mod_event_prize_paints(std::string_view ini);
 // The event's file (the shared format), its prize cars' paints named by `name`.
-std::string mod_event_text(gt3r::data::ModEventDef def, const PaintName& name = {});
+std::string mod_event_text(EventDefinition def, const PaintName& name = {});
 
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
-Bytes mod_event_zip(gt3r::data::ModEventDef def, const std::string& id, const std::optional<Bytes>& picture,
+Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optional<Bytes>& picture,
                     const std::optional<Bytes>& icon, const PaintName& name = {});
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
-std::vector<gt3r::data::ModEventDef> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr,
+std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr,
                                                            const PaintNamed& named = {});
 
 } // namespace gt4r::db

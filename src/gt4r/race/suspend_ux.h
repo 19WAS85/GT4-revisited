@@ -24,7 +24,6 @@ enum class ManualCaptureResultAction { StayPaused, ExitWithoutResult };
 inline ManualCaptureResultAction manual_capture_result_action(bool checkpoint_written) {
     return checkpoint_written ? ManualCaptureResultAction::ExitWithoutResult : ManualCaptureResultAction::StayPaused;
 }
-inline const char* manual_capture_menu_item() { return "SUSPEND & EXIT"; }
 
 // Writer codec policy, matching GT3R #766 (zstd-3 for manual/diagnostic, zlib-1 for background/close).
 inline gt3r::sim::exact::suspend::Compression manual_compression_codec() {
@@ -62,7 +61,7 @@ std::string suspend_display_text(std::string_view game_text, const gt3r::text::J
 std::string elapsed_text(u64 steps, u32 hz);
 // Formats a UTC Unix timestamp as "YYYY-MM-DD HH:MM" (empty if 0).
 std::string clock_text_u64(u64 unix_seconds);
-// Decodes a 64-char hex SHA-256 string into 32 bytes (zero-filled on short/invalid tail).
+// Decodes a 64-char hex SHA-256 string into 32 bytes (a short string's missing bytes 0; all 0 on any non-hex digit).
 std::array<u8, 32> sha256_array(const std::string& hex);
 // Parses a 16-hex-char run_id (0 on malformed or empty input).
 u64 parse_run_id_hex(std::string_view hex);
@@ -86,8 +85,9 @@ enum class FailureKind {
 };
 const char* failure_message(FailureKind kind);
 
-// Validates that a parsed GLCH sequence is supported for live resume and agrees with the checkpoint context's car
-// count / course / race fields. Returns false and fills `error` with a non-technical message on mismatch.
+// Validates that a parsed GLCH sequence is supported for live resume, names a course and a car (and a machine test's
+// number), and agrees with the checkpoint context's car count and course. Returns false and fills `error` with a
+// non-technical message on mismatch.
 bool valid_launch_context(const gt3r::sim::exact::suspend::Context& context, const sim::suspend::LaunchShell& launch,
                           std::string* error = nullptr);
 

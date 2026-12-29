@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace gt4r::menu {
 
@@ -23,12 +24,12 @@ std::map<std::string, FontSpacing> read_font_spacing(ByteSpan d) {
 }
 
 std::optional<std::array<TextColor, 4>> find_button_colors(ByteSpan d) {
-    static const u8 name[] = {'G', 'a', 'i', 'j', 'i', 0};
-    for (size_t at = 16; at + sizeof name <= d.size(); ++at) {
-        if (!std::equal(name, name + sizeof name, d.begin() + std::ptrdiff_t(at))) continue;
+    static constexpr char name[] = "Gaiji"; // (with its ending zero)
+    for (size_t at = 16; at + sizeof name <= d.size(); at += 8) { // (the program's names start on multiples of 8)
+        if (std::memcmp(d.data() + at, name, sizeof name) != 0) continue;
         // Four words 0x00BBGGRR, the colour's bytes in memory order red, green, blue.
         std::array<TextColor, 4> out{};
-        bool ok = (at % 8) == 0;
+        bool ok = true;
         for (size_t k = 0; k < 4 && ok; ++k) {
             const size_t w = at - 16 + k * 4;
             ok = d[w + 3] == 0 && (d[w] | d[w + 1] | d[w + 2]) != 0;

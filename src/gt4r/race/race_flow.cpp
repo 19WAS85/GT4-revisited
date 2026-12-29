@@ -19,6 +19,16 @@ std::vector<int> grid_places(size_t entries, size_t player) {
     return place;
 }
 
+std::string place_text(int place) { return std::to_string(std::clamp(place, 1, kMaxRaceCars)); }
+
+std::pair<size_t, size_t> results_page_range(size_t rows, size_t page, size_t per_page) {
+    if (rows == 0 || per_page == 0) return {0, 0};
+    const size_t pages = (rows + per_page - 1) / per_page;
+    const size_t at = std::min(page, pages - 1);
+    const size_t begin = at * per_page;
+    return {begin, std::min(rows, begin + per_page)};
+}
+
 int start_hold_steps(StartType type, int given_seconds, int hz) {
     switch (type) {
     case StartType::Given: return std::max(0, given_seconds) * hz;
@@ -147,6 +157,28 @@ void RaceFlow::claim_finish(size_t car, s64 units, s64 best_ms) {
     if (best_ms >= 0) cars_[car].best_lap_ms = best_ms;
     if (cars_[car].finished) cars_[car].finish_units = units;
     order_finishers();
+}
+
+void RaceFlow::apply_event(const gt3r::rules::Book& book, std::span<const CarState> cars,
+                           std::span<const Condition> conditions) {
+    if (cars.size() != cars_.size() || cars.size() > book.cars.size() || conditions.size() != cars.size()) return;
+    bool rank = false;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        auto& r = cars_[i];
+        if (!r.steward) r.steward.emplace();
+        auto& s = *r.steward;
+        if (s.finished || started_steps_ < 0) continue;
+        s.stops = conditions[i].services; // the native CountStop action, never a drive-through
+        s.observe(book, int(i), int(clock_ms(clock_)), conditions[i].off, cars[i].contact_kind == 2, false, r.finished);
+        if (r.finished) {
+            r.finish_units += s64(s.seconds(book, int(i))) * 3000;
+            rank = true;
+        }
+    }
+    if (rank) {
+        order_finishers();
+        sort_order(cars);
+    }
 }
 
 void RaceFlow::order_finishers() {
@@ -345,8 +377,6 @@ std::vector<int> qualify_places(std::span<const s64> best_ms) {
     for (size_t i = 0; i < n; ++i) {
         size_t p = size_t(rank[i]);
         while (p < n && taken[p]) ++p;
-        if (p >= n) p = 0;
-        while (taken[p]) ++p;
         taken[p] = true, place[i] = int(p);
     }
     return place;
@@ -378,16 +408,26 @@ void ResultBoard::set_words(Words words) {
 }
 
 void ResultBoard::set_player_row(int row) {
-    // Both the old and the new row are marked (the place's colour moves).
+    // The old row is marked as the new one is (put): the place's color moves.
     if (player_row_ != row && size_t(player_row_) < rows_.size()) rows_[size_t(player_row_)].changed = true;
     player_row_ = row;
-    if (size_t(row) < rows_.size()) rows_[size_t(row)].changed = true;
 }
 
 void ResultBoard::put(size_t row, int car) {
     rows_[row].car = car;
     rows_[row].changed = true;
     if (size_t(car) == player_) set_player_row(int(row));
+}
+
+// A later finisher can displace an earlier one who owes time. Rebuild fixed rows in
+// classified order, including the winner's time used to calculate every other gap.
+void ResultBoard::reclassify(const RaceFlow& flow) {
+    begin(flow.car_count(), player_, words_, time_limit_);
+    std::vector<size_t> classified;
+    for (size_t i : flow.order())
+        if (flow.car(i).finished) classified.push_back(i);
+    finished(flow, classified);
+    follow(flow);
 }
 
 void ResultBoard::finished(const RaceFlow& flow, std::span<const size_t> cars) {

@@ -2,7 +2,7 @@
 
 The general steps are in the [README](../README.md#building): CMake 3.21+, a C++20 compiler, SDL 3.4+
 (found on the system, else fetched and built from source), the `engine/gt3r` submodule checked out.
-This page has the platform details.
+This page has the platform details. See [desktop build measurements](BUILD_PERFORMANCE.md) for ccache, worktree reuse and build timings.
 
 | Platform | Compiler | State |
 |---|---|---|
@@ -25,7 +25,33 @@ git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.g
 ```
 
 In an existing checkout, run `git submodule sync --recursive` followed by
-`git submodule update --init --recursive` after switching branches.
+`git submodule update --init --recursive` after switching branches. GT4 0.4 needs the
+pinned engine for protocol 8, including course downloads and wheel offers.
+
+## Cached desktop builds
+
+For a fresh worktree, the optional `dev` preset builds the Release app, `gt4tool`
+and `gt4r_tests`. Install Ninja and a recent ccache (tested with 4.14.4) on
+your PATH, and initialize the engine submodule.
+If you reached the checkout through a symbolic link such as `/tmp` on macOS,
+run `cd -P .` first. This keeps CMake and ccache on the same physical path.
+
+```sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+```
+
+Configure once per worktree. For subsequent edits, build only the target you
+need, for example `cmake --build build --target gt4r_tests`. If `build/`
+already uses a different generator or build type, keep using its existing
+configuration. Give each worktree its own build directory.
+
+The preset sets ccache's base directory to this checkout in the compiler
+commands, so later builds can reuse matching objects across worktrees even
+in a new shell. Keep the same compiler, flags and ccache directory. The first
+build fills the cache. Fetching dependencies and linking still take time.
+See the [build measurements](BUILD_PERFORMANCE.md) for details.
 
 ## Build information
 
@@ -59,6 +85,17 @@ Without git (a source archive) the fields are Unknown unless the packager gives 
 environment: `GT4R_SOURCE_REPOSITORY`, `GT4R_SOURCE_REVISION`, `GT4R_SOURCE_BRANCH` and `GT4R_SOURCE_TAG` for this tree,
 `GT3R_SOURCE_REPOSITORY` and `GT3R_SOURCE_REVISION` for the engine.
 
+### Reading slow-frame warnings
+
+When a frame spends over 250 ms before presentation, `gt4r.log` breaks that time down by phase.
+The race timings give more detail within those phases. Race steps include sound
+updates, and feedback measures sending commands to the controller. Scene setup and drawing measure
+time on the game thread, including any waits for the graphics driver.
+
+The disc read count and time cover calls from that thread to the ISO or CHD reader. They include
+waiting for another reader and decoding CHD hunks. Background reads and unpacking volume files are excluded.
+Presentation and long gaps between frames have their own warnings.
+
 ### Verifying attribution
 
 The build preserves original authorship when a distribution changes its name or repository. It regenerates missing
@@ -75,6 +112,23 @@ bool engine_ok = b.has_engine && b.engine_attribution.project == "GT3R"
 ```
 
 The [engine API](../engine/gt3r/docs/dev/PLATFORMS.md#verifying-attribution) describes the fields and checks.
+
+## Sharing a machine
+
+After configuring a checkout, use the engine's Python 3 helper on macOS or
+Linux to coordinate concurrent builds and tests across worktrees.
+
+```sh
+python3 engine/gt3r/tools/with_jobs.py cmake --build build --target gt4r_tests -j @jobs
+GT4R_DISC="<gt4 iso>;<prologue iso>" python3 engine/gt3r/tools/with_jobs.py build/gt4r_tests -j @jobs
+```
+
+The helper replaces `@jobs` with the available worker count and waits when
+all slots are in use. A serial command without the placeholder takes one
+slot. Only wrapped commands participate. Use the same `REVISITED_JOBS` in
+all shells to override the CPU and RAM estimate, or put `--max-jobs 4`
+before a command to limit just that run. Each checkout keeps its own build
+directory. See the [worker pool details](../engine/gt3r/docs/dev/TESTING.md#sharing-a-machine).
 
 ## Tests
 
@@ -93,6 +147,14 @@ order); the last line sums up the whole run (`N run, M skipped, K failed checks`
 takes about 18 minutes in one process on the development Mac and about 3½ with `-j auto`. `--shard K/N` runs only
 every N-th of the chosen tests from the K-th, to split a run between machines. Each process works in a folder of its
 own under the system's temporary folder, so runs can go at once. `ctest --test-dir build` runs `gt4r_tests -j auto`.
+
+Spec II and the US online public test share a serial. Check each image with `build/gt4tool info <iso>` and
+include both in `GT4R_DISC` to cover the differences between them. To check the first-use notice on desktop
+and in the touch layout, run the app test with three disc images. It uses temporary settings.
+
+```bash
+python3 tests/spec_ii_notice.py "<Spec II 1.10 iso>" "<US online public test iso>" "<US retail iso>"
+```
 
 ## Linux
 
@@ -450,16 +512,21 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
 2. The tag's run (Actions, workflow `build`): job `draft` creates a draft release `v0.1.0`
    (title "GT4 Revisited v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
    pointing at the tag; GitHub's generated notes, with a warning, when the file has no section for
-   it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's run doesn't
-   run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master
-   to pass them. If that run failed or was cancelled, `checked` fails and names it; re-run its failed
+   it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's `checked` job waits
+   for Linux, Windows and Android on the same commit. The unsigned iOS build is advisory.
+   Once the tag's Mac package job succeeds, a queued or running macOS test can finish separately.
+   Before publishing, confirm local Mac tests passed on the tagged revision and check for any
+   late failures. If a required check fails or is cancelled, re-run the failed
    jobs (`gh run rerun <id> --failed`), then re-run `checked`. The five `package` jobs build
    and upload `gt4r-macos-arm64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-linux-x86_64.AppImage`, `gt4r-windows-x64.zip`, the PC VR
    package `gt4r-windows-x64-vr.zip` and the Linux arm64 VR package `gt4r-linux-arm64-vr.AppImage` to it, job `package-android` builds, signs and uploads
    `gt4r-android.apk`, job `package-quest` the Meta Quest app `gt4r-quest.apk` (the same key); job
    `release` adds `SHA256SUMS` of those files once they and `checked` passed.
-3. On the Releases page, open the draft, check its eight files and the notes, then publish. The workflow
-   `.github/workflows/discord.yml` then posts the release on the project's Discord, with the notes' opening
+   On public tags, each package job attests its files before upload, including Android and Quest.
+   Verify an individual download with
+   `gh attestation verify <file> --repo <owner>/<repository> --source-ref refs/tags/vX.Y.Z`.
+3. Once `release` succeeds, review the draft and its eight packages (seven if the Mac is pending), checksums and notes, then publish. The workflow
+   `.github/workflows/discord.yml` then mentions `@everyone` on the project's Discord with the notes' opening
    paragraphs (secret `DISCORD_WEBHOOK_URL`). **Actions → discord → Run workflow** previews a published release's
    message without posting it.
 
@@ -473,6 +540,20 @@ files don't count against the account's storage quota. A failed `package` job ca
 (Re-run failed jobs): it replaces its file in the draft, and job `release` then runs again. Pushing
 the tag again for a draft that already exists adds to that draft; a tag whose release is already
 published is left alone (job `draft` stops the run).
+
+**When GitHub has no Mac runners.** A public version tag can finish without its Mac ZIP
+or defer the macOS check only if GitHub explicitly reports both a macOS capacity shortage
+and a failure to assign the job. No runner or step may have started. Queued packages wait.
+The pending test rule above requires a successful Mac package and does not defer the ZIP.
+Other failures still block finalization. Check the warnings on `checked` and `release`, even
+if the cancelled package leaves the overall run red. Don't publish an unfinished draft.
+
+If you publish the seven other packages first, the Mac download link will return 404 until
+the ZIP arrives. In the original tag run, re-run only **package (macos-15, macos-arm64)**.
+It builds and attests the missing ZIP, checks the tag and published files, then adds the ZIP.
+The dependent `release` job refreshes `SHA256SUMS` and attestations. If only the checksums
+need updating, re-run `release` alone. Re-run deferred checks on the commit's original build.
+Manual test runs and nightlies have no capacity exception.
 
 **Build attestations** (`gh attestation verify <file> --repo <owner>/<repository>`) need a public
 repository. A run on a private repository makes none and still succeeds. For a release made while

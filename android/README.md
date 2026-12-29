@@ -54,13 +54,15 @@ What the app is made of:
 ## Using it
 
 1. Copy your Gran Turismo 4 `.iso` or `.chd` image to the device (or an SD card or USB drive).
-2. Launch the app and tap **Choose a disc image**: Android's file picker opens, and the app reads
-   the image through the Storage Access Framework, so no storage permission is needed. The image
-   is remembered.
-3. Bluetooth and USB controllers work at once. Without one, on-screen touch controls appear: a
-   D-pad and face buttons over the game's menus, the driving controls in a race. They hide when
-   a controller is used. The app's own pages (the home screen, Settings) are tapped, and so are the
-   game's: a tap moves the focus to an item, a second tap chooses it; lists and the map follow a drag.
+2. Launch the app, tap **Open disc image** and choose the image in Android's file picker.
+   Android remembers the image and grants access through the Storage Access Framework.
+3. In the Revisited launcher and settings, tap a row to open it. Swipe a list to scroll and tap
+   once to stop it. Slide a value horizontally to adjust it. **Car database** has separate lists
+   for cars and details. **Index** gives you two columns of cars on wider screens.
+4. Bluetooth and USB controllers work at once. The on-screen D-pad and face buttons appear on
+   the game's own menus, with driving controls in a race. They hide when a controller is used.
+   On the game's menus a tap moves the focus to an item and a second tap chooses it. Drag to
+   scroll lists or move the map.
 
 The Android back button goes back (Triangle); in a race being driven it pauses (Start). The
 on-screen controls' settings (steering by drag, tilt or buttons, the pedals, opacity, size, a
@@ -74,12 +76,20 @@ so the CPU's clocks are raised when frames run late and lowered when they have t
 by this system".
 
 **Settings › Display › Thermal control** defaults to **Automatic** (`[video] thermal = auto`).
-The game uses Android's thermal status on Android 11 and later and its forecast on Android 12 and
-later when available. It can also use the frame times of races and replays. It leaves the starting
-refresh rate to Android. On a phone with several modes it can request a lower refresh rate and
-paces frames against the rate the screen actually uses. A 60 Hz screen with no other modes keeps
-its usual pace. Choose **Off** to disable this feature. Both the performance benchmark in Settings
-and `--benchmark` run without thermal control.
+The 90 and 120 fps targets appear only on displays with matching modes at the current resolution.
+**Unlimited** requests the fastest mode. With Automatic, it caps rendering at that mode's refresh
+rate even with VSync off. Android can decline or delay a refresh request.
+
+Automatic uses Android's thermal status and forecast when available. As the phone warms up, the
+game can lower high targets in steps down to 60 fps. It tries faster rates again as the phone cools.
+The 30 and 60 fps targets keep their selected limits. Choose **Off** with **Unlimited** and
+**Lowest input delay** to run without a software cap or VSync. Both the performance benchmark in
+Settings and `--benchmark` run without thermal control.
+
+During active races and replays, `gt4r.log` records one `Race perf` line about every three seconds.
+It reports average and worst frame time, CPU time before present, time spent presenting, and thermal
+status even with thermal control off. GPU fence samples can include display pacing. Clock readings
+and thermal headroom appear only when available. Benchmarks keep their own measurements.
 
 The user data folder (settings, saves, mods, screenshots, `gt4r.log`) is the app's own storage;
 the Files app shows it as "GT4 Revisited".

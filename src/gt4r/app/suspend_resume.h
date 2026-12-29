@@ -38,10 +38,10 @@ struct SuspendPrompt {
     std::string title;
     std::string detail;
     u64 run_id = 0;
-    mutable float ui_w = 640.0f;
+    mutable gt3r::HitList hits;
+    bool released = false;
 
     void open(const race::suspend::SuspendedRun& run);
-    void close() { active = false; }
     Choice update(App& app, const MenuInput& m);
     void render(App& app, Ui& ui) const;
 };

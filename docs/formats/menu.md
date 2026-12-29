@@ -708,7 +708,8 @@ program's tables of names (0x437758; the accessors 0x436810 on): `unit_velocity`
 `replay_play_mode` +0x114C (`STRAIGHT`, `SHUFFLE`) (Option offsets); a new game's are the
 constructors' (`MILD`, `STEREO`, `NONE`, `SUBJECTIVE`, `STANDARD` / `SUPER_FINE`, `4x3`, `typeA`,
 `AMATEUR`, `NORMAL`, `STRAIGHT`). They are also kept as text lines in
-`<data folder>/gt4r-options.txt`.
+`<data folder>/gt4r-options.txt`. The `physical_monitor_size` line holds the flag and ten numbers
+from the monitor block (save.md), so Spec II's Zoom and Distance also persist without a career save.
 
 **The program's start** ends with the configuration's `last_strap()` (0x108BF8 -> 0x10B268):
 the zone, the credits a new game has (10,000), the music play lists. A loaded game's credits
@@ -836,7 +837,9 @@ test's or a mission's car, the first of the race's pool.
 **After a race** (`Runtime::race_finished(RaceResult)`, `game_race.cpp`): what the program's
 result routines write. The race's menus' work (MQuickWork) gets `prize`, the rows in finishing
 order with their times (0x114390; an event's race the player left has "-" in every car's place, no paint and no times,
-0x110898, and `playerGridNumber` stays the player's place on the grid) and `playerGridNumber`, the player's place. A race
+0x110898, and `playerGridNumber` stays the player's place on the grid) and `playerGridNumber`, the player's place. The pages'
+layouts have six grid rows; for more cars (ours) the others are added before the script runs and shown six at a time in turn
+(`grid_rows.cpp`), and the scripts read no more entries than their page has rows. A race
 sequence starts when the scripts that asked for it finish (a new work object, 0x127E60).
 
 - **An event** (0x114498): not finished, a race counted as such and no prize; finished in
@@ -851,11 +854,15 @@ sequence starts when the scripts that asked for it finish (a new work object, 0x
   player did not finish, none for the player and the others move up, 0x3EF1E8); the race's
   prize, record and score as an event's (0x119CB8: the score only for a driven run, race information +0xCC8 0 or 2; the
   record for a B-spec run too). On the last race the
-  championship is won when no other of the first six entrants has as many points as the player
-  (0x3EF298): its own record unit gets "1" and `GrandPrize` the row's +0x2C x 100;
+  championship is won when no other entrant has as many points as the player (the game's six
+  slots at least; see the port note below) (0x3EF298): its own record unit gets "1" and `GrandPrize` the row's +0x2C x 100;
   `SeriesRank` is the number of the others with at least the player's points (0x3EF2D8); the
   diary's note is 0 for a won championship; the day's time is the best lap, as an event's (0x119E50, 0x11A080). The race's menus' rows (0x11A168), in finishing order, carry the place's points (the work's +0x37C + 4 i, read by `getWeight`: Session Results' Pts) and the entrant's points so far (+0x364 + 4 i, `getPower`: Total; the pre-race page's Pts column reads it too, 0 before the first race; when the player did not finish, 0x11A2D8: the others moved up, the player in the last row with no points); the work's race label is the session's race (the series' label with the race's number), whose last two digits the prize page writes as "Race n". A championship left in the middle is kept
   (`GameState::suspend_series`, 0x119BD8) in the save and offered again on the map.
+  A mod championship uses the game's 10, 6, 4, 3, 2, 1 on any grid unless the event supplies `points`.
+  The Top 10 preset writes an ordinary points list (25, 18, 15, 12, 10, 8, 6, 4, 2, 1). Places beyond the list score zero.
+  The win check and `SeriesRank` count every stored entrant, with the game's six-slot minimum
+  always present (missing slots are 0-point rivals).
 - **A mission** (its sequence 0x11BB60): a run that ended other than by Retry (end code 4) counts only when the
   player's car finished (its +0x5B6): then 0x11C328, the place's prize whatever the place, the record ("mission",
   the place) and its score, the diary's mission day (place, note 15, the best lap, 0x11C3C8), `IsSessionFinished` 1 and the page's
@@ -1452,9 +1459,8 @@ transformed) makes the sides black, as beside the menus' own pages: the quick pr
 {1 -1}` puts y up), `type` "line" (a strip) or "break_line" (pairs, the default), `line_width`
 (2) across each segment after the transforms (0x218430), `color`'s first. The settings pages'
 curves come from `MCarData.buildEngineCurveData()` (0x148B60): [power points, torque points,
-peak PS, peak kgf·m, lowest rpm, highest rpm]; here from the spec's engine points (speeds
-+0xC0, torques +0xD8 with the output factors), x the speed from the first point's to the
-last's, y over the curve's own peak. ❓ The program's highest rpm and which points it keeps
+peak PS, peak kgf·m, lowest rpm, highest rpm]; here from `sim::Showroom::charts` (the
+settings pages' charts above). ❓ The program's highest rpm and which points it keeps
 past the rev limit; `buildGearRatioData` is not written.
 
 #### Flash (`FlashFace`; `menu/faces_flash.*`)
@@ -1867,7 +1873,8 @@ GT4's own routines, checked against the user's program where the note says so:
   car), the engine's condition (0x350868; equal on made-up blocks), the cars' figures through them
   (`updateCurrentStatus` 0x146648, garage entries 0x434FD0, the race menus' grid HP and kg 0x364E90 / 0x364FA8);
 - Arcade's opponent picker (0x1308C8; its sort, search, draw and dirt step equal the program's) and the
-  program's generator (0x579330, 0x578598: the draws equal);
+  program's generator (0x579330, 0x578598: the draws equal); `PickUpEnemyCars` keeps its original five-car cap, and
+  only Quick Race's custom fill uses the port-only wider cap;
 - the option menu (0x2C9098 open, 0x2C98F0 keys, 0x2C9C90 fade and scroll, 0x2C93C0 close, 0x2C9898, 0x2C9B68,
   0x2C8CC8) and the list box (0x2B29C0, 0x2B3918, 0x2B3670, 0x2B4A00, 0x2B48F0; its drag mode not written);
 - the B-spec driver's book and the Status page's figures (0x468B58, 0x468710, 0x468860; game_bspec.h), equal to
