@@ -784,6 +784,8 @@ private:
                      [set](size_t i) { set([&](TC& n) { n.steering = TC::Steering(i); }); });
         rows_.choice("Pedals", {"Touch position", "Touch pressure", "Full input"}, size_t(c.pedals),
                      [set](size_t i) { set([&](TC& n) { n.pedals = TC::Pedals(i); }); });
+        rows_.slider("Pedal minimum", c.pedal_min, 0.0f, 1.0f, 0.05f, percent,
+                     [set](float v) { set([&](TC& n) { n.pedal_min = v; }); });
         rows_.slider("Steering drag for full lock", c.steer_range, 0.03f, 0.5f, 0.01f, [percent](float v) { return percent(v) + " of the screen"; },
                      [set](float v) { set([&](TC& n) { n.steer_range = v; }); });
         rows_.slider("Tilt for full lock", c.tilt_range, 10, 90, 1, [](float v) { return std::to_string(int(std::lround(v))) + " degrees"; },
