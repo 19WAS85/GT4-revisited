@@ -400,10 +400,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail("this disc has no base race to copy");
             continue;
         }
-        if (def->races.empty()) {
-            fail("the event has no race");
-            continue;
-        }
         const size_t entries_before[4] = {out.enemy_rows_.size(), out.enemy_labels_.size(), out.parts_rows_.size(), out.parts_labels_.size()};
         const std::map<u32, u32> sold_before = as_sold;
 
@@ -419,7 +415,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             }
             Bytes row(set_row.begin(), set_row.end());
             const std::optional<Bytes> fits = db.car_file(*car);
-            auto fitting = [&](int type, int category) { return fitting_part(fits, type, category); };
             for (const std::string& item : t.parts) {
                 const TunePart* p = tune_part(item);
                 if (!p) {
@@ -427,7 +422,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
                     continue;
                 }
                 for (int type = p->type; type <= (p->type == 25 ? 26 : p->type); ++type) {
-                    const std::optional<u32> part = fitting(type, p->category);
+                    const std::optional<u32> part = fitting_part(fits, type, p->category);
                     if (!part) {
                         st.warnings.push_back("tune:" + t.name + ": " + item + " does not fit " + t.car);
                         break;
@@ -587,7 +582,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             if (s.championship && !r.opponents.empty()) st.warnings.push_back(at + "a championship's races all race the [field]");
         }
         std::string why;
-        const size_t rows_before = out.rows_.size(), labels_before = out.labels_.size();
         bool ok = true;
         std::vector<Bytes> built;
         std::vector<Pool> pools;
@@ -622,7 +616,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             pools.push_back(!own.bytes.empty() ? std::move(own) : !field_pool.bytes.empty() ? field_pool : base_pool);
         }
         if (!ok) {
-            out.rows_.resize(rows_before), out.labels_.resize(labels_before);
             out.enemy_rows_.resize(entries_before[0]), out.enemy_labels_.resize(entries_before[1]);
             out.parts_rows_.resize(entries_before[2]), out.parts_labels_.resize(entries_before[3]);
             as_sold = sold_before;
@@ -669,8 +662,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
         out.series_.push_back(std::move(s));
         out.statuses_.push_back(std::move(st));
     }
-    auto by_id = [](const auto& a, const auto& b) { return a.first < b.first; };
-    for (auto* rows : {&out.rows_, &out.allow_rows_, &out.enemy_rows_, &out.parts_rows_}) std::sort(rows->begin(), rows->end(), by_id);
     return out;
 }
 
@@ -715,8 +706,7 @@ std::optional<Bytes> ModEvents::race_file(u32 race_row) const {
 
 const ModEventSeries* ModEvents::series_of(const std::string& code) const {
     for (const ModEventSeries& s : series_)
-        if (code == s.item || std::find(s.races.begin(), s.races.end(), code) != s.races.end() ||
-            (code.size() == s.series.size() + 5 && code.compare(0, s.series.size(), s.series) == 0 && code[s.series.size()] == '_'))
+        if (code == s.item || (code.size() == s.series.size() + 5 && code.compare(0, s.series.size(), s.series) == 0 && code[s.series.size()] == '_'))
             return &s;
     return nullptr;
 }
@@ -763,7 +753,6 @@ std::string mod_event_id(const std::string& title) {
         if (u < 0x80 && std::isalnum(u)) id += char(std::tolower(u));
         else if (!id.empty() && id.back() != '_') id += '_';
     }
-    while (!id.empty() && id.back() == '_') id.pop_back();
     if (id.size() > 32) id.resize(32);
     while (!id.empty() && id.back() == '_') id.pop_back();
     return id.empty() ? "event" : id;
@@ -799,7 +788,6 @@ const std::vector<ModTuneCategory>& mod_tune_categories() {
                 } else {
                     for (const auto& [k, v] : kStages)
                         if (rest == k) stage = v;
-                    if (type == 24 && rest != "variable") stage = rest == "15" ? "1.5-way" : rest + "-way";
                 }
                 c.items.emplace_back(item, stage.empty() ? rest : stage);
             }

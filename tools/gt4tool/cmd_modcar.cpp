@@ -29,10 +29,6 @@ void figures(db::SpecDb& sdb, const sim::Program& program, const std::string& la
 } // namespace
 
 int cmd_modcar(Disc& disc, const std::vector<std::string>& args) {
-    if (args.empty()) {
-        std::fprintf(stderr, "usage: gt4tool modcar <disc> <mods folder | a mod's folder> [disc:<label> ...]\n");
-        return 2;
-    }
     // The car files: <folder>/cars/*.ini, else <folder>/<mod>/cars/*.ini.
     std::string list;
     std::string root = args[0];

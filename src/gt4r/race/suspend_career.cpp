@@ -128,6 +128,20 @@ bool same_day(const DayEvent& a, const DayEvent& b) {
     return a.type == b.type && a.b1 == b.b1 && a.b2 == b.b2 && a.b3 == b.b3 && a.word == b.word && a.code == b.code;
 }
 
+void write_day(xs::Writer& w, const DayEvent& d) {
+    w.u8v(d.type), w.u8v(d.b1), w.u8v(d.b2), w.u8v(d.b3);
+    w.u32v(d.word);
+    w.u64v(d.code);
+}
+
+DayEvent read_day(xs::Reader& r) {
+    DayEvent d;
+    d.type = r.u8v(), d.b1 = r.u8v(), d.b2 = r.u8v(), d.b3 = r.u8v();
+    d.word = r.u32v();
+    d.code = r.u64v();
+    return d;
+}
+
 bool same_series(const GameState::Series& a, const GameState::Series& b) {
     if (a.label != b.label || a.races_run != b.races_run || a.race_count != b.race_count || a.entrants.size() != b.entrants.size())
         return false;
@@ -201,11 +215,7 @@ Bytes build_career_delta(const GameState& base, const GameState& live, ByteSpan 
         w.u8v(kTagCalendar);
         w.u32v(live.today);
         w.u32v(u32(live.diary.size()));
-        for (const DayEvent& d : live.diary) {
-            w.u8v(d.type), w.u8v(d.b1), w.u8v(d.b2), w.u8v(d.b3);
-            w.u32v(d.word);
-            w.u64v(d.code);
-        }
+        for (const DayEvent& d : live.diary) write_day(w, d);
     }
     // 5. Suspended race's garage_slot CarRecord.
     if (garage_slot >= 0) {
@@ -315,9 +325,7 @@ Bytes build_career_delta(const GameState& base, const GameState& live, ByteSpan 
         w.s32v(rs.best_place);
         w.str32(rs.sequence);
         w.u8v(rs.license_open ? 1 : 0);
-        w.u8v(rs.license_day.type), w.u8v(rs.license_day.b1), w.u8v(rs.license_day.b2), w.u8v(rs.license_day.b3);
-        w.u32v(rs.license_day.word);
-        w.u64v(rs.license_day.code);
+        write_day(w, rs.license_day);
         w.u32v(rs.license_best);
         w.u8v(rs.course_kind);
         w.u64v(rs.course_code);
@@ -623,13 +631,7 @@ void apply_career_delta(GameState& s, ByteSpan delta) {
             const u32 n = r.u32v();
             need(n <= GameState::kDiaryDays, "diary count out of range");
             s.diary.clear();
-            for (u32 i = 0; i < n; ++i) {
-                DayEvent d;
-                d.type = r.u8v(), d.b1 = r.u8v(), d.b2 = r.u8v(), d.b3 = r.u8v();
-                d.word = r.u32v();
-                d.code = r.u64v();
-                s.diary.push_back(d);
-            }
+            for (u32 i = 0; i < n; ++i) s.diary.push_back(read_day(r));
             break;
         }
         case kTagGarageRecord: {
@@ -724,9 +726,7 @@ void apply_career_delta(GameState& s, ByteSpan delta) {
             const u8 open = r.u8v();
             need(open <= 1, "license_open out of range");
             rs.license_open = open != 0;
-            rs.license_day.type = r.u8v(), rs.license_day.b1 = r.u8v(), rs.license_day.b2 = r.u8v(), rs.license_day.b3 = r.u8v();
-            rs.license_day.word = r.u32v();
-            rs.license_day.code = r.u64v();
+            rs.license_day = read_day(r);
             rs.license_best = r.u32v();
             rs.course_kind = r.u8v();
             rs.course_code = r.u64v();

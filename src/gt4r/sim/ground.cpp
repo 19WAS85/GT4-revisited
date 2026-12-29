@@ -402,7 +402,8 @@ bool RoadGround::middle_run(float v, int road, const Vec3& near, Vec3& middle, f
     auto paved = [](int m) { return m == 0 || m == 1 || (m >= 7 && m <= 12); };
     const int steps = std::min(600 * density, int(len) * density + 1);
     const float top = road_->max.y + 1.0f;
-    // The runs of road surface along the gate: the one nearest to `near` (in the plane, then in height).
+    // The runs of road surface along the gate: the one nearest to `near` (its distance outside the run in the plane, plus
+    // 4 x its height's difference).
     bool found = false, in_run = false;
     float best = std::numeric_limits<float>::max(), run_from = 0, run_y = 0;
     Vec3 best_left, best_right;

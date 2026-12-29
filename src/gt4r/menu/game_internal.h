@@ -7,7 +7,6 @@
 
 #include "gt4r/base/program_random.h"
 #include "gt4r/formats/db/car_parts.h"
-#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/program_tables.h"
 #include "gt4r/menu/prologue_license.h"
@@ -33,6 +32,14 @@ constexpr u64 kNoCode = ~u64(0);
 constexpr u64 make_code(u32 table, u32 row) { return (u64(table) << 32) | row; }
 // The tables codes name.
 constexpr u32 kCarTable = 0, kWheelTable = 29, kWingTable = 30, kCourseTable = 0x22, kRaceTable = 0x23, kEnemyTable = 0x26;
+
+// A database row's little-endian words; 0 past the row's end.
+inline u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
+inline u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
+// A record's little-endian words at an offset inside it.
+inline u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
+inline void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
+inline u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
 
 // The disc's car database, read when first asked.
 struct Database {
@@ -61,6 +68,9 @@ struct Database {
     // A race's record unit: its row's place in the RACE table's ids (0x4483B8); labels tried
     // as they are, then with "us", then "jp" in front (0x430D20). -1: none.
     int race_unit(const std::string& label);
+    // A race's label as the RACE table has it: the first of the labels tried as race_unit does (the region's) that has a code;
+    // the label as given when none has (or it is empty).
+    std::string race_label(const std::string& label, const std::string& region);
 
     // What the menus show of a car as sold (its default parts' rows).
     struct Paint {
@@ -81,6 +91,11 @@ struct Database {
     };
     std::map<std::string, Spec> specs;
     const Spec& spec(const std::string& label);
+    // The paints a car lists (getColorNum, 0x445828): its paints, less the last when its row hides it (+0x12 bit 1).
+    int paint_count(const std::string& label) {
+        const ByteSpan r = car_row(label);
+        return int(spec(label).paints.size()) - (r.size() > 0x12 && (r[0x12] & 2) ? 1 : 0);
+    }
     // The script modules the makers' lists were read into (mod_car_lists.cpp: refresh_mod_cars adds to them).
     std::vector<std::weak_ptr<script::Module>> car_lists;
     // The mods' makers whose ExtraDealerInfo `<key>_bgnum` (Spec II's dealer page: how many brochure pictures) is ours, counted
@@ -103,6 +118,8 @@ struct Database {
 
 inline script::Value text(const std::string& s) { return script::Value::string(s); }
 inline script::Value number(s32 v) { return script::Value::integer(v); }
+// A script value as an integer: a float's whole part, 0 for one that is no number.
+inline s32 int_of(const script::Value& v) { return v.kind == script::Kind::Int ? v.i : v.is_number() ? s32(v.as_float()) : 0; }
 using Fn = script::NativeFunction;
 std::shared_ptr<script::Module> make_class(script::Module& into, const std::string& name);
 void static_fn(script::Module& cls, const std::string& name, Fn fn);
@@ -182,6 +199,17 @@ void make_used_condition(Database& d, CarRecord& r, u32 meters);
 
 // ---- game_records.cpp
 void install_records(GameNatives& n, Object& game, script::Module& menu);
+// A license test's unit in the license record and its ranking by its label, with or without the region's prefix ("l0b0001",
+// "usl0b0001"; 0x4323D0); -1 for another label.
+int license_unit(std::string label);
+// The result names (0x6A55C8), shared by a race unit's three results and a ranking's entries.
+inline constexpr const char* kResults[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
+// A result's number by its name; 15 ("NONE") for another.
+inline int result_number(const std::string& s) {
+    for (int i = 0; i < 16; ++i)
+        if (s == kResults[i]) return i;
+    return 15;
+}
 // ---- game_demo.cpp: MDemonstration.
 void install_demonstration(GameNatives& n, Object& game);
 // Whether all 16 tests of a license ("l0b", "l0a", "lib", "lia", "l0s") are passed with bronze or better.
@@ -202,6 +230,9 @@ std::string ranking_pass_code(Database& d, const RaceResult& r, int kind, u32 ti
 // "LASVEGAS" 3; -1 any other.
 int machine_test_unit(const std::string& name);
 bool ranking_insert(Database& d, Bytes& block, size_t base, bool by_speed, u32 value, const std::string& car, const std::string& pass_code);
+// A ranking's entry `index` (0 .. 9) deleted (deleteEntry, deleteEntryMaxSpeed): the ones after it move up, the last place
+// empty (no time, or a top speed of 0; no car; dashes for the pass code).
+void ranking_delete(Bytes& block, size_t base, bool by_speed, size_t index);
 // Gran Turismo 4 Prologue's main::game.license: install_prologue_license (prologue_license.h).
 // A Prologue license run's points (0x19F410) from its RACE row (in Gran Turismo 4's columns), its result's name and time.
 s32 prologue_license_points(ByteSpan row, const std::string& result, u32 time_ms);
@@ -211,7 +242,6 @@ s32 prologue_license_points(ByteSpan row, const std::string& result, u32 time_ms
 std::vector<std::string> saved_replays(const std::string& data_dir);
 // Those of the running game for a card manager's mode (MODE_LOAD_REPLAY ..).
 std::vector<std::string> replays_for(GameNatives& n, const std::string& mode);
-struct GameNatives;
 // The card manager's list in MODE_LOAD_REPLAY (the Replay Theater): those replays as files.
 void install_replay_list(GameNatives& n, Object& manager, const std::string& mode);
 void install_demo_list(GameNatives& n, Object& manager, bool sub);
@@ -248,15 +278,12 @@ void install_race_classes(GameNatives& n, script::Module& menu);
 void add_distance(Database& d, CarRecord& rec, float meters);
 // A championship's points for a place (0x6A6EF0 of the program), its race count by its label.
 constexpr u32 kChampionshipPoints = 0x6A6EF0;
-// A championship's default points for a place (0 first): F1 from a 10-car grid, else the program's table (10, 6, 4, 3, 2, 1).
-s32 championship_points_for_grid(Database& d, int grid_cars, int place);
-// A mod championship's grid cars for its points: its first round's RACE row +0x3E (round 1's `cars`), else its series row's,
-// 6 when neither has one.
-int championship_grid_cars(const db::ModEventSeries& m, const std::function<ByteSpan(const std::string&)>& row);
-// A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else its grid's default table,
-// else the program's.
+// A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else the program's.
 s32 championship_points(Database& d, int place, const std::string& race = {});
 int series_race_count(const std::string& label);
+// A race record unit's update (0x430A58): a unit of no kind takes the kind and the result (its low 4 bits) as best and last;
+// one of the same kind takes the last, and the best when it is better; another kind is left.
+void unit_result(u32& w, u32 type, u32 result);
 // A course's attribute text (MCourseData.GetAttrString, 0x447F08: the UnistrDB string the COURSE row's +0x08 names).
 std::string course_attribute(Database& d, const std::string& course);
 // A race's pool of opponents (its RACES file): the ENEMY_CARS label and paint (-1: any).
@@ -332,6 +359,9 @@ struct GameNatives {
     // order from `disc_presents` on, each given mark kept in GameState::mod_race_units under its key, not in the save's bits.
     std::vector<std::string> mod_presents;
     size_t disc_presents = 0;
+    // The same on PresentTimeData's: the mods' courses a week opens (mod_course_lists.cpp).
+    std::vector<std::string> mod_time_presents;
+    size_t disc_time_presents = 0;
 };
 
 // The screen's figures for the option's monitor_size and wide_mode (0x436D60).
@@ -353,6 +383,17 @@ void add_mod_makers_to_menus(GameNatives& n);
 // The mods' events (formats/db/mod_events.h) onto Gran Turismo mode's league lists (EventData) once the script that made them
 // has run, their titles into the runtime's text "EventName" (mod_event_lists.cpp).
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);
+// The length of a course's road (its whole crs file read), meters; 0 without one.
+float road_length(Runtime& rt, const std::string& label);
+// The mods' courses onto Arcade's and Gran Turismo mode's course lists (mod_course_lists.cpp).
+void add_mod_courses_to_lists(GameNatives& n);
+// A mod's course's texts on the menus' pages: its name, the one for narrow places and its description.
+void add_mod_course_texts(Runtime& rt, const db::SpecDb::ModCourse& c, const std::string& name, const std::string& short_name);
+// A loaded mod course (null: none), whether it is open (its week, or its forward course's, has come), and the key of
+// GameState::mod_race_units that keeps it opened.
+const db::SpecDb::ModCourse* mod_course(Database& d, const std::string& label);
+bool mod_course_open(Database& d, const GameState& s, const std::string& label);
+std::string mod_course_mark(const std::string& label);
 // The mods' wheels for sale (formats/db/mod_wheels.h) onto the wheel shop's lists (GTmodeProject's WheelData) once a script
 // file run made them, and their names into the runtime's text "WheelName" (mod_wheel_lists.cpp).
 void add_mod_wheels_to_lists(GameNatives& n, const std::shared_ptr<script::Module>& into);

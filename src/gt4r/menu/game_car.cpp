@@ -28,8 +28,6 @@ using script::Vm;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
 u64 r64(const u8* p) {
     u64 v;
     std::memcpy(&v, p, 8);
@@ -562,7 +560,7 @@ void add_car_members(GameNatives& n, CarObject* car) {
     car->method("getGarageIndex", [c](Vm&, const Value&, Args) { return number(c->garage_slot); });
     car->property("rideHistory", [c] { return number(c->ride_history); });
     car->method("dump", [](Vm&, const Value&, Args) { return Value{}; });
-    car->method("copyFrom", [c, np](Vm& vm, const Value&, Args a) {
+    car->method("copyFrom", [c](Vm&, const Value&, Args a) {
         if (a.empty()) return Value{};
         if (const std::shared_ptr<CarObject> o = std::dynamic_pointer_cast<CarObject>(a[0].p)) {
             const CarHandle& from = *o->car;
@@ -571,7 +569,6 @@ void add_car_members(GameNatives& n, CarObject* car) {
             c->weight = from.weight, c->power100 = from.power100, c->torque100 = from.torque100, c->day = from.day;
             c->ride_history = from.ride_history, c->garage_slot = from.garage_slot;
         }
-        (void)vm, (void)np;
         return Value{};
     });
 
@@ -696,7 +693,7 @@ void add_car_members(GameNatives& n, CarObject* car) {
     // removable type (0x44A250: 13, 18, 19, 20, 22, 23, 27, 28) that has none takes it off the sheet in use (0x446AE0).
     // The parts that cannot be undone (8, 15, 16, 17), the wheel and the wing go on all three sheets, the others on the sheet
     // in use with their settings' defaults from the part's row.
-    auto set_parts = [rec, parts, db, update](Vm&, const Value&, Args a) {
+    auto set_parts = [rec, parts, db](Vm&, const Value&, Args a) {
         const int t = arg_int(a, 0), cat = arg_int(a, 1);
         const PartsType* p = type_of(t);
         if (!p) return Value{};
@@ -921,25 +918,28 @@ void add_car_members(GameNatives& n, CarObject* car) {
     auto row_of = [rec, db](int type) { return sheet_row(db(), rec(), type); };
     auto get_byte = [rec](u32 at) { return number(rec().active()[at]); };
     auto put_byte = [rec](u32 at, s32 v) { rec().active()[at] = u8(v); };
+    // get<name>Setting(index) and set<name>Setting(index, value) on `count` bytes from `at` (another index: -1, nothing set).
+    auto byte_settings = [&](const std::string& name, u32 at, s32 count) {
+        car->method("get" + name + "Setting", [get_byte, at, count](Vm&, const Value&, Args a) {
+            const s32 i = arg_int(a, 0);
+            return i >= 0 && i < count ? get_byte(at + u32(i)) : number(-1);
+        });
+        car->method("set" + name + "Setting", [put_byte, at, count](Vm&, const Value&, Args a) {
+            if (const s32 i = arg_int(a, 0); i >= 0 && i < count) put_byte(at + u32(i), arg_int(a, 1));
+            return Value{};
+        });
+    };
     car->method("getBrakeControllerRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(2);
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(3), b(4), b(5), b(7), b(8), b(9)});
     });
-    car->method("getBrakeControllerSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 1 ? get_byte(0x130) : arg_int(a, 0) == 0 ? get_byte(0x12F) : number(-1); });
-    car->method("setBrakeControllerSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0 || arg_int(a, 0) == 1) put_byte(arg_int(a, 0) ? 0x130 : 0x12F, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("BrakeController", 0x12F, 2);
     car->method("getDriveTrainRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(10);
         return int_array({s32(r.size() > 0x12 ? r[0x12] : 0), s32(r.size() > 0x13 ? r[0x13] : 0)});
     });
-    car->method("getDriveTrainSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x12E) : number(-1); });
-    car->method("setDriveTrainSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x12E, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("DriveTrain", 0x12E, 1);
     car->method("getRacingModifyRange", [row_of, rec, db](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(7);
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
@@ -951,11 +951,7 @@ void add_car_members(GameNatives& n, CarObject* car) {
         }
         return int_array({v[0], v[1], v[2], v[3]});
     });
-    car->method("getRacingModifySetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 1 ? get_byte(0x132) : arg_int(a, 0) == 0 ? get_byte(0x131) : number(-1); });
-    car->method("setRacingModifySetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0 || arg_int(a, 0) == 1) put_byte(arg_int(a, 0) ? 0x132 : 0x131, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("RacingModify", 0x131, 2);
     car->method("getLSDRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(24);
         std::vector<Value> out;
@@ -1009,11 +1005,7 @@ void add_car_members(GameNatives& n, CarObject* car) {
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(6), b(7), b(8)});
     });
-    car->method("getTCSCSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x156) : number(-1); });
-    car->method("setTCSCSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x156, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("TCSC", 0x156, 1);
     car->method("getASCCRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(4);
         std::vector<Value> out;
@@ -1040,11 +1032,7 @@ void add_car_members(GameNatives& n, CarObject* car) {
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(5), b(6), b(7)});
     });
-    car->method("getNOSSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x167) : number(-1); });
-    car->method("setNOSSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x167, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("NOS", 0x167, 1);
     // Gears: 0 reverse, 1 .. 7 the gears, 8 the final drive (x 1000, u16), 9 the slider (u8),
     // 10 the final drive the slider's set was made with.
     auto gear_at = [](s32 i) -> u32 { return i == 0 ? 0x110 : i >= 1 && i <= 7 ? 0x110 + 2 * u32(i) : i == 8 ? 0x128 : i == 9 ? 0x12A : i == 10 ? 0x12C : 0; };

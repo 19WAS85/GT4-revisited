@@ -40,18 +40,6 @@ PitCheck::PitCheck(Ee& ee, const OrigRace& o, const sim::ai::CourseLines& lines,
     if (o_.disc) db_ = std::make_unique<db::SpecDb>(open_db(*o_.disc));
 }
 
-namespace {
-
-sim::FileReader disc_reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
-} // namespace
-
 // At 0x35C0B8's entry: the choice given to the car (GT4R_AI_PITTIRES, before the 645th step), its pit tires against ours
 // (once per car), and ours of the 645th / 644th step from the program's block as it is now.
 void PitCheck::change_enter(const sim::ai::PitCar& c0, u32 C) {

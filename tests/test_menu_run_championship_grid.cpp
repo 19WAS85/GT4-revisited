@@ -37,11 +37,7 @@ TEST(disc_menu_championship_grid_race_two) {
     db::SpecDb* sdb = d.db.get();
     CHECK(sdb && d.showroom());
     if (!sdb || !d.showroom()) return;
-    const db::RaceEvents events(*sdb, [disc](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(p);
-        if (!e) return std::nullopt;
-        return disc->volume().read(*e);
-    });
+    const db::RaceEvents events(*sdb, test::reader(*disc));
     const sim::Program program = sim::Program::load(*disc);
     const std::optional<db::RaceEvent> e = events.event("pr_tuning_0501");
     CHECK(e.has_value());
@@ -86,11 +82,7 @@ TEST(disc_menu_championship_grid_taken_up_again) {
     db::SpecDb* sdb = d.db.get();
     CHECK(sdb && d.showroom());
     if (!sdb || !d.showroom()) return;
-    const db::RaceEvents events(*sdb, [disc](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(p);
-        if (!e) return std::nullopt;
-        return disc->volume().read(*e);
-    });
+    const db::RaceEvents events(*sdb, test::reader(*disc));
     const sim::Program program = sim::Program::load(*disc);
     for (const char* race : {"pr_tuning_0501", "pr_tuning_0502"}) {
         const std::optional<db::RaceEvent> e = events.event(race);

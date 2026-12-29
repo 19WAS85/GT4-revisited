@@ -95,9 +95,9 @@ using Palette = std::vector<gt3r::render::Mat4>;
 // micro-routine 0x2E8 does (blend() below); the others are left at their place (by their mesh's
 // transform). Returns how many vertices were moved.
 // One vertex blended in the program's order and arithmetic (VU0 0x2E8 / 0x308; the PS2's floats,
-// ee::F): weights = int x (1/127) (a multiply by 0x3C010204, never renormalized), the position =
-// int x scale, each input component multiplied by the weight first, then one multiply-add chain
-// over the bones 0..3 (rows x, y, z, then the translation row x the weight), the normal the same
+// ee::F): weights = int x the vertex's weight_unit (1/127, the unpacks' 1/128; never
+// renormalized), the position = int x scale, each input component multiplied by the weight first,
+// then one multiply-add chain over the bones 0..3 (rows x, y, z, then the translation row x the weight), the normal the same
 // chain without translations, renormalized by 1/sqrt((x*x + y*y) + z*z). A bone past the palette
 // draws with the identity.
 void blend(const SkinVertex& v, const Palette& palette, float pos[3], float normal[3]);

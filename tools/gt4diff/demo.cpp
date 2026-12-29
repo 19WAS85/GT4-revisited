@@ -46,11 +46,7 @@ DemoRunResult demo_run(Disc& disc, bool print, const std::string& label) {
         return r;
     }
     db::SpecDb sdb = open_db(disc);
-    gt3r::Volume* vol = &disc.volume();
-    const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, disc_reader(disc));
     // (the file's own event code may be another region's row of the same test: the label names the event)
     auto ev = events.event(label);
     if (!ev) ev = events.event(u32(d->code_b0));
@@ -107,7 +103,6 @@ DemoRunResult demo_run(Disc& disc, bool print, const std::string& label) {
         char b[160];
         std::snprintf(b, sizeof b, "stopped: %s (pc %08X ra %08X)", ex.what(), ee.cur_pc, ee.g32(31));
         r.error = b;
-        if (print) std::printf("demo: %s\n", b);
         return r;
     }
     if (print) std::printf("demo: at rest after braking at step %d (%.3f m)\n", r.rest_step, r.rest_step >= 0 ? double(r.samples[size_t(r.rest_step)].distance) : 0.0);

@@ -400,8 +400,8 @@ public:
     void restart_animation();
     // The lamp level it was built with (0 off, 1 on: the course's night, or a car the race lights; RaceBase::vf38).
     int lamp_level() const { return lamp_level_; }
-    // The body's opaque triangles at its nearest level, in the model's frame (body_matrix): what hides the lamps' glows
-    // behind this car.
+    // The body's opaque triangles at its nearest level (an own body of more than 20,000 there with a level 1: level 1), in
+    // the model's frame (body_matrix): what hides the lamps' glows behind this car.
     const gt3r::race::Occluder& occluder() const { return occluder_; }
     const CarSpec& spec() const { return spec_; }
     bool gt3_file() const { return gt3_file_; } // a Gran Turismo 3 car file (Prologue's)
@@ -534,8 +534,9 @@ private:
     bool gt3_brakes_shown(const CarState& s, int w, const render::Vec3& eye, const LodView* view, bool& parts) const;
 };
 
-// The ground under each wheel (course space): the road under the tire's lowest point (the highest surface at or below the
-// wheel's center), or that point where no road lies under it or `road` is null. `tire_radius`: front, rear.
+// The ground under each wheel (course space): the simulation's ground height where it gives one; else the road under the
+// tire's lowest point (the highest surface at or below the wheel's center), or that point where no road lies under it or
+// `road` is null. `tire_radius`: front, rear.
 void wheel_ground(const CarState& s, const float (&tire_radius)[2], const course::Runway* road, render::Vec3 (&out)[4]);
 
 // Whether primitive `p` of a fitted (.glb) rim's `mesh` (the wheel's frame, the axle along +x) is a face the camera's car

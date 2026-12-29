@@ -9,6 +9,8 @@
 
 #include "test_framework.h"
 
+#include "gt4r/sim/program.h"
+
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
@@ -37,6 +39,21 @@ std::vector<TestCase>& registry() {
 int& failures() {
     static int n = 0;
     return n;
+}
+
+std::string fresh_dir(const char* name) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    return dir.string();
+}
+
+std::filesystem::path fresh(const char* name) {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
 }
 
 const std::vector<std::unique_ptr<Disc>>& discs() {
@@ -72,6 +89,19 @@ const std::vector<Disc*>& reference_discs() {
     return list;
 }
 
+Disc* known_gt4_disc() {
+    for (Disc* d : reference_discs())
+        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
+    return nullptr;
+}
+
+Disc* last_known_gt4_disc() {
+    Disc* disc = nullptr;
+    for (Disc* d : reference_discs())
+        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    return disc;
+}
+
 } // namespace gt4r::test
 
 namespace {
@@ -86,9 +116,8 @@ struct Options {
     bool list = false;
 };
 
-int usage(const char* why) {
+void usage(const char* why) {
     std::fprintf(stderr, "%s\nusage: gt4r_tests [-j N|auto] [--shard K/N] [--list] [name...]\n", why);
-    return 2;
 }
 
 // The options, or a usage message and false.

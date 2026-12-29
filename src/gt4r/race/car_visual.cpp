@@ -417,12 +417,6 @@ Bytes with_texture_set(ByteSpan set, ByteSpan tex1, int& index) {
     return out;
 }
 
-Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3& back, const render::Vec3& origin) {
-    Mat4 m;
-    m.m = {right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, back.x, back.y, back.z, 0, origin.x, origin.y, origin.z, 1};
-    return m;
-}
-
 } // namespace
 
 // A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
@@ -937,9 +931,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             mv.parts.push_back(std::move(part));
         }
     }
-    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
+    const auto body_levels = [&](int brake, int turned, const std::map<u16, float>& weights = {}) {
         mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
-        base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
         base.turned = turned;
@@ -977,7 +970,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
         // With turned parts: the body without them, and each part alone.
         const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
-        scene::Model m = own ? std::move(*own) : body_levels(brake, -1, turned);
+        scene::Model m = own ? std::move(*own) : body_levels(brake, turned);
         if (!own && mod && mod->fit) gt3r::fit_body(m, *mod->fit);
         if (moving_ && !moving_->weights.empty()) {
             std::vector<scene::Model> ends;
@@ -985,7 +978,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 for (auto& pose : poses) ends.push_back(std::move(pose.model));
             } else {
                 for (u16 w : moving_->weights) {
-                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    ends.push_back(body_levels(brake, turned, {{w, 1.0f}}));
                     if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
                 }
             }
@@ -993,7 +986,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
         if (moving_)
             for (Moving::Part& part : moving_->parts) {
-                scene::Model pm = body_levels(brake, -1, int(part.cell));
+                scene::Model pm = body_levels(brake, int(part.cell));
                 if (mod && mod->fit) gt3r::fit_body(pm, *mod->fit);
                 to_gpu(part.gpu[size_t(brake)], std::move(pm));
             }
@@ -1380,7 +1373,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 if (any) to_gpu(to, std::move(m));
             };
             // The still wheel's face: the primitives whose picture the turning face set changes (the game smears the
-            // picture slot 2 binds, 0x453BB0). A fitted rim has none.
+            // picture slot 2 binds, 0x453BB0). A fitted rim's face is found by its pictures instead (below).
             std::array<scene::Model, kWheelLevels> unfaced, face;
             bool faced = false;
             if (fitted_rim) {
@@ -1621,7 +1614,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
-        exhausts_.clear();
         for (const ModCarBody::ExhaustSpec& es : mod->exhausts) {
             ExhaustEnd e;
             e.pos = {-es.pos[0], es.pos[1] - ground, -es.pos[2]};
@@ -1838,8 +1830,7 @@ void CarVisual::restart_motion(Motion& m) const {
 // put them without the turn; taken back into the frame the turn is made in (its matrix there), turned, and put back.
 std::vector<render::Mat4> CarVisual::part_matrices(const mdls::ScriptState& st, const MotionInput& in) const {
     std::vector<render::Mat4> out;
-    if (!moving_) return out;
-    const auto f = [&](u32 cell) { return cell < st.registers.size() ? st.register_f(cell) : 0.0f; };
+    const auto f = [&](u32 cell) { return st.register_f(cell); };
     for (const Moving::Part& part : moving_->parts) {
         const u32 c = part.cell;
         std::array<float, 16> r{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

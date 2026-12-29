@@ -24,12 +24,6 @@ using namespace gt4r;
 
 namespace {
 
-Disc* gt4_disc() {
-    for (Disc* disc : test::reference_discs())
-        if (disc->info().game == Game::GT4) return disc;
-    return nullptr;
-}
-
 Bytes noise(size_t n, u32 seed) {
     Bytes b(n);
     for (u8& v : b) seed = seed * 1664525 + 1013904223, v = u8(seed >> 24);
@@ -80,10 +74,11 @@ TEST(photo_folder_letters) {
     }
     CHECK(!save::folder_id("abc") && !save::folder_id("abc*efg"));
     save::PhotoInfo i;
-    i.car = 0x18F00000004ull, i.course = 0x2200000098ull, i.name = "P0007", i.course_file = "ss_times", i.car_name = "A car", i.portrait = true;
+    i.car = 0x18F00000004ull, i.course = 0x2200000098ull, i.name = "P0007", i.course_file = "ss_times", i.car_name = "A car", i.portrait = true, i.mode = 13;
     const Bytes rec = i.encode();
     const auto back = save::PhotoInfo::decode(rec);
-    CHECK(rec.size() == save::kInfoSize && back && back->car == i.car && back->course == i.course && back->name == i.name && back->portrait);
+    CHECK(rec.size() == save::kInfoSize && back && back->car == i.car && back->course == i.course && back->name == i.name && back->portrait &&
+          back->course_file == i.course_file && back->car_name == i.car_name && back->mode == i.mode);
 }
 
 TEST(photo_jpeg) {
@@ -156,7 +151,6 @@ TEST(photo_filters) {
     const race::PictureSettings::Correction four = race::photo_filter(c, 4);
     CHECK(four.gamma[0] == 1.5f && near(four.gamma[1], 0.95f, 1e-6f) && near(four.gamma[2], 0.6f, 1e-6f) && near(four.saturation, 0.45f, 1e-6f));
     CHECK(race::photo_filter(c, 3).saturation == 1.5f && race::photo_filter(c, 0).saturation == 1.5f);
-    f = {};
     const photo::Vignette v = photo::vignette({});
     CHECK(v.alpha(0, 0) == 0 && v.alpha(0.5f, 0) == 0 && v.alpha(1, 1) > 0.05f && v.alpha(1, 1) < 0.07f);
 }
@@ -270,7 +264,7 @@ TEST(photo_camera_modes) {
 }
 
 TEST(disc_photo_locations) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     int found = 0;
     for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
@@ -282,7 +276,6 @@ TEST(disc_photo_locations) {
         const photo::PhotoCourse c = photo::PhotoCourse::parse(section);
         photo::Vec2 p = c.camera_start;
         const int cell = c.cell_at(p, 0.5f);
-        CHECK(cell >= 0);
         CHECK(cell >= 0 && c.car_shape_at(c.car_start, cell) >= 0);
         CHECK(gt3r::has_magic(section.subspan(c.map_offset), "MDLS"));
         ++found;
@@ -291,7 +284,7 @@ TEST(disc_photo_locations) {
 }
 
 TEST(disc_photo_icon) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     std::vector<u16> small(size_t(save::kIconPicture) * save::kIconPicture);
     for (size_t i = 0; i < small.size(); ++i) small[i] = u16(i * 7 & 0x7FFF);
@@ -312,7 +305,7 @@ TEST(disc_photo_icon) {
 // The light on a car (race/car_light.h): Times Square's road has no light of its own, the snow's is in full light, Shibuya's and
 // Route 5's name lamps.
 TEST(disc_car_light) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     for (const auto& [name, lamps, dark] : {std::tuple<const char*, bool, bool>{"ss_times", false, true}, {"ss_snow", false, false}, {"ss_shibuya", true, false}, {"route5", true, false}}) {
         const gt3r::Volume::Entry* e = disc->volume().find(std::string("crs/") + name);

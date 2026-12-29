@@ -49,9 +49,18 @@ u32 get8(const Bytes& b, size_t o) { return o < b.size() ? b[o] : 0; }
 void apply_wing_policy(Bytes& car, const ModCarDef& d) {
     if (d.allow_wing) put8(car, 0x16, *d.allow_wing ? 0 : 1);
 }
+// A car file's own values on its GENERIC_CAR row: price, year, category, the wing, for sale (the maker is the caller's).
+void apply_car_values(Bytes& car, const ModCarDef& d) {
+    if (d.price) put32(car, 0x08, *d.price);
+    if (d.year) put16(car, 0x0C, *d.year);
+    if (d.category) put8(car, 0x11, (get8(car, 0x11) / 100) * 100 + *d.category);
+    // GT Auto and the save editor both read this flag through isChangeWingDisabled.
+    apply_wing_policy(car, d);
+    put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
+}
 u32 get16(const Bytes& b, size_t o) { return o + 2 <= b.size() ? u32(b[o] | b[o + 1] << 8) : 0; }
 u32 get32(const Bytes& b, size_t o) { return o + 4 <= b.size() ? rd32(ByteSpan(b), o) : 0; }
-float getf(const Bytes& b, size_t o) {
+float getf(ByteSpan b, size_t o) {
     float v = 0;
     if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4);
     return v;
@@ -59,7 +68,8 @@ float getf(const Bytes& b, size_t o) {
 u32 clamp8(double v) { return u32(std::clamp(std::lround(v), 0L, 255L)); }
 u32 clamp16(double v) { return u32(std::clamp(std::lround(v), 0L, 65535L)); }
 
-// A value without a trailing " ; comment" / " # comment".
+} // namespace
+
 std::string value_text(std::string_view v) {
     for (size_t i = 1; i < v.size(); ++i)
         if ((v[i] == ';' || v[i] == '#') && (v[i - 1] == ' ' || v[i - 1] == '\t')) {
@@ -68,6 +78,8 @@ std::string value_text(std::string_view v) {
         }
     return std::string(trim(v));
 }
+
+namespace {
 
 std::optional<double> number(std::string_view s) {
     const std::string t(trim(s));
@@ -562,11 +574,6 @@ struct ModCarBuilder {
         const Table* t = db.table(table);
         return t ? t->row(id) : ByteSpan();
     }
-    std::string label_of(const std::string& table, u32 id) {
-        const Labels* l = db.labels(table);
-        const std::string* s = l ? l->label(id) : nullptr;
-        return s ? *s : std::string();
-    }
     std::optional<u32> id_of(const std::string& table, const std::string& label) {
         const Labels* l = db.labels(table);
         return l ? l->id(label) : std::nullopt;
@@ -645,7 +652,6 @@ ModCars::Owned ModCarBuilder::car_part() const {
     for (size_t k = start.paint_groups; k < out.paint_groups_.size(); ++k) o.paint_ids.push_back(out.paint_groups_[k].to);
     for (const auto& [table, id] : start.ids)
         if (table == "GENERIC_CAR" && out.car_files_.count(id)) o.car_files.push_back(id);
-    if (const auto it = o.rows.find("ENEMY_CARS"); it != o.rows.end()) o.enemies = it->second;
     return o;
 }
 
@@ -686,7 +692,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     };
     std::vector<Set> sets;
     const u32 car_set = rd32(donor_row, 0);
-    sets.push_back({car_set, label_of("DEFAULT_PARTS", car_set)});
+    sets.push_back({car_set, db.label_of("DEFAULT_PARTS", car_set)});
     for (const char* p : kSetPrefixes)
         if (const std::optional<u32> s = id_of("DEFAULT_PARTS", p + d.donor); s && *s != car_set) sets.push_back({*s, p + d.donor});
     struct Fit {
@@ -694,16 +700,20 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         u8 rest[8];
     };
     std::vector<Fit> fits;
-    if (const std::optional<Bytes> f = db.car_file(u64(*donor_id)); f && f->size() >= 8) {
+    // A car's parts that fit it (its file: the count, then 16 bytes each), those `keep` takes.
+    auto add_fits = [&](u64 car, auto keep) {
+        const std::optional<Bytes> f = db.car_file(car);
+        if (!f || f->size() < 8) return;
         u64 n = 0;
         std::memcpy(&n, f->data(), 8);
         for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= f->size(); ++i) {
             Fit e{};
             std::memcpy(&e.code, f->data() + 8 + i * 16, 8);
             std::memcpy(e.rest, f->data() + 16 + i * 16, 8);
-            fits.push_back(e);
+            if (keep(e)) fits.push_back(e);
         }
-    }
+    };
+    add_fits(u64(*donor_id), [](const Fit&) { return true; });
     if (!d.engine_fits_donor.empty()) {
         const std::optional<u32> ef_id = id_of("GENERIC_CAR", d.engine_fits_donor);
         if (!ef_id) return fail("[car] engine_fits_donor '" + d.engine_fits_donor + "' is not a car of this disc");
@@ -714,16 +724,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         // brings back what it was sold with.
         auto borrowed = [&](const Fit& e) { return is_aspiration_table(u32(e.code >> 32)) && e.rest[0] != 0; };
         fits.erase(std::remove_if(fits.begin(), fits.end(), borrowed), fits.end());
-        if (const std::optional<Bytes> ef = db.car_file(u64(*ef_id)); ef && ef->size() >= 8) {
-            u64 n = 0;
-            std::memcpy(&n, ef->data(), 8);
-            for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= ef->size(); ++i) {
-                Fit e{};
-                std::memcpy(&e.code, ef->data() + 8 + i * 16, 8);
-                std::memcpy(e.rest, ef->data() + 16 + i * 16, 8);
-                if (borrowed(e)) fits.push_back(e);
-            }
-        }
+        add_fits(u64(*ef_id), borrowed);
     }
 
     // Clone them where the file changes their table.
@@ -753,7 +754,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (r.empty()) return std::nullopt;
         const u32 n = counts[table]++;
         const u32 id = new_id(d.label, name, n);
-        out.labels_[name].emplace_back(relabel(label_of(name, row), d, name, n), id);
+        out.labels_[name].emplace_back(relabel(db.label_of(name, row), d, name, n), id);
         remap[{table, row}] = clones.size();
         clones.push_back({table, id, Bytes(r.begin(), r.end()), stock});
         return id;
@@ -859,7 +860,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
                     Bytes b(c.begin(), c.end());
                     put8(b, 1, clamp8(c[1] * *d.grip_pct / 100.0f));
                     const u32 id = new_id(d.label, "TIRECOMPOUND", n);
-                    out.labels_["TIRECOMPOUND"].emplace_back(d.label + "_" + label_of("TIRECOMPOUND", compound), id);
+                    out.labels_["TIRECOMPOUND"].emplace_back(d.label + "_" + db.label_of("TIRECOMPOUND", compound), id);
                     out.rows_["TIRECOMPOUND"].emplace_back(id, std::move(b));
                     copies[compound] = id, ++n;
                 }
@@ -874,7 +875,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     const u32 height = d.height_mm.value_or(u16(d_height)), wb = d.wheelbase_mm.value_or(u16(d_wb));
     const u32 front = d.front_weight_pct.value_or(u8(d_front));
     // The width: the body's box (VARIATION +0x14), the donor's paint row.
-    float d_box[4] = {0, 0, 0, 0}, d_area = 0;
+    float d_width = 0, d_area = 0;
     u32 body_group = 0;
     if (const Table* cv = db.table("CAR_VARIATION_american"))
         if (const ByteSpan r = cv->row(*body_id); r.size() >= 4) body_group = rd32(r, 0);
@@ -882,12 +883,10 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         size_t first = 0;
         if (v->rows(body_group, first)) {
             const ByteSpan r = v->row_at(first);
-            const Bytes b(r.begin(), r.end());
-            for (int i = 0; i < 4; ++i) d_box[i] = getf(b, 0x10 + 4 * size_t(i));
-            d_area = getf(b, 0x20);
+            d_width = getf(r, 0x14);
+            d_area = getf(r, 0x20);
         }
     }
-    const float d_width = d_box[1];
     const float width = d.width_mm ? float(*d.width_mm) : d_width;
     each(PartTable::Chassis, [&](Clone& c) {
         Bytes& b = c.bytes;
@@ -1092,12 +1091,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     const u32 car_id = new_id(d.label, "GENERIC_CAR", 0);
     Bytes car(donor_row.begin(), donor_row.end());
     put32(car, 0, set_ids[0]);
-    if (d.price) put32(car, 0x08, *d.price);
-    if (d.year) put16(car, 0x0C, *d.year);
-    if (d.category) put8(car, 0x11, (get8(car, 0x11) / 100) * 100 + *d.category);
-    // GT Auto and the save editor both read this flag through isChangeWingDisabled.
-    apply_wing_policy(car, d);
-    put8(car, 0x12, d.for_sale ? get8(car, 0x12) & ~1u : get8(car, 0x12) | 1u);
+    apply_car_values(car, d);
     if (!d.maker.empty()) {
         std::optional<int> number;
         const std::string want = maker_match_key(d.maker);
@@ -1150,7 +1144,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     // VARIATION<language>, u32 42}).
     const u32 group = new_id(d.label, "VARIATION", 0);
     std::map<std::string, std::vector<u32>> paint_names; // [paints]' names in each VARIATION<language>'s pool
-    const std::string group_label = label_of("VARIATIONamerican", body_group);
+    const std::string group_label = db.label_of("VARIATIONamerican", body_group);
     for (const std::string& t : db.table_names()) {
         if (t.rfind("CAR_NAME_", 0) == 0) {
             const std::string lang = t.substr(9);
@@ -1195,7 +1189,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             put32(b, 0, car_id);
             put32(b, 8, set_of(get32(b, 8)));
             const u32 id = new_id(d.label, "ENEMY_CARS", u32(e));
-            out.labels_["ENEMY_CARS"].emplace_back(relabel(label_of("ENEMY_CARS", enemy), d, "ENEMY_CARS", u32(e)), id);
+            out.labels_["ENEMY_CARS"].emplace_back(relabel(db.label_of("ENEMY_CARS", enemy), d, "ENEMY_CARS", u32(e)), id);
             out.rows_["ENEMY_CARS"].emplace_back(id, std::move(b));
             put32(row, 8 * e, id);
         }
@@ -1247,17 +1241,6 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
 
 namespace {
 
-// A table's name by the id rows name it with (the parts 0 .. 33, the event tables), as car_export.cpp names them.
-std::string named_table(u32 t) {
-    if (const char* n = part_table_name(t)) return n;
-    switch (t) {
-    case 35: return "RACE";
-    case 36: return "DEFAULT_PARTS";
-    case 37: return "DEFAULT_PARAM";
-    case 38: return "ENEMY_CARS";
-    default: return {};
-    }
-}
 // The tables kept per language, and their prefixes.
 std::string language_prefix(const std::string& t) {
     for (const char* p : {"CAR_NAME_", "CAR_VARIATION_", "VARIATION"})
@@ -1339,11 +1322,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         const std::string p = language_prefix(table);
         if (table == "GENERIC_CAR") {
             put32(b, 0, map_id("DEFAULT_PARTS", get32(b, 0)));
-            if (d.price) put32(b, 0x08, *d.price);
-            if (d.year) put16(b, 0x0C, *d.year);
-            if (d.category) put8(b, 0x11, (get8(b, 0x11) / 100) * 100 + *d.category);
-            apply_wing_policy(b, d);
-            put8(b, 0x12, d.for_sale ? get8(b, 0x12) & ~1u : get8(b, 0x12) | 1u);
+            apply_car_values(b, d);
             if (!d.maker.empty()) // (the maker by its name: the programs' numbers may differ)
                 for (const auto& [n, name] : makers)
                     if (maker_match_key(name) == maker_match_key(d.maker)) put8(b, 0x0F, u32(n));
@@ -1361,12 +1340,12 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
                     if (mm->country_number >= 0) put8(b, 0x0E, u32(mm->country_number));
                 }
         } else if (table == "DEFAULT_PARTS") {
-            for (size_t k = 0; k < 26 && 8 * k + 8 <= b.size(); ++k) put32(b, 8 * k, map_id(named_table(get32(b, 8 * k + 4)), get32(b, 8 * k)));
+            for (size_t k = 0; k < 26 && 8 * k + 8 <= b.size(); ++k) put32(b, 8 * k, map_id(table_name(get32(b, 8 * k + 4)), get32(b, 8 * k)));
         } else if (table == "FRONTTIRE" || table == "REARTIRE") {
             put32(b, 0, map_id("TIRESIZE", get32(b, 0)));
             for (size_t k = 0; k < 3; ++k) {
-                put32(b, 8 + 8 * k, map_id(named_table(get32(b, 12 + 8 * k)), get32(b, 8 + 8 * k)));
-                put32(b, 0x20 + 8 * k, map_id(named_table(get32(b, 0x24 + 8 * k)), get32(b, 0x20 + 8 * k)));
+                put32(b, 8 + 8 * k, map_id(table_name(get32(b, 12 + 8 * k)), get32(b, 8 + 8 * k)));
+                put32(b, 0x20 + 8 * k, map_id(table_name(get32(b, 0x24 + 8 * k)), get32(b, 0x20 + 8 * k)));
             }
         } else if (table == "ENGINE") {
             for (size_t k = 0; k < 6; ++k) put32(b, 4 * k, map_text("UnistrDB", get32(b, 4 * k), "UnistrDB"));
@@ -1374,13 +1353,13 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
             put32(b, 0, car_id), put32(b, 8, map_id("DEFAULT_PARTS", get32(b, 8)));
             if (get32(b, 0x14) == 37) put32(b, 0x10, map_id("DEFAULT_PARAM", get32(b, 0x10)));
         } else if (table == "ARCADEINFO_NORMAL") {
-            for (size_t e = 0; e < 8 && 8 * e + 8 <= b.size(); ++e) put32(b, 8 * e, map_id(named_table(get32(b, 8 * e + 4)), get32(b, 8 * e)));
+            for (size_t e = 0; e < 8 && 8 * e + 8 <= b.size(); ++e) put32(b, 8 * e, map_id(table_name(get32(b, 8 * e + 4)), get32(b, 8 * e)));
         } else if (p == "CAR_NAME_") {
             for (size_t k = 0; k < 3; ++k) {
                 const std::string* t = rec->text(lang_from + "_StrDB", get32(b, 4 * k));
                 put32(b, 4 * k, pool_index(lang_to + "_StrDB", !d.name.empty() && k == 0 ? d.name : t ? *t : d.name));
             }
-            // The description stays the car's while the mod keeps its name (every release's packs number them alike).
+            // A car given a name (every mod file gives one) has no description: its number is 0, even when the name is the donor's.
             if (!d.name.empty()) put32(b, 0x0C, 0);
         } else if (p == "CAR_VARIATION_") {
             put32(b, 0, group);
@@ -1418,7 +1397,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         std::memcpy(&n, f.data(), 8);
         for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= f.size(); ++i) {
             const u32 t = get32(f, 12 + 16 * i);
-            put32(f, 8 + 16 * i, map_id(named_table(t), get32(f, 8 + 16 * i)));
+            put32(f, 8 + 16 * i, map_id(table_name(t), get32(f, 8 + 16 * i)));
         }
         out.car_files_[u64(car_id)] = std::move(f);
     }
@@ -1562,7 +1541,6 @@ void ModCars::merge(ModCars&& more) {
         std::vector<std::string>& have = strings_[pool];
         if (size->second == mine->second + have.size()) have.insert(have.end(), strings.begin(), strings.end());
     }
-    for (const auto& [pool, size] : more.pool_sizes_) pool_sizes_.emplace(pool, size);
     paint_groups_.insert(paint_groups_.end(), more.paint_groups_.begin(), more.paint_groups_.end());
     for (auto& [code, f] : more.car_files_) car_files_[code] = std::move(f);
     for (auto& [race, f] : more.race_files_) race_files_[race] = std::move(f); // (made on these)
@@ -1574,7 +1552,6 @@ ModCars::Removed ModCars::remove(const std::set<std::string>& files) {
     std::set<std::string> labels;
     for (const ModCarStatus& s : statuses_)
         if (files.count(s.file) && s.loaded()) labels.insert(s.label);
-    std::set<u32> enemies;
     for (const std::string& label : labels) {
         const auto it = owned_.find(label);
         if (it == owned_.end()) continue;
@@ -1584,7 +1561,6 @@ ModCars::Removed ModCars::remove(const std::set<std::string>& files) {
         for (const auto& [table, ls] : o.labels) r.labels[table].insert(ls.begin(), ls.end());
         for (u32 id : o.paint_ids) r.ids["VARIATION"].insert(id); // (each VARIATION<language> table)
         for (u64 code : o.car_files) car_files_.erase(code);
-        enemies.insert(o.enemies.begin(), o.enemies.end());
         defs_.erase(label);
         owned_.erase(it);
     }
@@ -1597,6 +1573,7 @@ ModCars::Removed ModCars::remove(const std::set<std::string>& files) {
     if (const auto ids = r.ids.find("VARIATION"); ids != r.ids.end())
         std::erase_if(paint_groups_, [&](const PaintGroup& g) { return ids->second.count(g.to) > 0; });
     // The pools the cars joined: their entries out (u32 count, u32 0, then 16 bytes an entry, its first word the ENEMY_CARS row).
+    const auto enemies = r.ids.find("ENEMY_CARS");
     for (auto& [race, f] : race_files_) {
         if (f.size() < 8) continue;
         const u32 n = get32(f, 0);
@@ -1604,7 +1581,7 @@ ModCars::Removed ModCars::remove(const std::set<std::string>& files) {
         u32 left = 0;
         for (u32 k = 0; k < n && 8 + 16 * size_t(k + 1) <= f.size(); ++k) {
             const size_t at = 8 + 16 * size_t(k);
-            if (get32(f, at + 4) == kEnemyCars && enemies.count(get32(f, at))) continue;
+            if (get32(f, at + 4) == kEnemyCars && enemies != r.ids.end() && enemies->second.count(get32(f, at))) continue;
             kept.insert(kept.end(), f.begin() + std::ptrdiff_t(at), f.begin() + std::ptrdiff_t(at + 16));
             ++left;
         }

@@ -46,6 +46,18 @@ constexpr const char* kLayout = R"(Project {
     }
 })";
 
+// A project of three pages with their music: Dialog (keeps the music), Map and Shop.
+std::shared_ptr<menu::LiveWidget> dialog_map_shop(menu::Runtime& rt) {
+    return rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
+    name string {"TestProject"}
+    children [3] {
+        RootWindow { name string {"Dialog"} bgm string {"keep"} }
+        RootWindow { name string {"Map"} bgm string {"MAP"} }
+        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
+    }
+})")));
+}
+
 } // namespace menu_draw2_test
 
 using namespace menu_draw2_test;
@@ -213,14 +225,7 @@ TEST(menu_page_taken_from_its_stack) {
 TEST(menu_transition_holds_keys_and_music) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     script::Vm& vm = rt.vm();
-    const std::shared_ptr<menu::LiveWidget> project = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-    name string {"TestProject"}
-    children [3] {
-        RootWindow { name string {"Dialog"} bgm string {"keep"} }
-        RootWindow { name string {"Map"} bgm string {"MAP"} }
-        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
-    }
-})")));
+    const std::shared_ptr<menu::LiveWidget> project = dialog_map_shop(rt);
     auto music = [&rt] { return rt.sound_calls().empty() ? std::string() : rt.sound_calls().back().args.at(0).as_string(); };
     auto phase = [&] { return menu::transition_phase(vm.attribute(rt.context(), "transition")); };
     rt.open_page(project->child("Map"), true);
@@ -258,14 +263,7 @@ TEST(menu_transition_holds_keys_and_music) {
 TEST(menu_transition_holds_queued_events) {
     menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
     script::Vm& vm = rt.vm();
-    const std::shared_ptr<menu::LiveWidget> project = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-    name string {"TestProject"}
-    children [3] {
-        RootWindow { name string {"Dialog"} bgm string {"keep"} }
-        RootWindow { name string {"Map"} bgm string {"MAP"} }
-        RootWindow { name string {"Shop"} bgm string {"SHOP"} }
-    }
-})")));
+    const std::shared_ptr<menu::LiveWidget> project = dialog_map_shop(rt);
     auto phase = [&] { return menu::transition_phase(vm.attribute(rt.context(), "transition")); };
     int fired = 0;
     const std::shared_ptr<menu::LiveWidget> dialog = project->child("Dialog");
@@ -376,10 +374,13 @@ TEST(disc_menu_text_layout) {
         // Centred lines each by itself.
         st.align = gt3r::text::HAlign::Center;
         const menu::TextLayout two = menu::layout_menu_text("Wide line here\nNo", st, 300, 0);
-        float min_second = 1e9f;
-        for (const menu::PlacedGlyph& g : two.glyphs)
-            if (g.y > two.glyphs.front().y + 5) min_second = std::min(min_second, g.x);
-        CHECK(min_second > two.glyphs.front().x + 20);
+        CHECK(!two.glyphs.empty());
+        if (!two.glyphs.empty()) {
+            float min_second = 1e9f;
+            for (const menu::PlacedGlyph& g : two.glyphs)
+                if (g.y > two.glyphs.front().y + 5) min_second = std::min(min_second, g.x);
+            CHECK(min_second < 1e9f && min_second > two.glyphs.front().x + 20);
+        }
         // The program's button colours.
         const gt3r::CoreImage core = gt3r::CoreImage::decode(disc->read_program());
         const std::optional<std::array<menu::TextColor, 4>> buttons = menu::find_button_colors(core.program);
@@ -433,10 +434,9 @@ TEST(disc_menu_flash_movies) {
         CHECK(!first.empty());
         if (!first.empty()) CHECK(near(first.front().x0, 0) && near(first.front().x1, 640) && first.front().u0 >= 0 && first.front().u1 <= 1.01f);
         // The upper picture fades out between frames 61 and 239.
-        float early = -1, late = -1;
-        for (const menu::FlashQuad& q : m.at(10.0f / 60)) early = q.a;
-        for (const menu::FlashQuad& q : m.at(200.0f / 60)) late = q.a;
-        CHECK(early > late);
+        const std::vector<menu::FlashQuad> early = m.at(10.0f / m.rate), late = m.at(200.0f / m.rate);
+        CHECK(!early.empty() && !late.empty());
+        if (!early.empty() && !late.empty()) CHECK(early.back().image == late.back().image && early.back().a > late.back().a && late.back().a >= 0);
         CHECK(m.at(float(m.frames) / m.rate + 1).empty());
     }
     if (!any) SKIP("set GT4R_DISC to the US disc");

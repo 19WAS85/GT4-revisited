@@ -946,6 +946,25 @@ darkness = 0.35             ; 0..1: the share of light taken from the picture (a
 The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
 of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
 
+A mod course stands in Arcade's course lists and on Gran Turismo mode's course pages beside the disc's, with the same
+buttons there. What the menus show of it is in `[menu]`, all of it optional:
+
+```ini
+[menu]
+category = world            ; world | original | city | dirt: the list it stands in (else dirt on dirt and snow, original on tarmac)
+short_name = A Course       ; on Arcade's narrow buttons (else its name)
+description = A course.     ; the line on Gran Turismo mode's page (description.ES, .FR, .DE, .IT, .JP...: in that language)
+photo = images/course.png   ; a PNG of the mod's folder: the page's photo and Arcade's background (else piece/crs_pict's photo)
+map = images/map.png        ; the course's outline (else drawn from its drivers' line)
+logo = images/logo.png      ; its logo (else files/piece/crs_logo/<label>.img, else its outline)
+length = 4011               ; meters (else its drivers' line's)
+height = 33                 ; meters between its lowest and its highest place
+week = 12                   ; opened after that many weeks of Gran Turismo mode, with the map's notice (else open from the start)
+```
+
+A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
+A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
+
 ## Your music
 
 Put MP3, FLAC, WAV or Ogg Vorbis files in `music/` in the data folder. Subfolders work too.

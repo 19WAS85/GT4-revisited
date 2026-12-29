@@ -27,12 +27,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-Disc* prologue_disc() {
-    for (const std::unique_ptr<Disc>& d : test::discs())
-        if (d->info().game == Game::Prologue) return d.get();
-    return nullptr;
-}
-
 menu::FileReader reader(Disc& d) {
     return [&d](const std::string& path) -> std::optional<Bytes> {
         const gt3r::Volume::Entry* e = d.volume().find(path);
@@ -525,7 +519,7 @@ TEST(disc_save_edit_garage) {
 }
 
 TEST(disc_save_edit_prologue) {
-    Disc* disc = prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 Prologue disc");
     menu::GameState s;
     s.username = "ABC";

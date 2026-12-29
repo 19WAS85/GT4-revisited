@@ -17,12 +17,6 @@ using namespace gt4r;
 
 namespace {
 
-Disc* the_prologue_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::Prologue) return d;
-    return nullptr;
-}
-
 // The word at a program address of the disc's image.
 u32 word(const sim::Program& p, u32 a) {
     const ByteSpan im = p.image();
@@ -88,7 +82,7 @@ TEST(prologue_tables_values) {
 // The disc's program: every area equal to ours at its place, the program served ours, and the license tests' rules and the
 // penalty's cap as the program's code makes them.
 TEST(disc_prologue_tables_equal_the_disc) {
-    Disc* disc = the_prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("no Prologue disc");
     const sim::Program p = sim::Program::load(*disc);
     CHECK(p.prologue_values());
@@ -171,7 +165,7 @@ TEST(disc_prologue_program_kept_per_disc) {
 
 // What a Prologue race makes again at every restart (its session, computer drivers and rules): no search of the program.
 TEST(disc_prologue_race_made_again_without_a_search) {
-    Disc* disc = the_prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("no Prologue disc");
     const sim::Program first = sim::Program::load(*disc);
     const u32 before = sim::PrologueProgram::searches();

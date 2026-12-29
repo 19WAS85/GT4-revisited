@@ -27,12 +27,7 @@ u32 bits(float f) {
     std::memcpy(&v, &f, 4);
     return v;
 }
-float rdf(ByteSpan d, size_t o) {
-    const u32 v = rd32(d, o);
-    float f;
-    std::memcpy(&f, &v, 4);
-    return f;
-}
+float rdf(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 void put32(u8* d, u32 v) {
     for (int k = 0; k < 4; ++k) d[k] = u8(v >> (8 * k));
 }
@@ -243,12 +238,17 @@ gt3r::GlbPlainLayer rnw4_layout_layer(ByteSpan rnw4, ByteSpan ad, const std::str
 }
 
 Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad, const Rnw4LayoutOptions& opt) {
+    return rnw4_layout_from_glb(gt3r::GlbDocument(glb), rnw4, ad, opt);
+}
+
+Rnw4LayoutFromGlb rnw4_layout_from_glb(const gt3r::GlbDocument& glb, ByteSpan rnw4, ByteSpan ad,
+                                       const Rnw4LayoutOptions& opt) {
     Rnw4LayoutFromGlb out;
     out.rnw4.assign(rnw4.begin(), rnw4.end());
     out.ad.assign(ad.begin(), ad.end());
-    const std::vector<std::string> layers = gt3r::glb_layers(glb);
+    const std::vector<std::string> layers = glb.layers();
     if (std::find(layers.begin(), layers.end(), "layout") == layers.end()) return out;
-    const gt3r::GlbPlainLayer layer = gt3r::glb_plain_layer(glb, "layout");
+    const gt3r::GlbPlainLayer layer = glb.plain_layer("layout");
     gt3r::course::layout_require_lines(layer, rnw4_layout_layer(rnw4, ad));
     const Runway road = Runway::parse(rnw4);
     const bool fresh = opt.always_rebuilt;
@@ -486,10 +486,8 @@ Rnw4LayoutFromGlb rnw4_layout_from_glb(ByteSpan glb, ByteSpan rnw4, ByteSpan ad,
                     if (line[pi][0] == 1 && len > 0) {
                         // (the arc from the point before: its end tangent its start tangent mirrored about the chord)
                         const double h0 = pt_f(line[pi], 0x24), half = wrap(c - h0);
-                        if (moved[pi] || moved[i]) {
-                            if (std::fabs(std::sin(half)) < 1e-6) line[pi][0] = 0, pt_put(line[pi], 0x18, 0);
-                            else pt_put(line[pi], 0x18, float(len / (2 * std::sin(half))));
-                        }
+                        if (std::fabs(std::sin(half)) < 1e-6) line[pi][0] = 0, pt_put(line[pi], 0x18, 0);
+                        else pt_put(line[pi], 0x18, float(len / (2 * std::sin(half))));
                         if (line[pi][0] == 1) {
                             pt_put(line[i], 0x24, near_turn(c + half, near));
                             continue;

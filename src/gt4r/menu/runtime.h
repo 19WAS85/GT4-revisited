@@ -251,8 +251,7 @@ public:
     std::shared_ptr<LiveWidget> borrowed_page(const std::string& project, const std::string& page, Project*& files);
     LiveWidget* current_page() { return pages_.empty() ? nullptr : pages_.back().get(); }
     LiveWidget* focused();
-    // A championship's points for the active series for a place (0 first): the game's table under 10 cars, F1 from 10 in a mod
-    // championship; the program's table 0x6A6EF0 outside one.
+    // The active championship's points by place (0 first), using the program's table unless the event specifies one.
     s32 points_for_place(int place);
     // What the cursor points at: the focused widget, a list box's focused row (0x2B3670).
     LiveWidget* cursor_widget();
@@ -398,7 +397,6 @@ private:
         bool release = false;                      // a Key let go
         bool repeat = false;                       // a Key still held
         int priority = 0;                          // mEvent +0x14: lower runs first (0 default, 10 visible/focus, 20 update)
-        u64 seq = 0;                               // mEvent +0x10: FIFO within equal priority
         std::weak_ptr<LiveWidget> widget;          // mEvent +0x1C: target widget (0x28EA70)
         bool targeted = false;                     // queued with a target widget
         script::Value value;                       // an MScriptEvent / MFunctionEvent
@@ -412,9 +410,8 @@ private:
     void queue_focus_events();
     void pump();
     void run(const script::Value& callee, std::vector<script::Value> args, std::string what, std::function<void(const script::Value&)> done = {});
-    // Calls `name` on each widget of a chain until one deals with it, then `done(dealt)`.
-    void run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<script::Value> args,
-                   std::function<void(bool)> done);
+    // Calls `name` on each widget of a chain until one deals with it.
+    void run_chain(std::vector<std::shared_ptr<LiveWidget>> chain, size_t at, std::string name, std::vector<script::Value> args);
     void dispatch(Event& e);
     void dispatch_key(Key pressed, const std::shared_ptr<LiveWidget>& to = nullptr);
     void dispatch_release(Key k, const std::shared_ptr<LiveWidget>& to = nullptr);
@@ -453,7 +450,6 @@ private:
     std::vector<std::shared_ptr<LiveWidget>> pages_;
     script::Value render_context_, update_context_;
     std::deque<Event> events_;
-    u64 next_event_seq_ = 0;
     std::vector<Running> running_; // the event thread's calls: the last is the one running
     std::vector<std::weak_ptr<script::Heap>> actors_;
     std::vector<std::shared_ptr<Object>> watchers_;

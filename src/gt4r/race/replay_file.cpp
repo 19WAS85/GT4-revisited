@@ -49,9 +49,6 @@ struct Reader {
     }
 };
 
-} // namespace
-
-namespace {
 constexpr u32 tag_of(const char (&t)[5]) { return u32(u8(t[0])) | u32(u8(t[1])) << 8 | u32(u8(t[2])) << 16 | u32(u8(t[3])) << 24; }
 constexpr u32 kInfo = tag_of("INFO"), kPicture = tag_of("PICT"), kGame = tag_of("GAME");
 constexpr char kMagic[] = "GT4RRPL2", kMagicStates[] = "GT4RRPL1";

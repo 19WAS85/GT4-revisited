@@ -199,7 +199,7 @@ void App::apply_frame_limit() {
     auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
     detail_.set_refresh(float(hz), float(rates.draw));
     if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rates.draw));
-    if (unseen_) rates = unseen_rates(rates, hz);
+    if (unseen_) rates = gt4r::unseen_rates(rates, hz);
     if (rates == rates_) return;
     rates_ = rates;
     draw_clock_ = {};

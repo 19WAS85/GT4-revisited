@@ -103,8 +103,7 @@ std::optional<gt3r::Tex1::Image> mod_car_picture(App& app, const std::string& pa
             const std::optional<Bytes> file = gt3r::read_host_file(p->png);
             if (!file) throw FormatError("not read");
             const gt3r::PngImage png = gt3r::decode_png(*file, 2048);
-            if (png.width && png.height)
-                return stand_in ? resized(png, stand_in->width, stand_in->height) : resized(png, png.width, png.height);
+            return stand_in ? resized(png, stand_in->width, stand_in->height) : resized(png, png.width, png.height);
         } catch (const std::exception& e) {
             LOG_WARN("Mod car picture %s: %s", p->png.c_str(), e.what());
         }

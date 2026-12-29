@@ -38,6 +38,8 @@ constexpr Co kCondVtable{0x10140}; // (SCPS-17001 v1.05: +0x10128)
 constexpr u32 kCondCars = 0x10000 - 0x760, kCondCourse = 0x10000 - 0x3428;
 
 db::SpecDb open_db(Disc& disc);
+// The disc's files by path (none for a path it does not have).
+db::SpecDb::Reader disc_reader(Disc& disc);
 // A car's equipment with parts that fit it (diff.cpp): `build` 0 the last of each kind, else a mix.
 std::optional<std::array<u8, 0x178>> tuned_equipment(Disc& disc, db::SpecDb& sdb, const sim::Program& program, const std::string& label, u32 build);
 // The program's pass code (0x44B258) against ours on made-up fields (passcode.cpp).
@@ -46,6 +48,13 @@ bool run_passcode(Disc& disc, int count);
 bool run_script_ops(Disc& disc);
 // The program loaded, with the database's tables opened from the disc's files as the game's loader leaves them.
 void boot(Ee& ee, Disc& disc, db::SpecDb& sdb);
+// A saved state's main memory in place of the interpreter's (the program's text writable), its probes cleared.
+inline void load_memory(Ee& ee, const Bytes& mem) {
+    ee.reset();
+    ee.protect_text = false;
+    ee.write_bytes(0, mem);
+    ee.clear_probes();
+}
 
 // What the pad of a human entry asks for in a step (the frame the driver input reads).
 struct Pad {

@@ -65,7 +65,7 @@ void fill_player_car(Runtime& rt, QuickWork& work, const std::string& car_label)
 std::string next_license_test(const std::string& code);
 
 // A race request completed as the menus complete the one they hand to a race (the event's course,
-// a test's car and grid): menu::Runtime::race_request (runtime_internal.h).
+// a test's car and grid): menu::Runtime::race_request (runtime.h).
 struct RaceRequest;
 void complete_race_request(Runtime& rt, RaceRequest& request);
 // The course of the race being set up, once the player has chosen it and before the menus ask for the race ("" until then): on
@@ -125,6 +125,10 @@ std::string championship_session_race(Runtime& rt, const std::string& series);
 // The race menus' work as a sequence makes it anew (0x127E60, then its own fill): what its pages show before a run.
 enum class QuickStart { NewSequence, ResumeRun };
 void start_quick_work(Runtime& rt, const RaceRequest& request, QuickStart start = QuickStart::NewSequence);
+// The Quick Tune of Arcade's race and time trial before their first menus (0x111B50, 0x112FE8), for a course of the COURSE
+// row's kind (+0x10): no change of power or weight, the request's tire kind (12 for kind 3) front and rear, its transmission
+// and aids, IsDryCourse (0 for kinds 2 and 3; +0x48C, the page's tire lists), IsQuickTuned cleared.
+void fill_arcade_quick_tune(QuickWork& work, const RaceRequest& request, int course_kind);
 
 // Arcade's draw of the opponents on a course (ArcadeProject::GameRoot.set_enemy_cars, into the game's race request), "arcade"
 // the project running. On a course with a rolling start the script asks its own list of the courses (CourseData.getCourseInfo)

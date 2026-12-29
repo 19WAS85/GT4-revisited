@@ -4,6 +4,7 @@
 #include "gt4r/campaign/campaign.h"
 #include "gt4r/save/campaign_files.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/save/photo_file.h"
 #include "gt4r/save/prologue_data.h"
 
 #include <chrono>
@@ -36,24 +37,19 @@ u32 clock_word() {
 
 int kb(size_t bytes) { return int((bytes + 1023) / 1024); }
 
-// ASCII as the full-width Shift-JIS letters the save's title is written in (0x1D0438).
-Bytes full_width(const std::string& s) {
-    Bytes out;
-    for (unsigned char c : s) {
-        u16 code = 0x8140; // a full-width space
-        if (c >= '0' && c <= '9') code = u16(0x824F + (c - '0'));
-        else if (c >= 'A' && c <= 'Z') code = u16(0x8260 + (c - 'A'));
-        else if (c >= 'a' && c <= 'z') code = u16(0x8281 + (c - 'a'));
-        else if (c == '-') code = 0x817C;
-        else if (c == '.') code = 0x8144;
-        else if (c == ':') code = 0x8146;
-        else if (c == '\'') code = 0x8166;
-        out.push_back(u8(code >> 8)), out.push_back(u8(code));
+// The disc's icon.sys titled `text` (full-width letters, the second line from byte `second`), its three icons icon0.ico.
+void game_icon_sys(Bytes& sys, Bytes text, u8 second) {
+    text.resize(std::min<size_t>(text.size(), 0x43));
+    std::memset(sys.data() + 0xC0, 0, 0x44);
+    std::memcpy(sys.data() + 0xC0, text.data(), text.size());
+    sys[6] = second, sys[7] = 0;
+    for (size_t at : {0x104, 0x144, 0x184}) {
+        std::memset(sys.data() + at, 0, 0x40);
+        std::memcpy(sys.data() + at, "icon0.ico", 9);
     }
-    return out;
 }
 
-// The full-width letters back (full_width's), up to the first zero; other letters end it.
+// The full-width letters back (full_width_title's), up to the first zero; other letters end it.
 std::string half_width(ByteSpan b) {
     std::string out;
     for (size_t i = 0; i + 1 < b.size(); i += 2) {
@@ -186,6 +182,42 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
     return true;
 }
 
+std::string GameSave::mod_courses_file() const { return card_.empty() ? std::string() : (fs::path(card_) / (name_ + ".modcourses")).string(); }
+
+void GameSave::write_mod_courses(const GameState& s) const {
+    const std::string path = mod_courses_file();
+    if (path.empty()) return;
+    // (a unit is made as soon as a page shows its course: only those with something in them)
+    GameState fresh;
+    std::string out;
+    char hex[24];
+    for (size_t at = menu::kCourseUnit * menu::kCourseUnits; at + menu::kCourseUnit <= s.course_record.size(); at += menu::kCourseUnit) {
+        const u8* unit = s.course_record.data() + at;
+        if (std::memcmp(unit + 8, fresh.course_record.data() + 8, menu::kCourseUnit - 8) == 0) continue;
+        for (size_t i = 0; i < menu::kCourseUnit; ++i) std::snprintf(hex, sizeof hex, "%02X", unit[i]), out += hex;
+        out += '\n';
+    }
+    if (out.empty()) return void(host::remove_all(path));
+    std::snprintf(hex, sizeof hex, "key %08X\n", s.garage_key);
+    out = std::string("GT4R mod course records\n") + hex + out;
+    host::write_safely(path, ByteSpan(reinterpret_cast<const u8*>(out.data()), out.size()));
+}
+
+void GameSave::read_mod_courses(GameState& s) const {
+    if (s.course_record.size() < menu::kCourseUnit * menu::kCourseUnits) return;
+    s.course_record.resize(menu::kCourseUnit * menu::kCourseUnits);
+    const std::string path = mod_courses_file();
+    if (path.empty()) return;
+    std::istringstream in(host::read_text(path).value_or(""));
+    std::string header, word, key;
+    if (!std::getline(in, header) || header != "GT4R mod course records" || !(in >> word >> key) || word != "key") return;
+    if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return;
+    while (in >> word) {
+        if (word.size() != menu::kCourseUnit * 2 || word.find_first_not_of("0123456789ABCDEF") != std::string::npos) continue;
+        for (size_t i = 0; i < word.size(); i += 2) s.course_record.push_back(u8(std::strtoul(word.substr(i, 2).c_str(), nullptr, 16)));
+    }
+}
+
 std::optional<Bytes> GameSave::read(const std::string& file) const {
     if (folder_.empty()) return std::nullopt;
     return host::read(folder_ + file);
@@ -209,15 +241,7 @@ Result GameSave::save_prologue(GameState& s, const std::string* title) {
         if (const std::optional<Bytes> icon = disc_(icon_path())) write("icon0.ico", *icon);
         if (std::optional<Bytes> sys = disc_("icon/icon.sys"); sys && sys->size() >= 0x1C4) {
             // ❓ The title's text: the program builds it at +0xC0 (0x19C488 with "[%d]"); here the title given.
-            Bytes text = full_width(*title);
-            text.resize(std::min<size_t>(text.size(), 0x43));
-            std::memset(sys->data() + 0xC0, 0, 0x44);
-            std::memcpy(sys->data() + 0xC0, text.data(), text.size());
-            (*sys)[6] = 0, (*sys)[7] = 0;
-            for (size_t at : {0x104, 0x144, 0x184}) {
-                std::memset(sys->data() + at, 0, 0x40);
-                std::memcpy(sys->data() + at, "icon0.ico", 9);
-            }
+            game_icon_sys(*sys, full_width_title(*title, false), 0);
             write("icon.sys", *sys);
         }
     }
@@ -280,7 +304,6 @@ Result GameSave::update_header(const GameState& s, u32 serial, Bytes& file, u32&
     for (size_t i = 0; i < s.garage.size() && i < GameState::kGarageSize; ++i)
         if (s.garage[i].record) {
             const size_t at = kHeader + i * slot_bytes;
-            if (file.size() < at + slot_bytes) return Result::InvalidFile;
             const std::optional<Bytes> held = slot_bytes == kSlotSize ? std::nullopt : decode_slot(ByteSpan(file.data() + at, slot_bytes), s.garage_key, u32(i));
             const Bytes slot = encode_slot(slot_record(*s.garage[i].record, slot_bytes, held ? ByteSpan(*held) : ByteSpan()), s.garage_key, u32(i), clock_word(), coding_);
             std::memcpy(file.data() + at, slot.data(), slot_bytes);
@@ -312,18 +335,12 @@ Result GameSave::save_new(GameState& s, const std::string& title) {
     if (disc_) {
         if (const std::optional<Bytes> icon = disc_("icon/GT4_Gamedata.ico")) write("icon0.ico", *icon);
         if (std::optional<Bytes> sys = disc_("icon/icon.sys"); sys && sys->size() >= 0x1C4) {
-            // Line one, the program's text at 0x694DD8 (14 full-width letters), then the title.
-            Bytes text = full_width("GRAN TURISMO 4");
-            const Bytes second = full_width(title);
+            // Line one, the program's text at 0x694DD8 (14 full-width letters), then the title; the second line starts at
+            // byte 28 (0x1CBED0).
+            Bytes text = full_width_title("GRAN TURISMO 4", false);
+            const Bytes second = full_width_title(title, false);
             text.insert(text.end(), second.begin(), second.end());
-            text.resize(std::min<size_t>(text.size(), 0x43));
-            std::memset(sys->data() + 0xC0, 0, 0x44);
-            std::memcpy(sys->data() + 0xC0, text.data(), text.size());
-            (*sys)[6] = 28, (*sys)[7] = 0; // where the second line starts, in bytes (0x1CBED0)
-            for (size_t at : {0x104, 0x144, 0x184}) {
-                std::memset(sys->data() + at, 0, 0x40);
-                std::memcpy(sys->data() + at, "icon0.ico", 9);
-            }
+            game_icon_sys(*sys, std::move(text), 28);
             write("icon.sys", *sys);
         }
     }
@@ -375,6 +392,7 @@ Result GameSave::save_files(GameState& s, Bytes garage) {
         if (records.empty()) host::remove_all(mod_records_file());
         else host::write_safely(mod_records_file(), ByteSpan(reinterpret_cast<const u8*>(records.data()), records.size()));
     }
+    write_mod_courses(s);
     stamp_ = stamp;
     s.garage_serial = serial;
     s.saved_image = std::move(payload);
@@ -401,6 +419,7 @@ Result GameSave::load_instance(GameState& into) const {
     const std::optional<Bytes> file_payload = unscramble(*file, 0);
     if (!file_payload || !read_release(*file_payload, into, codes_, layout_)) return Result::InvalidFile;
     restore_records(into, {}, {});
+    read_mod_courses(into);
     return Result::Ok;
 }
 
@@ -420,12 +439,7 @@ Result GameSave::load_game(GameState& s, Load what) {
     const std::optional<Bytes> file = read(name_);
     if (!file) return Result::DeviceError;
     if (for_resume && (prologue_ || earlier_japan())) return Result::InvalidFile;
-    if (prologue_) {
-        GameState loaded = s;
-        if (!read_prologue(*file, loaded)) return Result::InvalidFile;
-        s.saved_image = std::move(loaded.saved_image), s.username = loaded.username, s.prologue_license = std::move(loaded.prologue_license);
-        return Result::Ok;
-    }
+    if (prologue_) return read_prologue(*file, s) ? Result::Ok : Result::InvalidFile;
     if (earlier_japan()) {
         // An earlier build's save of the Japanese release, in Prologue's format: it kept the profile's name and nothing else
         // of the game (no garage file), so the game is the one there is with that name; the next save writes the release's.
@@ -444,6 +458,7 @@ Result GameSave::load_game(GameState& s, Load what) {
     const bool cars = what != Load::Summary || codes_.campaign; // (a campaign's save is refused for a slot that does not decode)
     if (!read_release(*file_payload, loaded, codes_, layout_, cars ? &wanted : nullptr)) return Result::InvalidFile;
     if (!restore_records(loaded, *file, *garage)) return Result::InvalidFile;
+    read_mod_courses(loaded);
     u8* h = garage->data();
     decode_header(h, loaded.garage_key);
     // The game's garage file with neither serial the game data's (an older or newer game data of the same game): the game is
@@ -499,7 +514,6 @@ std::optional<menu::CarRecord> GameSave::read_garage_record(int slot, u32 garage
     decode_header(h, garage_key);
     if (get32(h + 0x38) != garage_key) return std::nullopt;
     const size_t stride = garage_slot(garage->size()), at = kHeader + size_t(slot) * stride;
-    if (at + stride > garage->size()) return std::nullopt;
     const auto rec = decode_slot(ByteSpan(*garage).subspan(at, stride), garage_key, u32(slot));
     if (!rec || rec->size() < CarRecord::kSize) return std::nullopt;
     return record_of_slot(*rec);
@@ -510,6 +524,7 @@ Result GameSave::remove() {
     if (!codes_.campaign && has_campaign_files(folder_ + name_)) return Result::DifferentMemoryCard;
     if (!host::remove_all(folder_)) return Result::DeviceError;
     host::remove_all(mod_records_file());
+    host::remove_all(mod_courses_file());
     return Result::Ok;
 }
 

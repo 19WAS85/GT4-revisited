@@ -141,9 +141,7 @@ std::optional<Member> decode_member(ByteSpan data) {
     }
     u8 next = 0;
     if (flags & 2) {
-        CarChoice c;
-        if (!read_choice(r, c, &next)) return std::nullopt;
-        m.choice = c;
+        if (!read_choice(r, m.choice.emplace(), &next)) return std::nullopt;
     } else if (r.ok() && r.remaining() > 0) {
         next = r.u8_();
     }

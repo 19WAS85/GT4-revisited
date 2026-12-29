@@ -16,7 +16,7 @@
 namespace gt4r::save {
 
 // Whether a card product ("BISCPS-15055", or without its region's letters) is Gran Turismo 4 Prologue's (Japan SCPS-15055,
-// Europe SCES-52438, Korea SCKA-20022), whose save is its own payload; the Japanese Gran Turismo 4's BISCPS-17001 is not.
+// Asia SCAJ-20066, Europe SCES-52438, Korea SCKA-20022), whose save is its own payload; the Japanese Gran Turismo 4's BISCPS-17001 is not.
 bool is_prologue_product(const std::string& product);
 // Whether a game data file of the Japanese Gran Turismo 4 (BISCPS-17001) is in Prologue's format: builds before the
 // release's own layout (save/game_data.h Layout) wrote it so, with the profile's name and no garage file. It holds
@@ -84,6 +84,10 @@ private:
     // garage key, read back only into the game of that key. A kept championship of more than six entrants writes its label
     // (`@entrants`) and entrants 6..N (`@entrant`: index, code, paint, points); its entrants' liveries are `@livery` lines.
     std::string mod_records_file() const;
+    // The mods' courses' records (GameState::course_record past the save's 128 units), in the same way: "<folder>.modcourses".
+    std::string mod_courses_file() const;
+    void write_mod_courses(const menu::GameState& s) const;
+    void read_mod_courses(menu::GameState& s) const;
     bool restore_records(menu::GameState& s, ByteSpan game, ByteSpan garage) const;
     Result save_files(menu::GameState& s, Bytes garage);
     std::string icon_path() const; // the disc's icon for the save

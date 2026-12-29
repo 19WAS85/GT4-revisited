@@ -29,6 +29,8 @@ using namespace gt4r;
 
 namespace {
 
+u32 word(ByteSpan b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
+
 // Made-up codes: a label "car7" is row 7 of table 0, "course3" row 3 of table 0x22.
 save::Codes made_up_codes() {
     return {[](u32 table, const std::string& label) -> u64 {
@@ -296,6 +298,43 @@ TEST(save_game_data_round_trip) {
     CHECK(!save::valid_game(bad) && !save::read_game(bad, t, codes));
 }
 
+// The mods' courses' records are beside the save's folder: read back into the same game only, and gone with the save.
+TEST(save_mod_course_records) {
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-mod-courses").string();
+    std::filesystem::remove_all(dir);
+    save::GameSave card(dir, made_up_codes());
+    menu::GameState s = a_game();
+    const u64 course = 0x4000000040001234ull;
+    const int unit = s.course_unit(course, true);
+    CHECK(unit == int(menu::kCourseUnits));
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    const auto records = [&] {
+        size_t n = 0;
+        for (const auto& e : std::filesystem::directory_iterator(dir)) n += e.path().extension() == ".modcourses";
+        return n;
+    };
+    CHECK(records() == 0); // (a unit without a record is not kept)
+    s.course_record[size_t(unit) * menu::kCourseUnit + 0x20] ^= 0x5A;
+    CHECK(card.save(s) == save::Result::Ok && records() == 1);
+    CHECK(std::filesystem::file_size(card.folder() + "BASCUS-97328GAMEDATA") == 0x3A0C0); // (the game's own file as it was)
+    menu::GameState t;
+    CHECK(save::GameSave(dir, made_up_codes()).load(t) == save::Result::Ok);
+    CHECK(t.course_record == s.course_record && t.course_unit(course, false) == unit);
+    // The records of another game (another garage key) are not this one's.
+    std::filesystem::path file;
+    for (const auto& e : std::filesystem::directory_iterator(dir))
+        if (e.path().extension() == ".modcourses") file = e.path();
+    std::string text;
+    { std::ifstream in(file); text.assign(std::istreambuf_iterator<char>(in), {}); }
+    const size_t key = text.find("key ") + 4;
+    text[key] = text[key] == '0' ? '1' : '0';
+    { std::ofstream(file) << text; }
+    menu::GameState u;
+    CHECK(save::GameSave(dir, made_up_codes()).load(u) == save::Result::Ok && u.course_unit(course, false) == -1);
+    CHECK(card.remove() == save::Result::Ok && records() == 0);
+    std::filesystem::remove_all(dir);
+}
+
 // A card's folder: a new save, saved over, loaded into another game; the garage's cars come
 // back from their slots and the credits from the garage file's header. An older game data file of
 // the same game is loaded as the program loads it, taking the garage file's serial and credits;
@@ -467,7 +506,6 @@ TEST(save_japan_layout) {
     s.major_menu_project = "gtmode";
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     constexpr size_t kOption = 0x38928;
     CHECK(jp.size() == 0x3A0A0 && word(jp, 4) == u32(-s32(0x3A0A0 - 0x10)) && word(jp, kOption + 8) == 0x11D8 && word(us, kOption + 8) == 0x11C0);
     CHECK(s32(word(jp, kOption + 0x1180)) == -2 && s32(word(jp, kOption + 0x118C)) == -5 && word(jp, kOption + 0x1190) == 1 && word(jp, kOption + 0x11A0) == 7);
@@ -486,7 +524,6 @@ TEST(save_japan_layout) {
     menu::GameState t;
     CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     CHECK(t.username == "Driver" && t.major_menu_project == "gtmode" && menu::settings_of(t).race_picture == (std::array<int, 4>{-2, 1, 4, -5}));
-    CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     std::filesystem::remove_all(dir);
 }
 
@@ -509,7 +546,6 @@ TEST(save_japan_language_for_unit) {
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
     constexpr size_t kOption = 0x38928;
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     CHECK(word(jp, kOption + 0x10) == 2 && us[kOption + 0x13] == 2);
     const std::optional<Bytes> back = save::from_layout(jp, save::Layout::Japan);
     CHECK(back && *back == us);
