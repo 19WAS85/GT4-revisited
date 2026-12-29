@@ -48,10 +48,7 @@ TEST(race_row_start_hold) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    const sim::FileReader read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const sim::FileReader read = test::reader(*disc);
     db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
     const db::RaceEvents events(db, read);
     // The four machine tests hold 7 s; the arcade's sample race and an event 10 s; a license test that stands 8 s.
@@ -71,10 +68,7 @@ TEST(quick_tune_on_the_player_car) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    const sim::FileReader read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const sim::FileReader read = test::reader(*disc);
     db::SpecDb db(read, [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
     const sim::Program program = sim::Program::load(*disc);
     const sim::Showroom showroom(db, program);
@@ -141,6 +135,7 @@ TEST(quick_tune_on_the_player_car) {
         }
     }
     std::printf("  %d cars as sold have a gearbox the slider sets\n", made);
+    CHECK(made > 0);
 
     // Driven: full throttle from Tsukuba's grid, 8 s; the tuned car is further and faster.
     const std::optional<Bytes> data = read("crs/tsukuba");

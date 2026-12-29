@@ -10,12 +10,14 @@
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/rail_simulation.h"
+#include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
 #include "render/cinema_pass.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 
 using namespace gt4r;
@@ -25,11 +27,7 @@ TEST(drawn_car_rides_its_suspension) {
     for (Disc* d : test::reference_discs())
         if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb([vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    }, [vol](const std::string& dir) { return vol->list_dir(dir); });
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     // The Impreza WRC on Grand Canyon's dirt (bumps of 14 .. 20 mm: its tires leave and meet the road every step or two) and
     // on Tsukuba's tarmac, 15 s each after 10 s.
     for (const char* course : {"grandcanyon", "tsukuba"}) {
@@ -235,10 +233,7 @@ TEST(drawn_car_keeps_its_tires_under_the_arches) {
         if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
-    db::SpecDb sdb([vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    }, [vol](const std::string& dir) { return vol->list_dir(dir); });
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const std::string car = "ac_427_sc_66";
     const Bytes file = vol->read(*vol->find("car/lod/ac__0014"));
     const car::TireTops tops = car::tire_tops(file, car::CarFile::parse(file));
@@ -362,4 +357,50 @@ TEST(drawn_car_brake_caliper_over_glow) {
     race::add_brake_items(items, brake, glow, 0.0f, frame, 1);
     CHECK(items.size() == 1);
     if (items.size() == 1) CHECK(items[0].model == brake && items[0].in_order && !items[0].in_order_join && items[0].lod == 1);
+}
+
+// The menus make a car's shadow models anew only when the shadow's look changes: two equal looks are the same whatever the
+// bytes between their fields hold, and a change of any field is another look.
+TEST(drawn_car_shadow_look_compared_by_its_fields) {
+    using Shadow = race::CarVisual::Shadow;
+    static_assert(offsetof(Shadow, depth_pass) + 1 < offsetof(Shadow, rgb) && offsetof(Shadow, lamps) + 1 < offsetof(Shadow, lamp_rgb));
+    auto fill_between = [](Shadow& s, unsigned char with) {
+        auto* bytes = reinterpret_cast<unsigned char*>(&s);
+        for (size_t i = offsetof(Shadow, depth_pass) + 1; i < offsetof(Shadow, rgb); ++i) bytes[i] = with;
+        for (size_t i = offsetof(Shadow, lamps) + 1; i < offsetof(Shadow, lamp_rgb); ++i) bytes[i] = with;
+    };
+    Shadow a, b;
+    fill_between(a, 0x00), fill_between(b, 0xA5);
+    CHECK(a == b);
+    CHECK(!(a != b));
+
+    // Every field in turn, each part of the ones with several.
+    int changed = 0;
+    auto differs = [&](auto change) {
+        Shadow c;
+        change(c);
+        CHECK(c != a);
+        CHECK(a != c);
+        ++changed;
+    };
+    {
+        // (All the fields by name: a new one does not compile until it is added here and changed below.)
+        auto& [on, depth_pass, rgb, alpha, light_factor, lamps, lamp_rgb, headlamps, shear, height_drop, lift] = b;
+        (void)on, (void)depth_pass, (void)rgb, (void)alpha, (void)light_factor, (void)lamps, (void)lamp_rgb, (void)headlamps, (void)shear, (void)height_drop, (void)lift;
+    }
+    differs([](Shadow& s) { s.on = true; });
+    differs([](Shadow& s) { s.depth_pass = true; });
+    for (size_t i = 0; i < 3; ++i) differs([i](Shadow& s) { s.rgb[i] += 0.25f; });
+    differs([](Shadow& s) { s.alpha += 0.25f; });
+    differs([](Shadow& s) { s.light_factor += 0.25f; });
+    differs([](Shadow& s) { s.lamps = true; });
+    for (size_t k = 0; k < 4; ++k)
+        for (size_t i = 0; i < 3; ++i) differs([k, i](Shadow& s) { s.lamp_rgb[k][i] += 0.25f; });
+    differs([](Shadow& s) { s.headlamps += 0.25f; });
+    differs([](Shadow& s) { s.shear.x += 0.25f; });
+    differs([](Shadow& s) { s.shear.y += 0.25f; });
+    differs([](Shadow& s) { s.shear.z += 0.25f; });
+    differs([](Shadow& s) { s.height_drop += 0.25f; });
+    differs([](Shadow& s) { s.lift += 0.25f; });
+    CHECK(changed == 26);
 }

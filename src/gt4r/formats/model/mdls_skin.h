@@ -95,9 +95,9 @@ using Palette = std::vector<gt3r::render::Mat4>;
 // micro-routine 0x2E8 does (blend() below); the others are left at their place (by their mesh's
 // transform). Returns how many vertices were moved.
 // One vertex blended in the program's order and arithmetic (VU0 0x2E8 / 0x308; the PS2's floats,
-// ee::F): weights = int x (1/127) (a multiply by 0x3C010204, never renormalized), the position =
-// int x scale, each input component multiplied by the weight first, then one multiply-add chain
-// over the bones 0..3 (rows x, y, z, then the translation row x the weight), the normal the same
+// ee::F): weights = int x the vertex's weight_unit (1/127, the unpacks' 1/128; never
+// renormalized), the position = int x scale, each input component multiplied by the weight first,
+// then one multiply-add chain over the bones 0..3 (rows x, y, z, then the translation row x the weight), the normal the same
 // chain without translations, renormalized by 1/sqrt((x*x + y*y) + z*z). A bone past the palette
 // draws with the identity.
 void blend(const SkinVertex& v, const Palette& palette, float pos[3], float normal[3]);
@@ -105,9 +105,9 @@ void blend(const SkinVertex& v, const Palette& palette, float pos[3], float norm
 size_t pose(const std::vector<gt3r::scene::Mesh>& bind, const SkinTable& table, const Palette& palette, std::vector<gt3r::scene::Mesh>& out);
 
 // A model's meshes bound to their skin once, for a figure posed every picture (the drivers in the
-// open cars): each vertex's blend inputs as the program's conversions give them (weight, position
-// x scale, normal), or, for a vertex the table lacks, its place by its mesh's transform (which no
-// pose moves). pose() then blends with the host's floats in blend()'s order: the same picture as
+// open cars, the people of race/posed_figure.h): each vertex's blend inputs as the program's
+// conversions give them (weight, position x scale, normal), or, for a vertex the table lacks, its
+// place by its mesh's transform (which no pose moves). pose() then blends with the host's floats in blend()'s order: the same picture as
 // pose() above to within the last bit of a float, without the table's lookups or the PS2's
 // arithmetic per vertex.
 class BoundSkin {

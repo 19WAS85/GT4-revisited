@@ -345,7 +345,7 @@ TEST(disc_save_layout_each_release) {
         CHECK(r.ok() && r.money == s.money);
         ++checked;
     }
-    if (!checked) SKIP("set GT4R_DISC to a Gran Turismo 4 disc (US, Japan or Korea)");
+    if (!checked) SKIP("set GT4R_DISC to a Gran Turismo 4 disc (US, Japan or the online public test)");
 }
 
 // The online public test's garage: a car added in the editor has no racing number in the file, as one of a save the game writes.

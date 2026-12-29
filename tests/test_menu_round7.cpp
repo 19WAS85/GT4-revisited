@@ -148,7 +148,6 @@ TEST(disc_menu_event_asks_for_license) {
     f.rt->boot();
     menu::GameState& g = f.rt->game();
     menu::Database& d = menu::natives_of(*f.rt)->db();
-    int asked = -1;
     std::string event, free;
     const db::Labels* labels = d.db->labels("RACE");
     CHECK(labels != nullptr);
@@ -157,10 +156,11 @@ TEST(disc_menu_event_asks_for_license) {
         const ByteSpan row = d.row("RACE", label);
         if (row.size() <= 0x45) continue;
         if (row[0x45] == 0 && free.empty() && label.rfind("am_", 0) == 0) free = label;
-        if (row[0x45] == 1 && event.empty()) event = label, asked = row[0x45];
+        if (row[0x45] == 1 && event.empty()) event = label;
     }
     std::printf("  asks none: %s; asks B: %s\n", free.c_str(), event.c_str());
-    CHECK(!event.empty() && asked == 1);
+    CHECK(!event.empty());
+    if (disc->info().serial.rfind("SCUS_973.28", 0) == 0) CHECK(!free.empty());
     auto aspec = [&](const std::string& race) {
         menu::RaceRequest q;
         q.sequence = "solo_event", q.race = race;
@@ -168,6 +168,7 @@ TEST(disc_menu_event_asks_for_license) {
         return menu::quick_work(g).get("IsASpec");
     };
     CHECK(aspec(event) == 0);
+    if (!free.empty()) CHECK(aspec(free) == 1); // (no license asked: open before any)
     for (int i = 1; i <= 16; ++i) {
         char label[16];
         std::snprintf(label, sizeof label, "l0b%04d", i);
@@ -273,7 +274,7 @@ TEST(menu_program_sort) {
     auto less = [](const auto& a, const auto& b) { return a.first < b.first; };
     program_sort(few, less), program_sort(many, less);
     bool stable = true;
-    for (size_t i = 1; i < few.size(); ++i) CHECK(few[i - 1].first < few[i].first || few[i - 1].second < few[i].second); // (an insertion sort)
+    for (size_t i = 1; i < few.size(); ++i) CHECK(few[i - 1] < few[i]); // (an insertion sort: equal items keep their order)
     for (size_t i = 1; i < many.size(); ++i) {
         CHECK(many[i - 1].first <= many[i].first);
         if (many[i - 1].first == many[i].first && many[i - 1].second > many[i].second) stable = false;

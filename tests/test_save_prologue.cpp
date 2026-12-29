@@ -52,7 +52,6 @@ TEST(save_prologue_payload_written_and_read) {
 TEST(disc_prologue_game_saved_and_loaded) {
     Disc* disc = prologue_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 Prologue disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-test-prologue-save";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
