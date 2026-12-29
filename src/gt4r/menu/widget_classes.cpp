@@ -361,7 +361,7 @@ void bar_close(Runtime& rt, LiveWidget& w, bool cancel) {
 }
 
 // Where the pinch is: the popup while it is open, else the bar; along its width (or height).
-void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps_over) {
+void place_pinch(LiveWidget& w, float shown, float dmin, float steps_over) {
     const W popup = w.child("popup");
     const W pinch = popup ? popup->child("pinch") : w.child("pinch");
     if (!pinch) return;
@@ -373,7 +373,6 @@ void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps
     if (steps_over <= 0) return;
     const float at = room / steps_over * (shown - dmin);
     pinch->set_property(along_x ? "x" : "y", Value::number(at));
-    (void)dmax;
 }
 
 } // namespace
@@ -387,13 +386,13 @@ void arrange_slider(LiveWidget& w) {
         shown += (float(w.index()) - shown) * 0.4f;
         bar_set(w, "bar_shown", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 1);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     } else {
         float shown = bar_num(w, "current_value", 0);
         shown += (bar_num(w, "value", 0) - shown) * 0.2f;
         bar_set(w, "current_value", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 100);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     }
 }
 

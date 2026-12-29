@@ -6,6 +6,7 @@
 // What the runtime's parts share: the widget classes' own members and keys (widget_classes.cpp),
 // the actors (actors.cpp), the game's objects (game_natives.cpp).
 
+#include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 
 namespace gt4r::menu {
@@ -160,9 +161,6 @@ inline float own_alpha(const LiveWidget& w) {
 void install_game_natives(Runtime& rt, script::Module& menu);
 // The objects the main script makes when it does not run (a disc without one).
 void install_fallback_world(Runtime& rt);
-// What a race request leaves to the program: an event's course from its RACE row, the car
-// driven when the scripts name none.
-void complete_race_request(Runtime& rt, RaceRequest& r);
 // An MCarGarage object for a car by its label (what a car face's `car_data` is).
 script::Value make_car_object(Runtime& rt, const std::string& label, int paint);
 

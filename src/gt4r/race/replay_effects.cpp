@@ -48,18 +48,11 @@ struct CinemaEnvConfig {
         return cfg;
     }
 
-    void apply(gt3r::render::CinemaOptions& c, bool overwrite_tiers) const {
-        if (overwrite_tiers) {
-            c.tier1 = tier1;
-            c.tier2 = tier2;
-            c.tier3 = tier3;
-            c.tier4 = tier4;
-        } else {
-            if (tier1) c.tier1 = true;
-            if (tier2) c.tier2 = true;
-            if (tier3) c.tier3 = true;
-            if (tier4) c.tier4 = true;
-        }
+    void apply(gt3r::render::CinemaOptions& c) const {
+        c.tier1 = tier1;
+        c.tier2 = tier2;
+        c.tier3 = tier3;
+        c.tier4 = tier4;
         if (!bloom) c.bloom = false;
         if (!tonemap) c.tonemap = false;
         if (!auto_exposure) c.auto_exposure = false;
@@ -167,7 +160,7 @@ void ReplayEffects::apply(gt3r::render::DrawOptions& o, const ViewPose& pose, co
     // GT4R_CINEMA (for checks and measurements) sets the tiers in place of the settings: its digits 1 to 4, or "all";
     // words such as "nobloom" or "nospray" turn single passes off (CinemaEnvConfig).
     if (const auto& env = CinemaEnvConfig::get(); env.active) {
-        env.apply(o.cinema, true);
+        env.apply(o.cinema);
         if (o.cinema.tier2 && env.motion_blur) o.cinema.motion_blur = true;
         if (o.cinema.tier2 && env.bokeh_dof && view.replay) {
             o.cinema.bokeh_dof = true;

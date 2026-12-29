@@ -46,6 +46,13 @@ bool run_passcode(Disc& disc, int count);
 bool run_script_ops(Disc& disc);
 // The program loaded, with the database's tables opened from the disc's files as the game's loader leaves them.
 void boot(Ee& ee, Disc& disc, db::SpecDb& sdb);
+// A saved state's main memory in place of the interpreter's (the program's text writable), its probes cleared.
+inline void load_memory(Ee& ee, const Bytes& mem) {
+    ee.reset();
+    ee.protect_text = false;
+    ee.write_bytes(0, mem);
+    ee.clear_probes();
+}
 
 // What the pad of a human entry asks for in a step (the frame the driver input reads).
 struct Pad {

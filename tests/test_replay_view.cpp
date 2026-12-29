@@ -10,7 +10,6 @@
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/replay_view.h"
 #include "gt4r/sim/step_rate.h"
-#include "race/sun_glare.h"
 #include "test_framework.h"
 
 #include <cmath>

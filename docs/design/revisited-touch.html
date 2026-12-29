@@ -104,13 +104,6 @@ body {
   column-gap: 8px;
   row-gap: 6px;
 }
-#bar button,
-#bar select {
-  height: 40px;
-}
-#bar .set {
-  padding: 2px;
-}
 #bar .picker {
   flex: 1 1 140px;
   max-width: 220px;
@@ -456,7 +449,6 @@ body {
 }
 #prototype .top .primary {
   align-self: center;
-  height: calc(100% - 4px);
   padding: 0 18px;
   margin-left: 6px;
   white-space: nowrap;
@@ -494,7 +486,6 @@ body {
   display: none;
   position: absolute;
   z-index: 3;
-  width: 4px;
   top: 3px;
   bottom: 3px;
   right: 3px;
@@ -593,7 +584,6 @@ body {
 }
 #prototype .subnav button {
   flex: 1;
-  font-size: 16px;
   color: var(--faint);
   background: transparent;
   white-space: nowrap;
@@ -1841,11 +1831,6 @@ body {
 #prototype .filmName {
   font-style: normal;
 }
-#prototype .record {
-  align-items: center;
-  justify-content: center;
-}
-
 #prototype .film .finder {
   --guide: clamp(6%, calc(8% * var(--enlarge, 1)), 23%);
   inset: var(--guide) var(--guide) calc(var(--guide) + 48px);
@@ -1857,9 +1842,6 @@ body {
 }
 #prototype .filmBar input {
   min-width: var(--hit);
-}
-#prototype .film .filmBar .selection {
-  font-size: 15px;
 }
 #prototype .groupnav .roll {
   padding-right: 0;
@@ -2097,10 +2079,6 @@ body {
 #prototype:not([data-input='touch']) .unit.chosen:not([data-nav]) {
   background: var(--panel);
   box-shadow: inset 3px 0 var(--bright);
-}
-#prototype[data-input='touch'] .groupnav .chosen {
-  background: var(--sel);
-  box-shadow: inset 4px 0 var(--marker);
 }
 #prototype .showcase {
   display: flex;
@@ -2985,7 +2963,7 @@ body:has(#review.expanded) {
       turned = turn.getAttribute('aria-pressed') === 'true';
       scale = Math.min(
         width / (turned ? h : w),
-        turned ? 1.32 : fit ? Math.max(0.7, (window.innerHeight - bar.offsetHeight - 42) / h) : 2.5,
+        turned ? 1.32 : Math.max(0.7, (window.innerHeight - bar.offsetHeight - 42) / h),
       );
     }
     stage.classList.toggle('turned', turned);
@@ -3304,8 +3282,6 @@ body:has(#review.expanded) {
       test: 'Performance test',
       grid: 'Starting grid',
       viewer: 'Model viewer',
-      setup: 'Open disc image',
-      camera: 'Camera editor',
       list: 'Events',
       bind: 'Button mapping',
       network: 'Join a race',
@@ -3660,38 +3636,8 @@ body:has(#review.expanded) {
       render({ see: true });
       return;
     }
-    if (s.page === 'edit' && s.edited) {
-      confirm(
-        'Discard changes?',
-        'Changes to ' + s.slots[s.save][0] + ' have not been saved.',
-        'Discard',
-        () => {
-          s.edited = false;
-          popRoute();
-        },
-        true,
-      );
-      return;
-    }
-    if (
-      s.page === 'touch' &&
-      s.dragLayout &&
-      JSON.stringify(s.dragLayout) !== JSON.stringify(s.layoutSaved || presets())
-    ) {
-      confirm(
-        'Discard layout?',
-        'Your last saved layout will be kept.',
-        'Discard',
-        () => {
-          s.dragLayout = null;
-          popRoute();
-        },
-        true,
-      );
-      return;
-    }
     if (s.page === 'home') return;
-    popRoute();
+    reviewJump(popRoute, false);
   }
   function setPage(k) {
     if (k === s.page) return;
@@ -6509,7 +6455,7 @@ body:has(#review.expanded) {
       scope = opened ? float : surface;
     if (key === 'Escape') {
       e.preventDefault();
-      if (!opened && s.page === 'home' && expanded) fit?.click();
+      if (!opened && s.page === 'home' && expanded) fit.click();
       else back();
       return;
     }
@@ -6800,17 +6746,15 @@ body:has(#review.expanded) {
     if (see) reveal(one('.groupnav .chosen', surface));
     const el = one('.searchbox input', surface);
     if (el && !keep) {
+      const searched = () => {
+        s.search = el.value;
+        s.positions[s.page] = 0;
+        render({ search: true });
+      };
       el.addEventListener('input', (ev) => {
-        if (ev.isComposing) return;
-        s.search = el.value;
-        s.positions[s.page] = 0;
-        render({ search: true });
+        if (!ev.isComposing) searched();
       });
-      el.addEventListener('compositionend', () => {
-        s.search = el.value;
-        s.positions[s.page] = 0;
-        render({ search: true });
-      });
+      el.addEventListener('compositionend', searched);
       el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' && !ev.isComposing) {
           s.searching = false;
@@ -6865,17 +6809,19 @@ body:has(#review.expanded) {
     }
     render({ see: true });
   }
-  function reviewJump(fn) {
+  // Runs fn, first asking whether to discard unsaved changes on the editor or touch layout pages. From the review bar
+  // (`review`): also the scene control kept in step, and the editor's draft dropped with its changes.
+  function reviewJump(fn, review = true) {
     closePanel(false);
     if (s.page === 'edit' && s.edited) {
-      syncScene();
+      if (review) syncScene();
       confirm(
         'Discard changes?',
         'Changes to ' + s.slots[s.save][0] + ' have not been saved.',
         'Discard',
         () => {
           s.edited = false;
-          s.draft = null;
+          if (review) s.draft = null;
           fn();
         },
         true,
@@ -6887,7 +6833,7 @@ body:has(#review.expanded) {
       s.dragLayout &&
       JSON.stringify(s.dragLayout) !== JSON.stringify(s.layoutSaved || presets())
     ) {
-      syncScene();
+      if (review) syncScene();
       confirm(
         'Discard layout?',
         'Your last saved layout will be kept.',
@@ -6924,17 +6870,15 @@ body:has(#review.expanded) {
     turn.setAttribute('aria-pressed', turn.getAttribute('aria-pressed') !== 'true');
     reflow();
   });
-  if (fit) {
-    fit.innerHTML = icon('full');
-    fit.addEventListener('click', () => {
-      expanded = !expanded;
-      root.classList.toggle('expanded', expanded);
-      (expanded ? stage : one('.push', bar)).appendChild(fit);
-      fit.setAttribute('aria-label', expanded ? 'Exit full screen' : 'Full screen');
-      fit.innerHTML = icon(expanded ? 'compact' : 'full');
-      reflow();
-    });
-  }
+  fit.innerHTML = icon('full');
+  fit.addEventListener('click', () => {
+    expanded = !expanded;
+    root.classList.toggle('expanded', expanded);
+    (expanded ? stage : one('.push', bar)).appendChild(fit);
+    fit.setAttribute('aria-label', expanded ? 'Exit full screen' : 'Full screen');
+    fit.innerHTML = icon(expanded ? 'compact' : 'full');
+    reflow();
+  });
   let resizing;
   function scheduleSize() {
     cancelAnimationFrame(resizing);

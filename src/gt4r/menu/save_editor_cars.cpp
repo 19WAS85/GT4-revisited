@@ -379,7 +379,6 @@ std::vector<SaveEditor::Setting> SaveEditor::settings(int slot) {
     std::vector<Setting> out;
     const std::shared_ptr<CarHandle> handle = car_from_entry(natives().db(), state(), slot, false);
     const Value c = make_car_value(natives(), handle);
-    method(c, "loadPartsInfo");
     auto fitted = [&](int type) { return int_of(method(c, "getEquipedParts", {Value::integer(type)})); };
     auto get = [&](const char* getter, int i) { return int_of(method(c, getter, {Value::integer(i)})); };
     auto label = [&](const char* page, const char* key, const char* end = "") { return setting_label(page, key) + end; };
@@ -496,7 +495,6 @@ std::vector<SaveEditor::Setting> SaveEditor::settings(int slot) {
 void SaveEditor::set_setting(int slot, const Setting& s, s32 value) {
     const Value c = car(slot);
     if (c.is_nil()) return;
-    method(c, "loadPartsInfo");
     value = std::clamp(value, s.lo, s.hi);
     auto set = [&](const std::string& setter, s32 index, s32 v) { method(c, setter, {Value::integer(index), Value::integer(v)}); };
     if (s.setter == "Dampers")

@@ -42,7 +42,6 @@ menu::RuntimeConfig sheet_config(Disc& d) {
 TEST(disc_net_online_lobby_settings) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("Prologue has no online races");
     const menu::FileReader read = [disc](const std::string& path) -> std::optional<Bytes> {
         const gt3r::Volume::Entry* e = disc->volume().find(path);
         return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;

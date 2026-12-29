@@ -26,14 +26,11 @@
 namespace gt4r::menu {
 
 using script::Args;
-using script::Kind;
 using script::Value;
 using script::Vm;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
 u8 r8(ByteSpan r, size_t o) { return o < r.size() ? r[o] : 0; }
 
 } // namespace
@@ -243,7 +240,6 @@ std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std:
     for (size_t k = 1; k < n; ++k) {
         size_t at = size_t(rank[k]);
         while (at < n && taken[at]) ++at;
-        if (at >= n) at = n - 1;
         places[k] = int(at), taken[at] = true;
     }
     return places;
@@ -521,12 +517,6 @@ s64 Runtime::race_finished(const RaceResult& r) {
     u32& w = unit >= 0 ? s.race_units[size_t(unit)] : mod_race ? s.mod_race_units.emplace(record, 0xFFF0u).first->second : no_record;
     const ByteSpan row = d.row("RACE", race);
     auto prize_of = [&row](int place) { return place >= 0 && place < 6 && row.size() >= 0x2C ? s64(u16(row[0x20 + 2 * size_t(place)] | row[0x21 + 2 * size_t(place)] << 8)) * 100 : 0; };
-    static const char* const kNames[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
-    auto result_number = [](const std::string& name) {
-        for (u32 i = 0; i < 16; ++i)
-            if (name == kNames[i]) return i;
-        return 15u;
-    };
     // The player's place in the finishing order (0x110570), or the one given.
     int place = r.place;
     for (size_t i = 0; i < r.order.size(); ++i)
@@ -741,10 +731,10 @@ s64 Runtime::race_finished(const RaceResult& r) {
         break;
     }
     case RaceResult::Kind::License: {
-        const u32 result = r.finished ? result_number(r.result) : 15;
+        const u32 result = r.finished ? u32(result_number(r.result)) : 15;
         // The test's ranking (license_record's unit of the race): the run's time and result, and a pass code.
         auto insert_ranking = [&](const std::string& code) {
-            const Value args[3] = {Value::integer(s32(r.time_ms)), Value::string(kNames[result]), Value::string(code)};
+            const Value args[3] = {Value::integer(s32(r.time_ms)), Value::string(kResults[result]), Value::string(code)};
             const Value record = vm().attribute(vm().lookup("game"), "license_record");
             const Value label[1] = {Value::string(race)};
             const Value u = record.p ? vm().call(vm().attribute(record, "getUnit"), label) : Value{};
@@ -770,8 +760,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
             const Value rec = lic.p ? vm().attribute(lic, "recordResult") : Value{};
             if (rec.kind == script::Kind::Function) {
                 const std::string car = player_car(r); // (the player's car, and the course: their places for the pass code, prologue_license.h)
-                const Value args[7] = {Value::string(r.race), Value::string(kNames[result]), Value::integer(r.finished ? s32(r.time_ms) : s32(kNoTime)),
-                                       Value::integer(r.finished ? prologue_license_points(row, kNames[result], r.time_ms) : 0),
+                const Value args[7] = {Value::string(r.race), Value::string(kResults[result]), Value::integer(r.finished ? s32(r.time_ms) : s32(kNoTime)),
+                                       Value::integer(r.finished ? prologue_license_points(row, kResults[result], r.time_ms) : 0),
                                        Value::string(r.name), Value::integer(prologue_table_place(d, "GENERIC_CAR", kCarTable, car)),
                                        Value::integer(prologue_table_place(d, "COURSE", kCourseTable, r.course))};
                 vm().call(rec, args);

@@ -24,9 +24,6 @@ using script::Value;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 std::string string_of(const Value& v) { return v.kind == Kind::String ? v.as_string() : std::string(); }
 
 std::string one_line(std::string s) {
@@ -172,7 +169,6 @@ const CarDatabase::Car* CarDatabase::car(const std::string& label) const {
 bool CarDatabase::drawable(const std::string& s) { return drawable_text(s); }
 
 void CarDatabase::read_cars() {
-    cars_.clear();
     std::map<size_t, int> tuner; // car -> its tuner's number
     Database& d = db();
     if (!d.db) return;
@@ -498,7 +494,6 @@ std::vector<CarDatabase::Event> CarDatabase::events(const std::string& label) {
                 std::string key = e.code.size() > 5 ? e.code.substr(0, e.code.size() - 5) : e.code;
                 if (key.size() > 3 && key[2] == '_') key = key.substr(3);
                 else if (key.size() > 5 && key.compare(2, 1, "r") == 0) key = key.substr(5);
-                ev.name.clear();
                 for (std::string_view w : gt3r::split(key, '_')) { // ("ff" -> "FF", "sunday" -> "Sunday")
                     std::string word(w);
                     for (size_t i = 0; i < word.size(); ++i)

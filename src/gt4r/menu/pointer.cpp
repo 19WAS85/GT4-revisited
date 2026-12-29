@@ -402,7 +402,6 @@ bool pointer_drag(Runtime& rt, const std::vector<DrawnBox>& drawn, PointerDrag& 
         }
         if (taking(rt) && !drag.on_bar) drag.box = list_at(rt, drawn, x0, y0, false);
         if (taking(rt) && !drag.on_bar && !drag.box.lock()) drag.pan = scroll_window_at(rt, drawn, x0, y0);
-        drag.left = 0;
         drag.x = x0, drag.y = y0;
     }
     if (drag.on_bar) {

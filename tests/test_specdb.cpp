@@ -172,7 +172,6 @@ TEST(disc_database_short_names) {
         const std::vector<db::CarEntry> all = sdb.cars();
         for (const db::CarEntry& c : all) {
             ++cars;
-            const ByteSpan row = american->row(c.id);
             if (c.label == "corvette_gs_96") corvette = &c;
             CHECK(!blank(sdb.short_car_name(c.id, c.name, "american")) && !blank(sdb.short_car_name(c.id, c.name, "japanese")));
         }

@@ -36,13 +36,7 @@ using save::Result;
 
 namespace {
 
-std::string fresh_dir(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / name;
-    std::error_code ec;
-    fs::remove_all(dir, ec);
-    fs::create_directories(dir, ec);
-    return dir.string();
-}
+using test::fresh_dir;
 
 Codes test_codes() {
     static const std::map<std::pair<u32, std::string>, u64> kToCode = {

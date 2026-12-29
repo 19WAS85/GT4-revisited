@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -75,7 +74,7 @@ std::string time_stamp() {
 }
 
 // ---- A card image's pages (docs: formats/ps2/memcard.h of the shared engine).
-constexpr size_t kPage = 512, kSpare = 16, kCluster = 1024, kEntry = 512;
+constexpr size_t kPage = 512, kCluster = 1024, kEntry = 512;
 
 // The spare area's error-correcting bytes: three for each 128 bytes of a page (the parities of the bits' columns, then those of
 // the odd bytes' places and of their complements).

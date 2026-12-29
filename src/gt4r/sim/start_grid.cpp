@@ -68,16 +68,6 @@ float wrap_offset(float d, float length, int way) {
     return d;
 }
 
-// Forward distance along the course from `behind` to `ahead`, wrapped into [0, length) on a lap.
-float course_step(float ahead, float behind, float length, int way) {
-    float d = ahead - behind;
-    if (way == 0 && length > 0) {
-        d = std::fmod(d, length);
-        if (d < 0) d += length;
-    }
-    return d;
-}
-
 // The gate at distance v, the track run nearest to `anchor`, and the run's direction there.
 bool gate_at_distance(const RoadGround& ground, float v, int material, const Vec3& anchor, Gate& gate) {
     if (!ground.track_middle(v, material, anchor, gate.middle, &gate.width)) return false;
@@ -272,7 +262,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
     float row_step = min_long;
     if (have_prev) {
         const float prev_v = center_of(prev_row, columns, prev_center_pos);
-        const float measured = course_step(prev_v, prev_center_v, length, way);
+        const float measured = wrap_distance(prev_v - prev_center_v, length, way);
         if (measured >= min_long) row_step = measured;
     }
     (void)prev_center_pos;

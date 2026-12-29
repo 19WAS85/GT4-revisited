@@ -444,12 +444,10 @@ struct Packer {
             std::map<int, float> col_w, row_h;
             std::map<int, bool> col_ex, row_ex;
             int col = 0, row = 0;
-            row_h[0] = 0;
             for (const auto& cp : w.children) {
                 LiveWidget& c = *cp;
                 if (!takes_part(w, c)) continue;
-                if (col == columns) ++row, row_h[row] = 0, col = 0;
-                if (row == 0) col_w[col] = 0, col_ex[col] = false;
+                if (col == columns) ++row, col = 0;
                 const Box a = asked(c);
                 col_w[col] = std::max(col_w[col], a.w), row_h[row] = std::max(row_h[row], a.h);
                 if (fit_of(c).expand_x) col_ex[col] = true;

@@ -107,7 +107,6 @@ DemoRunResult demo_run(Disc& disc, bool print, const std::string& label) {
         char b[160];
         std::snprintf(b, sizeof b, "stopped: %s (pc %08X ra %08X)", ex.what(), ee.cur_pc, ee.g32(31));
         r.error = b;
-        if (print) std::printf("demo: %s\n", b);
         return r;
     }
     if (print) std::printf("demo: at rest after braking at step %d (%.3f m)\n", r.rest_step, r.rest_step >= 0 ? double(r.samples[size_t(r.rest_step)].distance) : 0.0);

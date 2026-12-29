@@ -575,7 +575,6 @@ TEST(race_first_line_extension_nearest_disc) {
     starts.add_lines(*ai, sim::ai::Tables::load(program));
     CHECK(r.lines != nullptr);
     for (size_t i = 0; i < s->cars().size(); ++i) {
-        const std::string& label = names[i];
         const int place = int(i);
         const course::Vec3 pos = s->cars()[i].position;
         const float v = s->cars()[i].course_v;
@@ -587,7 +586,6 @@ TEST(race_first_line_extension_nearest_disc) {
             CHECK(r.lines->has(line)); // extension starts on an existing line
             CHECK(race::first_line(r, p, true, place, program, v, &pos) == 7); // pad car unchanged
         }
-        (void)label;
     }
 }
 

@@ -901,10 +901,7 @@ void build(Body& b, int car, F front, F rear, F width, F mass, F iz) {
         const F l = ee::sqrt((q.lx * q.lx) + (q.ly * q.ly));
         q.ux = q.lx / l;
         q.uy = q.ly / l;
-        q.flags = 0;
-        q.hit = 0;
         Edge& e = b.e[k];
-        e.x1c = 0;
         e.sx = q.lx, e.sy = q.ly, e.ex = n.lx, e.ey = n.ly;
         const F ex = n.lx - q.lx, ey = n.ly - q.ly, nex = -ex;
         const F len = ee::sqrt((ey * ey) + (nex * nex));
@@ -916,11 +913,6 @@ void build(Body& b, int car, F front, F rear, F width, F mass, F iz) {
     }
     b.radius = ee::sqrt(r2);
     b.enabled = 1;
-    b.sound_level = kZero;
-    b.have_points = 0;
-    b.rumble_steps = 0;
-    b.rumble_level = kZero;
-    b.sound_steps = 0;
 }
 
 void pair_tables(std::vector<Body>& bodies) {

@@ -300,11 +300,10 @@ void install_prologue_license(Object& game, const RuntimeConfig* config) {
     // the car's place, the course's place]]: prologue_table_place). A medal's result keeps the best medal (0x3FE1A0); a run with a time (359,999,999: none) also goes to
     // 0x3FE430: the most points kept, then the entry (the name, the time, the clock's date, the points, the pass code) put at the
     // time's place in the ranking, the slower ones moved down, the tenth dropped (0x3FE250); none past the tenth.
-    lic->method("recordResult", [r, unit, unit_number](Vm& vm, const Value&, Args a) -> Value {
+    lic->method("recordResult", [r, unit_number](Vm& vm, const Value&, Args a) -> Value {
         if (a.size() < 4) return {};
         const int n = unit_number(vm, a[0]);
         if (n < 0) return {};
-        unit(n);
         u8* u = r->unit(size_t(n));
         const std::string result = a[1].kind == script::Kind::String ? a[1].as_string() : "";
         for (size_t k = 1; k < r->medals.size(); ++k)

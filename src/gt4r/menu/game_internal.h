@@ -33,6 +33,14 @@ constexpr u64 make_code(u32 table, u32 row) { return (u64(table) << 32) | row; }
 // The tables codes name.
 constexpr u32 kCarTable = 0, kWheelTable = 29, kWingTable = 30, kCourseTable = 0x22, kRaceTable = 0x23, kEnemyTable = 0x26;
 
+// A database row's little-endian words; 0 past the row's end.
+inline u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
+inline u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
+// A record's little-endian words at an offset inside it.
+inline u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
+inline void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
+inline u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
+
 // The disc's car database, read when first asked.
 struct Database {
     Runtime* rt = nullptr;
@@ -194,6 +202,14 @@ void install_records(GameNatives& n, Object& game, script::Module& menu);
 // A license test's unit in the license record and its ranking by its label, with or without the region's prefix ("l0b0001",
 // "usl0b0001"; 0x4323D0); -1 for another label.
 int license_unit(std::string label);
+// The result names (0x6A55C8), shared by a race unit's three results and a ranking's entries.
+inline constexpr const char* kResults[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
+// A result's number by its name; 15 ("NONE") for another.
+inline int result_number(const std::string& s) {
+    for (int i = 0; i < 16; ++i)
+        if (s == kResults[i]) return i;
+    return 15;
+}
 // ---- game_demo.cpp: MDemonstration.
 void install_demonstration(GameNatives& n, Object& game);
 // Whether all 16 tests of a license ("l0b", "l0a", "lib", "lia", "l0s") are passed with bronze or better.
@@ -226,7 +242,6 @@ s32 prologue_license_points(ByteSpan row, const std::string& result, u32 time_ms
 std::vector<std::string> saved_replays(const std::string& data_dir);
 // Those of the running game for a card manager's mode (MODE_LOAD_REPLAY ..).
 std::vector<std::string> replays_for(GameNatives& n, const std::string& mode);
-struct GameNatives;
 // The card manager's list in MODE_LOAD_REPLAY (the Replay Theater): those replays as files.
 void install_replay_list(GameNatives& n, Object& manager, const std::string& mode);
 void install_demo_list(GameNatives& n, Object& manager, bool sub);

@@ -47,6 +47,8 @@
 #include "gt4r/sim/session.h"
 #include "gt4r/sim/start_grid.h"
 
+#include "base/config.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -85,17 +87,6 @@ std::string filter_of(const Args& a) {
     for (size_t i = 1; i < a.size(); ++i)
         if (a[i].find('=') == std::string::npos) return a[i];
     return "";
-}
-
-std::vector<std::string_view> gt3r_split(std::string_view s) {
-    std::vector<std::string_view> out;
-    while (!s.empty()) {
-        const size_t c = s.find(',');
-        if (c) out.push_back(s.substr(0, c));
-        if (c == std::string_view::npos) break;
-        s = s.substr(c + 1);
-    }
-    return out;
 }
 
 // A course's road (RNW4, or Prologue's GTRW), shared by its sessions.
@@ -322,7 +313,8 @@ int sweep_cars(Disc& disc, const Args& a) {
 int sweep_pad(Disc& disc, const Args& a) {
     std::vector<std::string> courses;
     const std::string wanted = filter_of(a);
-    for (std::string_view c : gt3r_split(wanted)) courses.emplace_back(c);
+    for (std::string_view c : gt3r::split(wanted, ','))
+        if (!c.empty()) courses.emplace_back(c);
     if (courses.empty()) courses = {"tsukuba"};
     const std::string car = option_str(a, "car", "nsx_r_02");
     const int ncars = std::clamp(int(option(a, "cars", 4)), 1, 16);
@@ -596,7 +588,6 @@ int cmd_sweep(Disc& disc, const std::vector<std::string>& a) {
     if (a[0] == "stop") return sweep_stop(disc, a);
     if (a[0] == "grid") return sweep_grid(disc, a);
     if (a[0] == "wall") return sweep_wall(disc, a);
-    if (a.empty()) return 2;
     if (a[0] == "courses") return sweep_courses(disc, a);
     if (a[0] == "cars") return sweep_cars(disc, a);
     if (a[0] == "pad") return sweep_pad(disc, a);

@@ -21,19 +21,11 @@ using script::Vm;
 
 namespace {
 
-u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
-void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
-u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
 void put64(Bytes& b, size_t o, u64 v) { put32(b, o, u32(v)), put32(b, o + 4, u32(v >> 32)); }
 
-// The result names (0x6A55C8), shared by a race unit's three results and a ranking's entries.
-const char* const kResults[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
 int result_number(const Value& v) {
     if (v.kind == Kind::Int) return v.i & 15;
-    const std::string s = v.is_nil() ? std::string() : v.to_string();
-    for (int i = 0; i < 16; ++i)
-        if (s == kResults[i]) return i;
-    return 15;
+    return menu::result_number(v.is_nil() ? std::string() : v.to_string());
 }
 // A unit's kinds (0x622D80).
 const char* const kUnitTypes[4] = {"none", "license", "event", "mission"};
