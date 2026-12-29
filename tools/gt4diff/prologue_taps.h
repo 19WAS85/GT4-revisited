@@ -103,7 +103,7 @@ void compare(const ex::Car& a, const ex::Car& b, PTapStat& st);
 // The engine's routines at their Prologue counterparts (prologue_taps.cpp).
 void add_engine_taps(PTaps& taps);
 // Gran Turismo 4's routines and Prologue's own (rules_prologue.h) at their Prologue counterparts, on the Gran Turismo 4
-// part of the record made from Prologue's (rules_prologue.h's prologue_extra).
+// part of the record made from Prologue's (rules_prologue.h's CarPart, car_part).
 // `course`: the race's course, for the phase-19 tap's ground query (empty: no such tap).
 void add_prologue_taps(PTaps& taps, const Disc& disc, const sim::Program& program, const std::string& course = {});
 // A pad's frame as the race's pad stub gives the program (its raw frame left out).

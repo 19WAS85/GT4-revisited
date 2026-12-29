@@ -165,7 +165,6 @@ bool setup_race(Ee& ee, Disc& disc, db::SpecDb& sdb, const std::string& course, 
             ee.w32(entry + kEntryAsm, aids ? 1 : 0), ee.w32(entry + kEntryTcs, aids ? 1 : 0);
             if (lesson && lesson->entry) lesson->entry(ee, entry, i);
             ee.w32(arr + 4 * u32(i), entry);
-            r.entries.push_back(entry);
         }
         r.cond = ee.alloc(kCondSize, 64);
         ee.call(lesson ? lesson->conductor : kConductorCtor, {Arg::ptr(r.cond)}, 50'000'000);

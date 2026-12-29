@@ -33,8 +33,6 @@ namespace gt4r::diff {
 namespace {
 
 const sim::Program* g_program = nullptr; // (the run's program, for the taps that read its tables)
-// A routine's car, where it is its first argument's state block (car_a0: the record).
-[[maybe_unused]] u32 car_of_state(Ee& e) { return u32(e.a(0)) - kF; }
 
 // The race's wear rules a car's routines read (its conductor + 4).
 sim::rules::WearRules wear_rules_of(TapCall& t) {
@@ -334,7 +332,7 @@ void add_taps(Taps& taps) {
     taps.add({0x3534A0, "rolling resistance", car_a0, [](TapCall& t) { rolling_resistance(t.car, t.rec.layout, road_tables(t.ee)); }});
     taps.add({0x357690, "slip angles", car_a0, [](TapCall& t) { slip_angles(t.car, t.rec.layout); }});
     taps.add({0x343ED0, "save previous", car_a0, [](TapCall& t) { ex::save_previous(t.car); }});
-    // The engine's routines where Gran Turismo 4's are not ported yet (to see how they differ).
+    // The engine's routines at the same calls as Gran Turismo 4's (to see how they differ).
     if (std::getenv("GT4R_STEP_ENGINE_TAPS")) {
         taps.add({0x3511A0, "engine: brakes and clutch", car_a0, [](TapCall& t) { ex::brakes_and_clutch(t.car); }});
         taps.add({0x36D230, "engine: wheel torques", car_a0, [](TapCall& t) { ex::wheel_net_torque(t.car); }});

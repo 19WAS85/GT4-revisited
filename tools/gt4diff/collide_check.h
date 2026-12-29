@@ -48,7 +48,6 @@ private:
     struct Pending {
         u32 manager = 0, sp = 0;
         std::vector<sim::collide::Body> bodies;
-        std::vector<sim::collide::CarIn> cars;
         std::vector<gt3r::ee::F> rumble;
         std::vector<u32> car_addr;
     };

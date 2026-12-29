@@ -115,7 +115,7 @@ bool run_script_ops(Disc& disc) {
     script::Vm vm;
     vm.hex_texts = release == sim::Release::OnlineTest;
     int runs = 0, equal = 0, shown = 0, unrun = 0;
-    // The integer and the float of every value (vtable slots 11 and 12).
+    // The integer and the float of every value (the release's two conversion slots).
     for (const Value& v : all) {
         const u32 o = make(ee, v), vt = ee.r32(o + 4);
         const s32 pi = ee.call(slot_fn(ee, vt, classes.integer), {Arg::ptr(o)}).v0_s32();
@@ -125,7 +125,7 @@ bool run_script_ops(Disc& disc) {
         if (!ok && shown++ < 4000)
             std::printf("  of %s: program %d / %08X, ours %d / %08X\n", show(v).c_str(), pi, pf, vm.integer(v), std::bit_cast<u32>(script::value_float(v)));
     }
-    // Each operator of an int's and a float's on every value.
+    // Each operator of an int's, a float's and a text's on every value.
     for (const Value& a : all)
         for (const Value& b : all)
             for (const OpSlot& op : classes.ops) {
@@ -188,7 +188,7 @@ bool run_script_ops(Disc& disc) {
     std::vector<u32> float_bits;
     for (float x : {0.5f, 1.0f, 0.75f, 1.25f, 0.1f, 0.95f, 1.05f, 2.9f, -0.5f, 100.0f, 0.005f, 1234.5678f, 1.0e-7f, 1.4f, 3.2f, 22.0f, 2.8f, 5.6f,
                     0.3f, 0.7f, 0.35f, 0.25f, 0.125f, 1.5f, 2.5f, 0.0f, -0.0f, 9.5f, 99.99f, 999999.9f, 123456789.0f, 1.0e10f, 3.0e38f,
-                    1.0e-30f, 1.2e-38f, 0.0001f, 0.00001f, -3.75f, 7.0f, 65536.0f, 0.999999f, 1.0e-5f, 12.5f, 1.0e15f})
+                    1.0e-30f, 1.2e-38f, 0.0001f, 0.00001f, -3.75f, 7.0f, 65536.0f, 0.999999f, std::bit_cast<float>(0x3727C5ADu), 12.5f, 1.0e15f})
         float_bits.push_back(std::bit_cast<u32>(x));
     for (u32 b : {0x7F800000u, 0x7FFFFFFFu, 0xFF7FFFFFu, 0x00000001u, 0x00800000u}) float_bits.push_back(b); // exponent 255, the smallest
     u32 seed = 12345;

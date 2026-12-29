@@ -65,7 +65,6 @@ PickerResult run_picker(Disc& disc, bool print);
 struct ChartsResult {
     bool ran = false;
     size_t cars = 0, engine_equal = 0, gears_equal = 0;
-    std::string first_engine, first_gears;
     bool equal() const { return ran && cars && engine_equal == cars && gears_equal == cars; }
 };
 ChartsResult run_charts(Disc& disc, bool print);

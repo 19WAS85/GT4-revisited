@@ -186,8 +186,6 @@ void PitCheck::install() {
     ee_.add_probe(pa(0x46BE18), [this](Ee& e) {
         const F theirs = F::raw(u32(e.fpr[0]));
         const F mine = line_.marker(marker_k_);
-        auto& m = markers_[marker_k_];
-        if (m.first == 0 && m.second == 0) m = {theirs.bits, mine.bits};
         if (theirs.bits != mine.bits && !marker_reported_[marker_k_]) {
             marker_reported_[marker_k_] = true;
             std::printf("  stop line point %d: the program's %.4f (%08X), ours %.4f (%08X)\n", marker_k_, double(theirs.host()), theirs.bits, double(mine.host()), mine.bits);

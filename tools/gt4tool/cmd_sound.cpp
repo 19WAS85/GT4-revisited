@@ -601,7 +601,6 @@ int stream_wav(Disc& disc, const Args& a) {
         audio::with_output_level(mixer);
         const size_t body = std::min<size_t>(h.body_offset, data.size()), size = std::min<size_t>(h.body_size, data.size() - body);
         const size_t blocks = size / (size_t(h.interleave) * h.channels);
-        std::vector<gt3r::VoiceId> voices;
         for (u32 c = 0; c < h.channels && c < 2; ++c) {
             auto mono = std::make_shared<Bytes>();
             for (size_t k = 0; k < blocks; ++k) {
@@ -616,7 +615,7 @@ int stream_wav(Disc& disc, const Args& a) {
             const s16 v = s16(std::clamp(int(level * 16383.0f), 0, 0x3FFF));
             p.vol_l = c == 0 || h.channels == 1 ? v : 0, p.vol_r = c == 1 || h.channels == 1 ? v : 0;
             p.adsr1 = 0x000F, p.adsr2 = 0x0000;
-            voices.push_back(mixer.key_on(p));
+            mixer.key_on(p);
         }
         const size_t frames = size_t(double(want) / h.sample_rate * gt3r::VoiceMixer::kRate);
         std::vector<s16> out(2 * frames);

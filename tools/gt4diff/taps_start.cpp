@@ -122,8 +122,8 @@ struct SpanRun {
     std::vector<SpanPending> pending;
 };
 SpanRun& run() {
-    static auto* r = new SpanRun; // (kept for the print at exit)
-    return *r;
+    static SpanRun r;
+    return r;
 }
 
 void span_from(Ee& ee, size_t k) {

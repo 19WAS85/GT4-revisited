@@ -48,7 +48,7 @@ SpecResult run_spec(Disc& disc, bool print) {
     Ee ee;
     boot(ee, disc, sdb);
     const u32 eq_at = ee.alloc(0x200), spec_at = ee.alloc(0x600);
-    size_t shown = 0, cars = 0, eq_same = 0, spec_same = 0, spec_same_given_eq = 0;
+    size_t shown = 0, cars = 0, eq_same = 0, spec_same_given_eq = 0;
     std::map<u32, size_t> eq_bad, spec_bad;
     std::string first_eq, first_spec;
     for (const db::CarEntry& c : sdb.cars()) {
@@ -92,7 +92,6 @@ SpecResult run_spec(Disc& disc, bool print) {
                     if (first_spec.empty()) first_spec = c.label + (kind ? " (loose course)" : "");
                 }
             if (kind == 0) spec_same_given_eq += equal;
-            if (kind == 0 && same) spec_same += equal;
         }
     }
     result.cars = cars, result.equipment_equal = eq_same, result.spec_equal = spec_same_given_eq;
@@ -109,7 +108,6 @@ SpecResult run_spec(Disc& disc, bool print) {
         list("the equipment", eq_bad, first_eq);
         list("the spec", spec_bad, first_spec);
     }
-    (void)spec_same;
     return result;
 }
 

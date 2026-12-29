@@ -837,7 +837,9 @@ test's or a mission's car, the first of the race's pool.
 **After a race** (`Runtime::race_finished(RaceResult)`, `game_race.cpp`): what the program's
 result routines write. The race's menus' work (MQuickWork) gets `prize`, the rows in finishing
 order with their times (0x114390; an event's race the player left has "-" in every car's place, no paint and no times,
-0x110898, and `playerGridNumber` stays the player's place on the grid) and `playerGridNumber`, the player's place. A race
+0x110898, and `playerGridNumber` stays the player's place on the grid) and `playerGridNumber`, the player's place. The pages'
+layouts have six grid rows; for more cars (ours) the others are added before the script runs and shown six at a time in turn
+(`grid_rows.cpp`), and the scripts read no more entries than their page has rows. A race
 sequence starts when the scripts that asked for it finish (a new work object, 0x127E60).
 
 - **An event** (0x114498): not finished, a race counted as such and no prize; finished in

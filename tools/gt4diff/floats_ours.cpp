@@ -329,7 +329,7 @@ void OursBeside::step(Ee& ee, const u8* record) {
         if (m.field) m.field->release_rolling(0);
         m.session->release_start(0), m.released = false;
     }
-    // Car 0 against the program's: its place (F +0 .. +8) and velocity.
+    // Car 0 against the program's: its place (F +0 .. +8).
     const ex::Car& c = m.session->record(0);
     const u32 F0 = o.car(0) + car_off(kF); // (x, y, z: v1.01's and every release's three words in a row)
     const double dx = double(c.pos.x.host()) - ee.rf(F0), dy = double(c.pos.y.host()) - ee.rf(F0 + 4), dz = double(c.pos.z.host()) - ee.rf(F0 + 8);

@@ -33,11 +33,6 @@ struct Row {
         std::memcpy(&v, d.data() + o, 8);
         return v;
     }
-    float f(u32 o) const {
-        float v;
-        std::memcpy(&v, d.data() + o, 4);
-        return v;
-    }
 };
 
 // 0x4452C0: a setting index (1 .. steps) into the part's range; integer division.
