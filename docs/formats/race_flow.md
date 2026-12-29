@@ -516,6 +516,11 @@ Driving aids, Transmission, Tire type with Front and Rear (the tire lists only w
 work's QuickTune* values from the page and sets `IsQuickTuned` 1; the Info lines are the player's grid row's power and weight
 (`getPower`, `getWeight`) x (100 + level) / 100.
 
+Arcade normally starts the player last. For a custom grid with the player farther forward,
+`menu::set_quick_tune_row` replaces `numberOfEntries - 1` with `playerGridNumber` in the loaded
+`QuickTunePopup::store` and `ArcadeRoot::updateMyCarInfo` functions. The popup reads the player's
+stock figures and the grid shows the adjusted power, weight and front tire on that same row.
+
 - **The fill** (once per sequence, before the first menus: 0x111B50 for the race, 0x112FE8 for the time trial): every entry's tire
   kinds +0x160 / +0x161 the race's tire (12 on snow) with the flag +0x165; the work's power and weight levels (+0x3B0, +0x3AC) 0,
   the front and rear tire (+0x3B8, +0x3BC) the race's tire, the transmission (+0x3C0) and aids (+0x3C4) from the options, and the
