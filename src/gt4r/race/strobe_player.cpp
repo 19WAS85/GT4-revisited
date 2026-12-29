@@ -110,7 +110,6 @@ struct StrobePlayer::Impl {
     int key_code = 0;
     float clock = 0;
     bool smooth = false;
-    StrobePlayer* self = nullptr;
 
     // ---- the stage
 
@@ -835,7 +834,6 @@ struct StrobePlayer::Impl {
 StrobePlayer::StrobePlayer(std::shared_ptr<const StrobeMovie> movie, Host host) : impl_(std::make_unique<Impl>()) {
     impl_->movie = std::move(movie);
     impl_->host = std::move(host);
-    impl_->self = this;
     restart();
 }
 

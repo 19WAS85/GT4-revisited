@@ -427,7 +427,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     // and any layers), and conservative minimum vertex alphas once at load time.
     const size_t tex_count = textures_.textures.size();
     for (Animated& a : models_) {
-        a.key_pad.assign(a.keys.size(), 0.0f);
         float layer_pad = 0.0f;
         for (const Layer& l : a.layers) {
             for (const Key& lk : l.keys) {
@@ -460,7 +459,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
                 if (((f.color ^ t.color) & 0xFF000000u) != 0) a.alpha_anim = true;
             }
             const float pad = (max_d2 > 0.0f ? std::sqrt(max_d2) : 0.0f) + layer_pad;
-            a.key_pad[ki] = pad;
             const scene::Mesh& m = key.first;
             const u32 nv = u32(m.vertices.size());
             if (nv > 0) {

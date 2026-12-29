@@ -29,7 +29,6 @@ std::unique_ptr<render::GpuModel> make_quad(render::GpuContext& ctx, const std::
                                             const std::array<std::array<float, 2>, 4>& uv, u32 color, u32 flags) {
     scene::Model m;
     scene::Mesh mesh;
-    mesh.name = "quad";
     for (int i = 0; i < 4; ++i) {
         scene::Vertex v;
         v.pos[0] = pos[size_t(i)].x, v.pos[1] = pos[size_t(i)].y, v.pos[2] = pos[size_t(i)].z;
@@ -44,7 +43,6 @@ std::unique_ptr<render::GpuModel> make_quad(render::GpuContext& ctx, const std::
     p.flags = flags;
     mesh.primitives.push_back(p);
     m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
     return std::make_unique<render::GpuModel>(ctx, m);
 }
 

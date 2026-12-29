@@ -71,8 +71,6 @@ MotorTables motor_tables(const Program& program) {
     return motor_tables(b);
 }
 
-F motor_store(const HybridState& h) { return h.engine_target; }
-
 void motor_start(HybridState& h, const MotorTables& t) {
     h.engine_target = kOne * t.capacity;
     h.store.bits &= ~0xFFFFu;
