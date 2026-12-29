@@ -23,11 +23,6 @@ using script::Value;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : u16(0); }
-u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
-void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
-u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
-
 constexpr u32 kFreshUnit = 0x0000FFF0u; // no kind, the three results none, no points
 // A license ranking's places.
 constexpr size_t kRankEntry = 0x2C, kRankEntries = 10;
@@ -41,18 +36,6 @@ std::string one_line(std::string s) {
 }
 
 std::string string_of(const Value& v) { return v.kind == Kind::String ? v.as_string() : std::string(); }
-
-// The license tests' rankings by their label (game_records.cpp, 0x4323D0).
-int ranking_of(const std::string& label) {
-    static const char* const cats[7] = {"0b", "0a", "ib", "ia", "0s", "0c", "0m"};
-    int cat = -1;
-    for (int i = 0; i < 7; ++i)
-        if (label.compare(1, 2, cats[i]) == 0) cat = i;
-    if (cat < 0) return -1;
-    const int n = std::atoi(label.c_str() + 3);
-    const int u = cat < 5 ? cat * 16 + n - 1 : cat == 5 ? 79 + n : 84 + n;
-    return u >= 0 && u < int(kLicenseUnits) ? u : -1;
-}
 
 } // namespace
 
@@ -254,7 +237,7 @@ void SaveEditor::read_licenses() {
             const int u = d.race_unit(label);
             if (u < 0) continue;
             LicenseTest t;
-            t.label = label, t.name = text("PresentRoot", "LicenseName", label), t.unit = u, t.ranking = ranking_of(label);
+            t.label = label, t.name = text("PresentRoot", "LicenseName", label), t.unit = u, t.ranking = license_unit(label);
             ByteSpan row;
             for (const std::string& tried : db::race_labels(label, rt_ ? rt_->region() : std::string()))
                 if (row.empty()) row = d.row("RACE", tried);
@@ -648,13 +631,7 @@ std::vector<SaveEditor::CourseRecord> SaveEditor::course_records() {
 void SaveEditor::delete_entry(const CourseRecord& r, size_t entry) {
     Bytes& b = r.machine ? state().machine_record : state().course_record;
     if (entry >= kRankEntries) return;
-    // (deleteEntry's own: the ones after it move up, the last place empty.)
-    std::memmove(b.data() + r.at + 8 + entry * 0x30, b.data() + r.at + 8 + (entry + 1) * 0x30, (kRankEntries - 1 - entry) * 0x30);
-    const size_t o = r.at + 8 + (kRankEntries - 1) * 0x30;
-    std::memset(b.data() + o, 0, 0x30);
-    put32(b, o, r.speed ? 0 : kNoTime);
-    std::memset(b.data() + o + 8, 0xFF, 8);
-    std::memset(b.data() + o + 0x10, '-', 8);
+    ranking_delete(b, r.at, r.speed, entry); // (deleteEntry's own)
 }
 
 void SaveEditor::clear_record(const CourseRecord& r) {

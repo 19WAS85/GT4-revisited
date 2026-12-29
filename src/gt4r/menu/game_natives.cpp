@@ -64,8 +64,6 @@ Value option_value(const OptionValue& v) {
     return Value::string(std::get<std::string>(v));
 }
 
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 } // namespace
 
 // ---- helpers shared by the game natives' files
@@ -244,6 +242,12 @@ std::string Database::label(u64 c) {
     const db::Labels* l = labels_of(u32(c >> 32));
     const std::string* s = l ? l->label(u32(c)) : nullptr;
     return s ? *s : std::string();
+}
+
+std::string Database::race_label(const std::string& label, const std::string& region) {
+    for (const std::string& tried : db::race_labels(label, region))
+        if (!label.empty() && code(kRaceTable, tried) != kNoCode) return tried;
+    return label;
 }
 
 int Database::race_unit(const std::string& label) {
@@ -1413,8 +1417,7 @@ Value GameNatives::make_card_manager(Args a) {
             if (ok) self->saved_print = game_print(*self);
             return text(ok ? "OK" : "DEVICE_ERROR");
         }
-        apply_monitor(*self);
-        prologue_into_state(*self);
+        self->collect();
         if (real()) {
             const save::Result r = self->card().save_new(*s, a.size() > 1 ? a[1].to_string() : std::string("Game Data"));
             if (r != save::Result::Ok) return text(r == save::Result::DifferentMemoryCard ? "DIFFERENT_MEMORYCARD" : "DEVICE_ERROR");
@@ -1429,8 +1432,7 @@ Value GameNatives::make_card_manager(Args a) {
             if (ok) self->save_failure_told = false, self->saved_print = game_print(*self);
             return text(ok ? "OK" : "DEVICE_ERROR");
         }
-        apply_monitor(*self);
-        prologue_into_state(*self);
+        self->collect();
         if (real()) {
             const save::Result r = there() ? self->card().save(*s) : self->card().save_new(*s, a.size() > 1 ? a[1].to_string() : std::string("Game Data"));
             if (r != save::Result::Ok) return text(save::result_name(r));
@@ -1598,12 +1600,7 @@ void complete_race_request(Runtime& rt, RaceRequest& r) {
     // The race's own label: as given, or with the region's prefix (the license tests and
     // missions are "usl0b0001", the scripts say "l0b0001"; 0x430D20 tries "us" then "jp").
     if (r.sequence == "replay") r.replay_file = s.replay_file;
-    std::string race = r.race;
-    for (const std::string& tried : db::race_labels(r.race, rt.region()))
-        if (!r.race.empty() && d.code(kRaceTable, tried) != kNoCode) {
-            race = tried;
-            break;
-        }
+    const std::string race = d.race_label(r.race, rt.region());
     std::string session_race = race;
     if (r.sequence == "championship" && race.size() >= 2) {
         if (s.suspended && s.series.label == race && s.series.races_run > 0) {
@@ -1881,8 +1878,6 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     {
         auto cls = make_class(menu, "MSystem");
         static_fn(*cls, "GetRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
-        // The Simplified Chinese program only (0x1AC5D8 in SCCS-60002): the music's region, a text of its own that is "cn" too.
-        static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
         static_fn(*cls, "GetLanguage", [r](Vm&, const Value&, Args) { return text(r->language()); });
         static_fn(*cls, "GetStaticLanguage", [r](Vm&, const Value&, Args) { return text(r->language()); });
         // SetLanguage (0x436170): the language by its code (the program's table 0x6AE404: JP, US, GB, FR, DE, IT, ES, PT, KR,
@@ -1910,7 +1905,8 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         });
         // The online public test's: the music lists' region (its config-beta picks them by "us", "uk", "jp"), the disc's
         // product code (its boot asks whether it begins with "SCES"), and whether its network is started: the app's lobby
-        // stands for it (main::network, game_network.cpp).
+        // stands for it (main::network, game_network.cpp). The Simplified Chinese program has GetMusicRegionCode too (0x1AC5D8
+        // in SCCS-60002), where it is "cn".
         static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
         static_fn(*cls, "GetProductCode", [r](Vm&, const Value&, Args) {
             const std::string& p = r->config().product; // ("BASCUS-97436": the card folder's two letters, then the code)
@@ -2057,6 +2053,16 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     }
 
     // ---- The car database: MCarData, MCourseData, MDatabase, MCarGarage
+    // The cars by index (MCarData's GetCarLabelCount and GetCarLabelByIndex, MDatabase's getCarLabelCount and getCarLabelByIndex).
+    auto car_label_count = [d = n->database, n](Vm&, const Value&, Args) {
+        d->get(n->config);
+        return number(s32(d->cars.size()));
+    };
+    auto car_label_by_index = [d = n->database, n](Vm&, const Value&, Args a) {
+        d->get(n->config);
+        const s32 i = arg_int(a, 0, -1);
+        return text(i >= 0 && size_t(i) < d->cars.size() ? d->cars[size_t(i)].label : std::string());
+    };
     {
         auto cls = make_class(menu, "MCarData");
         std::shared_ptr<Database> d = n->database;
@@ -2067,15 +2073,8 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         };
         static_fn(*cls, "IsExist", [car](Vm&, const Value&, Args a) { return number(car(arg_text(a, 0)) != nullptr); });
         static_fn(*cls, "GetCarLabel", [](Vm&, const Value&, Args a) { return a.empty() ? text("") : text(a[0].to_string()); });
-        static_fn(*cls, "GetCarLabelCount", [d, n](Vm&, const Value&, Args) {
-            d->get(n->config);
-            return number(s32(d->cars.size()));
-        });
-        static_fn(*cls, "GetCarLabelByIndex", [d, n](Vm&, const Value&, Args a) {
-            d->get(n->config);
-            const s32 i = arg_int(a, 0, -1);
-            return text(i >= 0 && size_t(i) < d->cars.size() ? d->cars[size_t(i)].label : std::string());
-        });
+        static_fn(*cls, "GetCarLabelCount", car_label_count);
+        static_fn(*cls, "GetCarLabelByIndex", car_label_by_index);
         auto name = [car](Vm&, const Value&, Args a) {
             const db::CarEntry* e = car(arg_text(a, 0));
             return text(e ? e->name : arg_text(a, 0));
@@ -2210,13 +2209,9 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         };
         static_fn(*cls, "GetDirtCarCode", [version](Vm&, const Value&, Args a) { return version(a, 6); });
         static_fn(*cls, "GetSnowCarCode", [version](Vm&, const Value&, Args a) { return version(a, 7); });
-        static_fn(*cls, "ShiftCarCode", [version, d, n](Vm&, const Value&, Args a) {
+        static_fn(*cls, "ShiftCarCode", [version, n](Vm&, const Value&, Args a) {
             if (a.size() < 2) return Value{};
-            db::SpecDb* db = d->get(n->config);
-            const db::Labels* labels = db ? db->labels("COURSE") : nullptr;
-            const db::Table* table = db ? db->table("COURSE") : nullptr;
-            const std::optional<u32> id = labels ? labels->id(arg_text(a, 1)) : std::nullopt;
-            const ByteSpan row = table && id ? table->row(*id) : ByteSpan{};
+            const ByteSpan row = n->db().row("COURSE", arg_text(a, 1));
             const u8 surface = row.size() > 0x10 ? row[0x10] : 0;
             return surface == 2 || surface == 3 ? version(a, surface == 2 ? 6 : 7) : text(a[0].to_string());
         });
@@ -2275,10 +2270,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
                 return 0;
             };
             // getColorNum (0x445828): the paints, less the last when the car's row hides it.
-            in.paints = [d](const std::string& label) {
-                const ByteSpan r = d->car_row(label);
-                return int(d->spec(label).paints.size()) - (r.size() > 0x12 && (r[0x12] & 2) ? 1 : 0);
-            };
+            in.paints = [d](const std::string& label) { return d->paint_count(label); };
             std::vector<Value> out;
             for (const opponents::Pick& p : opponents::pick(in, np->random)) out.push_back(Value::array({text(p.car), number(p.paint)}));
             return Value::array(std::move(out));
@@ -2290,13 +2282,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     {
         auto cls = make_class(menu, "MCourseData");
         std::shared_ptr<Database> d = n->database;
-        auto row = [d, n](const std::string& label) -> ByteSpan {
-            db::SpecDb* db = d->get(n->config);
-            const db::Labels* labels = db ? db->labels("COURSE") : nullptr;
-            const db::Table* table = db ? db->table("COURSE") : nullptr;
-            const std::optional<u32> id = labels ? labels->id(label) : std::nullopt;
-            return table && id ? table->row(*id) : ByteSpan{};
-        };
+        auto row = [n](const std::string& label) { return n->db().row("COURSE", label); };
         static_fn(*cls, "GetMaxCarNum", [row](Vm&, const Value&, Args a) {
             const ByteSpan r = row(arg_text(a, 0));
             return number(r.size() > 0x11 ? r[0x11] : 0);
@@ -2327,15 +2313,8 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     {
         auto cls = make_class(menu, "MDatabase");
         std::shared_ptr<Database> d = n->database;
-        static_fn(*cls, "getCarLabelCount", [d, n](Vm&, const Value&, Args) {
-            d->get(n->config);
-            return number(s32(d->cars.size()));
-        });
-        static_fn(*cls, "getCarLabelByIndex", [d, n](Vm&, const Value&, Args a) {
-            d->get(n->config);
-            const s32 i = arg_int(a, 0, -1);
-            return text(i >= 0 && size_t(i) < d->cars.size() ? d->cars[size_t(i)].label : std::string());
-        });
+        static_fn(*cls, "getCarLabelCount", car_label_count);
+        static_fn(*cls, "getCarLabelByIndex", car_label_by_index);
         static_fn(*cls, "getCourseLabelCount", [d, n](Vm&, const Value&, Args) {
             d->get(n->config);
             return number(s32(d->courses.size()));

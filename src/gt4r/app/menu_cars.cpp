@@ -1047,7 +1047,6 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     for (float& k : o.clear) k = 0;
     o.composite_alpha = std::clamp(m.cur_alpha * opacity, 0.0f, 1.0f);
     o.sort_blended = true;
-    o.gt3_lighting = true;
     if (app_.db() && !app_.db()->prologue()) race::use_gt4_light_model(o); // (the cars' glints seen from the camera)
     // The stage's lights from light.mot at its time (CustumLightPosition 0x1D6C98): each one's place
     // as the direction toward it, in the world, with its ambient, diffuse and specular; the global
@@ -1198,7 +1197,6 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         // only from the top surface over each point. The layers go into shadow_items_.
         shadow_items_.clear();
         std::vector<render::DrawItem> thrown;
-        c->visual->set_shadow_shear(shear);
         c->visual->add_shadow_items(thrown, state);
         if (thrown.size() < 2) {
             shadow_items_.insert(shadow_items_.end(), thrown.begin(), thrown.end());

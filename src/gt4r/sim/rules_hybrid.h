@@ -9,10 +9,6 @@
 
 #include <functional>
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::rules {
 
 // The car's hybrid state (car + 0x788; the set-up 0x3683C8 starts it: the store full, the rest 0).

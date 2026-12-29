@@ -113,7 +113,6 @@ private:
     void export_car(App& app) {
         db::SpecDb* sdb = app.db();
         const Disc* disc = app.disc();
-        if (!sdb || !disc) return;
         const std::string key = disc->info().key, mod = db::export_mod_id(key);
         const std::string source = !disc->info().description.empty() ? disc->info().description : disc->info().serial;
         gt3r::Vfs* vfs = app.vfs();

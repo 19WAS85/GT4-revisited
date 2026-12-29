@@ -51,7 +51,6 @@ namespace gt4r {
 namespace {
 
 namespace render = gt3r::render;
-using RVec = render::Vec3;
 
 constexpr float kStep = 1.0f / 60;
 constexpr size_t kPlayers = 2;
@@ -137,7 +136,6 @@ public:
         db::SpecDb& sdb = *app.db();
         gt3r::Vfs* vfs = app.vfs();
         const race::CourseStart course = race::course_start(sdb, setup.course);
-        start_type_ = race::StartType::Ten;
         // The race's event (sample_entry_1: its start type, its hits' limits ...), with the battle's rules in it.
         if (const std::optional<db::RaceEvent> e = db::RaceEvents(sdb, [vfs](const std::string& path) { return vfs->read(path); }).event(setup.race)) {
             ws.event_row = e->bytes;
@@ -179,14 +177,11 @@ public:
         }
         world_ = std::make_unique<RaceWorld>(app, ws);
         for (size_t i = 0; i < kPlayers; ++i) world_->set_player(setup.choice[i], i);
-        const auto script = [this](int slot, race::ReplayScript& out) {
-            if (const ByteSpan rep = world_->course().section(slot); race::ReplayScript::is_script(rep)) try {
-                    out = race::ReplayScript::parse(rep);
-                } catch (const std::exception& e) {
-                    LOG_WARN("Split: the cameras: %s", e.what());
-                }
-        };
-        script(course::kSlotReplay, replay_script_);
+        if (const ByteSpan rep = world_->course().section(course::kSlotReplay); race::ReplayScript::is_script(rep)) try {
+                replay_script_ = race::ReplayScript::parse(rep);
+            } catch (const std::exception& e) {
+                LOG_WARN("Split: the cameras: %s", e.what());
+            }
         for (int k = 0; k < 2; ++k)
             if (const ByteSpan mot = world_->course().section(k ? race::kSlotReplayStartMotion : race::kSlotStartMotion); race::CameraMotion::is_motion(mot)) try {
                     (k ? replay_motion_ : start_motion_) = race::CameraMotion::parse(mot);

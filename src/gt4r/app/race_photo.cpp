@@ -324,7 +324,6 @@ race::ViewPose RacePhotoPause::pose(float aspect, float ahead) const {
     // (ViewPose's angle is across a 4:3 picture's width, a narrower one keeping that width)
     p.fov = 2 * std::atan(aspect >= kAspect ? half_height * kAspect : half_height * aspect);
     p.near = race::lens_near(camera_.fov() * kPi / 180.0f); // (CameraVariable::vf12 0x3794A8, no least angle: ✔ 0.818 m at 140 mm in the original's film)
-    p.depth_of_field = false;
     return p;
 }
 

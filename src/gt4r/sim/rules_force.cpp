@@ -33,16 +33,7 @@ F f_of(s32 v) { return int_to_f(v); }
 F rate_factor(const ForceMode& k, F v) {
     const s32 n = k.rate_n < 3 ? k.rate_n : 3;
     if (n < 1) return k0;
-    const u32 last = u32(n - 1);
-    if (v <= k.rate_x[0]) return k.rate_y[0];
-    if (k.rate_x[last] <= v) return k.rate_y[last];
-    u32 i = 0;
-    if (i < last && !(v < k.rate_x[i])) {
-        ++i;
-        while (i < last && !(v < k.rate_x[i])) ++i;
-    }
-    const F x0 = k.rate_x[i - 1], x1 = k.rate_x[i], y0 = k.rate_y[i - 1], y1 = k.rate_y[i];
-    return y0 + ((y1 - y0) * (v - x0)) / (x1 - x0);
+    return ex::lookup_bisect(s16(n), k.rate_x.data(), k.rate_y.data(), v);
 }
 
 // 0x3F7C90: the word 0x845BF8 + 4 i (the offset's limits, and past them the settings' springs and dampings).

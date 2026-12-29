@@ -32,7 +32,6 @@ struct GroundHit {
 // A wheel's surface index from the road's answer (0x3F4E40): the material, or with flags bit 1 the
 // material's wet variant (0 and 7: 20; 1, 10, 11 and 12: 21; 9: 22).
 int surface_index(u8 material, u8 flags);
-constexpr int kSurfaces = 24;
 
 class RoadGround {
 public:

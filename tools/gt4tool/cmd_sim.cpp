@@ -7,7 +7,6 @@
 //                                          [straight]: no steering; [careful]: braking for bends; a fifth argument
 //                                          prints the car's record at the end (driveline, wheels, suspension)
 
-#include "base/log.h"
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/course/course_file.h"
@@ -21,7 +20,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
-#include <cstring>
 #include <map>
 #include <optional>
 #include <span>
@@ -60,6 +58,8 @@ void print_figures(db::SpecDb& sdb, const sim::Program& program, const std::stri
     std::printf(" x %.3f  tires %.3f / %.3f m\n", double(s.h(0x150)) * 0.001, double(f.tire_radius[0]), double(f.tire_radius[1]));
 }
 
+} // namespace
+
 int cmd_car(Disc& disc, const Args& a) {
     db::SpecDb sdb = open_db(disc);
     const sim::Program program = sim::Program::load(disc);
@@ -83,6 +83,8 @@ int cmd_car(Disc& disc, const Args& a) {
     }
     return 0;
 }
+
+namespace {
 
 // A course's road by its name ("tsukuba": the file crs/tsukuba).
 std::optional<course::Runway> open_road(Disc& disc, const std::string& name) {
@@ -147,6 +149,8 @@ void road_report(const std::string& name, const course::Runway& r, bool detail) 
                     double(h.normal.x), double(h.normal.y), double(h.normal.z));
     }
 }
+
+} // namespace
 
 int cmd_road(Disc& disc, const Args& a) {
     if (!a.empty()) {
@@ -240,43 +244,6 @@ int cmd_drive(Disc& disc, const Args& a) {
                     double(c.p.track.host()));
     }
     return 0;
-}
-
-struct Command {
-    const char* name;
-    const char* usage;
-    size_t min_args;
-    int (*run)(Disc&, const Args&);
-};
-const Command kCommands[] = {
-    {"car", "<disc> [car label]", 0, cmd_car},
-    {"road", "<disc> [course]", 0, cmd_road},
-    {"drive", "<disc> <car label> <course> [seconds] [straight | careful]", 2, cmd_drive},
-};
-
-} // namespace
-
-void sim_usage() {
-    for (const Command& c : kCommands) std::fprintf(stderr, "  %-13s %s\n", c.name, c.usage);
-}
-
-// Runs a simulation command; -1 when argv[1] is not one of them.
-int sim_main(int argc, char** argv) {
-    if (argc < 3) return -1;
-    for (const Command& c : kCommands) {
-        if (std::strcmp(argv[1], c.name) != 0) continue;
-        const Args args(argv + 3, argv + argc);
-        if (args.size() < c.min_args) return -1;
-        try {
-            gt3r::log_set_level(gt3r::LogLevel::Warn);
-            const std::unique_ptr<Disc> disc = Disc::open(argv[2]);
-            return c.run(*disc, args);
-        } catch (const std::exception& e) {
-            std::fprintf(stderr, "error: %s\n", e.what());
-            return 1;
-        }
-    }
-    return -1;
 }
 
 } // namespace gt4r::tool

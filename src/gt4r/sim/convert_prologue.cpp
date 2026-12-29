@@ -362,7 +362,7 @@ void driven(u8 lay, bool out[2]) {
 
 // 0x3DFE98: an axle's tire radius, width and sidewall from the spec's size bytes (a width of 0 reads as 10 mm); a special
 // car's radius and width from the program's table (+0 / +4 front, +8 / +0xC rear) with half the width for the sidewall.
-F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
+void tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
     const Img& s = c.s;
     const u8 w = s.b(0x11A + axle);
     const s32 w5 = w ? s32(w) * 5 : 10;
@@ -380,7 +380,6 @@ F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
         radius = row_f(r, axle ? 8 : 0);
         sidewall = width * kHalf;
     }
-    return radius;
 }
 
 // 0x3DF2A8: layout, differentials, gear ratios, tire sizes, inertias, launch and shift speeds, gear speed factors.
@@ -830,7 +829,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
         for (u32 j = 0; j < 3; ++j) out[B + 0x6C + j] = s.b(Spec::tire_block(k) + 3 + j);
     }
     // 0x3B3998.
-    out[0x10] = 2;
     out[0x2D] = 0;
     if (label == "sl500_02" || label == "sl55_amg_02") out[0x11] = 7;
     if (label == "pod_tmv_01") out[0x11] = 1;
@@ -842,7 +840,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
             out[0x3A] = 0x3C, out[0x4A] = 0x32, out[0x67] = 100, out[0x66] = 100;
         }
     }
-    out[0x0A] = 0;
     // The aerodynamic devices (spec +0x0A .. +0x0E): the kind, two speeds (km/h), a rate, a downforce.
     auto device = [&](u8 kind, u8 lo, u8 hi, u8 rate) { out[0x0A] = kind, out[0x0B] = lo, out[0x0C] = hi, out[0x0D] = rate, out[0x0E] = 0; };
     if (label == "r35_gtr_tmv_01") device(1, 0x3C, 0x50, 0x14);
@@ -869,7 +866,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
     }
     out[0x112] = 100, out[0x113] = 50; // (the defaults for the inner builder's empty bytes)
     if (out[0x117] == 100) out[0x110] = 0;
-    out[0x12] = 1;
     for (u32 k = 0; k < 16; ++k) out[0x132 + k] = d.surface_class[k];
     // The front tire block's surfaces 12, 13, 14 from 0, 1, 9 when empty; each block's curve range (45 degrees) when empty,
     // and its empty surfaces from the front block's. (Curve B's default, 0x503E18 x and 0x503E20 y, fills a block with no

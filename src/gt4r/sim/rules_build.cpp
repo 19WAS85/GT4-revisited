@@ -163,7 +163,6 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
     // 100; a later gear below 100 ends the box there) times the final drive (+0x150, x 0.001; 4.0 below 500), reverse
     // negative; then the second reduction (+0x152 x 0.001, from 500) by its kind (+0x154): 1 every gear times it, 2
     // reverse and the gears from the fifth on, 3 reverse and the third and fourth, each times it over the final drive.
-    d.ratio = {};
     {
         const gt3r::s16 fw = gt3r::s16(s.h(0x150));
         const F fin = int_to_f(fw < 500 ? 4000 : fw) * F::raw(0x3A83126E);
@@ -199,7 +198,6 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
         // axle's tire radius.
         d.engine_inertia = int_to_f(s.h(0xB8)) * F::raw(0x3A83126E);
         if (s.h(0xB8)) d.inv_engine_inertia = kOne / d.engine_inertia;
-        d.gear_speed = {};
         for (u32 g = 0; g <= d.gears && g < 10; ++g) d.gear_speed[g] = d.ratio[g] / d.tire_radius[d.driven_axle & 1];
     }
     d.unequal = (d.layout == 5 && !(d.tire_radius[0] == d.tire_radius[1])) || s.b(0x154) == 4 ? 1 : 0;

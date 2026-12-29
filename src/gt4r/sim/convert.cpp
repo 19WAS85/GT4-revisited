@@ -821,8 +821,7 @@ bool stepless_hold(const ParamBlock& p, F& omega, F& share) {
 
 // 0x360520: the top speed: from rest in steps of the first estimate / 500 km/h, the highest speed where the engine's
 // torque in the gear it would be in beats the rolling resistance, the downforces' share of it and the drag.
-void top_speed(const ParamBlock& pc, ParamBlock& p, const rules::Tables& race, F factor) {
-    (void)pc;
+void top_speed(ParamBlock& p, const rules::Tables& race, F factor) {
     if (p.b(kD + 0x12) == 3) return p.set_f(0xFD8, F::raw(0x4247FFFF));
     const s32 top = to_int(p.f(0xFD8) * F::raw(0x40666666));
     const s32 step = top / 500 + 1;
@@ -920,7 +919,7 @@ void top_and_hold(const Spec& s, const Program& program, ParamBlock& p, const ru
         const s32 at_power = u16(e.power_rpm);
         p.set_h(kD + 0x30, u32(hold < at_power ? hold : at_power));
     }
-    top_speed(p, p, race, factor);
+    top_speed(p, race, factor);
     kind_factor(program, p, s.b(0x120), e.ps);
     p.set_f(0xFE0, pace_figure(program, p, e));
 }

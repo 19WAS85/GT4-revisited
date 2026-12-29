@@ -161,7 +161,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     gt4_ready_ = program.known();
     gt4_rules_ = gt4_ready_;
     if (gt4_rules_ && options) rule_kind_ = options->rules[2];
-    if (gt4_ready_) tables_ = rules::tables(options && options->skip_module ? program.without_module() : program, race_.statics), tables_.pad = rules::pad_tables(program, course_road_);
+    if (gt4_ready_) tables_ = rules::tables(options && options->skip_module ? program.without_module() : program), tables_.pad = rules::pad_tables(program, course_road_);
     // (the active steering aims along the driving line, 0x4649F0 on the computer drivers' line object: it runs for a car only
     // while its caller gives the line's heading, set_line_heading)
     active_on_ = tables_.pad.active_on;
@@ -1081,7 +1081,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             r.dirt = loose_, r.speed_cap = aid_race_.speed_cap, r.penalty_cap = aid_race_.start_cap;
             r.penalty = c.driver_kind != 5 && prologue_feel_[i].penalty != 0;
             if (r.penalty) --prologue_feel_[i].penalty; // (0x3C5FE8)
-            prologue::aids(c, prologue_cars_[i], prologue_aids_, r, race_.aids);
+            prologue::aids(c, prologue_cars_[i], prologue_aids_, r);
         }
         if (gt4_rules_) rules::dynamics(c, gx_[i], layouts_[i], tables_, grip);
         else prologue::dynamics(c, prologue_cars_[i], race_.statics, race_.gears, race_.class_grip, *prologue_);

@@ -61,6 +61,6 @@ void hold_speed(ex::Car& c, F target);
 // over what is left to 90 degrees, at most 1. The engine's 0x1E3708 over the layout, with the 25 km/h always.
 void steer_indicators(ex::Car& c, const CarPart& x, const AidTables& g);
 // 0x3E0838: the phase.
-void aids(ex::Car& c, const CarPart& x, const AidTables& g, const AidRace& r, const ex::AidInputs& in);
+void aids(ex::Car& c, const CarPart& x, const AidTables& g, const AidRace& r);
 
 } // namespace gt4r::sim::prologue

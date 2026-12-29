@@ -6,6 +6,7 @@
 // What the runtime's parts share: the widget classes' own members and keys (widget_classes.cpp),
 // the actors (actors.cpp), the game's objects (game_natives.cpp).
 
+#include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 
 namespace gt4r::menu {
@@ -23,6 +24,11 @@ inline bool interpolate(float& v, float target, float ratio) {
 }
 
 bool is_select_box(const LiveWidget& w);
+// The rows of a box that chooses (a select box's, an option menu's list's): its children that are windows (the faces are its
+// own look).
+std::vector<std::shared_ptr<LiveWidget>> rows_of(const LiveWidget& box);
+// An option menu's or a bar's list is open (its is_popuped).
+bool popup_open(const LiveWidget& w);
 // Sizes and places a select box's rows (the program's 0x2DA5D0, 0x2DA6F0, 0x2DAA10): `warp`
 // puts them where the index says at once; else they move a part of the way (a frame).
 void select_box_layout(LiveWidget& box, bool warp);
@@ -155,9 +161,6 @@ inline float own_alpha(const LiveWidget& w) {
 void install_game_natives(Runtime& rt, script::Module& menu);
 // The objects the main script makes when it does not run (a disc without one).
 void install_fallback_world(Runtime& rt);
-// What a race request leaves to the program: an event's course from its RACE row, the car
-// driven when the scripts name none.
-void complete_race_request(Runtime& rt, RaceRequest& r);
 // An MCarGarage object for a car by its label (what a car face's `car_data` is).
 script::Value make_car_object(Runtime& rt, const std::string& label, int paint);
 

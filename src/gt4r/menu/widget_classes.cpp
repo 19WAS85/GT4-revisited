@@ -26,19 +26,20 @@ using script::Kind;
 using script::Value;
 using script::Vm;
 
+std::vector<std::shared_ptr<LiveWidget>> rows_of(const LiveWidget& box) {
+    std::vector<std::shared_ptr<LiveWidget>> out;
+    for (const auto& c : box.children)
+        if (c->is_composite()) out.push_back(c);
+    return out;
+}
+
+bool popup_open(const LiveWidget& w) { return w.data.number("is_popuped") != 0; }
+
 namespace {
 
 using W = std::shared_ptr<LiveWidget>;
 
 std::shared_ptr<script::Variable> constant(Value v) { return std::make_shared<script::Variable>(std::move(v)); }
-
-// The rows of a box that chooses: its children that are windows (the faces are its own look).
-std::vector<W> rows_of(const LiveWidget& box) {
-    std::vector<W> out;
-    for (const auto& c : box.children)
-        if (c->is_composite()) out.push_back(c);
-    return out;
-}
 
 // An option menu's list: popup::vbox (the layouts' own names).
 W option_list(const LiveWidget& menu) {
@@ -50,8 +51,6 @@ std::vector<W> option_items(const LiveWidget& menu) {
     const W list = option_list(menu);
     return list ? rows_of(*list) : std::vector<W>{};
 }
-
-bool popup_open(const LiveWidget& w) { return w.data.number("is_popuped") != 0; }
 
 // ---- the option menu (docs/formats/menu.md "OptionMenu"; mOptionMenu, 0x2C7498 on)
 //
@@ -319,27 +318,22 @@ void cursor_shown(Runtime& rt, bool on) {
     if (auto render = rt.context().as<Object>()) render->set("cursor_visible", Value::integer(on));
 }
 
-void play(Runtime& rt, const char* name) {
-    const Value arg = Value::string(name);
-    rt.sound("sound", "play", Args(&arg, 1));
-}
-
 // SliderBar: onValueChanged(context, index) at once (0x2DF3A0).
 void slider_notify(Runtime& rt, LiveWidget& w, bool sound) {
-    if (sound) play(rt, "param");
+    if (sound) om_play(rt, "param");
     rt.call_now(w, "onValueChanged", {rt.context(), Value::integer(w.index())});
 }
 
 // ScaleBar: onValueChanged(context, bar) and onStepChanged(context, bar) queued (0x238978,
 // 0x238A10).
 void scale_value_notify(Runtime& rt, LiveWidget& w) {
-    if (w.data.number("cancel") == 0) play(rt, "param");
+    if (w.data.number("cancel") == 0) om_play(rt, "param");
     rt.queue_call(w, "onValueChanged", {rt.context(), widget_value(w.self())});
 }
 void scale_step_notify(Runtime& rt, LiveWidget& w) { rt.queue_call(w, "onStepChanged", {rt.context(), widget_value(w.self())}); }
 
 void bar_open(Runtime& rt, LiveWidget& w) {
-    play(rt, "cursor");
+    om_play(rt, "cursor");
     bar_seti(w, "is_popuped", 1), bar_seti(w, "cancel", 0);
     cursor_shown(rt, false);
     bar_set(w, "bar_saved", w.is("SliderBar") ? float(w.index()) : bar_num(w, "value", 0));
@@ -347,7 +341,7 @@ void bar_open(Runtime& rt, LiveWidget& w) {
 }
 
 void bar_close(Runtime& rt, LiveWidget& w, bool cancel) {
-    play(rt, "cursor");
+    om_play(rt, "cursor");
     if (w.is("SliderBar")) {
         if (cancel) {
             bar_seti(w, "index", int(w.data.number("bar_saved")));
@@ -367,7 +361,7 @@ void bar_close(Runtime& rt, LiveWidget& w, bool cancel) {
 }
 
 // Where the pinch is: the popup while it is open, else the bar; along its width (or height).
-void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps_over) {
+void place_pinch(LiveWidget& w, float shown, float dmin, float steps_over) {
     const W popup = w.child("popup");
     const W pinch = popup ? popup->child("pinch") : w.child("pinch");
     if (!pinch) return;
@@ -379,7 +373,6 @@ void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps
     if (steps_over <= 0) return;
     const float at = room / steps_over * (shown - dmin);
     pinch->set_property(along_x ? "x" : "y", Value::number(at));
-    (void)dmax;
 }
 
 } // namespace
@@ -393,13 +386,13 @@ void arrange_slider(LiveWidget& w) {
         shown += (float(w.index()) - shown) * 0.4f;
         bar_set(w, "bar_shown", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 1);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     } else {
         float shown = bar_num(w, "current_value", 0);
         shown += (bar_num(w, "value", 0) - shown) * 0.2f;
         bar_set(w, "current_value", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 100);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     }
 }
 
@@ -607,11 +600,7 @@ W lb_drawn(Runtime& rt, LiveWidget& w, ListItem& item) {
     return item.drawn;
 }
 
-Value list_callback(const LiveWidget& list, const char* name) {
-    const auto it = list.extras.find(name);
-    const auto cell = it == list.extras.end() ? nullptr : std::dynamic_pointer_cast<script::Variable>(it->second);
-    return cell ? cell->value : Value{};
-}
+Value list_callback(const LiveWidget& list, const char* name) { return face_value(list, name); }
 
 float lb_ease(float now, float to, float ratio) {
     if (now == to) return now;
@@ -1414,6 +1403,17 @@ std::shared_ptr<CarModelObject> car_model_of(Runtime* r, const W& w) {
     return model;
 }
 
+// A car face's car (car_data, car_code) other than the one its model last placed stands where the layout says (its trans and
+// rotate).
+static void place_new_car(Runtime* r, const W& w, const std::string& code) {
+    const std::shared_ptr<CarModelObject> model = car_model_of(r, w);
+    if (!code.empty() && model->m.placed_car != code) {
+        const CarFaceSettings s = car_face_settings(w->data);
+        model->m.set_car(s.trans, s.rotate);
+        model->m.placed_car = code;
+    }
+}
+
 // A picture face's picture size (mImageFace's vf55 0x2A2360 with a picture: its width and height):
 // the page's picture, or with `from_disk` a Tex1 file of the disc (`piece/crs_logo/<course>.img`)
 // as drawn. None without a picture.
@@ -1647,11 +1647,7 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
     if (type == "SliderBar" || type == "ScaleBar") {
         bar_init(*w);
         const bool slider = type == "SliderBar";
-        auto attr = [](std::function<Value()> read, std::function<void(const Value&)> write) {
-            auto a = std::make_shared<Accessor>();
-            a->read = std::move(read), a->write = std::move(write);
-            return a;
-        };
+        auto attr = accessor;
         auto num = [](const Value& v) { return v.is_number() ? v.as_float() : 0.0f; };
         if (slider) {
             // SliderBar's members (0x2DE4E8): whole numbers.
@@ -2105,12 +2101,7 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
                 if (!code.empty()) w->extras["car_data of " + code] = std::make_shared<script::Variable>(v);
                 // A new car stands where the layout says from now: the script's own placing after
                 // it (Home's garage car turned to its front, ry 180 and warp) holds.
-                const std::shared_ptr<CarModelObject> model = car_model_of(r, w);
-                if (!code.empty() && model->m.placed_car != code) {
-                    const CarFaceSettings s = car_face_settings(w->data);
-                    model->m.set_car(s.trans, s.rotate);
-                    model->m.placed_car = code;
-                }
+                place_new_car(r, w, code);
                 // A garage car shows in its own paint (its record's), or default paint 0 if unset.
                 w->set_property("car_color", Value::integer(0));
                 if (!code.empty()) {
@@ -2149,12 +2140,7 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
                 if (!code.empty()) w->extras.erase("car_data of " + code);
                 // (A car set stands where the layout says from now, before the script's own placing: the arcade car page
                 // brings it in from 8.5 m toward the camera, its front first.)
-                const std::shared_ptr<CarModelObject> model = car_model_of(r, w);
-                if (!code.empty() && model->m.placed_car != code) {
-                    const CarFaceSettings s = car_face_settings(w->data);
-                    model->m.set_car(s.trans, s.rotate);
-                    model->m.placed_car = code;
-                }
+                place_new_car(r, w, code);
             };
             return a;
         }
