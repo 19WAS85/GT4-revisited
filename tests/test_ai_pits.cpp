@@ -260,3 +260,24 @@ TEST(ai_pits_online_boxes) {
     CHECK(pole.car(0).box == behind.car(1).box && pole.car(1).box == behind.car(0).box);
     CHECK(pole.car(0).box != behind.car(0).box);
 }
+
+// Every car of a field of 32 has one of the line's six boxes; the program's six cars keep theirs.
+TEST(ai_pits_big_field_boxes) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const std::vector<std::string> labels{"s500_63", "ka_01"};
+    auto session = sim::Session::open(*disc, "tsukuba", labels);
+    std::vector<size_t> computer{0, 1};
+    auto field = sim::ai::Field::open(*disc, "tsukuba", *session, computer);
+    const sim::Program program = sim::Program::load(*disc);
+    sim::ai::PitStops pits(*field, program, 32);
+    std::vector<int> used(9, 0);
+    for (int i = 0; i < 32; ++i) {
+        const int box = pits.car(size_t(i)).box;
+        CHECK(box >= 3 && box <= 8);
+        if (i < 6) CHECK(box == 8 - i);
+        else CHECK(box != 8); // (the player's own)
+        if (box >= 3 && box <= 8) ++used[size_t(box)];
+    }
+    for (int box = 3; box < 8; ++box) CHECK(used[size_t(box)] == 6 || used[size_t(box)] == 7);
+}

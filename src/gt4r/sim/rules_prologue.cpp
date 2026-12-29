@@ -521,7 +521,6 @@ bool view(const ex::Car& a, const ex::Car& b, ex::PairView& out) {
 // 0x3DBEE8: for a car a computer drives (control source or driver kind set), the gap to a car ahead within the pair's half
 // width and how fast it closes (the time-scaled velocities along a's heading); false otherwise.
 bool closing(const ex::Car& a, const ex::Car& b, F u, F v, F& gap, F& rate) {
-    gap = rate = F();
     if (a.control == 0 && a.driver_kind == 0) return false;
     const F p = (u - b.p.body_rear) - a.p.body_front;
     if (p <= F()) return false;
@@ -983,7 +982,7 @@ F down_to_zero(F v, F step) {
     return v < F() ? F() : v;
 }
 
-bool stepless(const ex::Driveline& d) { return u8(d.kind - 1) < 2; } // 0x3DB658
+using ex::stepless; // 0x3DB658
 
 // 0x3DD608: the clutch request by the pedal style.
 void clutch_by_style(ex::Car& c, const ex::PadFrame& f, u8 style) {
@@ -1025,28 +1024,26 @@ void pad_pedals(ex::Car& c, const ex::PadFrame& f, const Tables& t) {
     } else if (style == 5) back = 0;
     c.reverse_req = back != 0;
     F p = F();
-    u8 state = 0;
     if (!th_analog) {
         p = c.throttle_pedal;
         if (th != 0) {
             p = up_to_one(p, k.throttle_up);
-            c.throttle_state = state = back != 0 ? 2 : 1;
+            c.throttle_state = back != 0 ? 2 : 1;
         } else {
             p = p - k.throttle_down;
             if (p < F()) c.throttle_state = 0, p = F();
-            state = c.throttle_state;
-            if (state == 2) c.reverse_req = 1;
+            if (c.throttle_state == 2) c.reverse_req = 1;
         }
     } else if (th != 0) {
         p = analog_pedal(k, gt3r::ee::int_to_f(s32(th)) * kStick);
         if (!wheel && t.pedal_ramps) p = ease(c.throttle_pedal, p, k.throttle_up, k.throttle_down);
         c.throttle_state = 0;
-    } else if ((state = c.throttle_state) != 0) {
+    } else if (c.throttle_state != 0) {
         p = c.throttle_pedal - k.throttle_down;
-        if (p <= F()) c.throttle_state = state = 0, p = F();
-        if (state == 2) c.reverse_req = 1;
+        if (p <= F()) c.throttle_state = 0, p = F();
+        if (c.throttle_state == 2) c.reverse_req = 1;
     }
-    if (state == 0 && wheel && !hybrid) p = rules::pedal_curve(k.wheel_throttle, p);
+    if (c.throttle_state == 0 && wheel && !hybrid) p = rules::pedal_curve(k.wheel_throttle, p);
     c.throttle_pedal = p;
 
     // The brake and the third axis.
