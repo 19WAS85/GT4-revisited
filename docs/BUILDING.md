@@ -2,6 +2,7 @@
 
 The general steps are in the [README](../README.md#building): CMake 3.21+, a C++20 compiler, SDL 3.4+
 (found on the system, else fetched and built from source), the `engine/gt3r` submodule checked out.
+On Linux, install the libcurl development package. CMake fetches rcheevos.
 This page has the platform details. See [desktop build measurements](BUILD_PERFORMANCE.md) for ccache, worktree reuse and build timings.
 
 | Platform | Compiler | State |
@@ -176,7 +177,7 @@ sudo apt-get install build-essential git cmake ninja-build pkg-config \
   libasound2-dev libpulse-dev libpipewire-0.3-dev \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
   libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev \
-  libudev-dev libdbus-1-dev zlib1g-dev
+  libudev-dev libdbus-1-dev zlib1g-dev libcurl4-openssl-dev
 ```
 
 Without the X11, Wayland or sound packages SDL leaves those backends out without saying so (the

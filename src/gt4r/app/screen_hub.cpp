@@ -115,6 +115,7 @@ public:
             case 9: app.push(make_saves_screen(app)); break;
             case 22: app.push(make_save_editor(app)); break;
             case 27: app.push(make_database_screen(app)); break;
+            case 34: app.push(make_achievements_screen()); break;
             case 20: app.push(make_settings_screen(app)); break;
             case 21: app.push(make_settings_screen(app, kModsPage)); break;
             case 23: app.push(make_hub_screen(true)); break;
@@ -198,6 +199,7 @@ private:
             add(21, "Mods", MenuIcon::Mods, 1, std::to_string(active) + " active");
             add(9, "Saved games", MenuIcon::Save, 1, player);
             add(22, "Save editor", MenuIcon::Edit, 1);
+            add(34, "RetroAchievements", MenuIcon::Trophy, 1, "Casual Mode");
             add(23, "Developer tools", MenuIcon::Tools, 1);
             return;
         }

@@ -171,7 +171,7 @@ jobs:
           sudo apt-get install -y ninja-build ccache pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev \
-            libudev-dev libdbus-1-dev zlib1g-dev
+            libudev-dev libdbus-1-dev zlib1g-dev libcurl4-openssl-dev
       - name: Ninja and ccache (macOS)
         if: runner.os == 'macOS'
         run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache zstd
@@ -550,7 +550,7 @@ jobs:
           sudo apt-get install -y ninja-build pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev \
-            libudev-dev libdbus-1-dev zlib1g-dev g++-12
+            libudev-dev libdbus-1-dev zlib1g-dev libcurl4-openssl-dev g++-12
       # Windows: ANGLE (OpenGL ES on Direct3D 11) for the 3D renderer on GPUs without Vulkan
       # (packaging/angle.ps1); it ships next to gt4r.exe. Restored from the cache that job
       # angle-cache keeps, built here when the cache has none.

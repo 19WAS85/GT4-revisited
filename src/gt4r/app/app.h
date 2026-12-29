@@ -1,5 +1,6 @@
 #pragma once
 
+#include "achievements/client.h"
 #include "overlay/overlay.h"
 
 // The executable's shell: window, input, audio, the open disc and a stack of screens. It
@@ -330,6 +331,7 @@ public:
 
     Disc* disc() { return disc_.get(); }
     gt3r::overlay::Host overlays;
+    gt3r::ra::Client achievements;
     gt3r::Vfs* vfs() { return vfs_.get(); }
     // The next race's course, read and built while the menus are up.
     race::CourseAhead& course_ahead() { return course_ahead_; }
@@ -615,6 +617,7 @@ std::unique_ptr<Screen> make_controls_screen(App& app, int player = 0, bool to_g
 // The app's settings (screen_settings.cpp), from a page on (0 Display: kDisplayPage, 1 Audio, 2 Controls, 3 Views & replays,
 // 4 Disc & saves, 5 Mods: kModsPage).
 constexpr int kDisplayPage = 0, kDiscPage = 4, kModsPage = 5;
+std::unique_ptr<Screen> make_achievements_screen();
 std::unique_ptr<Screen> make_settings_screen(App& app, int page = 0, const std::string& install = {});
 // Settings > Controls > Touch screen > Layout: the on-screen controls placed, sized and hidden (screen_touch_editor.cpp).
 std::unique_ptr<Screen> make_touch_editor_screen();

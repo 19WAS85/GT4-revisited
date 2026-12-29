@@ -3,6 +3,7 @@
 // pages, from the boot project on. How the properties are drawn is in docs/formats/menu.md.
 
 #include "gt4r/app/app.h"
+#include "gt4r/race/gt4_achievements.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/sixtieths.h"
@@ -114,6 +115,7 @@ public:
     explicit MenuViewer(App& app, bool player = false, campaign::Launch launch = {}, bool online = false,
                         std::optional<race::suspend::Checkpoint> resume = std::nullopt)
         : launch_(std::move(launch)), previous_(app.playing_campaign()), player_(player), pending_resume_(std::move(resume)) {
+        if (player_ && !online) app.achievements.reset_progress();
         if (launch_.fresh) new_card_ = launch_.card;
         start_boot_ = player;
         online_start_ = online;
@@ -387,7 +389,11 @@ private:
             if (config.campaign && config.campaign->rules.transfer) config.earlier_save_dir = app.games_dir();
             while (!config.data_dir.empty() && (config.data_dir.back() == '/' || config.data_dir.back() == '\\')) config.data_dir.pop_back();
             if (!projects_.empty()) config.language = projects_[size_t(std::clamp(project_sel_, 0, int(projects_.size()) - 1))].language;
-            runtime_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
+            achievement_files_ = {};
+            runtime_ = std::make_unique<menu::Runtime>([vfs, this](const std::string& path) {
+                achievement_files_.read(path);
+                return vfs->read(path);
+            }, config);
             car_zoom_ = MenuCarZoom::for_disc(disc);
             if (card_ == "none") runtime_->game().card.connected = false;
             else if (card_ == "saved") runtime_->game().card.has_game_data = true, runtime_->game().username = "Player"; // a stand-in for a saved game
@@ -518,6 +524,7 @@ private:
         } else menu::autosave(*runtime_);
         if (!next.fresh && !app.campaigns().libraries().select(next.id(), next.card)) return "Could not select this saved game.";
         stop();
+        app.achievements.reset_progress();
         launch_ = std::move(next);
         new_card_ = launch_.fresh ? launch_.card : std::string();
         advertise_on_ = false, skip_opening_ = true;
@@ -711,6 +718,15 @@ private:
             const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
             for (int i = 0; i < steps; ++i) {
                 runtime_->set_pad(car_zoom_ ? car_zoom_->pad(*runtime_, pad) : pad), runtime_->update();
+                if (player_ && app.achievements.active()) {
+                    const auto& pages = runtime_->open_pages();
+                    const auto page = pages.empty() ? "" : pages.back()->data.name();
+                    const auto parent = pages.size() < 2 ? "" : pages[pages.size() - 2]->data.name();
+                    const bool r1 = (runtime_->pad().buttons & menu::Runtime::Pad::kR1) != 0;
+                    race::gt4_menu(*app.achievements.memory(), runtime_->game(), runtime_->project_name(), page,
+                                   r1, achievement_files_.update(page, parent));
+                    app.achievements.frame();
+                }
                 // A cross transition covering the page and waiting covered: the pointer stays where it was, and goes to the
                 // next page's focus once that page comes in (a recording of the original's GT mode pages; ❓ the program's
                 // mechanism is not read).
@@ -1390,6 +1406,7 @@ private:
     std::unique_ptr<menu::Project> project_;
     std::unique_ptr<PageDrawer> drawer_;
     std::vector<std::shared_ptr<LiveWidget>> pages_;
+    race::AchievementMenuFiles achievement_files_;
     std::unique_ptr<menu::Runtime> runtime_;
     u32 mods_seen_ = 0; // App::mods_generation when the menus last looked
     // The GT4R menu button: where it is drawn now (slide_menu_button) and how lit (fade_menu_button), and when they last moved.
