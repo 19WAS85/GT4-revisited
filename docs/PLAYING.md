@@ -423,7 +423,7 @@ With a compatible mod highlighted, **L2** (keyboard **Z**) opens the same editor
 directly. This works offline for local ZIPs, copied folders and RecompLauncher
 installs. It does not require a GameBanana listing or change launcher records.
 
-Status applies to this disc. Priority and mod options apply to all discs in
+Status and script approval apply to this disc. Priority and mod options apply to all discs in
 this profile. Use left/right to adjust the selected value. Open a dropdown
 to choose one option. Switches are independent. Tap or drag a slider, use
 minus and plus, or select the number to enter an exact value.
@@ -435,7 +435,7 @@ in the dropdown, or flip the switch back.
 
 **Reset all to defaults** (Square or **S**) asks for confirmation with **Cancel**
 selected. Cancel or Back keeps your edits. Confirming resets priority and all
-options for this mod in the draft. Status stays as selected. **Save changes**
+options for this mod in the draft. Status and script approval stay as selected. **Save changes**
 (Start) applies the draft. **Cancel** in the editor discards it. Both return
 to the previous page. The game writes priority and option values to the mod's
 `mod.ini`. An external installer may replace this file.
@@ -448,23 +448,23 @@ that file starts a new baseline. Earlier values cannot be recovered this way.
 ### Author-defined settings
 
 Any mod can declare controls in `mod.ini`. A setting takes effect when a
-content rule, shader or native loader uses it. For a working shader example,
+content rule, shader, Lua script or native loader uses it. For a working shader example,
 see [Film Finish](../engine/gt3r/examples/mods/film_finish). Install its whole folder to try it.
 
 ```ini
-[setting.badges]
+[settings.badges]
 type = toggle
 label = Door badges
 description = Show sponsor badges on the doors.
 default = on
 
-[setting.style]
+[settings.style]
 type = choice
 label = Paint style
 options = Classic, Modern, Race
 default = Classic
 
-[setting.glow]
+[settings.glow]
 type = slider
 label = Glow intensity
 min = 0
@@ -480,8 +480,8 @@ cars/modern.ini = style:Modern
 cars/race.ini = style:Race
 ```
 
-- Use a stable section ID after `setting.` with 1–48 letters (A–Z, a–z),
-  digits or underscores. Each mod can have up to 32 settings. Give each a
+- Use a stable section ID after `settings.` with 1–48 letters (A–Z, a–z),
+  digits, hyphens or underscores. Reserve `requires` for content rules. Each mod can have up to 32 settings. Give each a
   `type` and a `default`. Optional `label` and `description` allow 80 and
   320 UTF-8 bytes respectively. Keep them on one line. Semicolons and hash
   signs start comments.
@@ -509,6 +509,31 @@ cars/race.ini = style:Race
   supply 0 or 1, choices supply their zero-based index and sliders supply their
   number. Keep the option order aligned with the shader. The limit of 16
   parameters includes existing `[shader.parameters]` entries. Use unique names.
+  Existing shader packages can keep their parameters, values and comments.
+- The earlier `[setting.id]` spelling remains readable. Declare each ID only
+  once. Use `[settings.id]` in new packages. An omitted toggle default means
+  off and an omitted slider step means 1.
+
+### Reading settings in Lua
+
+An approved script receives its own table named `settings`. Toggles are Lua
+booleans, sliders are numbers (integers for whole values) and choices are
+strings containing the selected name. Use the stable key, even if the label
+changes. For the declarations above, the script reads three values.
+
+```lua
+local show_badges = settings.badges
+local race_paint = settings.style == "Race"
+local glow = settings.glow
+```
+
+Use `settings["show-rpm"]` for a key containing a hyphen. Writing to the
+table changes only that script's copy. Save through Mod settings to change
+the profile. The game reloads the overlay when its settings change.
+Priority, raw shader parameters, approval and other mods' values stay private.
+An option with a `shader` binding can feed both Lua and the shader.
+See [Shift Gauge](../engine/gt3r/examples/mods/shift_gauge) and the
+[Lua overlay guide](../engine/gt3r/docs/OVERLAYS.md).
 
 ### GameBanana mods
 
@@ -541,7 +566,8 @@ After installation, select **Mod settings** on the submission. For a single
 mod, you can also use **Settings** on the card or press **L2** (keyboard **Z**).
 For a bundle, open the submission and choose a folder. Opening settings keeps
 the current status. **R2** (keyboard **C**) on the card or settings row switches
-the mod on or off immediately.
+the mod on or off immediately. For a standalone Lua mod, R2 opens settings
+so you can review its permissions. A pack's status switch never grants script access.
 
 This opens the [installed mod editor](#installed-mod-settings). The browser
 also checks that the installation still matches its record. Manage external
@@ -615,7 +641,7 @@ race display picture drawn larger than the original takes the original's place o
 below.
 
 **Race display mods** start off. Install the ZIP, open the mod in *Settings → Mods* and turn on
-the feature you want. For *TV Timing* and radar, choose *Show during races*. *Engine Curve Peaks*
+the feature you want in *Mod settings*. Choose *Save changes*. For *TV Timing* and radar, choose *Show during races*. *Engine Curve Peaks*
 uses *Show on Engine Curve* on the car database’s Power tab and in the enlarged graph in car settings. A pack with other content also has a *Status* switch.
 You can use its cars or events while leaving the optional feature off.
 
@@ -632,7 +658,7 @@ with a running simulation. Turning it off leaves the original underbody sparks i
 
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/5cb1aa2849ba3a0aa9a39f16e506f3ac19759d9c/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
+The [shared guide](../engine/gt3r/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
