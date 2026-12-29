@@ -190,19 +190,37 @@ TEST(achievements_gt4_spec_ii) {
     CHECK(read(profile + 0x182c) == 0x313d6d76);
     CHECK(read(profile + 0xafc8) == 2);
     CHECK(read(profile + 0xaf10) == 42);
+    menu("EventInfoDialog", false);
+    CHECK(read(0x670bf8 + 0x11) == 0x74737543);
+    // The renderer can load the page after the VM has read the regulations.
+    files.read("projects/gtmode/US/EventInfoDialog.gpb");
+    menu("EventInfoDialog", false);
+    CHECK(read(0x670bf8 + 0x11) == 0x74737543);
+    // A rejected entry covers the dialog. The same regulations still apply
+    // after closing the error message and trying again with R1.
+    files.read("projects/cursor/US/ConfirmDialog.gpb");
+    CHECK(files.update("ConfirmDialog", "EventInfoDialog").empty());
     menu("EventInfoDialog", true);
     CHECK(read(0x670bf8 + 0x11) == 0x74737543);
     CHECK(read(0x681353, 1) == 1);
+    menu("EventInfoDialog", false);
+    CHECK(read(0x681353, 1) == 0);
     // For one tick the dialog is gone and its parent is still visible.
     // No page file was read during the pop, so the prior path must survive.
-    menu("EventHallRoot", true);
+    menu("EventHallRoot", false);
     CHECK(read(0x670bf8 + 0x11) == 0x74737543);
     files.read("projects/gtmode/US/EventCourseRoot.gpb");
-    menu("EventCourseRoot", true);
-    CHECK(read(0x670bf8 + 0x17 + 4) == 0x756f4374);
-    CHECK(read(0x681353, 1) == 1);
     menu("EventCourseRoot", false);
+    CHECK(read(0x670bf8 + 0x17 + 4) == 0x756f4374);
     CHECK(read(0x681353, 1) == 0);
+    // A cancelled entry must not leave a stale restriction for another event.
+    files.read("textdata/raw/CustomRegulations/am_sunday");
+    menu("EventInfoDialog", false);
+    menu("EventHallRoot", false);
+    CHECK(files.update("EventHallRoot").empty());
+    menu("EventInfoDialog", false);
+    menu("EventInfoDialog", false);
+    CHECK(read(0x670bf8 + 0x17) == 0x6e657645);
     race::AchievementRun r;
     r.mode = race::gt4_sequence("time_trial");
     r.count = 1;
