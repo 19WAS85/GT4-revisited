@@ -1,9 +1,9 @@
 #include "gt4r/menu/program_tables.h"
 
 #include "disc/core_image.h"
+#include "gt4r/base/find_bytes.h"
 
 #include <algorithm>
-#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -16,6 +16,7 @@ struct Finder {
     ByteSpan image;
     u32 base;
 
+    u32 word(size_t at) const { return u32(image[at]) | u32(image[at + 1]) << 8 | u32(image[at + 2]) << 16 | u32(image[at + 3]) << 24; }
     // The name an address points to: 1 to 31 printable characters; empty when it is not one.
     std::string name_at(u32 address) const {
         if (address < base || address - base >= image.size()) return {};
@@ -29,11 +30,24 @@ struct Finder {
     }
     bool entry(size_t at, int& number, std::string& name) const {
         if (at + 8 > image.size()) return false;
-        const u32 n = rd32(image, at);
+        const u32 n = word(at);
         if (n >= 4096) return false;
-        name = name_at(rd32(image, at + 4));
+        name = name_at(word(at + 4));
         number = int(n);
         return !name.empty();
+    }
+    // The first word at or after `p` (a multiple of 4) that is `value`; the image's size when there is none. A run of words is
+    // compared without a branch in it, which compilers do several words at a time.
+    size_t next_word(size_t p, u32 value) const {
+        constexpr size_t kRun = 4 * 256;
+        for (; p + kRun <= image.size(); p += kRun) {
+            u32 same = 0;
+            for (size_t k = 0; k < kRun; k += 4) same |= u32(word(p + k) == value);
+            if (same) break;
+        }
+        for (; p + 4 <= image.size(); p += 4)
+            if (word(p) == value) return p;
+        return image.size();
     }
     // What a list must name, and what it must not ("": nothing).
     struct Want {
@@ -44,13 +58,11 @@ struct Finder {
     std::vector<std::map<int, std::string>> lists_with(const std::string& anchor, const std::vector<Want>& wants) const {
         std::vector<std::map<int, std::string>> found(wants.size());
         size_t left = wants.size();
-        std::vector<u8> needle(anchor.begin(), anchor.end());
-        needle.push_back(0);
-        for (size_t s = 1; left && s + needle.size() <= image.size(); ++s) {
-            if (image[s - 1] != 0 || std::memcmp(image.data() + s, needle.data(), needle.size()) != 0) continue;
+        const std::string needle = anchor + '\0';
+        for (size_t s = find_bytes(image, needle, 1); left && s != std::string_view::npos; s = find_bytes(image, needle, s + 1)) {
+            if (image[s - 1] != 0) continue;
             const u32 address = base + u32(s);
-            for (size_t p = 4; left && p + 4 <= image.size(); p += 4) {
-                if (rd32(image, p) != address) continue;
+            for (size_t p = next_word(4, address); left && p < image.size(); p = next_word(p + 4, address)) {
                 size_t first = p - 4;
                 int number;
                 std::string name;

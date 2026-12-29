@@ -193,7 +193,6 @@ void contact(NearExtra& xa, const ex::Car& b, F gap, F rate) {
 
 void proximity(std::span<const NearCar> cars, NearPairs& pairs, F lap, u8 rule_kind, bool japan, bool apart_lets_go) {
     const size_t n = cars.size() < size_t(NearPairs::kCars) ? cars.size() : size_t(NearPairs::kCars);
-    for (size_t i = 0; i < n; ++i) cars[i].x->chain = 0;
     for (size_t i = 0; i < n; ++i) near_reset(*cars[i].x);
     for (size_t i = 0; i < n; ++i)
         for (size_t j = i + 1; j < n; ++j) {

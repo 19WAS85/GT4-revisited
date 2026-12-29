@@ -255,7 +255,6 @@ std::vector<s16> rnw4_wall_lookups(size_t nw, const std::vector<std::vector<u16>
         size_t at = run ? l[0] : 0;
         if (!run) {
             std::vector<s16> want(l.begin(), l.end());
-            for (s16& v : want) v = s16(u16(v));
             const auto it = std::search(table.begin(), table.end(), want.begin(), want.end());
             at = size_t(it - table.begin());
             if (it == table.end()) table.insert(table.end(), want.begin(), want.end());
@@ -783,7 +782,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             out.insert(out.end(), d.begin() + s, d.begin() + e);
         }
     }
-    moved[u32(size)] = u32(out.size());
     auto remap = [&](u32 v) -> u32 {
         if (v < starts.front()) return v;
         if (v >= size) return u32(out.size()) + (v - u32(size));

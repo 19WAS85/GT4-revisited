@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string_view>
 
 namespace gt4r::race {
 
@@ -376,6 +377,15 @@ std::vector<DialFace> read_faces(ByteSpan program, u32 load_address, u32 address
 std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address) { return read_faces(program, load_address, kRevFaces, true, "rev_"); }
 std::vector<DialFace> read_speed_faces(ByteSpan program, u32 load_address, bool mph) {
     return read_faces(program, load_address, mph ? kSpeedFacesMph : kSpeedFacesKmh, false, "speed_");
+}
+std::string license_best_word(ByteSpan program) {
+    static constexpr char kName[] = "JP/best";
+    const std::string_view name(kName, sizeof kName); // (with its ending zero: not "JP/best_time")
+    const std::string_view text(reinterpret_cast<const char*>(program.data()), program.size());
+    // Looked for from its J, then the zero before it checked: a program is full of zeros, and a search from one stops at each.
+    for (size_t at = text.find(name, 1); at != std::string_view::npos; at = text.find(name, at + 1))
+        if (text[at - 1] == 0) return kName;
+    return "JP/best_time";
 }
 const DialFace* pick_face(const std::vector<DialFace>& faces, float value) {
     for (const DialFace& f : faces)

@@ -103,30 +103,26 @@ size_t tire_index(const TireExtra& t, const WheelLayout& l, int w, u8 surface) {
 
 F rising_slip(s16 n, const F* x, const F* y, F v) {
     if (v <= y[0]) return x[0];
-    F f = x[0];
     for (int i = 0; i < n - 1; ++i) {
         if (k0 <= x[i]) return k0;
         if (!(y[i + 1] < v)) {
             const F t = (v - y[i]) / (y[i + 1] - y[i]);
             return x[i + 1] * t + x[i] * (kOne - t);
         }
-        f = x[i + 1];
     }
-    return f;
+    return x[n > 1 ? n - 1 : 0];
 }
 
 F falling_slip(s16 n, const F* x, const F* y, F v) {
     if (v <= y[n - 1]) return x[n - 1];
-    F f = x[n - 1];
     for (int i = n - 1; i > 0; --i) {
         if (x[i] <= k0) return k0;
         if (!(y[i - 1] < v)) {
             const F t = (v - y[i]) / (y[i - 1] - y[i]);
             return x[i - 1] * t + x[i] * (kOne - t);
         }
-        f = x[i - 1];
     }
-    return f;
+    return x[0];
 }
 
 void indicators(ex::Car& c, AidExtra& x, const TireExtra& t, const WheelLayout& l, const AidTables& g) {

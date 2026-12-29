@@ -36,7 +36,7 @@ Value native(std::function<Value(script::Vm&, script::Args)> fn) {
     return script::Vm::native("test", [fn](script::Vm& vm, const Value&, script::Args a) { return fn(vm, a); });
 }
 
-// A page with two buttons side by side and a box of three rows that shows one at a time.
+// A page with two buttons side by side and a box of four rows that shows one at a time.
 const char* kLayout = R"(Project {
 	name string {"TestProject"}
 	children [2] {
@@ -275,7 +275,7 @@ TEST(menu_actors_move_as_the_program_does) {
     rt.update();
     CHECK(right->data.rect("geometry")->y == 100);
     // MBlinkActor sets a face's own alpha: a composite has none and stays as it is (its blink on
-    // a face: test_menu_draw.cpp).
+    // a face: test_menu_draw2.cpp).
     const Value blink = call(vm, menu_module, "MBlinkActor", {menu::widget_value(right)});
     assign(vm, menu::widget_value(right), "actor", blink);
     assign(vm, blink, "period", Value::number(0.1f));
@@ -298,8 +298,6 @@ TEST(menu_actors_move_as_the_program_does) {
     CHECK(call(vm, w, "interpolateY", {Value::integer(200), Value::number(0.5f)}).i == 1 && left->data.rect("geometry")->y == 200);
 }
 
-// The game's state: the options as text and back, the sequencing the scripts set, the race
-// request read once a project finished.
 // The Japanese program's money text: every sum 100 times what is kept ("1,000,000" for a new game's 10,000), by the
 // region's magnification (MUtility.GetPriceMagnification, 0x42E440); what is kept, compared and added stays the disc's.
 TEST(menu_money_text_japan) {
@@ -340,6 +338,8 @@ TEST(menu_laps_without_request) {
     CHECK(menu::laps_without_request(g, "solo_event", false, 0) == 0);
 }
 
+// The game's state: the options as text and back, the sequencing the scripts set, the race
+// request read once a project finished.
 TEST(menu_game_state) {
     menu::GameState g;
     g.option_defaults("us");
@@ -499,6 +499,20 @@ TEST(menu_program_tables_one_walk_made_up) {
         CHECK(t.tuners == list_searched_alone(program, base, "renault", "hks", {}));
         CHECK(t.makers == list_searched_alone(program, base, "renault", "polyphony", "hks"));
         CHECK(t.makers.size() == 4 && t.makers.count(52) && t.tuners.size() == 4 && t.tuners.count(76) && t.tuners.count(56));
+    }
+}
+
+// The lists at the end of a large program, behind first letters of no name, at each place a word can have in the runs the
+// search compares at once.
+TEST(menu_program_tables_large_program) {
+    const u32 base = 0x100000;
+    for (size_t before = 1 << 16; before < (1 << 16) + 1024; before += 4) {
+        const Bytes lists = made_up_program(base + u32(before), 76);
+        Bytes program(before, 0);
+        for (size_t at = 0; at < before; at += 512) program[at] = u8(at >> 9), program[at + 1] = 'r';
+        program.insert(program.end(), lists.begin(), lists.end());
+        const menu::ProgramTables t = menu::ProgramTables::find(program, base);
+        CHECK(t.makers.size() == 4 && t.tuners.at(76) == "hks" && t.countries.at(2) == "JP" && t.categories.at(3) == "CONCEPT");
     }
 }
 
@@ -726,7 +740,7 @@ TEST(disc_menu_arcade_to_race) {
         CHECK(race->difficulty == "NORMAL" && race->manual == 0 && race->assist_tcs == 1);
         // The entry table the scripts read and wrote: entry 0 is the player's car, never "nil".
         CHECK(std::find(race->entries.begin(), race->entries.end(), "nil") == race->entries.end());
-        CHECK(race->entries.empty() || race->entries[0] == race->car);
+        CHECK(!race->entries.empty() && race->entries[0] == race->car);
         std::printf("  race asked for: %s, %s (%s, paint %d) at %s (course %d of %d), %d cars, race \"%s\"\n", race->sequence.c_str(), race->car.c_str(),
                     maker.c_str(), race->paint, race->course.c_str(), course_index, courses, race->max_entry, race->race.c_str());
     }
@@ -740,11 +754,13 @@ TEST(disc_menu_arcade_next_maker_starts_at_its_first_car) {
     for (const auto& d : test::discs()) {
         if (d->info().game != Game::GT4) continue;
         Flow f(*d);
-        if (!f.boot_to_title()) continue;
+        ++run;
+        CHECK(f.boot_to_title(true));
+        if (f.page() != "TopRoot") continue;
         f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept, menu::Key::Accept}); // single race, a category, a course
         if (f.page() == "CourseRoot") f.press({menu::Key::Accept});                             // its direction
+        CHECK(f.page() == "MakerRoot");
         if (f.page() != "MakerRoot") continue;
-        ++run;
         f.press({menu::Key::Accept}); // down into the makers
         std::string before;
         int makers = 0, longest = 0;
@@ -1932,8 +1948,9 @@ TEST(disc_menu_gt_mode_tooltip_follows_the_focus) {
     for (const auto& d : test::discs()) {
         if (d->info().game != Game::GT4) continue;
         Flow f(*d);
-        if (!f.gt_mode_with_a_car() || f.page() != "TopRoot") continue;
         ++run;
+        CHECK(f.gt_mode_with_a_car());
+        if (f.page() != "TopRoot") continue;
         auto tip = [&f]() -> std::string {
             const auto page = f.rt->current_page();
             const auto common = page ? page->child("Common") : nullptr;

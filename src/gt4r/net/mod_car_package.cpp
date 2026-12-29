@@ -198,6 +198,8 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
         {d->materials.size() <= 64, "material settings"},
         {!d->wing || (near_car(d->wing->pos) && d->wing->width <= 5), "wing mount"},
         {std::all_of(d->exhausts.begin(), d->exhausts.end(), [&](const auto& e) { return near_car(e.pos); }), "exhaust"},
+        {std::all_of(d->cameras.begin(), d->cameras.end(), [&](const auto& c) { return !c || near_car(c->pos); }),
+         "camera place"},
     };
     for (const auto& [ok, what] : ranges)
         if (!ok) return fail(error, std::string("its ") + what + " is not a car's");

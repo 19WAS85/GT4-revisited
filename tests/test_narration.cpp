@@ -19,7 +19,7 @@ void put(Bytes& b, const void* p, size_t n) { b.insert(b.end(), static_cast<cons
 void put32(Bytes& b, u32 v) { put(b, &v, 4); }
 void put16(Bytes& b, u16 v) { put(b, &v, 2); }
 
-// A clip of `packets` (each that many bytes of `fill`), the last `cut` bytes of the stream left out.
+// A clip of `packets` (each that many bytes of 0xA5), the last `cut` bytes of the stream left out.
 Bytes make_clip(const std::vector<u16>& packets, size_t cut = 0) {
     Bytes stream;
     for (u16 n : packets) {

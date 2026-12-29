@@ -339,6 +339,18 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
     return result;
 }
 
+const std::vector<course::Runway::Place>& KeptStartGrid::places(const std::shared_ptr<const course::Runway>& road, const StartGridRequest& request) {
+    const StartGridRequest& k = request_;
+    if (builds_ && road_ == road && k.material == request.material && k.way == request.way && k.needed == request.needed &&
+        k.car_half_width == request.car_half_width && k.car_length == request.car_length)
+        return places_;
+    places_ = build_start_grid(request).places;
+    road_ = road, request_ = request;
+    request_.ground = nullptr, request_.road = nullptr; // (the session's own)
+    ++builds_;
+    return places_;
+}
+
 StartGridFit fit_start_grid(std::span<const int> grid_places, int capacity) {
     StartGridFit fit;
     if (capacity <= 0 || grid_places.empty()) return fit;

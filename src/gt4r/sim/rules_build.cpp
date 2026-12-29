@@ -101,11 +101,8 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
     }
     rules::DrivelineBlock& d = x.d;
     d = {};
-    d.layout = p.d.layout, d.unequal = p.d.unequal, d.gears = p.d.gears, d.driven_axle = p.d.driven_axle;
-    d.awd_k = p.d.awd_k, d.awd_capacity = p.d.awd_capacity, d.engine_inertia = p.d.engine_inertia;
-    d.diff_type = p.d.diff_type, d.kind = p.d.kind;
+    d.diff_type = p.d.diff_type;
     d.diff_initial = p.d.diff_initial, d.diff_accel = p.d.diff_accel, d.diff_decel = p.d.diff_decel;
-    d.launch_rpm = p.d.launch_rpm, d.up_rpm = p.d.up_rpm;
     d.tire_radius = p.tire_radius, d.inv_tire_radius = p.inv_tire_radius, d.width = p.width;
     d.shift_clutch_torque = p.d.shift_clutch_torque, d.wheel_gain = p.d.wheel_gain, d.axle_inertia = p.d.axle_inertia;
     d.inv_axle_inertia = p.d.inv_axle_inertia, d.inv_engine_inertia = p.d.inv_engine_inertia;
@@ -124,7 +121,6 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
         const u8 drive = s.b(0x128), sys = s.b(0x129);
         const F share = int_to_f(s.b(0x12A)) * kPercent;
         auto capacity = [&](u8 fallback) { return int_to_f(s32(s.b(0x12B) ? s.b(0x12B) : fallback) * 10) * F::raw(0x411CCCCC); };
-        d.awd_k = F(), d.awd_capacity = F();
         if (drive == 1) d.layout = 1, d.driven_axle = 0;
         else if (drive != 2 || sys > 8) d.layout = drive == 2 ? 3 : 0, d.driven_axle = 1;
         else {
