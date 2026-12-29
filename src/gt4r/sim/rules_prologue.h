@@ -93,8 +93,7 @@ struct Tables {
     // pressed) and brake move toward the pad's value by at most a step a frame (0x504AA8 / 0x504AAC the throttle's up and
     // down, 0x504AB0 / 0x504AB4 the brake's), except on a steering wheel (controller kinds 4 and 6).
     bool pedal_ramps = false;
-    F throttle_up, throttle_down, brake_up, brake_down;
-    Controls controls; // (its pedal steps are the four above)
+    Controls controls; // (its pedal steps: throttle_up .. brake_down)
     // The attitude's (0x3765F8): the static block's +0xD9 (the tires' pitch moment at the tire's radius; 0: at its width, as
     // Gran Turismo 3's) and +0xE0 (the heave's mode: 2 the wheels' loads along their grounds' normals onto the ground's up
     // axis, 1 the body's up axis onto it, 0 the body forces along the body's up axis; 0 means 1 for the in-line layout), the

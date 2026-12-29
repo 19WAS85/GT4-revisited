@@ -153,7 +153,7 @@ private:
         u64 order = 0;
     };
     struct Channel {
-        u8 program = 0, hold = 0, volume = 0x7F, expression = 0x7F, pan = 0x40, lfo_rate = 0, lfo_depth = 0, bend = 0x40;
+        u8 program = 0, volume = 0x7F, expression = 0x7F, pan = 0x40, bend = 0x40;
         u8 reverb = 0;
         int gain_l = 0x3FFF, gain_r = 0x3FFF;
         const sound::Program* voice = nullptr;

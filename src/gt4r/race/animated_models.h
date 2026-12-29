@@ -112,7 +112,6 @@ private:
         std::vector<Move> moves;                // its moves by register, in program order
         std::array<float, 16> pivot{}, pivot_inverse{}; // the program's matrix at its first move, and its inverse
         std::vector<Key> keys;                  // one per case of the switch (one without a switch)
-        std::vector<float> key_pad;             // max vertex displacement between key.first and key.second
         bool alpha_anim = false;                // any key changes vertex alpha between first and second
     };
     // What pose read for a model: its key (-1: nothing drawn), weight, each layer's case and

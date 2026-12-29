@@ -297,7 +297,6 @@ struct GameNatives {
     script::Value make_game();
     script::Value make_card_manager(script::Args a);
     std::shared_ptr<save::GameSave> card_save, card2_save;
-    std::string card2_folder;
     save::GameSave& card();
     // The saved games (no console's card).
     save::SaveLibrary library();
