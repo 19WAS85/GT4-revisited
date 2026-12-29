@@ -78,6 +78,7 @@ SDL_AppResult SDL_AppInit(void** state, int argc, char** argv) {
                         "                      \"handbrake=1\" hold a race control until changed,\n"
                         "                      \"release\" lets all go; \"quit\" ends the run;\n"
                         "                      \"click:<x>:<y>\", \"move:\", \"back:\" (the right button),\n"
+                        "                      \"mousedown:<x>:<y>\", \"mouseup:<x>:<y>\",\n"
                         "                      \"wheel:<turns>:<x>:<y>\", \"drag:<x>:<y>:<x>:<y>\": the mouse,\n"
                         "                      in the page's 640 x 360 units; \"drop:<file>\"; \"f12\";\n"
                         "                      \"type:<text>\": text typed on a keyboard (\"typefile:<file>\":\n"

@@ -210,6 +210,7 @@ TEST(net_lobby_wheel_offer) {
     c.equipment.set_part(sim::Equipment::Wheel, db::part_id(u32(db::PartTable::Wheel), db::mod_row_id(c.wheel, "WHEEL", 0)));
     c.livery = std::string(64, 'c'), c.livery_size = 6000, c.colour = 0xAABBCC;
     m.limits.tires = 3, m.limits.stock_settings = true;
+    m.grid_order = true, m.grid = {net::GridOrder::Manual, {0, 1, 2, 3, 4, 5}};
     Bytes data = net::encode_member(m, true);
     const auto back = net::decode_member(data);
     CHECK(data.size() <= 1024 && back && *back == m);
@@ -401,6 +402,119 @@ TEST(net_lobby_required_course) {
     // Publishing GT4's rules at Load preserves the host's HUD policy.
     CHECK(p.a.session.settings().hud_overlays == st.hud_overlays);
     CHECK(p.b.session.settings().hud_overlays == st.hud_overlays);
+}
+
+// The host's order of the grid in the records: a guest's says only that its game knows one, an older game's nothing.
+TEST(net_lobby_records_grid_order) {
+    net::Member m;
+    m.account = "Host", m.choice = some_choice(), m.choice->livery = std::string(64, 'a'), m.choice->livery_size = 1234, m.choice->colour = 0x123456;
+    const auto old = net::decode_member(net::encode_member(m, true));
+    CHECK(old && !old->grid_order);
+    m.grid_order = true, m.grid.by = net::GridOrder::Manual, m.grid.order = {3, 0, 5};
+    const std::optional<net::Member> back = net::decode_member(net::encode_member(m, true));
+    CHECK(back && *back == m && back->grid_order && back->grid == m.grid && back->choice->colour == m.choice->colour);
+    const std::optional<net::Member> guest = net::decode_member(net::encode_member(m, false));
+    CHECK(guest && guest->grid_order && guest->grid == net::GridRule{});
+}
+
+// Preview and Load must agree, including a CPU car placed between two people.
+TEST(net_lobby_grid_order) {
+    for (const bool old : {false, true}) {
+        Pair p;
+        CHECK(p.ok);
+        if (!p.ok) return;
+        net::Lobby &a = p.a.lobby, &b = p.b.lobby;
+        a.build_car = b.build_car = [](const net::CarChoice&, const std::string&) { return std::optional<sim::Equipment>(sim::Equipment{}); };
+        a.digest_car = b.digest_car = [](const net::CarChoice& c) { return c.digest; };
+        std::vector<net::CpuCar> cpu(1);
+        cpu[0].choice = some_choice("ka_01");
+        a.set_cpu(cpu, 1);
+        const u8 one = a.id_of(0), two = a.id_of(1), car = gt3r::net::kCpuId;
+        const std::vector<u8> joined{car, one, two}, manual{two, car, one};
+        CHECK(a.grid_for_race() == joined);
+        a.change([&](net::Member& m) { m.grid = {net::GridOrder::Manual, manual}; });
+        if (old) b.change([](net::Member& m) { m.grid_order = false; });
+        const auto& expected = old ? joined : manual;
+        CHECK(pump({&p.a, &p.b}, [&] {
+            return b.cpu().size() == 1 && b.cpu()[0].known && a.member(1).grid_order == !old &&
+                   a.grid_for_race() == expected && b.grid_for_race() == expected && b.host_member().grid.by == net::GridOrder::Manual;
+        }));
+        CHECK(a.too_old_for_grid() == (old ? "Two" : ""));
+        a.enter_sync(), b.enter_sync();
+        a.change([](net::Member& m) { m.choice = some_choice("nsx_r_02"), m.sequence = 8; });
+        b.change([](net::Member& m) { m.choice = some_choice("gto_90"), m.sequence = 8; });
+        CHECK(pump({&p.a, &p.b}, [&] { return a.member(1).sequence == 8 && a.member(1).sync == a.round(); }));
+        a.want_race("tsukuba");
+        std::optional<net::OnlineRace> ra, rb;
+        CHECK(p.races(ra, rb));
+        if (!ra || !rb) return;
+        for (const net::OnlineRace* r : {&*ra, &*rb}) {
+            CHECK(r->cars.size() == expected.size());
+            if (r->cars.size() != expected.size()) return;
+            for (size_t i = 0; i < expected.size(); ++i)
+                CHECK(r->cars[i].id == expected[i] && r->cars[i].cpu == (expected[i] == car));
+            CHECK(r->cars.at(size_t(r->ours)).id == (r == &*ra ? one : two));
+        }
+    }
+}
+
+TEST(net_lobby_grid_rounds) {
+    Pair p;
+    CHECK(p.ok);
+    if (!p.ok) return;
+    auto& a = p.a.lobby;
+    const u8 one = a.id_of(0), two = a.id_of(1), car = gt3r::net::kCpuId;
+    const auto mode = [&](net::GridOrder by) { a.change([&](net::Member& m) { m.grid = {by, {}}; }); };
+    mode(net::GridOrder::Reversed);
+    CHECK(a.grid_for_race() == std::vector<u8>({one, two}));
+    a.note_result({one, two});
+    a.end_race();
+    CHECK(a.grid_for_race() == std::vector<u8>({two, one}));
+    std::vector<net::CpuCar> cpu(1);
+    cpu[0].choice = some_choice("ka_01");
+    a.set_cpu(cpu, 1);
+    CHECK(a.grid_for_race() == std::vector<u8>({two, one, car}));
+    a.note_result({two, car, one});
+    mode(net::GridOrder::Results);
+    CHECK(a.grid_for_race() == std::vector<u8>({two, car, one}));
+    mode(net::GridOrder::Reversed);
+    CHECK(a.grid_for_race() == std::vector<u8>({one, car, two}));
+    mode(net::GridOrder::Random);
+    const auto draw = a.grid_for_race();
+    CHECK(pump({&p.a, &p.b}, [&] { return p.b.lobby.grid_for_race() == draw && p.b.lobby.host_member().grid.by == net::GridOrder::Random; }));
+    a.change([](net::Member& m) { m.sequence = 8; });
+    CHECK(a.grid_for_race() == draw);
+    a.change([&](net::Member& m) { m.grid = {net::GridOrder::Manual, {two, two, 77, one}}; });
+    CHECK(a.grid_for_race() == std::vector<u8>({two, one, car}));
+    a.set_cpu({}, 0);
+    CHECK(a.grid_for_race() == std::vector<u8>({two, one}));
+    a.change([](net::Member& m) { m.grid.by = net::GridOrder::Joined; });
+    CHECK(a.grid_for_race() == std::vector<u8>({one, two}));
+    a.begin("New room");
+    mode(net::GridOrder::Results);
+    CHECK(a.grid_for_race() == std::vector<u8>({one, two}));
+}
+
+TEST(net_lobby_grid_reused_id) {
+    Pair p;
+    CHECK(p.ok);
+    if (!p.ok) return;
+    auto& a = p.a.lobby;
+    const u8 host = a.id_of(0), guest = a.id_of(1);
+    a.note_result({guest, host});
+    a.change([](net::Member& m) { m.grid.by = net::GridOrder::Results; });
+    CHECK(a.grid_for_race() == std::vector<u8>({guest, host}));
+    p.a.session.kick(guest);
+    CHECK(pump({&p.a, &p.b}, [&] { return a.count() == 1 && p.b.lobby.closed(); }));
+    CHECK(a.grid_for_race() == std::vector<u8>({host}));
+    Machine newcomer;
+    std::string error;
+    CHECK(newcomer.session.join("127.0.0.1:" + std::to_string(p.a.session.port()), "New", "", 0, &error));
+    newcomer.lobby.begin("New");
+    CHECK(pump({&p.a, &newcomer}, [&] { return a.count() == 2 && a.heard(1) && newcomer.lobby.heard(0); }));
+    CHECK(a.id_of(1) == guest);
+    CHECK(a.grid_for_race() == std::vector<u8>({host, guest}));
+    CHECK(newcomer.lobby.grid_for_race() == a.grid_for_race());
 }
 
 TEST(net_lobby_conditions) {

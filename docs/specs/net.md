@@ -598,6 +598,15 @@ the colour from the car's own paints, an installed colour of the same colour and
 the session (`race::received_colour`, which first makes the car's paints known to the engine's `received_paint`). A machine
 that knows no colour shows the finish.
 
+**Starting grid** (`net::GridRule`). An optional trailing `'G'` byte precedes the mode, count and ordered car IDs,
+all single bytes. Modes are 0 join order, 1 manual, 2 random, 3 previous results and 4 reverse results. The list
+includes CPU IDs and starts at pole. Guests send zero mode and count to advertise support. If any guest lacks
+the section, the host sends an empty list and all clients keep the session's default grid.
+
+The host publishes the preview before Load, including a single random draw for the current round and roster.
+Every client applies that order to the IDs in Load, ignoring missing or duplicate IDs and appending unlisted cars
+in session order. Only the host records finishers, and only for this room.
+
 ### Finding a lobby
 
 The engine's LAN lobbies (`engine/gt3r/src/net/discovery.*`, its `docs/dev/ONLINE.md` "Finding a lobby on the LAN") on this
