@@ -33,11 +33,6 @@ struct Row {
         std::memcpy(&v, d.data() + o, 8);
         return v;
     }
-    float f(u32 o) const {
-        float v;
-        std::memcpy(&v, d.data() + o, 4);
-        return v;
-    }
 };
 
 // 0x4452C0: a setting index (1 .. steps) into the part's range; integer division.
@@ -368,7 +363,6 @@ void build_spec(db::SpecDb& db, const Program& program, const Equipment& eq, int
     auto default_curve = [&](u32 x, u32 y, u32 from) {
         for (u32 i = 0; i < 6; ++i) s.set_b(x + i, program.b(from + i)), s.set_b(y + i, program.b(from + 8 + i));
     };
-    if (s.b(0x182) == 0) s.set_b(0x182, 6), default_curve(0x19C, 0x1A2, Program::kSteerCurve);
     if (s.b(0x195) == 0) s.set_b(0x181, 6), default_curve(0x190, 0x196, Program::kSteerCurve);
     if (s.b(0x1AA) == 0) s.set_b(0x1AA, 0x8C);
     if (s.b(0x1AB) == 0) s.set_b(0x1AB, 100);
@@ -391,7 +385,6 @@ void build_spec(db::SpecDb& db, const Program& program, const Equipment& eq, int
     for (int k = 0; k < 6; ++k) {
         const u32 t = Spec::tire_block(k);
         if (s.b(t + 0x02) == 0) s.set_b(t + 0x02, 0x2D);
-        if (s.b(t + 0x0C) == 0) s.set_b(t + 0x0C, 6), default_curve(t + 0x50, t + 0x56, Program::kTireCurveB);
         for (u32 i = 0; i < 0x20; ++i)
             if (s.b(t + 0x64 + i) == 0) s.set_b(t + 0x64 + i, s.b(first + 0x64 + i));
     }

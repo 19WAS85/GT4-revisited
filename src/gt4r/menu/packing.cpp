@@ -352,17 +352,11 @@ struct Packer {
     // A child takes the size it asks for (0x263C40; by sides 0x35C7F0: a box in a widget that packs nothing).
     void to_request(LiveWidget& c, const LiveWidget& parent) {
         if (by_sides) {
-            if (c.visible() && packs_children(c) && !packs_children(parent)) {
-                const Box a = asked(c);
-                put(c, {a.x, a.y, a.w, a.h});
-            }
+            if (c.visible() && packs_children(c) && !packs_children(parent)) put(c, asked(c));
             return;
         }
         if (is_face(c) || !c.visible() || !packing(c)) return;
-        Box b = rect_of(c);
-        const Box a = asked(c);
-        b.w = a.w, b.h = a.h;
-        put(c, b);
+        put(c, asked(c));
     }
 
     void child_draw(LiveWidget& c, const LiveWidget& parent) {
@@ -444,12 +438,10 @@ struct Packer {
             std::map<int, float> col_w, row_h;
             std::map<int, bool> col_ex, row_ex;
             int col = 0, row = 0;
-            row_h[0] = 0;
             for (const auto& cp : w.children) {
                 LiveWidget& c = *cp;
                 if (!takes_part(w, c)) continue;
-                if (col == columns) ++row, row_h[row] = 0, col = 0;
-                if (row == 0) col_w[col] = 0, col_ex[col] = false;
+                if (col == columns) ++row, col = 0;
                 const Box a = asked(c);
                 col_w[col] = std::max(col_w[col], a.w), row_h[row] = std::max(row_h[row], a.h);
                 if (fit_of(c).expand_x) col_ex[col] = true;

@@ -67,17 +67,9 @@ float left_of(float x, float w, int align) {
     default: return x - w / 2;
     }
 }
-float screen_x(float x) { return race::prologue_screen_x(x); }
 // The end of a right-aligned line at a display's place: the projection's x, the box's right edge a whole pixel (0x40C4C8).
-float right_end(float x) { return float(int(screen_x(x))); }
+float right_end(float x) { return float(int(race::prologue_screen_x(x))); }
 
-Rgba8 gs(u32 c, float opacity, float rgb = 1) {
-    Rgba8 o;
-    const auto part = [&](u32 v) { return u8(std::clamp(float(v & 0xFF) * rgb, 0.0f, 255.0f)); };
-    o.r = part(c), o.g = part(c >> 8), o.b = part(c >> 16);
-    o.a = u8(std::clamp(float(std::min(255u, (c >> 24) * 255u / 128u)) * opacity, 0.0f, 255.0f));
-    return o;
-}
 // M'SS.mmm (0x3956F8): the program's dashes ("-'--.---" in the font's own dash) for none.
 std::string time_text(s64 ms) {
     if (ms < 0) return "\x7F'\x7F\x7F.\x7F\x7F\x7F";
@@ -186,8 +178,7 @@ struct PrologueHud::Impl {
         if (!f.font) return 0;
         gt3r::text::LayoutOptions opt;
         opt.scale_x = f.sx, opt.scale_y = f.sy;
-        std::u32string codes;
-        for (char32_t c : gt3r::text::utf8_decode(s)) codes += c;
+        const std::u32string codes = gt3r::text::utf8_decode(s);
         return gt3r::text::layout_text(gt3r::text::map_unicode(codes, *f.font, nullptr, nullptr), *f.font, nullptr, 0, 0, opt).width;
     }
     float line_height(const FontSpec& f) const { return f.font ? float(f.font->line_height) : 0; }
@@ -197,12 +188,10 @@ struct PrologueHud::Impl {
     // last (0x446760), the whole line that much to the left. (The measure alone, 0x444F28, starts clear: width() keeps the plain
     // width.) The race fonts' digits have no kerning between them: it moves a line like "Lap" or "Best" alone.
     static float carried_kerning(const FontSpec& f, const std::vector<gt3r::text::GlyphRef>& refs) {
-        if (!f.font || refs.empty()) return 0;
-        const auto glyph = [&](const gt3r::text::GlyphRef& g) -> const gt3r::text::FontGlyph* {
-            return g.kanji || g.code == ' ' || g.code == '\n' || g.code == '\r' ? nullptr : f.font->glyph(g.code);
-        };
+        if (refs.empty()) return 0;
+        const auto glyph = [&](const gt3r::text::GlyphRef& g) { return g.code == ' ' ? nullptr : f.font->glyph(g.code); };
         for (const gt3r::text::GlyphRef& g : refs)
-            if (!g.kanji && (g.code == '\n' || g.code == '\r')) return 0; // (lines of their own: not followed)
+            if (g.code == '\n' || g.code == '\r') return 0; // (lines of their own: not followed)
         const gt3r::text::FontGlyph *last = glyph(refs.back()), *first = glyph(refs.front());
         return last && first ? float(f.font->kerning(*last, *first)) * f.sx : 0;
     }
@@ -213,20 +202,18 @@ struct PrologueHud::Impl {
         opt.scale_x = f.sx, opt.scale_y = f.sy;
         opt.align = right ? gt3r::text::HAlign::Right : gt3r::text::HAlign::Left;
         opt.valign = gt3r::text::VAlign::Baseline;
-        std::u32string codes;
-        for (char32_t c : gt3r::text::utf8_decode(s)) codes += c;
+        const std::u32string codes = gt3r::text::utf8_decode(s);
         const std::vector<gt3r::text::GlyphRef> refs = gt3r::text::map_unicode(codes, *f.font, nullptr, nullptr);
         const gt3r::text::TextLayout lay = gt3r::text::layout_text(refs, *f.font, nullptr, right ? x - carried_kerning(f, refs) : x, y, opt);
         SDL_Texture*& atlas = atlases[{f.font, f.variant}];
         if (!atlas) atlas = make_texture(menu::shown_atlas(*f.font, f.variant));
         const auto k = menu::atlas_scale(*f.font, f.variant); // (a texture pack's larger picture)
         if (!atlas) return;
-        const Rgba8 c = gs(color, opacity);
+        const Rgba8 c = text_color(color, opacity);
         SDL_SetTextureColorMod(atlas, c.r, c.g, c.b);
         SDL_SetTextureAlphaMod(atlas, c.a);
         const shape::Anchor anchor(to_ui(Box{x, 0, 0, 0}).x); // (a font drawn narrow for a 16:9 TV widens the line about its pen: picture_shape.h)
         for (const gt3r::text::GlyphQuad& q : lay.quads) {
-            if (q.kanji || !q.sw || !q.sh) continue;
             SDL_FRect src{q.sx * k[0], q.sy * k[1], q.sw * k[0], q.sh * k[1]};
             Box b{q.x, q.y, q.w, q.h};
             if (clip) {
@@ -248,7 +235,7 @@ struct PrologueHud::Impl {
         if (const auto it = spacing.find(f.font->name); it != spacing.end()) st.spacing = it->second;
         if (kanji) st.kanji = kanji->face_for_height(f.font->kanji_height);
         const menu::TextLayout lay = menu::layout_menu_text(s, st, x, y);
-        const Rgba8 c = gs(color, opacity);
+        const Rgba8 c = text_color(color, opacity);
         SDL_Texture*& atlas = atlases[{f.font, f.variant}];
         if (!atlas) atlas = make_texture(menu::shown_atlas(*f.font, f.variant));
         const auto k = menu::atlas_scale(*f.font, f.variant); // (a texture pack's larger picture)
@@ -278,7 +265,7 @@ struct PrologueHud::Impl {
     }
     // 0x395510: a box with its corners cut by `cut`.
     void cut_box(const Box& b, float cut, u32 color, float opacity) {
-        const Rgba8 c = gs(color, opacity);
+        const Rgba8 c = text_color(color, opacity);
         const float x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h;
         const float p[8][2] = {{x0 + cut, y0}, {x1 - cut, y0}, {x1, y0 + cut}, {x1, y1 - cut}, {x1 - cut, y1}, {x0 + cut, y1}, {x0, y1 - cut}, {x0, y0 + cut}};
         std::vector<SDL_Vertex> v;
@@ -304,9 +291,6 @@ struct PrologueHud::Impl {
         float down = 16.5f, radius = 77.5f, tail = -0.30970f, tip = 0.96130f;
     };
     void draw_dial(const Box& b, const std::string& face, float value, float min, float max, float a0, float a1, float red_from, Needle& n, float opacity, const DialShape& shape);
-    void draw_dial(const Box& b, const std::string& face, float value, float min, float max, float a0, float a1, float red_from, Needle& n, float opacity) {
-        draw_dial(b, face, value, min, max, a0, a1, red_from, n, opacity, DialShape{});
-    }
     void draw_boost(const Extra& e, float opacity);
     void draw_hybrid(const HudState& s, const Extra& e, float opacity);
     void draw_flows(const Extra& e, float opacity);
@@ -478,7 +462,7 @@ void PrologueHud::Impl::draw_lap(const hr::HudRow& row, int lap, int laps, float
 // DC_12 ending 10 left of at least 70.
 void PrologueHud::Impl::draw_time(float x, float y, int ha, s64 ms, const std::string& label, const char* icon, float ix, float iy, float opacity) {
     const float side = ha == 5 ? wide_side() : ha == 4 ? -wide_side() : 0;
-    const float place = screen_x(x) + side, pen = right_end(x) + side; // (the label and the icon from the place, the time to the box's end)
+    const float place = race::prologue_screen_x(x) + side, pen = right_end(x) + side; // (the label and the icon from the place, the time to the box's end)
     const FontSpec f = font("FC_16", 90);
     const std::string t = time_text(ms);
     text(f, pen, y, kOrange, opacity, t, true);
@@ -531,7 +515,7 @@ void PrologueHud::Impl::draw_dial(const Box& b, const std::string& face, float v
         const float from = a0 + (a1 - a0) * (red_from - min) / (max - min);
         const int parts = std::max(2, int((a1 - from) * 36 / 360));
         if (a1 > from) {
-            const Rgba8 c = gs(0x80000099, opacity / 3);
+            const Rgba8 c = text_color(0x80000099, opacity / 3);
             for (int pass = 0; pass < 2; ++pass) {
                 const float jx = pass ? 0.5f : 0.0f, jy = pass ? 0.5f : 0.0f;
                 std::vector<SDL_Vertex> v;
@@ -552,7 +536,7 @@ void PrologueHud::Impl::draw_dial(const Box& b, const std::string& face, float v
     static const float kJitter[8][2] = {{0.5f, 0}, {-0.5f, 0.5f}, {0.5f, 0}, {-0.5f, -0.25f}, {0.5f, 0}, {-0.5f, 0.5f}, {0.5f, 0}, {-0.5f, -0.75f}};
     const float back = shape.tail, length = shape.tip - back;
     float jx = 0, jy = 0;
-    const Rgba8 c = gs(kRed, opacity / 6);
+    const Rgba8 c = text_color(kRed, opacity / 6);
     for (int k = 0; k < 8; ++k) {
         const float q = (angle + lead * float(k + 1)) * rad, co = std::cos(q), si = std::sin(q);
         const auto at = [&](float u, float w) {
@@ -604,7 +588,7 @@ void PrologueHud::Impl::load_monitor(ByteSpan set) {
 // 0x393718 .. 0x393E50: the energy's flows, lit along their eight colors of the picture's palette in waves (three a second), and the
 // store's eighths, at (26, 425).
 void PrologueHud::Impl::draw_flows(const Extra& e, float opacity) {
-    if (!flows.texture || !monitor.loaded()) return;
+    if (!flows.texture) return;
     SDL_UpdateTexture(flows.texture, nullptr, monitor.pixels(e.hybrid_flags, e.hybrid_store, step).data(), monitor.width() * 4);
     draw_picture(flows, {left_of(26, flows.w, 4), 425 - flows.h, flows.w, flows.h}, 0x80FFFFFF, opacity);
 }
@@ -633,7 +617,7 @@ void PrologueHud::Impl::draw_pedals(const hr::HudRow& row, const Extra& e, float
         const u32 color = k == 0 ? 0x80E3B896 : k == 2 ? 0x802BCC49 : 0x800000F0;
         const float bottom = y + 2 + bar, at_lo = bottom - bar * lo, at_hi = bottom - bar * hi;
         fill({left + 2, at_lo, w - 4, bottom - at_lo}, color, opacity);
-        const Rgba8 c = gs(color, opacity), none = gs(color, 0);
+        const Rgba8 c = text_color(color, opacity), none = text_color(color, 0);
         const SDL_Vertex a = vertex(left + 2, at_hi, none), b = vertex(left + w - 2, at_hi, none), d = vertex(left + 2, at_lo, c), f = vertex(left + w - 2, at_lo, c);
         triangles({a, b, d, d, b, f});
     }
@@ -682,8 +666,8 @@ void PrologueHud::Impl::draw_onboard(const HudState& s, const Extra& e, float op
     const Face* speed = pick(speed_faces, top);
     const Box tach{345, 431 - 122, 155, 122}, dial{295 - 155, 431 - 122, 155, 122};
     draw_boost(e, opacity);
-    draw_dial(tach, rev->name, s.rpm, 1000, rev->max, 174, 394, e.shift_rpm, needles[1], opacity);
-    draw_dial(dial, speed->name, kmh, 0, speed->max, 146, 366, 0, needles[0], opacity);
+    draw_dial(tach, rev->name, s.rpm, 1000, rev->max, 174, 394, e.shift_rpm, needles[1], opacity, DialShape{});
+    draw_dial(dial, speed->name, kmh, 0, speed->max, 146, 366, 0, needles[0], opacity, DialShape{});
     // The lamps (0x390D60): the fuel, the stability control's triangle (half when on, blinking while it acts), the oil, the brake.
     {
         const float x = 422 - 44, y = panel_y(377 - 38);
@@ -744,7 +728,7 @@ void PrologueHud::Impl::draw_simple(const HudState& s, const Extra& e, float opa
         const float share = e.shift_rpm > 0 ? s.rpm / e.shift_rpm : 0;
         const auto part = [&](float f, u32 c) {
             if (!p.texture || f <= 0) return;
-            const Rgba8 k = gs(c, opacity);
+            const Rgba8 k = text_color(c, opacity);
             SDL_SetTextureColorMod(p.texture, k.r, k.g, k.b);
             SDL_SetTextureAlphaMod(p.texture, k.a);
             const SDL_FRect src{0, 0, p.w * f, p.h}, dst = to_ui({b.x, b.y, b.w * f, b.h});
@@ -756,7 +740,7 @@ void PrologueHud::Impl::draw_simple(const HudState& s, const Extra& e, float opa
     }
 }
 
-// 0x390480: a message's text centered, fitted to the row's width.
+// 0x390480: a message's text, centered on x.
 void PrologueHud::Impl::draw_message(float x, float y, const FontSpec& f, u32 color, float opacity, const std::string& s) {
     text(f, x - width(f, s) / 2, y, color, opacity, s);
 }

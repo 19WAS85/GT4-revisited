@@ -15,9 +15,6 @@
 
 namespace {
 
-// The Korean disc's lists are Korea's (KR_carlist), whatever region the disc is read as.
-std::string region_of(Disc& d) { return d.info().serial.rfind("SCKA", 0) == 0 ? "kr" : std::string(); }
-
 // A widget of that name on the page shown.
 bool has_widget(Flow& f, const std::string& name) {
     std::function<bool(const menu::LiveWidget&)> look = [&](const menu::LiveWidget& w) {
@@ -81,7 +78,6 @@ struct Inventory {
 // The flows on one disc; what they reached of stand-ins.
 Inventory run_flows(Disc& disc) {
     Inventory inv;
-    const std::string region = region_of(disc);
     {
         // The title, arcade, a single race asked for; strict (script::StubMode::Fail): a stand-in not on the list stops a script,
         // and the flow with it.
@@ -90,7 +86,7 @@ Inventory run_flows(Disc& disc) {
             Strict() { script::stub_mode = script::StubMode::Fail; }
             ~Strict() { script::stub_mode = was; }
         } strict;
-        Flow f(disc, "US", {}, true, {}, region);
+        Flow f(disc);
         f.rt->game().card.has_game_data = true, f.rt->game().username = "Player";
         f.rt->boot();
         f.rt->start_project(f.rt->first_project());
@@ -114,7 +110,7 @@ Inventory run_flows(Disc& disc) {
     }
     {
         // Gran Turismo mode: a car bought, then each place of the map.
-        Flow f(disc, "US", {}, true, {}, region);
+        Flow f(disc);
         CHECK(f.gt_mode_with_a_car());
         for (const char* place : {"RealCircuit", "RoadTrack", "CityCourse", "DirtAndSnow", "DrivingPark", "PhotoTravel", "DealerJapan", "DealerKorea",
                                   "DealerUSA", "DealerGerman", "TunerCar", "UsedCarUSA", "UsedCarAsia", "UsedCarEU", "RaceAmerican", "RaceJapanese",
@@ -177,7 +173,7 @@ Inventory run_flows(Disc& disc) {
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-test-stand-ins";
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
-        Flow f(disc, "US", dir.string(), false, {}, region);
+        Flow f(disc, "US", dir.string(), false);
         f.rt->boot();
         f.rt->start_project(f.rt->first_project());
         for (int i = 0; i < 400 && f.page() != "EntryRoot" && f.page() != "LanguageRoot" && !f.rt->finished(); ++i) f.rt->update();
@@ -268,7 +264,7 @@ TEST(disc_menu_script_names_we_use_are_on_each_disc) {
     for (const auto& d : test::discs()) {
         if (d->info().game != Game::GT4) continue;
         any = true;
-        Flow f(*d, "US", {}, true, {}, region_of(*d));
+        Flow f(*d);
         f.rt->boot();
         std::map<std::pair<std::string, std::string>, bool> texts; // the answers' texts, found in some project
         for (const auto& [page, key] : menu::card_answer_keys()) texts[{page, key}] = false;

@@ -305,6 +305,35 @@ TEST(sound_race_course_ambience) {
     CHECK(near(c.reverb_target(), 0.125, 1e-6) && near(c.channel(audio::CourseSound::Sea).left, c.channel(audio::CourseSound::Sea).right, 1e-6));
 }
 
+// The tables in a made-up program, each after places that look like its beginning: the views' gains (rows of 24 words that end
+// in seven 100s) with the afterfire's powers before them, and the numbers after nine curve records.
+TEST(sound_race_tables_made_up) {
+    Bytes program(0x3003, 0);
+    auto hundreds = [&](size_t at, int count) {
+        for (int i = 0; i < count; ++i) program[at + 2 * size_t(i)] = 100;
+    };
+    hundreds(4, 7);      // too near the program's start for a row before it
+    hundreds(0x401, 40); // a run, and only one row
+    const size_t gains = 0x1000;
+    for (size_t k = 0; k < 16; ++k) program[gains - 16 + k] = k % 2 ? 40 : 20;
+    for (size_t v = 0; v < 5; ++v) program[gains + 48 * v] = u8(10 + v), hundreds(gains + 48 * v + 34, 7);
+    auto records = [&](size_t at, int count) {
+        for (size_t i = 0; i < size_t(count); ++i) program[at + 0x28 * i] = u8(i % 2), program[at + 0x28 * i + 1] = program[at + 0x28 * i + 2] = program[at + 0x28 * i + 3] = 4;
+    };
+    records(0x1800, 8); // one too few
+    records(0x2000, 9);
+    program[0x2000 + 0x28 * 9] = 2, program[0x2000 + 0x28 * 9 + 1] = program[0x2000 + 0x28 * 9 + 2] = program[0x2000 + 0x28 * 9 + 3] = 4; // no input's number
+    const size_t numbers = 0x2000 + 0x28 * 9;
+    for (size_t k = 4; k < 0x2A; ++k) program[numbers + k] = u8(k);
+    const audio::RaceSoundTables t = audio::RaceSoundTables::find(program);
+    CHECK(t.found_gains && t.found_afterfire && t.found_params && !t.found_mics && !t.found_transmission && !t.prologue && !t.online_test);
+    for (size_t v = 0; v < 5; ++v) CHECK(near(t.gain[v][0], 0.01 * double(10 + v), 1e-6) && t.gain[v][1] == 0 && t.gain[v][23] == 1.0f);
+    CHECK(t.afterfire[0] == 20 && t.afterfire[15] == 40);
+    CHECK(near(t.params.whine_gain_lo, 0.02, 1e-6) && near(t.params.engine_level, 0.28, 1e-6));
+    // Cut inside the last row: no gains.
+    CHECK(!audio::RaceSoundTables::find(ByteSpan(program).first(gains + 48 * 5 - 1)).found_gains);
+}
+
 // The program's tables, found in each disc's program.
 TEST(sound_race_tables_on_disc) {
     if (test::discs().empty()) SKIP("no disc");

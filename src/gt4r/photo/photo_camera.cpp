@@ -233,9 +233,7 @@ bool PhotoCamera::drag_step(Mode mode, bool entered, const Pad& pad) {
     zoom(pad.zoom);
     if (mode == Mode::Camera) {
         drag_by(pad);
-        Vec2 p = pointer_;
-        pointed_cell_ = course_.cell_at(p, pixels_z(24));
-        pointer_ = p;
+        pointed_cell_ = course_.cell_at(pointer_, pixels_z(24));
     } else {
         car_heading = wrap360(pad.heading ? *pad.heading : car_heading + pad.turn * 2);
         drag_by(pad);

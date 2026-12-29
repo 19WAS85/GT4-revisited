@@ -49,9 +49,9 @@ public:
         float front = 2.1f, rear = 2.1f, half_width = 0.85f;
     };
 
-    // Every body set at its place (0x3E2710): turned to the road's slope, a hull point on the road,
-    // resting.
+    // Every body set at its place (0x3E2710), resting.
     void reset(const Gadgets& g);
+    // The same, turned to the road's slope with a hull point on it (but kinds with flags & 2, or where no plane is found).
     void reset(const Gadgets& g, const course::Runway& road);
     // One step of `dt` seconds. Returns a mask of the cars (the first 32) that touched a body.
     unsigned step(const Gadgets& g, const course::Runway& road, std::span<const Car> cars, float dt);

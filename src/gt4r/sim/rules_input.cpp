@@ -51,35 +51,6 @@ s16 h(u16 v) { return gt3r::s16(v); }
 // x + j (1 - x): an analog axis once it moves.
 F jump(const PadTables& t, F x) { return x + t.analog_jump * (kOne - x); }
 
-// 0x35A818: a pedal curve from its kind and percentage.
-PedalCurve make_curve(u32 kind, s32 pct) {
-    PedalCurve k;
-    k.kind = kind;
-    if (kind == 1) {
-        const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
-        k.c = f_of(p) * kHundredth;
-        if (k.c < kThousandth) k.c = kThousandth;
-        const F c = k.c, two = c + c, rest = -(kOne - c);
-        k.a = rest / two;
-        k.b = ((-c) * k.a) * k.a;
-    } else if (kind == 2) {
-        const s32 p = pct >= 0 ? (pct < 101 ? pct : 100) : 0;
-        const F c = f_of(100 - p) * kHundredth + kOne, c2 = c * c;
-        k.c = c;
-        const F m = c2 - kOne, q = m * m;
-        k.a = (-q) / (c2 * kFour);
-        k.b = (-c) * gt3r::ee::sqrt(-k.a);
-    } else if (kind == 3) {
-        const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
-        k.a = k0;
-        k.c = f_of(p) * kHundredth;
-        k.b = kOne - k.c;
-    } else {
-        k.c = k0, k.a = k0, k.b = k0;
-    }
-    return k;
-}
-
 int count(const WheelLayout& l) { return l.count < 4 ? l.count : 4; }
 
 // The brake pedal onto the layout's wheels (0x343CF8).
@@ -101,7 +72,31 @@ void brake_pedal(ex::Car& c, const WheelLayout& l, F p) {
     set_brakes(c, l, p);
 }
 
-PedalCurve pedal_curve_of(u32 kind, s32 pct) { return make_curve(kind, pct); }
+// 0x35A818: a pedal curve from its kind and percentage.
+PedalCurve pedal_curve_of(u32 kind, s32 pct) {
+    PedalCurve k;
+    k.kind = kind;
+    if (kind == 1) {
+        const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
+        k.c = f_of(p) * kHundredth;
+        if (k.c < kThousandth) k.c = kThousandth;
+        const F c = k.c, two = c + c, rest = -(kOne - c);
+        k.a = rest / two;
+        k.b = ((-c) * k.a) * k.a;
+    } else if (kind == 2) {
+        const s32 p = pct >= 0 ? (pct < 101 ? pct : 100) : 0;
+        const F c = f_of(100 - p) * kHundredth + kOne, c2 = c * c;
+        k.c = c;
+        const F m = c2 - kOne, q = m * m;
+        k.a = (-q) / (c2 * kFour);
+        k.b = (-c) * gt3r::ee::sqrt(-k.a);
+    } else if (kind == 3) {
+        const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
+        k.c = f_of(p) * kHundredth;
+        k.b = kOne - k.c;
+    }
+    return k;
+}
 
 // ---- the frame -------------------------------------------------------------------------------------------------
 
@@ -150,7 +145,7 @@ PadTables pad_tables(const Program& program, u8 course_road) {
     const u32 K = kPadSettings;
     auto b = [&](u32 o) { return program.b(K + o); };
     auto w = [&](u32 a) { return F::raw(program.w(a)); };
-    // 0x620270 ..: 100 / (60 b), at most 1
+    // 0x620270 ..: 100 / (b x the steps a second), at most 1
     for (u32 k = 0; k < 6; ++k) {
         const F r = kHundred / (f_of(b(0x14 + k)) * StepRate::current().a_second());
         t.ramp[k] = kOne < r ? kOne : r;
@@ -190,7 +185,7 @@ PadTables pad_tables(const Program& program, u8 course_road) {
     t.least_lock_a = {f_of(b(0x5D)) * kDeg, f_of(b(0x5E)) * kDeg};
     auto ratio = [&](u8 v) { return v == 0 ? kStick : kNineHundred / (f_of(s32(v) * 60) * k4096); };
     t.wheel6_ratio = {ratio(b(0x61)), ratio(b(0x64)), ratio(b(0x62))};
-    t.curve = {make_curve(b(0x65), b(0x66)), make_curve(b(0x6C), b(0x6D)), make_curve(b(0x70), b(0x71))};
+    t.curve = {pedal_curve_of(b(0x65), b(0x66)), pedal_curve_of(b(0x6C), b(0x6D)), pedal_curve_of(b(0x70), b(0x71))};
     // read as they are
     t.least_lock_b = {w(0x620254), w(0x620258)};
     t.slew_analog = b(0x11), t.lock_by_yaw = b(0x26), t.lock_by_slip = b(0x22);
@@ -311,8 +306,7 @@ void pad_hud(ex::Car& c, const PadFrame& f) {
     }
 }
 
-void steer_prefilter(ex::Car& c, InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
-    (void)c;
+void steer_prefilter(InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
     const size_t row = f.kind == 6 ? (x.wheel_ratio == 0 ? 1 : 2) : 0;
     const s32 order = t.prefilter[row][0];
     s32 gain = t.prefilter[row][1];
@@ -407,7 +401,6 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
     bool extend = kind != 6;
     if (kind == 4) {
         const gt3r::s8 type = x.wheel_type;
-        extend = true;
         if (type == 1 || type == 2 || type == 3) {
             const F least = type == 2 ? t.least_lock_b[size_t(row == 1)] : t.least_lock_a[size_t(row == 1)];
             if (lock < least) lock = least;
@@ -683,17 +676,14 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         back = 0;
         if (0 < h(f.brake)) th = 0;
     }
-    if (style < 7) {
-        if (style <= 2) { // the back axis replaces a smaller throttle
-            if (back < th) back = 0;
-            else th_analog = back_analog, th = back;
-        } else if (style == 5) {
-            back = 0;
-        }
+    if (style <= 2) { // the back axis replaces a smaller throttle
+        if (back < th) back = 0;
+        else th_analog = back_analog, th = back;
+    } else if (style == 5) {
+        back = 0;
     }
     c.reverse_req = gt3r::s8(back != 0 ? 1 : 0);
     F p = k0;
-    u8 state = 0;
     if (t.online_test) {
         // The online public test's (0x20A690): a digital throttle rises in state 2 (3 with the back axis); run out, 2 ends
         // and 3 becomes 1, which an analog throttle with the back axis sets too. States 1 and 3 keep reverse asked for.
@@ -745,13 +735,11 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         if (th != 0) {
             p = p + t.ramp[0];
             if (kOne < p) p = kOne;
-            state = back != 0 ? 2 : 1;
-            x.throttle_state = state;
+            x.throttle_state = back != 0 ? 2 : 1;
         } else {
             p = p - t.ramp[1];
             if (p < k0) x.throttle_state = 0, p = k0;
-            state = x.throttle_state;
-            if (state == 2) c.reverse_req = 1;
+            if (x.throttle_state == 2) c.reverse_req = 1;
         }
     } else if (th != 0) {
         p = f_of(s32(th)) * kStick;
@@ -768,16 +756,12 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
             }
         }
         x.throttle_state = 0;
-        state = 0;
-    } else {
-        state = x.throttle_state;
-        if (state != 0) {
-            p = c.throttle_pedal - t.ramp[1];
-            if (p <= k0) x.throttle_state = 0, p = k0, state = 0;
-            else if (state == 2) c.reverse_req = 1;
-        }
+    } else if (x.throttle_state != 0) {
+        p = c.throttle_pedal - t.ramp[1];
+        if (p <= k0) x.throttle_state = 0, p = k0;
+        else if (x.throttle_state == 2) c.reverse_req = 1;
     }
-    if (state == 0 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
+    if (x.throttle_state == 0 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
     c.throttle_pedal = p;
     }
 
@@ -942,7 +926,7 @@ void driver_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTabl
         c.torque_wot = c.torque_wot * (x.drive.fuel.nitrous_share + kOne);
     }
     c.full_throttle = 1;
-    steer_prefilter(c, x.input, t, race, f);
+    steer_prefilter(x.input, t, race, f);
     bool computer = false;
     if (c.control == 1) {
         pad_hud(c, f);

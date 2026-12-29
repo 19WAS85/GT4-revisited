@@ -67,15 +67,13 @@ void write(const fs::path& p, const std::string& text) {
     gt3r::write_host_file(p.string(), ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()));
 }
 
-// A picture of w x h, as PNG.
-Bytes picture(u32 w, u32 h);
-
 } // namespace
 
 #include "formats/model/gltf_export.h"
 #include "formats/png_writer.h"
 
 namespace {
+// A picture of w x h, as PNG.
 Bytes picture(u32 w, u32 h) {
     std::vector<u32> rgba(size_t(w) * h, 0xFF2040C0u);
     return gt3r::encode_png(w, h, rgba);
@@ -311,7 +309,7 @@ TEST(mod_car_package) {
     CHECK(!net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = no_car\n"), *other, "gt4r_net_coupe_26", &why));
     CHECK(!net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n[body]\nweight_kg = 99999\n"), *other, "gt4r_net_coupe_26", &why));
     CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n"), *other, "gt4r_net_coupe_26", &why));
-    for (const char* bad : {"engine_fits_donor = no_car\n", "[model]\nwing = 0 1 -2 900\n", "[model]\nwing = 0 1 -200 1.5\n", "[model]\nexhaust = 0 0.3 -200\n"})
+    for (const char* bad : {"engine_fits_donor = no_car\n", "[model]\nwing = 0 1 -2 900\n", "[model]\nwing = 0 1 -200 1.5\n", "[model]\nexhaust = 0 0.3 -200\n", "[model]\ncamera_interior = 0.3 1 -200\n"})
         CHECK(!net::validate_package(with_ini(std::string("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n") + bad), *other, "gt4r_net_coupe_26", &why));
     CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\nengine_fits_donor = rx8_03\n[model]\nwing = 0 1.1 -2 1.5\nexhaust = 0.4 0.3 -2.1\n"), *other, "gt4r_net_coupe_26", &why));
     // A body of its own: carried when its file is one the loader reads.
@@ -339,11 +337,7 @@ TEST(mod_car_package) {
 
     // Through the lobby: the second machine fetches, checks and installs it; its database read again builds the same car.
     const sim::Program program = sim::Program::load(*disc);
-    gt3r::Volume* vol = &disc->volume();
-    const sim::FileReader read = [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
+    const sim::FileReader read = test::reader(*disc);
     net::CarBuilder owner_cars(*owner, program, read);
     Session::set_advertise_lan(false);
     Machine a, b;

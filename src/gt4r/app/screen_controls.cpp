@@ -208,8 +208,7 @@ private:
             if (bound) changed_ = true;
             else { // a button or key on a whole axis
                 const gt3r::PadAxis axis = target_.target.axis;
-                note_ = target_.menu                ? "A button or key can't move a stick both ways: use the direction buttons' rows."
-                        : axis == gt3r::PadAxis::RX ? "A button or key can't look both ways: bind it to Look left or Look right."
+                note_ = axis == gt3r::PadAxis::RX   ? "A button or key can't look both ways: bind it to Look left or Look right."
                         : axis == gt3r::PadAxis::RY ? "A button or key can't look both ways: bind it to Look back."
                                                     : "A button or key can't steer both ways: bind it to Steer left or Steer right.";
                 note_left_ = 4;

@@ -47,32 +47,6 @@ void hub_heights(ex::Car& c, const WheelLayout& l) {
     }
 }
 
-// 0x36A690: the wheel's half track (signed by side), shortened by its swing arm's arc at the travel.
-F half_track(const ex::Car& c, const WheelLayout& l, int w, F travel) {
-    const u8 side = l.side[size_t(w)];
-    if (side == 2) return k0;
-    const size_t g = l.geometry[size_t(w)];
-    const F arm = c.p.swing_arm[g];
-    F h = c.p.half_track[g];
-    if (!(arm == k0)) h = h - (kOne - gt3r::ee::cos(ex::atan2(behaviour(), travel, arm))) * arm;
-    return side == 0 ? -h : h;
-}
-
-// 0x36A578: the wheel's camber at its travel, with the steering's share on a wheel ahead of the centre of gravity.
-F camber(const ex::Car& c, const WheelLayout& l, int w, F steer, F travel) {
-    const size_t a = axle_of(l, w);
-    F r = c.p.camber[a] + c.p.camber_gain[a] * travel;
-    if (!(fore_aft(l, w) > 0)) return r;
-    const F sc = c.p.steer_camber;
-    if (sc == k0) return r;
-    F t = steer * sc;
-    if (l.partner[size_t(w)] != 0x7F) {
-        if (k0 <= t) t = w != 0 ? -(c.p.steer_ratio[1] * t) : t * c.p.steer_ratio[0];
-        else t = w != 0 ? -(c.p.steer_ratio[0] * t) : t * c.p.steer_ratio[1];
-    }
-    return r + t;
-}
-
 // 0x369DE8: the wheel's travel, its spring and damper and its load. `x_ground` is the travel at which it
 // would stand on its ground (0x36A080); its travel moved on by its speed and its own mass's acceleration
 // (held within the droop and the bump stop) more compressed than that leaves it off the ground.
@@ -240,13 +214,11 @@ BumpTables bump_tables(const Program& program, u8 course_kind) {
 
 void road_bumps(ex::Car& c, const WheelLayout& l, const BumpTables& t, const std::array<u8, 4>& surface, const std::array<u8, 4>& material) {
     const int n = count(l);
-    int on = 0, soft = 0;
+    int soft = 0;
     for (int w = 0; w < n; ++w) {
         if (c.g[size_t(w)].miss) continue;
-        ++on;
         if (t.soft[material[size_t(w)] & 31]) ++soft;
     }
-    (void)on;
     const bool all_soft = n == soft;
     for (int w = 0; w < n; ++w) {
         ex::Wheel& wh = c.w[size_t(w)];
@@ -393,14 +365,13 @@ void suspension(ex::Car& c, BodyExtra& x, const ChassisExtra& ch, const WheelLay
         } else if (wh.load == k0) state = 3;
         x.contact[size_t(w)] = state;
         const F travel = wh.susp - c.p.susp[a].x_static;
-        wh.half_track = half_track(c, l, w, travel);
+        wh.half_track = wheel_half_track(c, l, w, travel);
         if (l.kind == 1 && !g.online_test) wh.camber = c.steer_cmd * (c.p.steer_camber * gt3r::ee::cos(c.roll - c.ground_roll));
-        else wh.camber = camber(c, l, w, c.steer_cmd, travel);
+        else wh.camber = wheel_camber(c, l, w, c.steer_cmd, travel);
     }
     // The anti-roll bars, per wheel group (0x36A048).
     std::array<F, 4> bar{};
     for (int k = 0; k < l.groups && k < 4; ++k) {
-        bar[size_t(k)] = k0;
         const u8 first = l.group_first[size_t(k)];
         const u8 other = l.partner[size_t(first)];
         if (other == 0x7F) continue;
@@ -651,8 +622,30 @@ F bump_wave(int mode, F x, F z, F freq) {
     return w < k0 ? -sq : sq;
 }
 
-// (for the start's pose, rules_start.cpp: 0x36A690 and 0x36A578 on their own)
-F wheel_half_track(const ex::Car& c, const WheelLayout& l, int w, F travel) { return half_track(c, l, w, travel); }
-F wheel_camber(const ex::Car& c, const WheelLayout& l, int w, F steer, F travel) { return camber(c, l, w, steer, travel); }
+// 0x36A690: the wheel's half track (signed by side), shortened by its swing arm's arc at the travel.
+F wheel_half_track(const ex::Car& c, const WheelLayout& l, int w, F travel) {
+    const u8 side = l.side[size_t(w)];
+    if (side == 2) return k0;
+    const size_t g = l.geometry[size_t(w)];
+    const F arm = c.p.swing_arm[g];
+    F h = c.p.half_track[g];
+    if (!(arm == k0)) h = h - (kOne - gt3r::ee::cos(ex::atan2(behaviour(), travel, arm))) * arm;
+    return side == 0 ? -h : h;
+}
+
+// 0x36A578: the wheel's camber at its travel, with the steering's share on a wheel ahead of the centre of gravity.
+F wheel_camber(const ex::Car& c, const WheelLayout& l, int w, F steer, F travel) {
+    const size_t a = axle_of(l, w);
+    F r = c.p.camber[a] + c.p.camber_gain[a] * travel;
+    if (!(fore_aft(l, w) > 0)) return r;
+    const F sc = c.p.steer_camber;
+    if (sc == k0) return r;
+    F t = steer * sc;
+    if (l.partner[size_t(w)] != 0x7F) {
+        if (k0 <= t) t = w != 0 ? -(c.p.steer_ratio[1] * t) : t * c.p.steer_ratio[0];
+        else t = w != 0 ? -(c.p.steer_ratio[0] * t) : t * c.p.steer_ratio[1];
+    }
+    return r + t;
+}
 
 } // namespace gt4r::sim::rules
