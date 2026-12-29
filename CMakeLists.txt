@@ -179,7 +179,7 @@ add_library(gt4r_app_icon STATIC ${GT4R_APP_ICON_SRC})
 set(GT3R_MENU_SOURCES
     ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp ${GT3R_DIR}/src/app/button_prompts.cpp
     ${GT3R_DIR}/src/app/landscape.cpp ${GT3R_DIR}/src/app/text_keyboard.cpp)
-set(GT3R_UI_SOURCES ${GT3R_MENU_SOURCES} ${GT3R_DIR}/src/app/mod_browser.cpp
+set(GT3R_UI_SOURCES ${GT3R_MENU_SOURCES} ${GT3R_DIR}/src/app/mod_browser.cpp ${GT3R_DIR}/src/app/mod_settings_editor.cpp
     ${GT3R_DIR}/src/app/launcher.cpp ${GT3R_DIR}/src/app/vehicle_catalog.cpp
     ${GT3R_DIR}/src/app/screen_touch_overlay.cpp # (and the on-screen controls of phones and tablets)
     ${GT3R_DIR}/src/app/menu_widgets.cpp ${GT3R_DIR}/src/app/online_lobby.cpp ${GT3R_DIR}/src/app/online_lobby_pages.cpp

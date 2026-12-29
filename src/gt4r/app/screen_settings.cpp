@@ -38,6 +38,7 @@
 #include "render/mod_shaders.h"
 #include "vfs/mod_archive.h"
 #include "app/mod_browser.h"
+#include "app/mod_settings_editor.h"
 
 #include <algorithm>
 #include <atomic>
@@ -113,6 +114,7 @@ public:
     static bool is_zip(const std::string& path) { return path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip"; }
 
     void on_event(App& app, const SDL_Event& e) override {
+        if (editor_.active()) return editor_.event(e);
         if (browser_.active()) return browser_.event(e);
         if (name_field_.active()) return name_field_.event(e);
         if (!sub_page() && !rows_.choosing() && !question_.open() && !job_ && !dump_.running()) {
@@ -126,6 +128,15 @@ public:
     }
 
     void update(App& app, double) override {
+        if (editor_.active()) {
+            const auto result = editor_.update(app.menu(), app.pointer(), app.menu_dt());
+            if (result != gt3r::ModSettingsEditor::Result::Editing) {
+                if (result == gt3r::ModSettingsEditor::Result::Saved && mod_.empty()) focus_mod_ = editor_.folder;
+                if (!editor_.message.empty()) say(editor_.message, result == gt3r::ModSettingsEditor::Result::Failed);
+                build(app);
+            }
+            return;
+        }
         if (browser_.active()) {
             if (browser_.update(app.menu(), app.pointer(), app.menu_dt())) {
                 app.rescan_mods(&browser_.scanned);
@@ -187,12 +198,14 @@ public:
             for (const Pointer& a : app.pointer())
                 if (a.kind == Pointer::Kind::Click) sections_.focused = false;
         }
+        if (m.pressed(PadButton::L2) && !selected_mod_.empty()) return configure_mod(app, selected_mod_);
         const PageRows::Done done = rows_.update(app);
         if (done.above && !sub_page()) sections_.focused = true;
         build(app);
     }
 
     void render(App& app, Ui& ui) override {
+        if (editor_.active()) return editor_.draw(ui);
         if (browser_.active()) return browser_.draw(ui);
         if (name_field_.keyboard_open()) {
             page_header(app, ui, "SETTINGS", "Camera name");
@@ -213,7 +226,8 @@ public:
         else if (page_ == kMods && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
             area = gt3r::menu_message(ui, area, "No mods installed.");
         rows_.render(ui, area, !sections_.focused);
-        const std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
+        std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
+        if (!sections_.focused && !selected_mod_.empty()) hint += "   {L2} Settings";
         const bool keyboard = Ui::prompts_keyboard() && !sub;
         const auto cycle = sub ? "" : keyboard ? "   {L1|Tab} Next section" : "   {L1} {R1} Section";
         ui.footer(hint + cycle + (keyboard && !sections_.focused ? "   {Triangle|Escape} Sections" : "   {Triangle} Back"));
@@ -273,6 +287,7 @@ private:
             return;
         }
         if (!mod_.empty()) {
+            focus_mod_ = mod_;
             mod_.clear(), message_.clear();
             rows_.selected = list_row_, rows_.scroll.first = list_first_;
             return;
@@ -300,7 +315,9 @@ private:
     void build(App& app) {
         rows_.rows.clear();
         page_title_.clear();
+        selected_mod_.clear();
         pages(app);
+        focus_mod_.clear();
         if (select_label_.empty()) return;
         for (size_t i = 0; i < rows_.rows.size(); ++i) // (back from a sub-page: the row that opened it)
             if (rows_.rows[i].label == select_label_) rows_.selected = int(i), rows_.scroll.keep(int(i), int(rows_.rows.size()), 16);
@@ -1247,6 +1264,9 @@ private:
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
                     PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
+                    const int index = int(rows_.rows.size()) - 1;
+                    if (m.id == focus_mod_) rows_.selected = index, rows_.reveal();
+                    if (m.for_disc && rows_.selected == index) selected_mod_ = m.id;
                     r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
                     r.enabled = true;
                     if (!m.for_disc) r.change = nullptr;
@@ -1269,6 +1289,10 @@ private:
         return nullptr;
     }
 
+    void configure_mod(App& app, const std::string& id) {
+        if (const auto* m = find(app, id); m && m->for_disc) editor_.open(app, *m);
+    }
+
     // One mod's page.
     void mod(App& app) {
         App* a = &app;
@@ -1280,8 +1304,13 @@ private:
         page_title_ = m->name;
         rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
         const std::string id = m->id;
-        if (m->for_disc) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
-        else {
+        if (m->for_disc) {
+            selected_mod_ = id;
+            std::string summary = "Priority " + std::to_string(m->priority);
+            if (!m->shader_params.empty()) summary += "   " + count_text(m->shader_params.size(), "shader parameter", "shader parameters");
+            rows_.action("Mod settings", summary, "open", [this, a, id] { configure_mod(*a, id); });
+            rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
+        } else {
             std::string discs;
             for (const std::string& d : m->discs) discs += (discs.empty() ? "" : ", ") + d;
             rows_.info("Compatible discs", discs);
@@ -1531,6 +1560,8 @@ private:
     PageQuestion question_;
     std::vector<Known> discs_;
     gt3r::ModBrowser browser_;
+    gt3r::ModSettingsEditor editor_;
+    std::string selected_mod_, focus_mod_;
     FileWindow archive_;
     // The save folder as the page shows it (looked at again when it changes).
     struct SavesView {
