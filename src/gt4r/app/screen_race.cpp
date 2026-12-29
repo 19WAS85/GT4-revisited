@@ -1036,7 +1036,7 @@ void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws) {
 // The race itself: the world (race_world.h), its flow (race_flow.h) and the cameras.
 class Race {
 public:
-    Race(App& app, const Setup& setup, const std::vector<db::CarEntry>& cars, const std::string& race_code)
+    Race(App& app, const Setup& setup, const std::vector<db::CarEntry>& cars, const std::string& race_code, RaceParts kept = {})
         : app_(&app), setup_(setup), disc_(app.disc()), db_(app.db()) {
         // The first car is the one asked for; the others follow it in the car list.
         size_t first = 0;
@@ -1132,7 +1132,7 @@ public:
             ws = setup.world_record->setup, ws.playlist = std::move(playlist), ws.spec_ii = setup.spec_ii;
         }
         trim_standing_grid(app, setup_, ws);
-        world_ = std::make_unique<RaceWorld>(app, ws);
+        world_ = std::make_unique<RaceWorld>(app, ws, std::move(kept));
         world_->check_steps(setup.check_replay);
         world_->set_player(setup.player);
         world_->prepare_gap_pictures(RaceHud::canvas()); // (made here, not at their first showing: no pause in the race)
@@ -8317,8 +8317,7 @@ private:
         apply_course_start(app, setup_, setup_.course_start);
         if (setup_.course_start && menus_) apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
         auto laps = race_->visit_laps();
-        hud_.reset(), race_.reset();
-        start(app);
+        start(app, close_race());
         if (race_) race_->set_visit_laps(std::move(laps));
         else LOG_WARN("Drive: the resumed race did not start again (%s)", error_.c_str());
         return race_ != nullptr;
@@ -9066,8 +9065,7 @@ private:
         qualify_saved_ = {setup_.laps, setup_.start, setup_.start_seconds, setup_.start_given};
         setup_.qualify = true, setup_.laps = 0, setup_.start = race::StartType::None, setup_.start_given = true;
         result_.reset(), result_tried_ = false, reported_ = false;
-        hud_.reset(), race_.reset();
-        start(app);
+        start(app, close_race());
         if (!race_) return;
         start_run(false);
     }
@@ -9083,8 +9081,7 @@ private:
             LOG_INFO("Drive: Free Qualify's grid by best laps (ms -> place):%s", line.c_str());
         }
         result_.reset(), result_tried_ = false, reported_ = false;
-        hud_.reset(), race_.reset();
-        start(app);
+        start(app, close_race());
         if (!race_) return;
         enter_quick(0);
     }
@@ -9828,7 +9825,16 @@ private:
         return setup_.spec_ii->race_laps(setup_.laps);
     }
 
-    void start(App& app) {
+    // The race let go but for its course and cars, for the same race built again.
+    RaceParts close_race() {
+        hud_.reset();
+        RaceParts parts;
+        if (race_) parts = race_->world().take_parts();
+        race_.reset();
+        return parts;
+    }
+
+    void start(App& app, RaceParts kept = {}) {
         error_.clear();
         if (!app.gpu()) {
             error_ = "3D drawing is not available on this system.";
@@ -9862,7 +9868,7 @@ private:
                 run.tire_wear = run_tire_wear_;
                 run.fuel_usage = run_fuel_usage_;
                 run.laps = run_laps();
-                race_ = std::make_unique<Race>(app, run, cars_, race_code);
+                race_ = std::make_unique<Race>(app, run, cars_, race_code, std::move(kept));
             }
             { // a recent event: the kind of run (the Discord status's words), its course and the player's car
                 net::RacePresence r;

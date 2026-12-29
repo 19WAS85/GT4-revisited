@@ -130,6 +130,12 @@ its uploads kept for the main thread, and the race takes it when its disc, cours
 section are the same (a license test and a mission build their own). It must be forgotten
 before the disc, its mods or the texture packs change.
 
+The same race built again at once (into and out of a championship's Free Qualify; a resumed race's
+first Retry, or Exit and Start) hands its course and its cars' models over (`app/race_parts.*`)
+when everything they are made from is the same (`RaceParts::Source`: a new input of a course or a
+car's model goes there too); otherwise they are let go before the new ones are loaded. Everything
+else of a race is made new. What a race changes in its course, `CourseScene::begin_again` puts back.
+
 ## Device test
 
 Settings > Display > *Performance benchmark* runs the shared engine's device test (its
