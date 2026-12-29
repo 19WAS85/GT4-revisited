@@ -275,7 +275,7 @@ TEST(disc_achievements_gt4_identification) {
         db::SpecDb db = sim::ai::open_specdb(*disc);
         race::AchievementRun r;
         r.event = "l0b0001";
-        race::gt4_identify(r, db, d.region);
+        CHECK(race::gt4_identify(r, db, d.region));
         CHECK(r.event_id != 0xffffffff);
         CHECK(db.labels("RACE")->id(d.region + r.event) == r.event_id);
         if (!d.verified || d.modified) continue;

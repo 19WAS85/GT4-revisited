@@ -1,6 +1,7 @@
 #include "gt4r/race/gt4_achievements.h"
 
 #include "gt4r/disc/disc.h"
+#include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/game.h"
@@ -159,7 +160,10 @@ void AchievementEntry::set_timing(const RaceFlow& flow, size_t index) {
     last_lap = car.finished && (test == 1 || test == 2) ? car.best_lap_ms : car.last_lap_ms;
 }
 
-void gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) {
+bool gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) {
+    // Some conditions accept any win. Like GT Mode completion, exclude
+    // races added by the player, even when they clone a disc event.
+    if (db.mod_events().series_of(r.event)) return false;
     if (const auto* labels = db.labels("RACE"))
         for (const auto& name : db::race_labels(r.event, region))
             if (const auto id = labels->id(name)) {
@@ -167,6 +171,7 @@ void gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) 
                 break;
             }
     if (const auto* labels = db.labels("COURSE")) r.course_id = labels->id(r.course).value_or(0xffffffff);
+    return true;
 }
 
 void AchievementMenuFiles::read(std::string_view path) {

@@ -6570,7 +6570,7 @@ public:
             if (r.event.empty() && sequence_ == "single_race") r.event = "sample_entry_6";
             if (r.event.empty() && sequence_ == "time_trial") r.event = "sample_timetrial";
             r.course = setup_.course;
-            race::gt4_identify(r, *app_.db(), region_of(app_));
+            if (!race::gt4_identify(r, *app_.db(), region_of(app_))) return;
             r.count = std::min({flow.car_count(), world.session_entries().size(), r.cars.size()});
             r.laps = flow.setup().laps;
             for (size_t i = 0; i < r.count; ++i) {
@@ -8757,7 +8757,7 @@ private:
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
             if (session_kind()) w.set("prize", s32(std::clamp<s64>(prize, 0, 0x7FFFFFFF)));
-            if (achievement_run_.mode && r.finished && app_.achievements.active()) {
+            if (achievement_run_.count && r.finished && app_.achievements.active()) {
                 race::gt4_payout(*app_.achievements.memory(), menus_->game(), prize,
                                  sequence_ == "championship" ? w.get("GrandPrize") : 0);
                 app_.achievements.frame();
