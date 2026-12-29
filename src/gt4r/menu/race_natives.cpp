@@ -85,7 +85,6 @@ std::string quick_time_text(s32 ms) {
 // (written "--") when the car's row hides its figures (GENERIC_CAR +0x12 bit 3, 0x4489A0).
 struct RowFigures {
     int power = 0, weight = 0;
-    bool known = false;
 };
 RowFigures row_figures(Runtime& rt, const std::string& label) {
     RowFigures f;
@@ -94,7 +93,6 @@ RowFigures row_figures(Runtime& rt, const std::string& label) {
             Database& d = n->db();
             if (const std::optional<sim::ShowroomFigures> fig = d.stock_showroom(label)) {
                 f.power = gt3r::ee::to_int(fig->power), f.weight = fig->weight;
-                f.known = true;
                 const ByteSpan car = d.car_row(label);
                 if (car.size() > 0x12 && (car[0x12] & 8)) f.power = 0;
             }

@@ -60,7 +60,6 @@ struct Database {
     // A race's record unit: its row's place in the RACE table's ids (0x4483B8); labels tried
     // as they are, then with "us", then "jp" in front (0x430D20). -1: none.
     int race_unit(const std::string& label);
-    std::string race_unit_label(int unit);
 
     // What the menus show of a car as sold (its default parts' rows).
     struct Paint {
@@ -106,8 +105,6 @@ inline script::Value number(s32 v) { return script::Value::integer(v); }
 using Fn = script::NativeFunction;
 std::shared_ptr<script::Module> make_class(script::Module& into, const std::string& name);
 void static_fn(script::Module& cls, const std::string& name, Fn fn);
-// The number a "%.2t" in `format` is given: the value times a hundred, whole.
-script::Value fixed_for(const std::string& format, float value);
 // `format.format(args...)` as the scripts' strings do.
 script::Value format_with(script::Vm& vm, const script::Value& format, std::vector<script::Value> args);
 
@@ -297,7 +294,6 @@ struct GameNatives {
     script::Value make_game();
     script::Value make_card_manager(script::Args a);
     std::shared_ptr<save::GameSave> card_save, card2_save;
-    std::string card2_folder;
     save::GameSave& card();
     // The saved games (no console's card).
     save::SaveLibrary library();

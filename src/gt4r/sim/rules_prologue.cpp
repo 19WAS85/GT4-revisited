@@ -132,8 +132,6 @@ Tables tables(const Program& program) {
     for (u32 r = 0; r < 3; ++r) t.lean_gain[r] = F::raw(program.w(PrologueProgram::kSpecialBodies + 0x78 * r + 0x30));
     t.hybrid = rules::hybrid_tables(program, 0x504560, 0x5045B0, 0x504638, 0x504648);
     t.pedal_ramps = program.b(PrologueProgram::kController + 0x11) != 0;
-    t.throttle_up = t.controls.throttle_up, t.throttle_down = t.controls.throttle_down;
-    t.brake_up = t.controls.brake_up, t.brake_down = t.controls.brake_down;
     t.pitch_radius = program.b(s + 0xD9), t.normal_mode = program.b(s + 0xE0);
     {
         const u8 heat = program.b(s + 0x7C) ? program.b(s + 0x7C) : 1, cool = program.b(s + 0x7D) ? program.b(s + 0x7D) : 1;
@@ -489,9 +487,6 @@ void hybrid_start(const ex::Car& c, CarPart& x) {
 }
 
 namespace {
-
-ex::Vec3 sub3(const ex::Vec3& b, const ex::Vec3& a) { return {b.x - a.x, b.y - a.y, b.z - a.z}; }
-F dot3(const ex::Vec3& a, const ex::Vec3& d) { return (a.x * d.x + a.y * d.y) + a.z * d.z; }
 
 // 0x3DBD10: the pair's view of each other (neither a ghost, F +0x3EE; both on or both off a pit lane, F +0x539 bit 4): within
 // 100 m and the other's height + 5 m, each one's distance ahead and to the right of the other.
@@ -984,28 +979,6 @@ F down_to_zero(F v, F step) {
 
 using ex::stepless; // 0x3DB658
 
-// 0x3DD608: the clutch request by the pedal style.
-void clutch_by_style(ex::Car& c, const ex::PadFrame& f, u8 style) {
-    const F held = F::raw(0x3F4CCCCC), walk = F::raw(0x3E8E38E3); // (0.8; 1 km/h)
-    c.clutch_req = F();
-    if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) return;
-    if (style == 3) { // (the brake axis is the clutch pedal)
-        const F b = kOne - c.brake_pedal;
-        c.brake_pedal = F();
-        c.clutch_req = b;
-        if (b == F()) return;
-        c.reverse_req = 0, c.shift_req = 0;
-        return;
-    }
-    if (style == 6 && (f.shift != 0 || s16(f.back) != 0)) return;
-    if (c.p.d.driven_axle == 1 && held < c.handbrake) return;
-    if (stepless(c.p.d) && held < c.handbrake && gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed) < walk) return;
-    if (c.clutch == 0) {
-        if (c.brake_pedal < F::raw(0x3E800000)) c.clutch_req = kOne;
-        return;
-    }
-    if (!(s32(c.rpm) < s32(c.p.e.idle))) c.clutch_req = kOne;
-}
 } // namespace
 
 void pad_pedals(ex::Car& c, const ex::PadFrame& f, const Tables& t) {

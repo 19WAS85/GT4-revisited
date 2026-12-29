@@ -866,7 +866,6 @@ Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optio
                     const std::optional<Bytes>& icon) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
-    def.id = id;
     def.picture = picture ? "pictures/" + id + ".png" : std::string();
     def.icon = icon ? "pictures/" + id + "_icon.png" : std::string();
     if (picture) files.emplace_back(id + "/" + def.picture, *picture);

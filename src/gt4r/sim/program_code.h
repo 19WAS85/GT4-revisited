@@ -21,7 +21,6 @@ public:
     // `program`: the image loaded at `load_address`.
     ProgramCode(ByteSpan program, u32 load_address);
 
-    u32 load() const { return load_; }
     u32 text_end() const { return text_end_; } // the end of the code (after the last return before 128 KB without one)
     bool in_code(u32 addr, u32 words = 1) const { return addr >= load_ && addr % 4 == 0 && (addr - load_) / 4 + u64(words) <= address_.size(); }
     // The hash of the masked instructions [at, at + 4 words).
