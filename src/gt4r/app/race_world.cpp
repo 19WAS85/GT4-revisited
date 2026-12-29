@@ -1245,14 +1245,25 @@ bool RaceWorld::recordable() const {
     return std::none_of(setup_.entries.begin(), setup_.entries.end(), [](const WorldEntry& e) { return e.remote; });
 }
 
-WorldRecord RaceWorld::record() const {
+WorldRecord RaceWorld::record_header() const {
     WorldRecord r;
     r.setup = start_.setup, r.setup.playlist = nullptr;
     r.overrides = start_.overrides, r.choices = start_.choices, r.computer_player = start_.computer_player;
     for (const Command& c : start_.commands) r.commands.emplace_back(c.pace, c.overtake);
-    r.log = log_.bytes(), r.steps = log_.steps();
+    r.steps = log_.steps();
     for (const race::CarState& c : cars()) r.end.push_back(c.position);
     return r;
+}
+
+WorldRecord RaceWorld::record() const {
+    WorldRecord r = record_header();
+    r.log = log_.bytes();
+    return r;
+}
+
+std::pair<u32, Bytes> RaceWorld::encoded_record() const {
+    const WorldRecord header = record_header();
+    return {header.steps, header.encode_with_log(log_.bytes())};
 }
 
 bool RaceWorld::suspend_capture_possible() const {
