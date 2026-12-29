@@ -1245,7 +1245,7 @@ TEST(mod_event_creator_keeps_level_and_languages) {
 
 TEST(mod_event_opponent_room) {
     CHECK(db::mod_race_opponent_room(false) == 31);
-    CHECK(db::mod_race_opponent_room(true) == 5);
+    CHECK(db::mod_race_opponent_room(true) == 31);
     gt3r::data::ModEventRace r;
     CHECK(db::mod_race_opponent_count(r, false) == 5);
     CHECK(db::mod_race_opponent_count(r, true) == 5);
@@ -1253,9 +1253,10 @@ TEST(mod_event_opponent_room) {
     CHECK(db::mod_race_opponent_count(r, false) == 0);
     r.cars = 31;
     CHECK(db::mod_race_opponent_count(r, false) == 31);
-    CHECK(db::mod_race_opponent_count(r, true) == 5);
+    CHECK(db::mod_race_opponent_count(r, true) == 31);
     r.cars = 32;
     CHECK(db::mod_race_opponent_count(r, false) == 31);
+    CHECK(db::mod_race_opponent_count(r, true) == 31);
 }
 
 TEST(disc_mod_event_many_opponents) {
@@ -1305,25 +1306,44 @@ TEST(disc_mod_event_many_opponents) {
     CHECK(m.f->rt->game().rank_counts[6] == counted);
     CHECK(m.f->clean());
 
-    // A championship with six requested opponents warns and stays at six cars; omitted `cars` stays at five opponents.
+    // A championship accepts 31 opponents too: a 32-car RACE row, no warning, a 32-car grid; omitted
+    // `cars` still stays at five opponents.
     gt3r::data::ModEventDef c;
     c.id = "champmany", c.title = "ChampMany", c.league = db::mod_event_league(db::ModEventHall::Beginner);
     c.championship = true;
     c.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
     gt3r::data::ModEventRace cr;
-    cr.course = "tsukuba", cr.laps = 1, cr.cars = 6;
+    cr.course = "tsukuba", cr.laps = 1, cr.cars = 31;
     c.races = {cr, cr};
     ModEventFlow cm(*disc, "champmany", gt3r::data::format_mod_event(c));
     CHECK(cm.f->gt_mode_with_a_car());
     const std::shared_ptr<menu::GameNatives> cn = menu::natives_of(*cm.f->rt);
     const db::ModEventStatus* cs = nullptr;
     for (const db::ModEventStatus& s : cn->db().db->mod_events().statuses()) cs = &s;
-    bool warned = false;
-    if (cs) for (const std::string& w : cs->warnings) warned = warned || w.find("at most 5 opponents") != std::string::npos;
-    CHECK(cs && cs->loaded() && warned);
-    const ByteSpan cr1 = cm.row("am_x_m_champmany_0201");
-    CHECK(cr1.size() > 0x3E && cr1[0x3E] == 6);
-    CHECK(cm.f->clean());
+    CHECK(cs && cs->loaded() && cs->warnings.empty());
+    const ByteSpan cr1 = cm.row("am_x_m_champmany_0201"), cr2 = cm.row("am_x_m_champmany_0202");
+    CHECK(cr1.size() > 0x3E && cr1[0x3E] == 32 && cr2.size() > 0x3E && cr2[0x3E] == 32);
+    gt3r::Volume* cv = &disc->volume();
+    const db::RaceEvents cevents(*cn->db().db, [cv](const std::string& path) -> std::optional<Bytes> {
+        const gt3r::Volume::Entry* e = cv->find(path);
+        return e ? std::optional<Bytes>(cv->read(*e)) : std::nullopt;
+    });
+    const std::optional<db::RaceEvent> ce = cevents.event("am_x_m_champmany_0201");
+    CHECK(ce && ce->grid == 32);
+    menu::RaceRequest cq;
+    cq.sequence = "solo_event", cq.race = "am_x_m_champmany_0201", cq.car = "civic_sir2_92";
+    if (ce) CHECK(sim::ai::grid_places(cevents, *ce, cq) == 32 && sim::ai::grid_for(cevents, cq, 1u).size() == 32);
+    gt3r::data::ModEventDef c5;
+    c5.id = "champfive", c5.title = "ChampFive", c5.league = c.league, c5.championship = true;
+    c5.field = c.field;
+    gt3r::data::ModEventRace cr5;
+    cr5.course = "tsukuba", cr5.laps = 1;
+    c5.races = {cr5, cr5};
+    ModEventFlow c5m(*disc, "champfive", gt3r::data::format_mod_event(c5));
+    CHECK(c5m.f->gt_mode_with_a_car());
+    const ByteSpan c5row = c5m.row("am_x_m_champfive_0201");
+    CHECK(c5row.size() > 0x3E && c5row[0x3E] == 6);
+    CHECK(cm.f->clean() && c5m.f->clean());
 }
 
 TEST(mod_event_opponent_livery_round_trip) {

@@ -76,7 +76,7 @@ void Resolver::apply_race_defaults(Event& e, const DiscEvent* original, Ini& def
             e.defaults.set(sec, key, value);
         };
         const DiscRound* disc = original && i < original->rounds.size() ? &original->rounds[i] : nullptr;
-        int own = -1; // the round's opponents (-1: as many as its pool has, at most 5)
+        int own = -1; // the round's opponents (-1: as many as its pool has, at most 31)
         if (const auto v = definition.get(sec, "cars")) own = std::atoi(v->c_str());
         else if (disc) own = std::max(0, disc->grid - 1);
         const bool alone = own == 0; // (a race alone stays alone)
