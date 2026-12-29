@@ -32,6 +32,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/formats/db/race_labels.h"
+#include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/save_editor.h"
 
@@ -52,7 +53,7 @@ using gt3r::data::ModEventRace;
 using gt3r::data::ModEventTune;
 
 constexpr const char* kModId = "my_events";
-constexpr int kMaxGridPlaces = 6; // a championship's points: a place each
+constexpr int kMaxGridPlaces = 32; // a championship's points: every place of a full grid
 constexpr size_t kMaxPool = 32;
 constexpr int kMaxLaps = 99;
 constexpr u32 kPrizeStep = 500;
@@ -338,8 +339,11 @@ private:
             }
         return menus_.get();
     }
+    int points_grid() { return ed_.championship && !ed_.races.empty() ? racing_you(ed_.races.front()) + 1 : 6; }
     int game_points(int place) {
-        if (menu::Runtime* rt = menus()) return rt->points_for_place(place);
+        if (menu::Runtime* rt = menus())
+            if (const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*rt))
+                return menu::championship_points_for_grid(n->db(), points_grid(), place);
         return 0;
     }
 
@@ -850,7 +854,7 @@ private:
     }
 
     std::string points_summary() {
-        if (ed_.points.empty()) return "Game default";
+        if (ed_.points.empty()) return points_grid() > 10 ? "Formula 1 default" : "Game default";
         std::string s;
         for (int v : ed_.points) s += (s.empty() ? "" : ", ") + std::to_string(v);
         return s;

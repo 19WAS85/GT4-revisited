@@ -250,7 +250,10 @@ void install_race_classes(GameNatives& n, script::Module& menu);
 void add_distance(Database& d, CarRecord& rec, float meters);
 // A championship's points for a place (0x6A6EF0 of the program), its race count by its label.
 constexpr u32 kChampionshipPoints = 0x6A6EF0;
-// A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else the program's.
+// A championship's default points for a place (0 first): F1 from a 10-car grid, else the program's table (10, 6, 4, 3, 2, 1).
+s32 championship_points_for_grid(Database& d, int grid_cars, int place);
+// A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else its grid's default table,
+// else the program's.
 s32 championship_points(Database& d, int place, const std::string& race = {});
 int series_race_count(const std::string& label);
 // A course's attribute text (MCourseData.GetAttrString, 0x447F08: the UnistrDB string the COURSE row's +0x08 names).

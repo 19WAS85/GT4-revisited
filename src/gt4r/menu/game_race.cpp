@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <iterator>
 
 namespace gt4r::menu {
 
@@ -157,19 +158,29 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
 
 namespace gt4r::menu {
 
-// A championship's points for a place (0 first; the program's signed bytes at 0x6A6EF0, read
-// from the user's own program; none when its tables are not mapped).
+s32 championship_points_for_grid(Database& d, int grid_cars, int place) {
+    if (place < 0) return 0;
+    if (grid_cars >= 10) {
+        static constexpr s32 kF1[] = {25, 18, 15, 12, 10, 8, 6, 4, 2, 1};
+        return size_t(place) < std::size(kF1) ? kF1[size_t(place)] : 0;
+    }
+    if (place >= 6 || !d.program.known()) return 0;
+    return s32(s8(d.program.b(kChampionshipPoints + u32(place))));
+}
+
 s32 championship_points(Database& d, int place, const std::string& race) {
     if (!race.empty() && d.db && !d.db->prologue())
-        if (const db::ModEventSeries* m = d.db->mod_events().series_of(race); m && !m->points.empty())
-            return place >= 0 && size_t(place) < m->points.size() ? m->points[size_t(place)] : 0;
-    if (place < 0 || place >= 6 || !d.program.known()) return 0;
-    return s32(s8(d.program.b(kChampionshipPoints + u32(place))));
+        if (const db::ModEventSeries* m = d.db->mod_events().series_of(race); m && m->championship) {
+            if (!m->points.empty()) return place >= 0 && size_t(place) < m->points.size() ? m->points[size_t(place)] : 0;
+            const ByteSpan row = d.row("RACE", m->item);
+            return championship_points_for_grid(d, row.size() > 0x3E ? row[0x3E] : 6, place);
+        }
+    return championship_points_for_grid(d, 6, place);
 }
 
 s32 Runtime::points_for_place(int place) {
     const std::shared_ptr<GameNatives> n = natives_of(*this);
-    return n ? championship_points(n->db(), place) : 0;
+    return n ? championship_points(n->db(), place, game().series.label) : 0;
 }
 
 // A distance driven added to a car's condition as the race's step does (0x35DE20, 0x35DD00):

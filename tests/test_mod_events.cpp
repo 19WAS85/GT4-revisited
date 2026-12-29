@@ -548,6 +548,66 @@ TEST(disc_mod_event_points_and_prize_car) {
     CHECK(m.f->clean());
 }
 
+// A mod championship's default points by its grid: the game's 10, 6, 4, 3, 2, 1 under 10 cars and
+// F1's 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 from 10 cars; explicit points win, and single-race mod
+// events and disc events keep the game's table.
+TEST(disc_mod_championship_points_by_grid) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    auto make = [&](const std::string& name, bool championship, int cars, const std::vector<int>& points) {
+        gt3r::data::ModEventDef d;
+        d.id = name, d.title = name, d.league = db::mod_event_league(db::ModEventHall::Beginner);
+        d.championship = championship, d.points = points;
+        d.field = {{"civic_sir2_92", 0xFFFFFFFFu}};
+        gt3r::data::ModEventRace r;
+        r.course = "tsukuba", r.laps = 1, r.cars = cars;
+        d.races = {r, r};
+        return gt3r::data::format_mod_event(d);
+    };
+    const s32 f1[] = {25, 18, 15, 12, 10, 8, 6, 4, 2, 1};
+    {
+        ModEventFlow m(*disc, "points10", make("points10", true, 9, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        for (int p = 0; p < 12; ++p)
+            CHECK(menu::championship_points(n->db(), p, "am_x_m_points10_0201") == (p < 10 ? f1[p] : 0));
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_points10_0200") == 25);
+        m.f->rt->game().series.label = "am_x_m_points10_0200";
+        CHECK(m.f->rt->points_for_place(0) == 25 && m.f->rt->points_for_place(9) == 1 && m.f->rt->points_for_place(10) == 0);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "points9", make("points9", true, 8, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_points9_0201") == 10 &&
+              menu::championship_points(n->db(), 1, "am_x_m_points9_0201") == 6 &&
+              menu::championship_points(n->db(), 5, "am_x_m_points9_0201") == 1 &&
+              menu::championship_points(n->db(), 6, "am_x_m_points9_0201") == 0);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "single10", make("single10", false, 10, {}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_single10_0001") == 10 &&
+              menu::championship_points(n->db(), 1, "am_x_m_single10_0001") == 6 &&
+              menu::championship_points(n->db(), 6, "am_x_m_single10_0001") == 0);
+        CHECK(menu::championship_points(n->db(), 0, "am_sunday_0501") == 10);
+        CHECK(m.f->clean());
+    }
+    {
+        ModEventFlow m(*disc, "pointsover", make("pointsover", true, 9, {3, 2, 1}));
+        CHECK(m.f->gt_mode_with_a_car());
+        const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+        CHECK(menu::championship_points(n->db(), 0, "am_x_m_pointsover_0201") == 3 &&
+              menu::championship_points(n->db(), 1, "am_x_m_pointsover_0201") == 2 &&
+              menu::championship_points(n->db(), 2, "am_x_m_pointsover_0201") == 1 &&
+              menu::championship_points(n->db(), 3, "am_x_m_pointsover_0201") == 0);
+        CHECK(m.f->clean());
+    }
+}
+
 // Two to four prize cars: one of them drawn at each win (menu/prize_roulette.h), whatever is on the list; a championship's and
 // a one-race event's come with every win, single races of more than one race give one car.
 TEST(disc_mod_event_prize_roulette) {
