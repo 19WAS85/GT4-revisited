@@ -247,18 +247,15 @@ void patch_program(Bytes& b, size_t start, ConvertStats& st, const Scene& scene,
             }
             if (op == 0x4C) weight = int(rd16(d, a));
             else if (const int cell = car_value_callback(d, op, a); cell >= 0) weight = cell;
-            if (weights && weight >= 0) { // (the register each shape drawn has its weight from)
-                if (op == 0x04) (*weights)[b[a]] = u16(weight);
-                else if (op == 0x05) (*weights)[rd16(d, a)] = u16(weight);
-                else if (op == 0x35)
-                    for (u32 k = 0; k < rd16(d, a + 2); ++k) (*weights)[rd16(d, a) + k] = u16(weight);
-            }
-            if (shapes) { // the shapes this program can draw
-                if (op == 0x04) shapes->insert(b[a]);
-                else if (op == 0x05) shapes->insert(rd16(d, a));
-                else if (op == 0x35)
-                    for (u32 k = 0; k < rd16(d, a + 2); ++k) shapes->insert(rd16(d, a) + k);
-            }
+            // A shape this program can draw, and the register it has its weight from.
+            const auto drawn = [&](u32 shape) {
+                if (weights && weight >= 0) (*weights)[shape] = u16(weight);
+                if (shapes) shapes->insert(shape);
+            };
+            if (op == 0x04) drawn(b[a]);
+            else if (op == 0x05) drawn(rd16(d, a));
+            else if (op == 0x35)
+                for (u32 k = 0; k < rd16(d, a + 2); ++k) drawn(rd16(d, a) + k);
             if (op == 0x50 && b[a] == kWheelFaceSlot && scene.wheel_face >= 0 && face >= 0) {
                 ++st.replaced_commands;
                 b[pc] = kSelectSet, b[a] = u8(face + scene.wheel_face); // the asked face set, or the turning one after it
@@ -717,22 +714,21 @@ Bytes to_gtm1(ByteSpan mdls, ConvertStats* stats, const Scene& scene) {
         float weight = scene.morph_weight;
         if (const auto w = weight_of.find(s); w != weight_of.end())
             if (const auto given = scene.morph_weights.find(w->second); given != scene.morph_weights.end()) weight = given->second;
+        const u32 flags = rd16(src, so + 8);
         for (u32 k = 0; k < count; ++k) {
             const size_t e = so + 0x10 + 8 * size_t(k);
             const u32 po = so + rd32(src, e), qwc = rd16(src, e + 4);
             if (po > h.size || h.size - po < u64(qwc) * 16) throw FormatError("MDLS: packet out of range");
             ++st.packets;
-            const u32 shape_flags = rd16(src, so + 8);
             std::optional<SkinBlock> skin;
-            if (shape_flags & kShapeSkinned) skin = read_skin_block(src, po + size_t(qwc) * 16, (shape_flags & kShapeSkinPacked) != 0);
-            const bool p = rewrite_packet(src.subspan(po, size_t(qwc) * 16), scale, (shape_flags & 0x80) != 0 && scale > 0, scene.color_scale,
+            if (flags & kShapeSkinned) skin = read_skin_block(src, po + size_t(qwc) * 16, (flags & kShapeSkinPacked) != 0);
+            const bool p = rewrite_packet(src.subspan(po, size_t(qwc) * 16), scale, (flags & 0x80) != 0 && scale > 0, scene.color_scale,
                                           weight, packets[k], st, skin ? &*skin : nullptr);
             st.packed_packets += p;
             packed |= p || scene.color_scale != 1.0f; // (scaled colours are written again too)
             morph |= has_second_key(packets[k].b);
         }
         // The kind (bits 0-4) as GTM1 has it, with its mark of a shape with two key frames.
-        const u32 flags = rd16(src, so + 8);
         // (A skinned shape's marks 0x8000 / 0x4000 / 0x2000 say how its blocks are stored: they
         // are written out as plain vertices.)
         const u32 gtm1_flags = (flags & ((flags & kShapeSkinned) ? 0x1F1F : 0xFF1F)) | (morph ? 0x40u : 0u);
@@ -925,13 +921,12 @@ void soft_draws_write_no_depth(gt3r::scene::Model& m) {
 }
 
 gt3r::scene::Model build_model(ByteSpan mdls, const Options& opt, const std::string& name) {
-    const Bytes block = to_gtm1(mdls, nullptr, opt.scene);
     gt3r::gtm1::Options o;
     o.node = opt.model;
     o.run.lod = opt.lod;
     o.run.texture_lod = opt.texture_list;
     o.textures = opt.textures;
-    return gt3r::gtm1::decode_gtm1(block, o, name);
+    return build_model(mdls, o, opt.scene, name);
 }
 
 namespace {

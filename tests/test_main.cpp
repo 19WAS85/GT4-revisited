@@ -9,6 +9,8 @@
 
 #include "test_framework.h"
 
+#include "gt4r/sim/program.h"
+
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
@@ -85,6 +87,19 @@ const std::vector<Disc*>& reference_discs() {
     for (const std::unique_ptr<Disc>& d : discs())
         if (d->info().game != Game::GT4 || d->info().serial == "SCUS_973.28") list.push_back(d.get());
     return list;
+}
+
+Disc* known_gt4_disc() {
+    for (Disc* d : reference_discs())
+        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
+    return nullptr;
+}
+
+Disc* last_known_gt4_disc() {
+    Disc* disc = nullptr;
+    for (Disc* d : reference_discs())
+        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) disc = d;
+    return disc;
 }
 
 } // namespace gt4r::test

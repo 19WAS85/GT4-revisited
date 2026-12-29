@@ -79,6 +79,17 @@ SkinBlock read_unpacked_block(ByteSpan d, size_t at) {
     return b;
 }
 
+// A vertex no bone moves: by its mesh's transform `own`, its normal made unit length again.
+void place_fixed(const gt3r::render::Mat4& own, gt3r::scene::Vertex& v) {
+    float p[3], n[3];
+    for (int r = 0; r < 3; ++r) {
+        p[r] = own.at(r, 0) * v.pos[0] + own.at(r, 1) * v.pos[1] + own.at(r, 2) * v.pos[2] + own.at(r, 3);
+        n[r] = own.at(r, 0) * v.normal[0] + own.at(r, 1) * v.normal[1] + own.at(r, 2) * v.normal[2];
+    }
+    const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    for (int r = 0; r < 3; ++r) v.pos[r] = p[r], v.normal[r] = len > 1e-6f ? n[r] / len : v.normal[r];
+}
+
 } // namespace
 
 std::vector<Bone> read_bones(ByteSpan d) {
@@ -283,13 +294,7 @@ size_t pose(const std::vector<gt3r::scene::Mesh>& bind, const SkinTable& table, 
                 ++moved;
                 continue;
             }
-            float p[3], n[3];
-            for (int r = 0; r < 3; ++r) {
-                p[r] = own.at(r, 0) * v.pos[0] + own.at(r, 1) * v.pos[1] + own.at(r, 2) * v.pos[2] + own.at(r, 3);
-                n[r] = own.at(r, 0) * v.normal[0] + own.at(r, 1) * v.normal[1] + own.at(r, 2) * v.normal[2];
-            }
-            const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            for (int r = 0; r < 3; ++r) v.pos[r] = p[r], v.normal[r] = len > 1e-6f ? n[r] / len : v.normal[r];
+            place_fixed(own, v);
         }
         m.transform = Mat4::identity().m;
     }
@@ -323,13 +328,7 @@ BoundSkin::BoundSkin(const std::vector<gt3r::scene::Mesh>& bind, const SkinTable
                 continue;
             }
             // pose()'s fixed vertex: by its mesh's transform, which no palette changes.
-            float p[3], n[3];
-            for (int r = 0; r < 3; ++r) {
-                p[r] = own.at(r, 0) * v.pos[0] + own.at(r, 1) * v.pos[1] + own.at(r, 2) * v.pos[2] + own.at(r, 3);
-                n[r] = own.at(r, 0) * v.normal[0] + own.at(r, 1) * v.normal[1] + own.at(r, 2) * v.normal[2];
-            }
-            const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            for (int r = 0; r < 3; ++r) v.pos[r] = p[r], v.normal[r] = len > 1e-6f ? n[r] / len : v.normal[r];
+            place_fixed(own, v);
         }
         m.transform = Mat4::identity().m;
     }

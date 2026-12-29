@@ -637,6 +637,17 @@ void one_speed_creep(ex::Car& c, const PadFrame& f) {
     if (h(f.throttle) == 0 && h(f.back) == 0 && c.speed < -kWalk) c.reverse_req = 1;
 }
 
+void stepless_creep(ex::Car& c, bool released) {
+    if (!(c.handbrake < kHandbrakeHeld) && !(kWalk <= gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed))) return;
+    const F q = c.torque_friction / (c.torque_wot + c.torque_friction);
+    const F r = ((f_of(s32(c.p.e.idle)) + kCreepRpm) - f_of(s32(c.rpm))) * kCreepGain;
+    F floor = r + q;
+    if (floor < k0) floor = k0;
+    else if (kOne < floor) floor = kOne;
+    if (c.throttle_pedal < floor) c.throttle_pedal = floor;
+    if (released && c.gear == 0) c.reverse_req = 1;
+}
+
 void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTables& t, const SteerTables& g, const InputRace& race,
                   const PadFrame& f) {
     InputExtra& x = xx.input;
@@ -770,15 +781,7 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
     }
     pad_clutch(c, f, style, clutch_pedal_works(xx.drive.d));
     if (!stepless(c.p.d)) return;
-    // a stepless box creeps: the throttle at least what holds the engine 500 rpm above idle
-    if (!(c.handbrake < kHandbrakeHeld) && !(kWalk <= gt3r::ee::sqrt(c.speed * c.speed + c.lat_speed * c.lat_speed))) return;
-    const F q = c.torque_friction / (c.torque_wot + c.torque_friction);
-    const F r = ((f_of(s32(c.p.e.idle)) + kCreepRpm) - f_of(s32(c.rpm))) * kCreepGain;
-    F floor = r + q;
-    if (floor < k0) floor = k0;
-    else if (kOne < floor) floor = kOne;
-    if (c.throttle_pedal < floor) c.throttle_pedal = floor;
-    if (h(f.throttle) == 0 && h(f.back) == 0 && c.gear == 0) c.reverse_req = 1;
+    stepless_creep(c, h(f.throttle) == 0 && h(f.back) == 0);
 }
 
 void pad_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTables& t, const SteerTables& g, const InputRace& race,

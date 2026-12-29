@@ -141,6 +141,9 @@ DriveTables drive_tables_bytes(const Program& program); // (without the hybrid's
 
 // 0x34EB00: a turbo stage's boost at rpm n.
 F turbo_boost(const EngineBlock& e, gt3r::s16 n, int stage);
+// 0x34EB00: a turbo stage's boost at rpm n by its knee rpm, curve shape (0 falling to the knee, 1 rising, 2 straight
+// to the peak, others none), peak and coefficient; past the knee a quarter of the falling curve, none from 3 * knee.
+F turbo_curve(gt3r::s32 n, gt3r::s32 knee, gt3r::u8 shape, F peak, F coef);
 // 0x34ECF0: 1 plus the stages' boosts at rpm n0 / n1, at most 1 + the cap.
 F boost_capped(const EngineBlock& e, gt3r::s16 n0, gt3r::s16 n1);
 // 0x350DA0: the speed of the axles the engine drives (by the driveline's layout: 0, 4 .. 7 the rear, 1,

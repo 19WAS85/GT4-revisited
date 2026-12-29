@@ -211,9 +211,7 @@ public:
     // folder (in the same form), for its size and as the picture where the mod brings none (for car_logo/car_logo2 pack paths
     // without a PNG, the mod's own label so pack lookup falls back to its VFS .img, never the donor's); `png`: the mod's own
     // picture ([dealer] thumb, picture, logo), a host path. None for any other path.
-    struct Picture {
-        std::string disc, png;
-    };
+    using Picture = ModPicture;
     std::optional<Picture> picture(std::string_view path) const;
     // A still or turning tire picture, shared by host path until the next scan. Null for a failed read. Safe on any thread.
     std::shared_ptr<const gt3r::scene::Texture> tire_picture(const std::string& path) const;
@@ -248,7 +246,6 @@ private:
         std::map<std::string, std::vector<std::string>> labels;
         std::vector<u32> paint_ids;
         std::vector<u64> car_files;
-        std::vector<u32> enemies;
     };
     std::map<std::string, Owned> owned_;
     friend struct ModCarBuilder;

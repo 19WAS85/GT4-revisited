@@ -22,16 +22,6 @@
 
 using namespace gt4r;
 
-namespace {
-
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
-} // namespace
-
 TEST(race_row_start_hold) {
     std::vector<u8> row(151, 0);
     race::StartType t = race::StartType::Rolling;
@@ -45,7 +35,7 @@ TEST(race_row_start_hold) {
     CHECK(race::row_start(row, t, s) && race::start_hold_steps(t, s) == 600);
     row[0x40] = 3;
     CHECK(race::row_start(row, t, s) && race::start_hold_steps(t, s) == 0);
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
     const sim::FileReader read = test::reader(*disc);
@@ -65,7 +55,7 @@ TEST(race_row_start_hold) {
 }
 
 TEST(quick_tune_on_the_player_car) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     gt3r::Volume* vol = &disc->volume();
     const sim::FileReader read = test::reader(*disc);

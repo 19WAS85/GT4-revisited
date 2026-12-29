@@ -307,27 +307,30 @@ void change_gear(ex::Car& c, int g) {
 
 } // namespace
 
-// 0x34EB00: a turbo stage's boost at rpm n.
-F turbo_boost(const EngineBlock& e, s16 n, int i) {
-    const size_t k = size_t(i);
-    const s32 knee = e.turbo_knee[k];
+F turbo_curve(s32 n, s32 knee, u8 shape, F peak, F coef) {
     if (n < knee) {
-        switch (e.turbo_shape[k]) {
+        switch (shape) {
         case 0: {
             const F d = int_to_f(n - knee);
-            return e.turbo_peak[k] - e.turbo_coef[k] * d * d;
+            return peak - coef * d * d;
         }
         case 1: {
             const F d = int_to_f(n);
-            return e.turbo_coef[k] * d * d;
+            return coef * d * d;
         }
-        case 2: return (e.turbo_peak[k] * int_to_f(n)) / int_to_f(knee);
+        case 2: return (peak * int_to_f(n)) / int_to_f(knee);
         default: return k0;
         }
     }
     if (!(n < knee + knee + knee)) return k0;
     const F d = int_to_f(n - knee);
-    return e.turbo_peak[k] - e.turbo_coef[k] * d * d * F::raw(0x3E800000);
+    return peak - coef * d * d * F::raw(0x3E800000);
+}
+
+// 0x34EB00: a turbo stage's boost at rpm n.
+F turbo_boost(const EngineBlock& e, s16 n, int i) {
+    const size_t k = size_t(i);
+    return turbo_curve(n, e.turbo_knee[k], e.turbo_shape[k], e.turbo_peak[k], e.turbo_coef[k]);
 }
 
 // 0x34ECF0 (0x34EC30): 1 plus the stages' boosts at rpm n0 / n1, at most 1 + the cap.

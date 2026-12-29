@@ -20,12 +20,6 @@ using namespace gt4r;
 
 namespace {
 
-Disc* wear_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 // The wear rules a race of the event runs with (0x35E108's bytes, then 0x367C90).
 sim::rules::WearRules event_rules(const db::RaceEvent& e, const sim::Program& program) {
     u8 block[0x80] = {};
@@ -37,7 +31,7 @@ sim::rules::WearRules event_rules(const db::RaceEvent& e, const sim::Program& pr
 } // namespace
 
 TEST(sim_program_wear_equal) {
-    Disc* disc = wear_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // The tread wear's curve in the rule block (its switch on) and both wears' made-up rules with spread wears, so the
     // sliding measures, the tire wear and the wear's grip run every branch.
@@ -58,7 +52,7 @@ TEST(sim_program_wear_equal) {
 }
 
 TEST(sim_disc_event_wear_rules) {
-    Disc* disc = wear_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
@@ -86,7 +80,7 @@ TEST(sim_disc_event_wear_rules) {
 }
 
 TEST(sim_disc_long_race_wear) {
-    Disc* disc = wear_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
@@ -140,7 +134,7 @@ TEST(sim_disc_long_race_wear) {
 }
 
 TEST(sim_program_motors_equal) {
-    Disc* disc = wear_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Layout 7's motors (the Acura DN-X, the one car of four wheel drive system 5) and every other routine of its step equal to
     // the program's at every call of the test drive.
@@ -160,7 +154,7 @@ TEST(sim_program_motors_equal) {
 }
 
 TEST(disc_forced_wear_curve_and_scale) {
-    Disc* disc = wear_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     db::SpecDb sdb = sim::ai::open_specdb(*disc);

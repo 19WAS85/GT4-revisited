@@ -15,16 +15,6 @@
 
 using namespace gt4r;
 
-namespace {
-
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
-} // namespace
-
 TEST(ai_race_random_steps) {
     // From its start word: 17 x + 0x11 each step, the value x ^ (x turned by 16 bits), as a number in [0, 1).
     sim::ai::RaceRandom r;
@@ -63,7 +53,7 @@ static void on_ai_disc_online_test_random_numbers(Disc* disc) {
 TEST(ai_disc_online_test_random_numbers) { test::each_online_test_disc(on_ai_disc_online_test_random_numbers); }
 
 TEST(ai_disc_grid_drawn_as_the_original) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -135,7 +125,7 @@ TEST(ai_disc_preview_grid) {
 // past them keeping the pool's cars: an Arcade race of six with two chosen runs four, then two of the Sunday Cup's pool; the
 // draw spends a number a place whatever the scripts chose.
 TEST(ai_disc_scripted_opponents_over_the_pool) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const db::RaceEvents events(db, test::reader(*disc));
@@ -234,7 +224,7 @@ TEST(ai_scripted_entries) {
 }
 
 TEST(ai_disc_single_race_max_entry_over_six) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const db::RaceEvents events(db, test::reader(*disc));

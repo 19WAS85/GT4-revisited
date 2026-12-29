@@ -28,12 +28,6 @@ std::shared_ptr<const course::Runway> open_road(Disc& disc, const std::string& n
     return std::make_shared<const course::Runway>(course::Runway::parse(file.section(data, course::kSlotRunway)));
 }
 
-Disc* full_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 } // namespace
 
 TEST(sim_rolling_start_places) {
@@ -46,7 +40,7 @@ TEST(sim_rolling_start_places) {
 }
 
 TEST(sim_disc_rolling_start) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -113,7 +107,7 @@ std::unique_ptr<sim::Session> canyon_start(Disc& disc, db::SpecDb& sdb, const si
 } // namespace
 
 TEST(sim_disc_start_countdown) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -141,7 +135,7 @@ TEST(sim_disc_start_countdown) {
 }
 
 TEST(sim_disc_start_pit_hold_and_place) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -172,7 +166,7 @@ TEST(sim_disc_start_pit_hold_and_place) {
 }
 
 TEST(sim_disc_contacts) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -239,7 +233,7 @@ TEST(sim_disc_loaded_moment_and_driver_places) {
 }
 
 TEST(sim_disc_wall_contact) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Straight on at full throttle into Tsukuba's first corner: the wall's contact, with no car named.
     const std::string cars[] = {"nsx_r_02"};

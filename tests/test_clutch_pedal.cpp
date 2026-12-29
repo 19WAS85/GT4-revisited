@@ -67,12 +67,6 @@ u8 clutch_after(u8 pressed, const rules::DrivelineBlock& d) {
     return c.clutch;
 }
 
-Disc* full_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 struct DriveLog {
     int grabs = 0, flips = 0; // the clutch biting again as the pedal comes up; letting go with it all the way out
     float worst_jolt = 0, kmh = 0;
@@ -200,7 +194,7 @@ TEST(clutch_pedal_torque_as_gt3) {
 }
 
 TEST(clutch_pedal_drive) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const bool log = std::getenv("GT4R_CLUTCH_LOG") != nullptr;
     for (const char* car : {"nsx_r_02", "r34_gtr_v2_nur_02"})
@@ -260,7 +254,7 @@ TEST(clutch_pedal_frame_bytes) {
 }
 
 TEST(clutch_pedal_kept_in_a_saved_demonstration) {
-    Disc* disc = full_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     std::optional<replay::Demonstration> d;

@@ -385,10 +385,6 @@ struct Sequence {
     }
 };
 
-[[maybe_unused]] Disc* gt4_disc() {
-    for (const auto& disc : test::discs())
-        if (disc->info().game == Game::GT4) return disc.get();
-    return nullptr;
-}
+using test::gt4_disc;
 
 } // namespace

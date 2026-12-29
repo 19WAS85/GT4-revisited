@@ -23,8 +23,9 @@ namespace gt4r::net {
 std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std::string* error = nullptr);
 // The engine's car package layout with room for all the files of a GT4 car.
 std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* error = nullptr);
-// The checks above.
-bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error = nullptr);
+// The checks above; `name`: the car's name, of a package that passes.
+bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error = nullptr,
+                      std::string* name = nullptr);
 // The donor a package's car names; "" when it has none that reads.
 std::string package_donor(const gt3r::game::ModPackage& p);
 

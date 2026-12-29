@@ -67,20 +67,8 @@ Result ReplayList::save(const std::vector<u64>& entries, const std::string& titl
         if (const std::optional<Bytes> icon = disc_("icon/GT4_Playlist_replay.ico")) write_file(dir / "icon0.ico", *icon);
     // icon.sys: the disc's, titled "GRAN TURISMO 4" and the second line, its three icons icon0.ico (as the photos').
     if (std::optional<Bytes> sys = disc_ && !host::exists((dir / "icon.sys").string()) ? disc_("icon/icon.sys") : std::nullopt; sys && sys->size() >= 0x1C4) {
-        Bytes& d = *sys;
-        Bytes text = full_width_title("GRAN TURISMO 4");
-        const Bytes second = full_width_title(title);
-        d[6] = u8(text.size()), d[7] = 0;
-        text.insert(text.end(), second.begin(), second.end());
-        if (text.size() > 0x43) text.resize(0x42);
-        std::fill(d.begin() + 0xC0, d.begin() + 0x104, u8(0));
-        std::copy(text.begin(), text.end(), d.begin() + 0xC0);
-        for (size_t at : {size_t(0x104), size_t(0x144), size_t(0x184)}) {
-            std::fill(d.begin() + ptrdiff_t(at), d.begin() + ptrdiff_t(at + 0x40), u8(0));
-            std::memcpy(d.data() + at, "icon0.ico", 9);
-        }
-        d.resize(964);
-        write_file(dir / "icon.sys", d);
+        title_icon_sys(*sys, title);
+        write_file(dir / "icon.sys", *sys);
     }
     return Result::Ok;
 }

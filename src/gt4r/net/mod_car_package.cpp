@@ -167,7 +167,8 @@ std::string package_donor(const gt3r::game::ModPackage& p) {
     return d ? d->donor : std::string();
 }
 
-bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error) {
+bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error,
+                      std::string* name) {
     if (p.label != expected_label) return fail(error, "the package is " + p.label + "'s, not " + expected_label + "'s");
     const std::optional<db::ModCarDef> d = definition(p, error);
     if (!d) return false;
@@ -246,6 +247,7 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
         held.insert(f.path);
     }
     if (held != named) return fail(error, "files it names are missing");
+    if (name) *name = d->name;
     return true;
 }
 

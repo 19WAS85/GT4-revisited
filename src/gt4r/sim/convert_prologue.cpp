@@ -11,6 +11,7 @@
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/program_prologue.h"
 #include "gt4r/sim/rules.h"
+#include "gt4r/sim/rules_drive.h"
 #include "sim/exact/build_math.h"
 
 namespace gt4r::sim::prologue {
@@ -132,20 +133,8 @@ F row_f(const std::array<u8, 0x78>& r, u32 o) {
 
 // 0x3B7BD8: stage `st`'s boost at rpm.
 F stage_boost(const Ctx& c, u32 E, s32 rpm, u32 st) {
-    const s32 knee = c.p.sh(E + 0x94 + 2 * st);
-    if (!(rpm < knee)) {
-        if (!(rpm < knee * 3)) return k0;
-        const F d = cvt(rpm - knee);
-        return c.p.f(E + 0xA4 + 4 * st) - ((c.p.f(E + 0xB4 + 4 * st) * d) * d) * kQuarter;
-    }
-    const u8 shape = c.p.b(E + 0x98 + st);
-    if (shape == 1) {
-        const F r = cvt(rpm);
-        return (c.p.f(E + 0xB4 + 4 * st) * r) * r;
-    }
-    if (shape >= 2) return shape == 2 ? (c.p.f(E + 0xA4 + 4 * st) * cvt(rpm)) / cvt(knee) : k0;
-    const F d = cvt(rpm - knee);
-    return c.p.f(E + 0xA4 + 4 * st) - (c.p.f(E + 0xB4 + 4 * st) * d) * d;
+    return rules::turbo_curve(rpm, c.p.sh(E + 0x94 + 2 * st), c.p.b(E + 0x98 + st), c.p.f(E + 0xA4 + 4 * st),
+                              c.p.f(E + 0xB4 + 4 * st));
 }
 
 // 0x3B7D08: 1 + the two stages' boost.

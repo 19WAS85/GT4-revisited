@@ -681,7 +681,6 @@ void AnimatedModels::build_gpu_fast(std::span<const u8> wanted, std::vector<scen
                                     gt3r::render::GpuModel* gpu, FastCache& cache, bool& unchanged, bool& verts_only) const {
     unchanged = false;
     verts_only = false;
-    size_t idx = 0;
     bool same_topo = cache.valid;
     bool all_same = cache.valid;
     size_t total_verts = 0, total_indices = 0, mesh_count = 0;
@@ -692,20 +691,19 @@ void AnimatedModels::build_gpu_fast(std::span<const u8> wanted, std::vector<scen
         const Key& key = a.keys[size_t(p.key)];
         total_verts += key.first.vertices.size();
         total_indices += key.clean_indices.size();
-        ++mesh_count;
         if (same_topo) {
-            if (idx >= cache.keys.size() || cache.keys[idx].first != u32(i) || cache.keys[idx].second != p.key) {
+            const size_t m = mesh_count;
+            if (m >= cache.keys.size() || cache.keys[m].first != u32(i) || cache.keys[m].second != p.key) {
                 same_topo = false;
                 all_same = false;
             } else if (all_same) {
-                if (cache.weights[idx] != p.weight || cache.layers[idx] != p.layers ||
-                    (!a.moves.empty() && cache.moves[idx] != p.move))
+                if (cache.weights[m] != p.weight || cache.layers[m] != p.layers || (!a.moves.empty() && cache.moves[m] != p.move))
                     all_same = false;
             }
         }
-        ++idx;
+        ++mesh_count;
     }
-    if (same_topo && idx != cache.keys.size()) same_topo = all_same = false;
+    if (same_topo && mesh_count != cache.keys.size()) same_topo = all_same = false;
     if (same_topo && all_same) {
         unchanged = true;
         verts_only = true;

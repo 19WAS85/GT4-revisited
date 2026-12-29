@@ -24,12 +24,6 @@ using namespace gt4r;
 
 namespace {
 
-Disc* gt4_disc() {
-    for (Disc* disc : test::reference_discs())
-        if (disc->info().game == Game::GT4) return disc;
-    return nullptr;
-}
-
 Bytes noise(size_t n, u32 seed) {
     Bytes b(n);
     for (u8& v : b) seed = seed * 1664525 + 1013904223, v = u8(seed >> 24);
@@ -270,7 +264,7 @@ TEST(photo_camera_modes) {
 }
 
 TEST(disc_photo_locations) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     int found = 0;
     for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
@@ -290,7 +284,7 @@ TEST(disc_photo_locations) {
 }
 
 TEST(disc_photo_icon) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     std::vector<u16> small(size_t(save::kIconPicture) * save::kIconPicture);
     for (size_t i = 0; i < small.size(); ++i) small[i] = u16(i * 7 & 0x7FFF);
@@ -311,7 +305,7 @@ TEST(disc_photo_icon) {
 // The light on a car (race/car_light.h): Times Square's road has no light of its own, the snow's is in full light, Shibuya's and
 // Route 5's name lamps.
 TEST(disc_car_light) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::reference_gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     for (const auto& [name, lamps, dark] : {std::tuple<const char*, bool, bool>{"ss_times", false, true}, {"ss_snow", false, false}, {"ss_shibuya", true, false}, {"route5", true, false}}) {
         const gt3r::Volume::Entry* e = disc->volume().find(std::string("crs/") + name);

@@ -63,6 +63,33 @@ inline Disc* spec_ii_disc() {
         if (spec_ii(*d)) return d.get();
     return nullptr;
 }
+// The first disc of Gran Turismo 4 of any release in GT4R_DISC; none without one.
+inline Disc* gt4_disc() {
+    for (const auto& d : discs())
+        if (d->info().game == Game::GT4) return d.get();
+    return nullptr;
+}
+// The first disc of Gran Turismo 4 of reference_discs(); none without one.
+inline Disc* reference_gt4_disc() {
+    for (Disc* d : reference_discs())
+        if (d->info().game == Game::GT4) return d;
+    return nullptr;
+}
+// The first or last disc of Gran Turismo 4 of reference_discs() whose program's tables are mapped; none without one.
+Disc* known_gt4_disc();
+Disc* last_known_gt4_disc();
+// The first disc of Gran Turismo 4 Prologue in GT4R_DISC; none without one.
+inline Disc* prologue_disc() {
+    for (const auto& d : discs())
+        if (d->info().game == Game::Prologue) return d.get();
+    return nullptr;
+}
+// The first disc in GT4R_DISC with this serial; none without one.
+inline Disc* release_disc(const char* serial) {
+    for (const auto& d : discs())
+        if (d->info().serial == serial) return d.get();
+    return nullptr;
+}
 
 // A reader of the disc's files by path: none for a path the disc does not have (the disc keeps its volume while it is open).
 inline std::function<std::optional<Bytes>(const std::string&)> reader(Disc& disc) {

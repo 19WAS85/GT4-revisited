@@ -22,12 +22,6 @@ using script::Value;
 
 namespace {
 
-Disc* prologue_disc() {
-    for (const std::unique_ptr<Disc>& d : test::discs())
-        if (d->info().game == Game::Prologue) return d.get();
-    return nullptr;
-}
-
 Value call(script::Vm& vm, const Value& self, const char* name, std::vector<Value> args = {}) { return vm.call(vm.attribute(self, name), args); }
 
 } // namespace
@@ -87,7 +81,7 @@ TEST(disc_menu_option_copy_and_commit) {
 // Prologue's options (project option2): the Screen pane's slider previews on a copy (applyOption: getOption, the
 // sliders' values, apply), Cancel shows the game's values again; Confirm makes them the game's (setOption).
 TEST(disc_prologue_option_screen_cancel) {
-    Disc* disc = prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("set GT4R_DISC to the Prologue disc");
     Flow f(*disc, "JP");
     f.rt->boot();

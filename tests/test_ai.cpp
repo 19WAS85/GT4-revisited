@@ -33,12 +33,6 @@ void putf(Bytes& b, size_t at, float v) {
     put32(b, at, u);
 }
 
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 // A made-up driver file: the table of 32 offsets, the lines' section at 0x80, four sets after it.
 Bytes made_up_file(bool floats) {
     Bytes f(0x80, 0);
@@ -185,7 +179,7 @@ TEST(ai_ramp_and_neutral_tables) {
 }
 
 TEST(ai_disc_driver_files) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     int files = 0, fixed = 0, mains = 0;
     for (const std::string& name : disc->volume().list_dir("crs/")) {
@@ -204,7 +198,7 @@ TEST(ai_disc_driver_files) {
 }
 
 TEST(ai_disc_lines_prepared) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     for (const char* name : {"tsukuba", "seattle", "grandcanyon", "nurburgring", "r_akasaka", "suzuka"}) {
         const std::vector<std::string> one = {"ka_01"};
@@ -234,7 +228,7 @@ TEST(ai_disc_lines_prepared) {
 }
 
 TEST(ai_disc_fields_finish) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const std::vector<std::string> cars = {"_1100_standard_type11_49", "z_act_70", "n360_67", "midget2_d_type_98", "s500_63", "ka_01"};
     // A circuit, a city course and a dirt course: six cars finish three laps, none standing still on the paved courses.
@@ -253,7 +247,7 @@ TEST(ai_disc_fields_finish) {
 }
 
 TEST(ai_disc_lap_times_by_class) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // From a 25 PS saloon of 1949 to a 280 PS four wheel drive of 2003: each class laps faster.
     const std::vector<std::string> cars = {"_1100_standard_type11_49", "ka_01", "civic_r_98", "lancer_evo8_gsr_03"};
@@ -273,7 +267,7 @@ TEST(ai_disc_lap_times_by_class) {
 }
 
 TEST(ai_disc_tsukuba_reference) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // The original's Tsukuba race of these five (a rolling start at 50 mph, two laps): the winner's total 3'04.462, the
     // fifth 17.6 s later, so laps of about 92 to 101 s. Ours start from rest: their best laps fall within 15 %.
@@ -290,7 +284,7 @@ TEST(ai_disc_tsukuba_reference) {
 }
 
 TEST(ai_disc_events) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const db::RaceEvents ev(sdb, test::reader(*disc));
@@ -332,7 +326,7 @@ TEST(ai_disc_events) {
 }
 
 TEST(ai_disc_opponent_equipment) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     const db::RaceEvents ev(sdb, test::reader(*disc));
@@ -373,7 +367,7 @@ TEST(ai_disc_opponent_equipment) {
 }
 
 TEST(ai_disc_rubber_band) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // A band that hurries the cars behind car 0 by up to 10 % from 20 m back and slows those ahead by up to 20 %: each
     // car's time scale follows its gap to the car between it and car 0 (the reference when every car is driven), the factors
@@ -398,7 +392,7 @@ TEST(ai_disc_rubber_band) {
 }
 
 TEST(ai_disc_grid_paints) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -423,7 +417,7 @@ TEST(ai_disc_grid_paints) {
 }
 
 TEST(ai_disc_pit_and_finish) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);

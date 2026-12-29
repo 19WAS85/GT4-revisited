@@ -188,19 +188,24 @@ double segment_triangle_distance(const std::array<double, 2>& p, const std::arra
 
 constexpr double kWallReach = 8; // metres: a triangle's walls are those within this distance of it, seen from above
 
+// Each wall vertex's next along its chain.
+std::vector<size_t> wall_nexts(const std::vector<Runway::WallVertex>& w) {
+    std::vector<size_t> next(w.size());
+    for (size_t i = 0; i < w.size();) {
+        size_t n = w[i].tag & 0xFFFF;
+        if (n == 0 || i + n > w.size()) n = w.size() - i;
+        for (size_t k = i; k < i + n; ++k) next[k] = k + 1 < i + n ? k + 1 : i;
+        i += n;
+    }
+    return next;
+}
+
 } // namespace
 
 std::vector<std::vector<u16>> rnw4_triangle_walls(const std::vector<std::array<float, 3>>& pos, const std::vector<std::array<u32, 3>>& tris,
                                                   const std::vector<Runway::WallVertex>& walls) {
-    // Each wall vertex's next along its chain.
     const size_t nw = walls.size();
-    std::vector<size_t> next(nw);
-    for (size_t i = 0; i < nw;) {
-        size_t n = walls[i].tag & 0xFFFF;
-        if (n == 0 || i + n > nw) n = nw - i;
-        for (size_t k = i; k < i + n; ++k) next[k] = k + 1 < i + n ? k + 1 : i;
-        i += n;
-    }
+    const std::vector<size_t> next = wall_nexts(walls);
     // The walls by cells of the ground, each grown by the reach.
     constexpr double kCell = 16;
     std::unordered_map<u64, std::vector<u32>> cells;
@@ -409,8 +414,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             }
         if (from[t] < 0) ++new_triangles;
     }
-    size_t kept_triangles = 0;
-    for (int f : from) kept_triangles += f >= 0;
 
     Runway::Triangle blank;
     std::vector<Runway::Triangle> tris(nt);
@@ -444,7 +447,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         mn = {orig.min.x, orig.min.y, orig.min.z}, mx = {orig.max.x, orig.max.y, orig.max.z};
         tree.nodes = orig.tree, tree.depth = orig.tree_depth;
         for (const Runway::Cluster& c : orig.clusters) tree.clusters.push_back(c.triangles);
-        tree.cells = leaf_cells(orig.tree, orig.tree_depth, {mn[0], mn[1], mn[2]}, {mx[0], mx[1], mx[2]});
         for (size_t t = 0; t < nt; ++t) from[t] = int(t), same_shape[t] = true;
     } else
         tree = rnw4_tree(pos, corners, mn, mx);
@@ -513,7 +515,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             }
         }
         std::set<u16> s;
-        const auto& cell = tree.cells[c];
+        const auto& cell = same_road ? cells0[c] : tree.cells[c];
         for (size_t o = 0; !new_checkpoints && o < cells0.size() && o < orig.clusters.size(); ++o) {
             const auto& oc = cells0[o];
             if (cell[0] < oc[3] && oc[0] < cell[3] && cell[2] < oc[5] && oc[2] < cell[5])
@@ -572,17 +574,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     {
         // Which walls changed: a new wall vertex's segment (to the next of its chain) is the road's own when both its ends
         // stand where they stood and were one after the other; the road's own segments not kept are gone.
-        auto nexts = [](const std::vector<Runway::WallVertex>& w) {
-            std::vector<size_t> next(w.size());
-            for (size_t i = 0; i < w.size();) {
-                size_t n = w[i].tag & 0xFFFF;
-                if (n == 0 || i + n > w.size()) n = w.size() - i;
-                for (size_t k = i; k < i + n; ++k) next[k] = k + 1 < i + n ? k + 1 : i;
-                i += n;
-            }
-            return next;
-        };
-        const std::vector<size_t> next0 = nexts(orig.wall_vertices), next1 = nexts(walls);
+        const std::vector<size_t> next0 = wall_nexts(orig.wall_vertices), next1 = wall_nexts(walls);
         std::vector<long> was(walls.size(), -1);
         if (!new_walls)
             for (size_t i = 0; i < walls.size(); ++i) was[i] = long(i);
@@ -837,7 +829,7 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         report->tree_as_original = tree.nodes == orig.tree && tree.depth == orig.tree_depth;
         report->clusters = nc, report->clusters_kept = clusters_kept;
         report->new_vertices = new_vertices, report->new_triangles = new_triangles;
-        report->removed_triangles = nt0 - kept_triangles;
+        report->removed_triangles = nt0 - (nt - new_triangles); // (the originals no triangle took)
     }
     return out;
 }

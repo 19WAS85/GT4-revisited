@@ -92,12 +92,6 @@ struct NoCard : Flow {
     }
 };
 
-Disc* prologue_disc() {
-    for (const std::unique_ptr<Disc>& d : test::discs())
-        if (d->info().game == Game::Prologue) return d.get();
-    return nullptr;
-}
-
 } // namespace
 
 TEST(menu_card_text_templates) {
@@ -463,7 +457,7 @@ TEST(disc_menu_no_card_texts) {
 
 // Prologue: no question at the boot; its save and load items are the saved games' page; its first progress makes the game.
 TEST(disc_prologue_no_card) {
-    Disc* disc = prologue_disc();
+    Disc* disc = test::prologue_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 Prologue disc");
     const fs::path dir = fresh("gt4r-test-nocard5");
     const save::SaveLibrary lib(dir.string(), disc->info().product);

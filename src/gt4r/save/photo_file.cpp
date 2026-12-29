@@ -3,6 +3,7 @@
 #include "gt4r/save/card_icon.h"
 #include "gt4r/save/codec.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/save/replay_list.h"
 
 #include <algorithm>
 #include <chrono>
@@ -78,15 +79,15 @@ std::optional<u64> folder_id(const std::string& letters) {
     return id;
 }
 
-Bytes full_width_title(const std::string& s) {
+Bytes full_width_title(const std::string& s, bool brackets) {
     Bytes out;
     for (unsigned char c : s) {
         u16 code = 0x8140;
         if (c >= '0' && c <= '9') code = u16(0x824F + (c - '0'));
         else if (c >= 'A' && c <= 'Z') code = u16(0x8260 + (c - 'A'));
         else if (c >= 'a' && c <= 'z') code = u16(0x8281 + (c - 'a'));
-        else if (c == '[') code = 0x816D;
-        else if (c == ']') code = 0x816E;
+        else if (c == '[' && brackets) code = 0x816D;
+        else if (c == ']' && brackets) code = 0x816E;
         else if (c == '-') code = 0x817C;
         else if (c == '.') code = 0x8144;
         else if (c == ':') code = 0x8146;
@@ -99,25 +100,6 @@ Bytes full_width_title(const std::string& s) {
 // ----------------------------------------------------------------------------------------- the icon
 
 namespace {
-
-// Where an icon's texture starts; 0 when it is no such icon.
-size_t texture_at(ByteSpan d) {
-    size_t at = 0;
-    auto need = [&](size_t n) { return at <= d.size() && d.size() - at >= n; };
-    if (!need(20) || rd32(d, 0) != 0x10000) return 0;
-    const u32 shapes = rd32(d, 4), vertices = rd32(d, 16);
-    if (!shapes || shapes > 64 || vertices > 0x10000) return 0;
-    at = 20 + size_t(vertices) * (8 * shapes + 16) + 16;
-    if (!need(4)) return 0;
-    const u32 frames = rd32(d, at);
-    at += 4;
-    for (u32 i = 0; i < frames; ++i) {
-        if (!need(8)) return 0;
-        const u32 keys = rd32(d, at + 4);
-        at += 8 + size_t(keys) * 8;
-    }
-    return need(4) ? at : 0;
-}
 
 // How many pixels from `i` on are the same (0x1D40F0).
 size_t run(const std::vector<u16>& p, size_t i) {
@@ -310,23 +292,26 @@ Result PhotoCard::save_kind(char kind, const PhotoInfo& info, ByteSpan data, con
     return Result::Ok;
 }
 
+void title_icon_sys(Bytes& d, const std::string& title) {
+    Bytes text = full_width_title("GRAN TURISMO 4");
+    const Bytes second = full_width_title(title);
+    d[6] = u8(text.size()), d[7] = 0;
+    text.insert(text.end(), second.begin(), second.end());
+    if (text.size() > 0x43) text.resize(0x42);
+    std::fill(d.begin() + 0xC0, d.begin() + 0x104, u8(0));
+    std::copy(text.begin(), text.end(), d.begin() + 0xC0);
+    for (size_t at : {size_t(0x104), size_t(0x144), size_t(0x184)}) {
+        std::fill(d.begin() + ptrdiff_t(at), d.begin() + ptrdiff_t(at + 0x40), u8(0));
+        std::memcpy(d.data() + at, "icon0.ico", 9);
+    }
+    d.resize(964);
+}
+
 // icon.sys: the disc's with the title "GRAN TURISMO 4" and a second line ("Photo data[1]").
 void PhotoCard::write_icon_sys(const std::string& dir, const std::string& title) const {
     if (std::optional<Bytes> sys = disc_ ? disc_("icon/icon.sys") : std::nullopt; sys && sys->size() >= 0x1C4) {
-        Bytes& d = *sys;
-        Bytes text = full_width_title("GRAN TURISMO 4");
-        const Bytes second = full_width_title(title);
-        d[6] = u8(text.size()), d[7] = 0;
-        text.insert(text.end(), second.begin(), second.end());
-        if (text.size() > 0x43) text.resize(0x42);
-        std::fill(d.begin() + 0xC0, d.begin() + 0x104, u8(0));
-        std::copy(text.begin(), text.end(), d.begin() + 0xC0);
-        for (size_t at : {size_t(0x104), size_t(0x144), size_t(0x184)}) {
-            std::fill(d.begin() + ptrdiff_t(at), d.begin() + ptrdiff_t(at + 0x40), u8(0));
-            std::memcpy(d.data() + at, "icon0.ico", 9);
-        }
-        d.resize(964);
-        write_file(fs::path(dir) / "icon.sys", d);
+        title_icon_sys(*sys, title);
+        write_file(fs::path(dir) / "icon.sys", *sys);
     }
 }
 
@@ -354,11 +339,9 @@ Result PhotoCard::load_slides(std::vector<Listed>& out) const {
     if (!has_slides()) return Result::FileNotFound;
     const std::string name = product_ + "LSTSLIDE";
     const Bytes d = read_file(fs::path(card_) / name / name);
-    if (d.size() < 0xC88 || rd32(d, 0xC80) > u32(kListSize)) return Result::InvalidFile;
-    for (u32 i = 0; i < rd32(d, 0xC80); ++i) {
-        const u64 v = gt3r::rd64(d, i * 8);
-        out.push_back({v & 0x00FFFFFFFFFFFFFFull, char(v >> 56)});
-    }
+    const std::optional<std::vector<u64>> list = d.size() < 0xC88 ? std::nullopt : decode_play_list(d);
+    if (!list) return Result::InvalidFile;
+    for (const u64 v : *list) out.push_back({v & 0x00FFFFFFFFFFFFFFull, char(v >> 56)});
     return Result::Ok;
 }
 
@@ -367,15 +350,10 @@ Result PhotoCard::save_slides(const std::vector<Listed>& list, const std::string
     const std::string name = product_ + "LSTSLIDE";
     const fs::path dir = fs::path(card_) / name;
     if (!host::make_dirs(dir.string())) return Result::DeviceError;
-    // The list as it is in memory (400 places, the count), padded to 64 bytes; not scrambled (0x1D0F38).
-    Bytes d(0xCC0, 0);
-    const size_t n = std::min<size_t>(list.size(), size_t(kListSize));
-    for (size_t i = 0; i < n; ++i) {
-        const u64 v = (list[i].id & 0x00FFFFFFFFFFFFFFull) | u64(u8(list[i].kind)) << 56;
-        gt3r::wr64(d, i * 8, v);
-    }
-    gt3r::wr32(d, 0xC80, u32(n));
-    if (!write_file(dir / name, d)) return Result::DeviceError;
+    // The list in the play list's layout (0x1D0F38): each entry its letters' number, its kind in the top byte.
+    std::vector<u64> entries;
+    for (const Listed& l : list) entries.push_back((l.id & 0x00FFFFFFFFFFFFFFull) | u64(u8(l.kind)) << 56);
+    if (!write_file(dir / name, encode_play_list(entries))) return Result::DeviceError;
     if (disc_)
         if (const std::optional<Bytes> icon = disc_("icon/GT4_Playlist_slide.ico")) write_file(dir / "icon0.ico", *icon);
     write_icon_sys(dir.string(), title);

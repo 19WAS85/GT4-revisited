@@ -30,23 +30,6 @@ F rest_drop(const ex::Car& c, const BodyExtra& x, const WheelLayout& l, int w) {
     return (-s.x_static - (c.p.tire_radius[a] - x.tire_drop[a])) + s.offset;
 }
 
-// 0x3457B0: the hubs' heights from the body's axes (the engine's hub_offsets_z on the wheel layout).
-void hub_heights(ex::Car& c, const WheelLayout& l) {
-    for (int w = 0; w < count(l); ++w) {
-        ex::Wheel& wh = c.w[size_t(w)];
-        const size_t g = l.geometry[size_t(w)];
-        const u8 side = l.side[size_t(w)];
-        const F h = c.lat.z * c.p.half_track[g];
-        if (side == 0) wh.hub.z = -h;
-        else if (side == 1) wh.hub.z = h;
-        else wh.hub.z = k0;
-        const F d = c.fwd.z * (g ? c.p.dist_rear : c.p.dist_front);
-        const s8 fa = fore_aft(l, w);
-        if (fa > 0) wh.hub.z = wh.hub.z + d;
-        else if (fa < 0) wh.hub.z = wh.hub.z - d;
-    }
-}
-
 // 0x369DE8: the wheel's travel, its spring and damper and its load. `x_ground` is the travel at which it
 // would stand on its ground (0x36A080); its travel moved on by its speed and its own mass's acceleration
 // (held within the droop and the bump stop) more compressed than that leaves it off the ground.
@@ -122,6 +105,22 @@ F tilt(F& angle, F first, F second, F span) {
 }
 
 } // namespace
+
+void hub_heights(ex::Car& c, const WheelLayout& l, u32 geometry_mask) {
+    for (int w = 0; w < count(l); ++w) {
+        ex::Wheel& wh = c.w[size_t(w)];
+        const size_t g = l.geometry[size_t(w)] & geometry_mask;
+        const u8 side = l.side[size_t(w)];
+        const F h = c.lat.z * c.p.half_track[g];
+        if (side == 0) wh.hub.z = -h;
+        else if (side == 1) wh.hub.z = h;
+        else wh.hub.z = k0;
+        const F d = c.fwd.z * (g ? c.p.dist_rear : c.p.dist_front);
+        const s8 fa = fore_aft(l, w);
+        if (fa > 0) wh.hub.z = wh.hub.z + d;
+        else if (fa < 0) wh.hub.z = wh.hub.z - d;
+    }
+}
 
 void ground_frame(ex::Car& c, const WheelLayout& l) {
     const gt3r::sim::Behaviour b = behaviour();

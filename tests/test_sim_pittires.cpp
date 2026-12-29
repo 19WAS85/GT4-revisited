@@ -20,12 +20,6 @@ using namespace gt4r;
 
 namespace {
 
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
 db::SpecDb open_db(Disc& disc) {
     gt3r::Volume* vol = &disc.volume();
     return db::SpecDb(test::reader(disc), [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
@@ -41,7 +35,7 @@ int other_kind(const sim::PitTires& t, int axle) {
 } // namespace
 
 TEST(sim_pittires_change_on_the_block) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = open_db(*disc);
     const sim::Program program = sim::Program::load(*disc);
@@ -103,7 +97,7 @@ TEST(sim_pittires_change_on_the_block) {
 }
 
 TEST(ai_pits_tire_change_equal_to_the_program) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Car 0 (an S500, kind 4: 3 .. 5) asks for the pits at 20 s and is given kinds 3 front, 5 rear to fit: the program's block
     // after its 645th and 644th steps against ours from the block before them, byte for byte, and the race's bytes.
@@ -124,7 +118,7 @@ TEST(ai_pits_tire_change_equal_to_the_program) {
 }
 
 TEST(ai_pits_bspec_tire_change_on_our_session) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // The B-spec car asked in, the pit menu's choice made before its wait runs out: another kind on both axles. At the stop's
     // 645th step from its end the kinds are fitted and recorded, its tire records rebuilt (the front's paved grip changes),

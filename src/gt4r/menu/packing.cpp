@@ -55,13 +55,11 @@ enum PackSide { kTop = 0, kLeft = 1, kRight = 2, kBottom = 3 };
 // The share of the room left that goes before the widget (0x3D5E00, 0x3D5FB0).
 float share_before(int type) { return type == kStart ? 0.0f : type == kEnd ? 1.0f : 0.5f; }
 
-struct Box {
-    float x = 0, y = 0, w = 0, h = 0;
-};
+using Box = Rect;
 // A widget's rectangle; without one, the prototype's size (the disc's
 // script/Prototypes.mwidget: a page 640 x 480, a window 128 x 128).
 Box rect_of(const LiveWidget& w) {
-    if (const std::optional<Rect> g = w.data.rect("geometry")) return {g->x, g->y, g->w, g->h};
+    if (const std::optional<Rect> g = w.data.rect("geometry")) return *g;
     if (w.is("RootWindow") || w.is("Project")) return {0, 0, 640, 480};
     if (w.is("ColorWindow")) return {0, 0, 100, 100};
     return is_face(w) ? Box{} : Box{0, 0, 128, 128};

@@ -7,6 +7,7 @@
 
 #include "gt4r/sim/car_layout.h"
 #include "gt4r/sim/exact_bridge.h"
+#include "gt4r/sim/rules_drive.h"
 #include "base/ee_math.h"
 #include "sim/exact/build_math.h"
 #include "sim/exact/car_fields.h"
@@ -86,24 +87,8 @@ u32 special_row(u8 i) { return kSpecial + 0x78 * (i < 3 ? i : 0); }
 
 // 0x34EB00: a turbo stage's boost at rpm.
 F stage_boost(const ParamBlock& p, s32 rpm, u32 st) {
-    const s32 knee = p.sh(kE + 0xD4 + 2 * st);
-    const F peak = p.f(kE + 0xE4 + 4 * st), coef = p.f(kE + 0xF4 + 4 * st);
-    if (rpm < knee) {
-        switch (p.b(kE + 0xD8 + st)) {
-        case 0: {
-            const F d = int_to_f(rpm - knee);
-            return peak - (coef * d) * d;
-        }
-        case 1: return (coef * int_to_f(rpm)) * int_to_f(rpm);
-        case 2: return (peak * int_to_f(rpm)) / int_to_f(knee);
-        default: return kZero;
-        }
-    }
-    if (rpm < knee * 2 + knee) {
-        const F d = int_to_f(rpm - knee);
-        return peak - ((coef * d) * d) * kQuarter;
-    }
-    return kZero;
+    return rules::turbo_curve(rpm, p.sh(kE + 0xD4 + 2 * st), p.b(kE + 0xD8 + st), p.f(kE + 0xE4 + 4 * st),
+                              p.f(kE + 0xF4 + 4 * st));
 }
 // 0x34EC30: 1 + both stages' boost.
 F boost_raw(const ParamBlock& p, s32 rpm) {
