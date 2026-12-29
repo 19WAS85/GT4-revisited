@@ -1029,13 +1029,16 @@ TEST(disc_gt_mode_gear_ranges) {
     CHECK(v && v->size() == 23);
     if (!v || v->size() < 23) return;
     const int n = int((*v)[4].i);
+    // (a gearbox that cannot be set has no slider, and none of its gears has a range)
+    const bool made = (*v)[2].i < (*v)[3].i;
+    CHECK(made == ((*v)[0].i < (*v)[1].i));
     std::printf("  %d gears:", n);
     for (int g = 1; g <= n; ++g) {
         const Value gi[1] = {Value::integer(g)};
         const s32 ratio = s32(vm.call(vm.attribute(car, "getGearSetting"), gi).i);
         const s32 lo = s32((*v)[size_t(7 + 2 * g)].i), hi = s32((*v)[size_t(8 + 2 * g)].i);
         std::printf(" %d<%d<%d", lo, ratio, hi);
-        CHECK(lo > 0 && lo < hi);
+        CHECK(made ? lo > 0 && lo < hi : lo == ratio && hi == ratio);
         if (g > 1) CHECK(hi < s32((*v)[size_t(8 + 2 * (g - 1))].i));
     }
     std::printf("\n");

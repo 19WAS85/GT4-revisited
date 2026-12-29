@@ -132,7 +132,6 @@ public:
     }
 
     void update(App& app, double seconds) override {
-        if (editing_sound_) sound_editor_->update(seconds);
         if (editor_.active()) {
             const auto result = editor_.update(app.menu(), app.pointer(), app.menu_dt());
             if (result != gt3r::ModSettingsEditor::Result::Editing) {
@@ -149,6 +148,7 @@ public:
             }
             return;
         }
+        if (editing_sound_) sound_editor_->update(seconds);
         if (!install_.empty()) {
             const std::string path = std::move(install_);
             install_.clear();
@@ -811,6 +811,8 @@ private:
                      [set](size_t i) { set([&](TC& n) { n.steering = TC::Steering(i); }); });
         rows_.choice("Pedals", {"Touch position", "Touch pressure", "Full input"}, size_t(c.pedals),
                      [set](size_t i) { set([&](TC& n) { n.pedals = TC::Pedals(i); }); });
+        rows_.slider("Pedal minimum", c.pedal_min, 0.0f, 1.0f, 0.05f, percent,
+                     [set](float v) { set([&](TC& n) { n.pedal_min = v; }); });
         rows_.slider("Steering drag for full lock", c.steer_range, 0.03f, 0.5f, 0.01f, [percent](float v) { return percent(v) + " of the screen"; },
                      [set](float v) { set([&](TC& n) { n.steer_range = v; }); });
         rows_.slider("Tilt for full lock", c.tilt_range, 10, 90, 1, [](float v) { return std::to_string(int(std::lround(v))) + " degrees"; },
@@ -1264,6 +1266,22 @@ private:
         if (on) check_installed_.insert(id);
     }
 
+    // Queue the same warnings for changes made in the shared editor or browser.
+    // The next Mods page rebuild shows them after the shared screen closes.
+    gt3r::ModSettingsEditor::Host mod_callbacks(App& app) {
+        auto host = gt3r::ModSettingsEditor::callbacks(app);
+        host.set_enabled = [this, &app](const std::string& id, bool on) { enable_mod(app, id, on); };
+        host.rescan = [this, &app](auto* mods) {
+            for (const auto& m : *mods) {
+                if (!m.active() || m.cars.empty()) continue;
+                const auto* old = find(app, m.id);
+                if (!old || old->version != m.version || old->cars != m.cars) check_installed_.insert(m.id);
+            }
+            app.rescan_mods(mods);
+        };
+        return host;
+    }
+
     // One dialog for an install or enable, even for a pack of many cars. Mods copied into
     // the folder get the same warning on the list without interrupting a rescan.
     void check_mod_formats(App& app) {
@@ -1298,7 +1316,7 @@ private:
         App* a = &app;
         rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
         rows_.action("Browse Mods", "GameBanana", "browse", [this, a] {
-            browser_.open(kGameBananaGame, *a);
+            browser_.open(kGameBananaGame, a->data_dir(), a->window(), a->vfs(), a->config(), mod_callbacks(*a));
         });
         rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
         {
@@ -1377,7 +1395,8 @@ private:
     }
 
     void configure_mod(App& app, const std::string& id) {
-        if (const auto* m = find(app, id); m && m->for_disc) editor_.open(app, *m);
+        if (const auto* m = find(app, id); m && m->for_disc)
+            editor_.open(app.window(), app.mods_dir(), *app.vfs(), app.config(), *m, mod_callbacks(app));
     }
 
     // One mod's page.
@@ -1659,11 +1678,11 @@ private:
     UiRect stop_{};
     PageQuestion question_;
     std::vector<Known> discs_;
-    std::unique_ptr<SoundEditor> sound_editor_;
-    bool editing_sound_ = false;
     gt3r::ModBrowser browser_;
     gt3r::ModSettingsEditor editor_;
     std::string selected_mod_, focus_mod_;
+    std::unique_ptr<SoundEditor> sound_editor_;
+    bool editing_sound_ = false;
     FileWindow archive_;
     // The save folder as the page shows it (looked at again when it changes).
     struct SavesView {

@@ -18,6 +18,7 @@
 #include "gt4r/save/save_edit.h"
 
 #include "base/ee_float.h"
+#include "race/custom_paints.h"
 #include "formats/ps2/memcard.h"
 
 #include <cstring>
@@ -618,6 +619,115 @@ TEST(save_japan_earlier_format) {
     std::filesystem::remove_all(dir);
 }
 
+// Saving an installed paint must never put its list position in a stock car record.
+TEST(save_card_garage_livery) {
+    struct ResetPaints {
+        std::shared_ptr<const gt3r::race::CustomPaints> original = gt3r::race::custom_paints();
+        ~ResetPaints() { gt3r::race::set_custom_paints(original); }
+    } reset;
+    auto install = [](std::initializer_list<const char*> names, int preceding = 0) {
+        auto paints = std::make_shared<gt3r::race::CustomPaints>();
+        paints->add_model("car12", {0u, 0xFFFFFFu});
+        for (int i = 0; i < preceding; ++i) {
+            gt3r::race::CustomPaint p;
+            p.model = "car12", p.file = p.id = "other/" + std::to_string(i);
+            CHECK(paints->add(p));
+        }
+        for (const char* name : names) {
+            gt3r::race::CustomPaint p;
+            p.model = "car12", p.mod = "team", p.id = p.mod + "/" + name, p.file = p.id + "/livery.ini";
+            p.finish = 1;
+            CHECK(paints->add(p));
+        }
+        gt3r::race::set_custom_paints(paints);
+    };
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-garage-livery").string();
+    std::filesystem::remove_all(dir);
+    const auto codes = made_up_codes();
+    save::GameSave card(dir, codes);
+    auto s = a_game();
+    s.garage.clear();
+    install({"Red Team", "Blue"});
+    // Three cars of one model, including an undriven prize with no garage record.
+    for (int pick : {2, 3, 2}) {
+        menu::GarageEntry e;
+        e.car = "car12", e.paint = pick, e.day = s.today;
+        if (s.garage.size() < 2) {
+            e.record.emplace();
+            for (int i = 0; i < 3; ++i) e.record->sheet(i)[0x18] = u8(pick);
+            e.record->set_odometer(789);
+        }
+        s.add_car(e);
+    }
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    CHECK(s.garage[0].paint == 2 && s.garage[1].record->active()[0x18] == 3);
+    const auto native = card.read_normalized_game();
+    menu::GameState stock;
+    CHECK(native && save::read_game(*native, stock, codes) && stock.garage.size() == 3);
+    if (stock.garage.size() != 3) return;
+    for (const auto& e : stock.garage) CHECK(e.paint == 1 && e.livery.empty());
+    CHECK(stock.garage[0].record && stock.garage[0].record->active()[0x18] == 1);
+    for (int slot : {0, 1}) {
+        const auto r = card.read_garage_record(slot, s.garage_key);
+        CHECK(r && r->odometer() == 789);
+        if (r) for (int i = 0; i < 3; ++i) CHECK(r->sheet(i)[0x18] == 1);
+    }
+
+    install({"Blue", "Red Team"});
+    menu::GameState loaded;
+    CHECK(card.load(loaded) == save::Result::Ok && loaded.garage.size() == 3);
+    if (loaded.garage.size() != 3) return;
+    CHECK(loaded.garage[0].paint == 3 && loaded.garage[1].paint == 2 && loaded.garage[2].paint == 3);
+    CHECK(!loaded.garage[2].record);
+    for (int slot : {0, 1}) {
+        const auto& e = loaded.garage[size_t(slot)];
+        CHECK(e.record && e.record->odometer() == 789);
+        if (e.record) for (int i = 0; i < 3; ++i) CHECK(e.record->sheet(i)[0x18] == 3 - slot);
+    }
+    // Moving just past the signed paint limit and back while the game is running.
+    for (int n : {126, 125}) {
+        install({"Red Team"}, n);
+        auto& e = loaded.garage[0];
+        e.refresh_livery();
+        CHECK(e.paint == (n == 126 ? 1 : 127) && e.record && e.record->active()[0x18] == e.paint);
+    }
+    // Leave an unrelated paint at the old position. Saving with the mod off
+    // must preserve the original choice, even when that slot is occupied.
+    install({"Other", "Blue"});
+    CHECK(card.load(loaded) == save::Result::Ok);
+    CHECK(loaded.garage[0].paint == 1 && loaded.garage[0].livery == "team/Red Team");
+    CHECK(loaded.garage[0].record && loaded.garage[0].record->active()[0x18] == 1);
+    CHECK(card.save(loaded) == save::Result::Ok);
+    // A mod can provide both the model and its liveries. Keep both when the model is absent.
+    auto removed = codes;
+    removed.label = [&](u64 code) { return code == 12 ? std::string() : codes.label(code); };
+    save::GameSave without_model(dir, removed);
+    CHECK(without_model.load(loaded) == save::Result::Ok && loaded.garage[0].missing());
+    CHECK(without_model.save(loaded) == save::Result::Ok);
+    install({"Blue", "Other", "Red Team"});
+    CHECK(card.load(loaded) == save::Result::Ok && loaded.garage[0].paint == 4 && loaded.garage[2].paint == 4);
+    // Selling and replacing even with the same model and finish clears the ID.
+    loaded.garage[2].used = false;
+    menu::GarageEntry replacement;
+    replacement.car = "car12", replacement.paint = 1, replacement.day = loaded.today;
+    CHECK(loaded.add_car(replacement) == 2);
+    CHECK(card.save(loaded) == save::Result::Ok && card.load(loaded) == save::Result::Ok);
+    CHECK(loaded.garage[2].paint == 1 && loaded.garage[2].livery.empty());
+    CHECK(loaded.garage[0].paint == 4);
+    // An older companion with the right key and cars still belongs to a different save.
+    const std::string sidecar = dir + "/BASCUS-97328GAMEDATA.modevents";
+    std::filesystem::rename(sidecar, sidecar + ".old");
+    CHECK(card.save(loaded) == save::Result::Ok && card.save(loaded) == save::Result::Ok);
+    std::filesystem::copy_file(sidecar + ".old", sidecar, std::filesystem::copy_options::overwrite_existing);
+    CHECK(card.load(loaded) == save::Result::Ok);
+    for (const auto& e : loaded.garage) CHECK(e.paint == 1 && e.livery.empty());
+    // Copying just the original save folder leaves a regular factory-painted garage.
+    std::filesystem::remove(sidecar);
+    CHECK(card.load(loaded) == save::Result::Ok);
+    for (const auto& e : loaded.garage) CHECK(e.paint == 1 && e.livery.empty());
+    std::filesystem::remove_all(dir);
+}
+
 // A championship with more than six entrants: the stock game data keeps the first six; the sidecar keeps
 // the rest (code, paint, points) and they come back on load. A mismatched label is ignored.
 TEST(save_card_keeps_championship_entrants_past_six) {
@@ -686,6 +796,8 @@ TEST(save_campaign_keeps_championship_entrants_past_six) {
         e.code = u64(100 + k), e.paint = k, e.points = 30 - 2 * k;
         s.series.entrants.push_back(e);
     }
+    s.garage[0].livery = "team/absent";
+    s.garage[0].finish = 1;
     s.suspend_series(true);
     const std::string path = library.new_card();
     auto game = library.open(path, codes);
@@ -693,6 +805,7 @@ TEST(save_campaign_keeps_championship_entrants_past_six) {
     menu::GameState loaded;
     CHECK(library.open(path, codes).load(loaded) == save::Result::Ok && loaded.series.entrants.size() == 8);
     if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].code == 107 && loaded.series.entrants[7].points == 16);
+    CHECK(!loaded.garage.empty() && loaded.garage[0].livery == "team/absent" && loaded.garage[0].paint == 1);
     std::filesystem::remove_all(root);
 }
 

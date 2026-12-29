@@ -734,7 +734,7 @@ TEST(disc_mod_event_prize_roulette) {
     const std::vector<std::string> cars{"lancer_ex_1800gsr_ic_turbo_83", "civic_sir2_92", "_147_20_twinspark_02"};
     auto text = [&](bool championship, int races) {
         std::string s = std::string("[event]\ntitle = Roulette\nleague = r/beginner/beginner\nchampionship = ") + (championship ? "yes" : "no") +
-                        "\nprizes = 1000\nprize_cars = " + cars[0] + ":0, " + cars[1] + ", " + cars[2] + "\n[field]\nopponents = civic_sir2_92\n";
+                        "\nprizes = 1000\nprize_cars = " + cars[0] + ":0, " + cars[1] + ":red, " + cars[2] + "\n[field]\nopponents = civic_sir2_92\n";
         for (int i = 1; i <= races; ++i) s += "[race" + std::to_string(i) + "]\ncourse = tsukuba\nlaps = 1\n";
         return s;
     };
@@ -742,6 +742,10 @@ TEST(disc_mod_event_prize_roulette) {
     auto wins = [&](bool championship, const std::string& item, const std::string& race, int times) {
         ModEventFlow m(*disc, "roulette", text(championship, 1));
         CHECK(m.f->gt_mode_with_a_car());
+        const auto n = menu::natives_of(*m.f->rt);
+        const int count = int(race::car_paints(*n->db().db, cars[1]).size());
+        EventPaintFixture paints;
+        paints.install(count, {"blue", "red"});
         menu::GameState& g = m.f->rt->game();
         std::map<std::string, int> got;
         int given = 0;
@@ -767,6 +771,11 @@ TEST(disc_mod_event_prize_roulette) {
             const std::string& car = g.garage.back().car;
             CHECK(std::find(cars.begin(), cars.end(), car) != cars.end());
             CHECK(car != cars[0] || g.garage.back().paint == 0);
+            if (car == cars[1]) {
+                const auto& prize = g.garage.back();
+                CHECK(prize.livery == "team/red" && prize.paint == count + 1 && prize.saved_paint() == 1);
+                CHECK(!g.diary.empty() && g.diary.back().b1 == 1);
+            }
             // The page shows the car it gives.
             CHECK(vm.attribute(vm.lookup("GTmodeProject::PresentRoot::CarPane::CarFace"), "car_code").to_string() == car);
             // get_car over (here without its waits): nothing of the roulette is left on the face, the next sync or the music.
@@ -780,6 +789,10 @@ TEST(disc_mod_event_prize_roulette) {
         }
         for (const auto& [car, n] : got) std::printf("  %s: %s %d of %d\n", item.c_str(), car.c_str(), n, given);
         CHECK(given == times && got.size() == cars.size());
+        std::vector<std::string> many(128, "blue");
+        many.push_back("red");
+        paints.install(count, many);
+        CHECK(menu::prize_paint(*n, n->db().db->mod_events().series().front(), 1) == 1);
         CHECK(m.f->clean());
     };
     wins(true, "am_x_m_roulette_0100", "", 30);
@@ -983,6 +996,24 @@ TEST(mod_event_creator_files) {
         CHECK(l.tires == 3 && l.year_from == 1970 && l.year_to == 1979 && l.min_power == 200 && l.max_weight == 1200 && l.max_length == 4200 &&
               l.country == 7 && l.time_limit(0) == 0 && l.time_limit(1) == 90);
         CHECK(std::filesystem::exists(dir / "mods" / "export_cup" / "pictures" / "export_cup.png"));
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+// A prize car's paint by name in the file: read as a name, resolved for the creator, and written back as one.
+TEST(mod_event_prize_paint_names) {
+    const std::string ini = "[event]\ntitle = Names\nleague = beginner\nprize_cars = a:Pink Mist, b:2, c, d:Team 7 ; a note\n[race1]\ncourse = tsukuba\n";
+    CHECK((db::mod_event_prize_paints(ini) == std::vector<std::string>{"Pink Mist", "", "", "Team 7"}));
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r_test_prize_names";
+    std::filesystem::create_directories(dir / "events");
+    CHECK(gt3r::write_host_file((dir / "events" / "names.ini").string(), Bytes(ini.begin(), ini.end())));
+    const auto defs = db::read_mod_event_folder(dir.string(), nullptr, [](const std::string&, const std::string& name) { return name == "Team 7" ? 9 : -1; });
+    CHECK(defs.size() == 1 && defs[0].prize_cars.size() == 4);
+    if (defs.size() == 1 && defs[0].prize_cars.size() == 4) {
+        CHECK(defs[0].prize_cars[0].paint == -1 && defs[0].prize_cars[1].paint == 2 && defs[0].prize_cars[3].paint == 9);
+        const std::string text = db::mod_event_text(defs[0], [](const std::string&, int paint) { return paint == 9 ? std::string("Team 7") : std::string(); });
+        CHECK((db::mod_event_prize_paints(text) == std::vector<std::string>{"", "", "", "Team 7"}));
     }
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);

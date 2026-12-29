@@ -107,7 +107,8 @@ void add_prize_cars(GameNatives& n, Runtime& rt) {
     n.disc_presents = condition->size(), n.mod_presents.clear();
     for (const db::ModEventSeries& s : n.db().db->mod_events().series()) {
         if (s.prize_cars.empty()) continue;
-        const auto& [car, paint] = s.prize_cars.front();
+        const std::string& car = s.prize_cars.front().first;
+        const int paint = prize_paint(n, s, 0);
         const std::string key = "present:" + s.item;
         condition->push_back(Value::string("win")), detail->push_back(Value::string(s.item)), type->push_back(Value::string("car"));
         content->push_back(Value::string(car)), content2->push_back(Value::string(paint < 0 ? "-" : std::to_string(paint + 1)));

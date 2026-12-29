@@ -15,6 +15,7 @@
 //
 // Export .zip writes the event as a mod of its own (formats/db/mod_events.h mod_event_zip) that the Mods page installs.
 
+#include "gt4r/race/car_liveries.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/campaign/edit_event.h"
@@ -317,9 +318,23 @@ private:
     }
 
     std::string mod_dir() const { return app_.mods_dir() + "/" + kModId; }
+    // A car's own paints' names (the catalog's list goes on with its liveries).
+    std::vector<std::string> own_paints(const std::string& car) {
+        const std::vector<CarCatalog::Paint>& all = cars_->paints(car);
+        const int own = gt3r::race::custom_paints()->disc_count(gt3r::to_lower(car));
+        std::vector<std::string> out;
+        for (size_t i = 0; i < all.size() && (own <= 0 || i < size_t(own)); ++i) out.push_back(all[i].name);
+        return out;
+    }
+    // (a prize car's livery goes to the file by its name: its number changes as others are installed)
+    db::PaintName paint_name() {
+        return [this](const std::string& car, int paint) { return race::livery_pick_name(car, own_paints(car), paint); };
+    }
     void read_events() {
         std::vector<std::string> failed;
-        events_ = db::read_mod_event_folder(mod_dir(), &failed);
+        events_ = db::read_mod_event_folder(mod_dir(), &failed, [this](const std::string& car, const std::string& name) {
+            return race::pick_named(car, own_paints(car), name);
+        });
         for (const std::string& f : failed) LOG_WARN("Event creator: %s", f.c_str());
     }
 
@@ -1231,7 +1246,7 @@ private:
         for (size_t k = 0; k < ed_.races.size(); ++k)
             if (ed_.race_tire_wear(k) != TireWearSetting::Default) ed_.races[k].wear = -1;
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
-        const std::string text = db::format_event(ed_);
+        const std::string text = db::mod_event_text(ed_, paint_name());
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))
             return void(note_ = "Could not save the event.");
         saved_ = true;
@@ -1266,7 +1281,7 @@ private:
         if (export_window_.take(path, error)) {
             if (!error.empty()) note_ = error;
             if (path.empty()) return;
-            const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes());
+            const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes(), paint_name());
             note_ = gt3r::write_host_file(path, zip) ? "Exported: others install it from the Mods page." : "Could not save the .zip.";
         }
     }

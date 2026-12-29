@@ -195,7 +195,9 @@ bool set_car(Database& d, CarRecord& r, const std::string& label, int paint) {
     const ByteSpan car = d.car_row(label);
     const bool strange = car.size() > 0x11 && car[0x11] >= 100;
     const int paints = int(d.spec(label).paints.size());
-    eq.bytes[0x18] = u8(paint >= 0 && paint < std::max(paints, 1) ? paint : 0);
+    // (a livery's paint choice too, past the car's own paints: race/car_liveries.h; the byte is read signed)
+    const bool livery = paint >= paints && paint <= 0x7F && race::livery_of_pick(*d.db, label, paint);
+    eq.bytes[0x18] = u8(livery || (paint >= 0 && paint < std::max(paints, 1)) ? paint : 0);
     eq.bytes[0x166] = strange;
     // CarRecord holds only the shared part of an Online sheet. The native record
     // supplies its own number at +0x169 (0xFF for a new car) when saved.
@@ -360,11 +362,18 @@ void add_car_members(GameNatives& n, CarObject* car) {
     auto spec = [c, db]() -> const Database::Spec& { return db().spec(c->label); };
     // Arcade's color page (ours): a car of the disc's lists its installed liveries after the paints it shows
     // (race/car_liveries.h), each in its paint's color and chip, under its own name; the race takes place shown + k as the car's
-    // paint choice own count + k (the game's car_color, race::pick_of_place).
+    // paint choice own count + k (the game's car_color, race::pick_of_place). Gran Turismo mode's dealers list them too, for
+    // the car to be bought in one. The page passes its position directly to the purchase, so a car whose last paint the
+    // table hides lists none.
     auto liveries = [c, db, np]() -> std::vector<const gt3r::race::CustomPaint*> {
         Database& dd = db();
-        if (!dd.db || c->refers || c->garage_slot >= 0 || np->rt.project_name() != "arcade") return {};
-        return race::listed_liveries(*dd.db, c->label);
+        if (!dd.db || c->refers || c->garage_slot >= 0) return {};
+        const std::string& project = np->rt.project_name();
+        if (project != "arcade" && (project != "gtmode" || race::paints_shown(*dd.db, c->label) != int(dd.spec(c->label).paints.size()))) return {};
+        std::vector<const gt3r::race::CustomPaint*> l = race::listed_liveries(*dd.db, c->label);
+        // (set_car's limit: one past it could not be bought)
+        if (project == "gtmode") l.resize(std::min(l.size(), size_t(std::max(0x80 - int(dd.spec(c->label).paints.size()), 0))));
+        return l;
     };
     // getColorNum (0x445828): the paints, less the last one when the car table hides it.
     car->method("getColorNum", [c, spec, db, liveries](Vm&, const Value&, Args) {
@@ -412,6 +421,9 @@ void add_car_members(GameNatives& n, CarObject* car) {
     car->method("getColorName", [c, spec, rec, db, liveries](Vm&, const Value&, Args a) {
         const std::vector<Database::Paint>& paints = spec().paints;
         const s32 i = a.empty() ? s32(s8(rec().active()[0x18])) : arg_int(a, 0);
+        // (the car's own paint, as the garage's pages ask for it: a livery's name)
+        if (a.empty() && db().db)
+            if (const gt3r::race::CustomPaint* l = race::livery_of_pick(*db().db, c->label, i)) return text(l->name.empty() ? std::string("Livery") : l->name);
         if (!a.empty())
             if (const std::vector<const gt3r::race::CustomPaint*> l = liveries(); !l.empty()) {
                 const ByteSpan row = db().car_row(c->label);
@@ -1026,15 +1038,19 @@ void add_car_members(GameNatives& n, CarObject* car) {
         out[4] = number(n);
         sim::Equipment e;
         std::memcpy(e.bytes.data(), rec().active(), sim::Equipment::kSize);
-        // (A gearbox that cannot be set has no page of its own: its ratios as they are.)
+        // A gearbox that cannot be set (+0x25 0) has the page too. The program makes its gears all the same, from its slider of 0:
+        // every one is past the s16 (-1), so no gear's lower end is under its upper and the page's initSlider closes them all.
+        // Ours: both ends at the ratio, which it closes as well.
         if (n > 0 && db().db) {
-            sim::computed_gears(*db().db, db().program, e);
+            const bool made = sim::computed_gears(*db().db, db().program, e);
             auto ratio = [&e](int g) { return s32(s16(u16(e.bytes[0x110 + 2 * size_t(g)] | e.bytes[0x111 + 2 * size_t(g)] << 8))); };
             std::array<s32, 8> lo{}, hi{};
             hi[1] = ratio(1) * 9 / 8;
             for (int g = 1; g < n; ++g) lo[size_t(g)] = (2 * ratio(g) + ratio(g + 1)) / 3, hi[size_t(g) + 1] = (ratio(g) + 2 * ratio(g + 1)) / 3;
             lo[size_t(n)] = ratio(n) * 7 / 8;
             lo[0] = ratio(0) * 7 / 8, hi[0] = ratio(0) * 9 / 8;
+            if (!made)
+                for (int g = 0; g <= n; ++g) lo[size_t(g)] = hi[size_t(g)] = ratio(g);
             for (int g = 0; g <= n; ++g) out[size_t(7 + 2 * g)] = number(lo[size_t(g)]), out[size_t(8 + 2 * g)] = number(hi[size_t(g)]);
         }
         return Value::array(std::move(out));

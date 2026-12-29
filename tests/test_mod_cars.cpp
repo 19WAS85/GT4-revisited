@@ -22,6 +22,7 @@
 #include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/race_tires.h"
 #include "vfs/vfs.h"
+#include "gt4r/sim/showroom.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -196,6 +197,64 @@ TEST(mod_car_file) {
     CHECK(db::mod_row_id("a", "CHASSIS", 0) == 0x7433F8E8u && db::mod_row_id("a", "GENERIC_CAR", 1) == 0x77E9ACB5u);
     CHECK(db::mod_row_id("a", "GENERIC_CAR", 0) != db::mod_row_id("b", "GENERIC_CAR", 0));
     CHECK(db::mod_row_id("a", "CHASSIS", 0) >= 0x40000000u && db::mod_row_id("a", "CHASSIS", 0) <= 0x7FFFFFFFu);
+}
+
+TEST(mod_car_yaw_inertia_settings) {
+    const std::string base = "[car]\nlabel = test_yaw\nname = x\ndonor = y\n[body]\n";
+    std::string error;
+    for (const char* bad : {"unknown", "0", "-100", "1850", "25600", "nan", "1800kg"})
+        CHECK(!db::parse_mod_car(base + "yaw_inertia = " + bad, &error) && error.find("yaw_inertia") != std::string::npos);
+    for (const int value : {100, 1800, 25500}) {
+        const auto d = db::parse_mod_car(base + "yaw_inertia = " + std::to_string(value), &error);
+        CHECK(d && d->yaw_inertia_override(24, 500, 3000, 1500) == value / 100);
+    }
+
+    // A light custom donor can have any byte, even below the fitted minimum.
+    auto d = db::parse_mod_car(base + "yaw_inertia = Estimated\nweight_kg = 500\nlength_mm = 3000\nwidth_mm = 1500\n", &error);
+    CHECK(d);
+    if (!d) return;
+    CHECK(!d->yaw_inertia_override(12, 500, 3000, 1500));
+    CHECK(!d->yaw_inertia_override(24, 500, 3000, 1500));
+    d->weight_kg = 600;
+    CHECK(d->yaw_inertia_override(24, 500, 3000, 1500) == 24); // both estimates at the floor
+    CHECK(d->yaw_inertia_override(12, 500, 3000, 1500) == 18);
+
+    const auto legacy = db::parse_mod_car(base + "width_mm = 2000\n", &error);
+    CHECK(legacy && legacy->yaw_inertia_override(24, 500, 3000, 1500) == 28);
+    CHECK(legacy && legacy->yaw_inertia_override(12, 500, 3000, 1500) == 14); // no floor
+}
+
+TEST(mod_car_yaw_inertia) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto file = [](const char* label, const char* donor, const char* body) {
+        return write_car((std::string(label) + ".ini").c_str(), (std::string("[car]\nlabel = ") + label + "\nname = x\ndonor = " + donor + "\n" + body).c_str());
+    };
+    std::string list = file("yaw_same", "impreza_wrx_sti_00", "");
+    list += file("yaw_light", "impreza_wrx_sti_00", "[body]\nyaw_inertia = estimated\nweight_kg = 500\nlength_mm = 3000\nwidth_mm = 1500\n");
+    list += file("yaw_default", "_500_f_65", "[body]\nweight_kg = 700\n");
+    list += file("yaw_legacy", "_500_f_65", "[body]\nweight_kg = 700\nyaw_inertia = legacy\n");
+    list += file("yaw_heavier", "_500_f_65", "[body]\nweight_kg = 700\nyaw_inertia = estimated\n");
+    list += file("yaw_large", "_500_f_65", "[body]\nyaw_inertia = estimated\nweight_kg = 1800\nlength_mm = 5000\nwidth_mm = 1850\n");
+    list += file("yaw_donor", "_500_f_65", "[body]\nweight_kg = 1800\nyaw_inertia = donor\n");
+    list += file("yaw_fixed", "_500_f_65", "[body]\nyaw_inertia = 1200\n");
+    list += file("yaw_written", "_500_f_65", "[body]\nweight_kg = 1800\nyaw_inertia = 2400\n[raw.CHASSIS]\n0x1D = 12\n");
+    db::SpecDb sdb = open_db(*disc, list);
+    auto yaw = [&](const char* label) -> int {
+        const std::optional<db::CarParts> car = db::car_parts(sdb, label);
+        const std::optional<db::Chassis> ch = car ? db::Chassis::read(db::part_row(sdb, car->part(db::PartTable::Chassis))) : std::nullopt;
+        return ch ? ch->yaw_inertia : -1;
+    };
+    CHECK(yaw("_500_f_65") == 18);
+    CHECK(yaw("yaw_same") == yaw("impreza_wrx_sti_00"));
+    CHECK(yaw("yaw_light") == 19); // the Impreza is slightly above the fit, even after scaling to a light car
+    CHECK(yaw("yaw_default") == 24);
+    CHECK(yaw("yaw_legacy") == yaw("yaw_default"));
+    CHECK(yaw("yaw_donor") == yaw("_500_f_65"));
+    CHECK(yaw("yaw_fixed") == 12);
+    CHECK(yaw("yaw_heavier") == 18);
+    CHECK(yaw("yaw_large") == 37);
+    CHECK(yaw("yaw_written") == 12);
 }
 
 TEST(mod_car_optional_sections) {
@@ -1091,6 +1150,64 @@ TEST(mod_car_failed_leaves_nothing) {
     CHECK(difference(with, other).empty());
 }
 
+// [drivetrain] gears on a donor whose gearbox has the automatic setting (a racing car): as written when sold, moved by the slider.
+TEST(mod_car_gear_slider) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string gears = "[drivetrain]\ngears = 3.0 2.1 1.6 1.3 1.1 0.95\nfinal_drive = 4.1\nreverse = 2.9\n";
+    db::SpecDb sdb = open_db(*disc, write_car("gt4r_test_slider.ini", "[car]\nlabel = gt4r_test_slider\nname = S\ndonor = integra_r_lm_01\n" + gears) +
+                                        write_car("gt4r_test_fixed.ini", "[car]\nlabel = gt4r_test_fixed\nname = F\ndonor = m3_04\n" + gears) +
+                                        write_car("gt4r_test_made.ini", "[car]\nlabel = gt4r_test_made\nname = M\ndonor = m3_04\n" + gears + "[raw.GEAR]\n0x22 = 3\n0x25 = 1\n") +
+                                        write_car("gt4r_test_long.ini", "[car]\nlabel = gt4r_test_long\nname = L\ndonor = integra_r_lm_01\n[drivetrain]\ngears = 4.0 2.9 2.2 1.9 1.6 1.4\nfinal_drive = 1.4\n"));
+    const sim::Program program = sim::Program::load(*disc);
+    if (!program.known()) SKIP("no program of this disc");
+    using E = sim::Equipment;
+    E eq;
+    CHECK(sim::stock_car(sdb, program, "gt4r_test_slider", eq));
+    const std::vector<int> want = {2900, 3000, 2100, 1600, 1300, 1100, 950};
+    auto ratios = [&](const E& e) {
+        std::vector<int> out;
+        for (u32 i = 0; i < 7; ++i) out.push_back(e.h(E::GearRatios + 2 * i));
+        return out;
+    };
+    CHECK(ratios(eq) == want);
+    const auto p = db::car_parts(sdb, "gt4r_test_slider");
+    const ByteSpan g = p ? db::part_row(sdb, p->part(db::PartTable::Gear)) : ByteSpan();
+    CHECK(g.size() >= 0x2D && g[0x25] == 1 && g[0x26] < g[0x28] && g[0x28] < g[0x27] && eq.b(E::GearSlider) == g[0x28]);
+    // Longer, shorter and back; the top gear by the speeds' quotient.
+    const int at = eq.b(E::GearSlider);
+    E longer = eq, shorter = eq;
+    longer.set_b(E::GearSlider, u8(at + 3)), shorter.set_b(E::GearSlider, u8(at - 3));
+    CHECK(sim::computed_gears(sdb, program, longer) && sim::computed_gears(sdb, program, shorter));
+    const std::vector<int> l = ratios(longer), s = ratios(shorter);
+    for (size_t i = 1; i < 7; ++i) CHECK(i == 6 || l[i] > l[i + 1]);
+    CHECK(l[6] < 950 && s[6] > 950 && std::abs(l[6] - 950 * at / (at + 3)) <= 2 && std::abs(s[6] - 950 * at / (at - 3)) <= 2);
+    longer.set_b(E::GearSlider, u8(at));
+    CHECK(sim::computed_gears(sdb, program, longer) && ratios(longer) == want);
+    // A longer final drive is made up for, as the program does.
+    E final = eq;
+    final.set_h(E::FinalDrive, 2050);
+    CHECK(sim::computed_gears(sdb, program, final) && std::abs(ratios(final)[6] - 1900) <= 4);
+    // A donor without the setting keeps a fixed box.
+    E fixed;
+    CHECK(sim::stock_car(sdb, program, "gt4r_test_fixed", fixed) && ratios(fixed) == want && !sim::computed_gears(sdb, program, fixed));
+    // Its final drive too: only a racing gearbox's has a range, around the car's own. [raw.GEAR] makes a fixed box a racing one.
+    auto final_drive = [&](const char* label) {
+        const auto parts = db::car_parts(sdb, label);
+        const ByteSpan r = parts ? db::part_row(sdb, parts->part(db::PartTable::Gear)) : ByteSpan();
+        std::vector<int> out;
+        for (size_t o : {0x18, 0x1C, 0x1A}) out.push_back(r.size() > 0x1C ? r[o] | r[o + 1] << 8 : -1);
+        return out;
+    };
+    CHECK((final_drive("gt4r_test_fixed") == std::vector<int>{4100, 4100, 4100}));
+    CHECK((final_drive("gt4r_test_made") == std::vector<int>{2500, 4100, 5500}));
+    CHECK((final_drive("gt4r_test_long") == std::vector<int>{1000, 1400, 4000}));
+    E made;
+    CHECK(sim::stock_car(sdb, program, "gt4r_test_made", made) && ratios(made) == want && made.b(E::GearSlider) != 0);
+    made.set_b(E::GearSlider, u8(made.b(E::GearSlider) + 3));
+    CHECK(sim::computed_gears(sdb, program, made) && ratios(made)[6] < 950);
+}
+
 // An electric drive is refused, with the reason (the game has none of its own).
 TEST(mod_car_electric_refused) {
     Disc* disc = gt4_disc();
@@ -1298,6 +1415,28 @@ TEST(mod_car_last_paint) {
     CHECK(race::paints_shown(sdb, "gt4r_test_plain") == race::paints_shown(sdb, hides));
     CHECK(race::paints_shown(sdb, "gt4r_test_body_shows") == race::paints_shown(sdb, shows));
     CHECK(race::paints_shown(sdb, "gt4r_test_body_hides") == race::paints_shown(sdb, hides));
+}
+
+// [car] tuners: the TUNER_LIST row, by the car's own number as the disc's; the donor's only for a car of its brand.
+TEST(mod_car_tuners) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    const std::string head = "\nname = T\ndonor = impreza_wrx_sti_00\n";
+    std::string list = write_car("gt4r_test_slick.ini", "[car]\nlabel = gt4r_test_slick" + head + "tuners = none\n");
+    list += write_car("gt4r_test_kept.ini", "[car]\nlabel = gt4r_test_kept" + head);
+    list += write_car("gt4r_test_other.ini", "[car]\nlabel = gt4r_test_other" + head + "maker = Mazda\n");
+    db::SpecDb sdb = open_db(*disc, list);
+    sdb.set_makers({{0x16, "mazda"}, {2, "toyota"}}); // (the US program's numbers)
+    for (const db::ModCarStatus& s : sdb.mod_cars().statuses()) CHECK(s.loaded());
+    const db::Labels* cars = sdb.labels("GENERIC_CAR");
+    CHECK(cars);
+    if (!cars) return;
+    const db::Table* tuners = sdb.table("TUNER_LIST");
+    const auto row = [&](const char* label) { const auto id = cars->id(label); return tuners && id ? tuners->row(*id) : ByteSpan(); };
+    const ByteSpan theirs = row("impreza_wrx_sti_00"), ours = row("gt4r_test_kept"), none = row("gt4r_test_slick");
+    CHECK(!theirs.empty() && theirs[0] != 0 && std::equal(theirs.begin(), theirs.end(), ours.begin(), ours.end()));
+    CHECK(!none.empty() && none[0] == 0);
+    CHECK(row("gt4r_test_other").empty());
 }
 
 // A mod switched off while the game runs: its car leaves the menus' database, its dealer's list and the pools it joined, the
@@ -1573,6 +1712,65 @@ TEST(mod_car_upgrades_and_body_mounts) {
     CHECK(cp && stock_asp == std::set<u64>{u64(cp->part(db::PartTable::TurbineKit))});
 }
 
+// [powertrain] aspiration: the turbo or supercharger as sold, whatever the donor's.
+TEST(mod_car_aspiration) {
+    // The file's keys.
+    std::string error;
+    std::vector<std::string> warnings;
+    const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n";
+    using Aspiration = db::ModCarDef::Aspiration;
+    const auto keys = db::parse_mod_car(base + "[powertrain]\naspiration = Turbo\nboost_bar = 1.2\nboost_rpm = 2500\n"
+                                               "[raw.TURBINEKIT]\n0x0C = 90\n",
+                                        &error, &warnings);
+    CHECK(keys && warnings.empty() && keys->aspiration == Aspiration::Turbo && keys->boost_bar == 1.2f && keys->boost_rpm == 2500.0f);
+    const auto text = db::parse_mod_car(base + "[powertrain]\naspiration = Twin charged\n", &error);
+    CHECK(text && !text->aspiration && text->aspiration_text == "Twin charged"); // (another text is only shown)
+    for (const char* bad : {"[powertrain]\nboost_bar = 9\n", "[powertrain]\nboost_rpm = 10\n"})
+        CHECK(!db::parse_mod_car(base + bad, &error));
+
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto car = [&](const std::string& n, const std::string& donor, const std::string& rest) {
+        return write_car("gt4r_test_asp_" + n + ".ini", "[car]\nlabel = gt4r_test_asp_" + n + "\nname = Asp " + n + "\ndonor = " + donor + "\n" + rest);
+    };
+    const std::string curve = "[powertrain]\nmax_rpm = 6000\ncurve = 1000:200 2000:350 3000:400 5000:380 6000:300\n";
+    db::SpecDb sdb = open_db(*disc, car("plain", "m3_04", curve) + car("turbo", "m3_04", curve + "aspiration = turbo\n") +
+                                        car("boost", "m3_04", curve + "aspiration = turbo\nboost_bar = 1.5\nboost_rpm = 2000\n") +
+                                        car("raw", "m3_04", curve + "aspiration = turbo\n[raw.TURBINEKIT]\n0x0C = 77\n") +
+                                        car("na", "supra_rz_97", "[powertrain]\naspiration = na\n") + car("same", "supra_rz_97", "[powertrain]\naspiration = turbo\n") +
+                                        car("sc", "supra_rz_97", "[powertrain]\naspiration = supercharger\n") + car("nosc", "mini_cooper_s_02", "[powertrain]\naspiration = NA\n") +
+                                        car("bad", "m3_04", "[powertrain]\nboost_bar = 1\n"));
+    for (const auto& s : sdb.mod_cars().statuses()) CHECK(s.loaded() == (s.label != "gt4r_test_asp_bad"));
+    auto turbine = [&](const std::string& label) {
+        const auto p = db::car_parts(sdb, label);
+        CHECK(p);
+        const ByteSpan r = p ? db::part_row(sdb, p->part(db::PartTable::TurbineKit)) : ByteSpan();
+        CHECK(r.size() >= 0x12);
+        return r.size() >= 0x12 ? std::vector<int>(r.begin() + 9, r.begin() + 0x12) : std::vector<int>(9);
+    };
+    auto charged = [&](const std::string& label) {
+        const auto p = db::car_parts(sdb, label);
+        return p && p->car_row.size() > 0x17 && p->car_row[0x17] != 0;
+    };
+    const std::vector<int> none(9, 0);
+    CHECK(turbine("m3_04") == none && turbine("gt4r_test_asp_plain") == none);
+    CHECK(turbine("gt4r_test_asp_turbo") == std::vector<int>({8, 8, 30, 100, 0, 0, 0, 0, 0})); // (at its greatest torque's 3,000 rpm)
+    CHECK(turbine("gt4r_test_asp_boost") == std::vector<int>({15, 15, 20, 100, 0, 0, 0, 0, 0}));
+    CHECK(turbine("gt4r_test_asp_raw")[3] == 77);
+    CHECK(turbine("supra_rz_97") != none && turbine("gt4r_test_asp_same") == turbine("supra_rz_97"));
+    CHECK(turbine("gt4r_test_asp_na") == none && !charged("gt4r_test_asp_na"));
+    CHECK(turbine("gt4r_test_asp_sc") == none && charged("gt4r_test_asp_sc"));
+    CHECK(charged("mini_cooper_s_02") && !charged("gt4r_test_asp_nosc"));
+    // The torque curve is the one the turbo reaches: the same figures with and without it.
+    const sim::Program program = sim::Program::load(*disc);
+    if (program.known()) {
+        const sim::Showroom room(sdb, program);
+        const auto a = room.stock("gt4r_test_asp_plain"), b = room.stock("gt4r_test_asp_turbo"), c = room.stock("gt4r_test_asp_na"), d = room.stock("supra_rz_97");
+        CHECK(a && b && std::fabs(a->power.host() - b->power.host()) < 1 && std::fabs(a->torque.host() - b->torque.host()) < 0.5f);
+        CHECK(c && d && std::fabs(c->power.host() - d->power.host()) < 1);
+    }
+}
+
 // The wing's flag is the donor's on racing cars too, [raw.<TABLE>.all] writes every table's shop parts, and the stock part in
 // the shop's list is the car's own.
 TEST(mod_car_wing_flag_and_shop_rows) {
@@ -1690,4 +1888,18 @@ TEST(mod_car_axles) {
         CHECK(ka && kb && ka->key() != kb->key());
     }
     for (const auto& [name, rgba] : pictures) std::filesystem::remove(dir / "models" / (std::string(name) + ".png"));
+}
+
+// [model] steering_wheel: its place, and its radius and tilt when written.
+TEST(mod_car_steering_wheel) {
+    const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n[model]\nfile = a.glb\ncockpit = z\n";
+    std::string error;
+    std::vector<std::string> warnings;
+    const auto place = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4\n", &error, &warnings);
+    const std::array<float, 3> at = {-0.3f, 0.6f, -0.4f};
+    CHECK(place && warnings.empty() && place->steering_wheel == at && !place->steering_wheel_radius && !place->steering_wheel_tilt);
+    const auto all = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4 0.12 11.5\n", &error);
+    CHECK(all && all->steering_wheel_radius == 0.12f && all->steering_wheel_tilt == 11.5f);
+    for (const char* bad : {"steering_wheel = 0 1\n", "steering_wheel = 0 1 0 2\n", "steering_wheel = 0 1 0 0.15 120\n", "steering_wheel = 0 1 0 0.15 10 1\n", "driver_seat = 0 1 0 0.15\n"})
+        CHECK(!db::parse_mod_car(base + bad, &error));
 }

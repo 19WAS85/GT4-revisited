@@ -121,8 +121,15 @@ u32 game_print(GameNatives& n) {
     const Bytes stack = std::exchange(s.saved_menu_stack, {});
     Bytes all = n.card().payload(s);
     s.major_menu_project = project, s.major_menu_page = page, s.major_menu_widget = widget, s.saved_menu_depth = depth, s.saved_menu_stack = stack;
-    for (const GarageEntry& e : s.garage)
-        if (e.record) all.insert(all.end(), e.record->bytes.begin(), e.record->bytes.end());
+    for (const GarageEntry& e : s.garage) {
+        if (e.record) {
+            const auto record = e.saved_record();
+            all.insert(all.end(), record.bytes.begin(), record.bytes.end());
+        }
+        // Include empty slots so two undriven cars can trade liveries.
+        all.insert(all.end(), e.livery.begin(), e.livery.end());
+        all.push_back(0);
+    }
     const s64 money = s.money;
     const u8* m = reinterpret_cast<const u8*>(&money);
     all.insert(all.end(), m, m + sizeof money);

@@ -4,6 +4,7 @@
 // (docs/formats/save.md; the natives' addresses there and in docs/formats/menu.md).
 
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/formats/db/event_paints.h"
 #include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/spec_ii.h"
 
@@ -212,10 +213,17 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
         s->put_day(DayEvent{});
         return Value{};
     });
-    auto put_car = [s, db](u8 kind) {
-        return [s, db, kind](Vm&, const Value&, Args a) {
+    // Diary entries are part of the original save. A temporary livery number
+    // could point at a different car color after the next change of mods.
+    auto diary_paint = [](Args a) {
+        const int paint = arg_int(a, 1);
+        const auto ref = db::installed_event_paint(arg_text(a, 0), paint);
+        return u8(ref ? ref->finish : paint);
+    };
+    auto put_car = [s, db, diary_paint](u8 kind) {
+        return [s, db, kind, diary_paint](Vm&, const Value&, Args a) {
             DayEvent e;
-            e.type = 1, e.b1 = u8(arg_int(a, 1)), e.b2 = kind, e.code = db().code(kCarTable, arg_text(a, 0));
+            e.type = 1, e.b1 = diary_paint(a), e.b2 = kind, e.code = db().code(kCarTable, arg_text(a, 0));
             s->put_day(e);
             return Value{};
         };
@@ -225,10 +233,10 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     calendar->method("putBuyUsedCarEvent", put_car(2));
     calendar->method("putBuyTradeCarEvent", put_car(3));
     calendar->method("putPresentCarEvent", put_car(4));
-    calendar->method("putSellCarEvent", [s, db](Vm&, const Value&, Args a) {
+    calendar->method("putSellCarEvent", [s, db, diary_paint](Vm&, const Value&, Args a) {
         DayEvent e;
         const u32 price = u32(std::clamp<s32>(arg_int(a, 2), 0, 0xFFFF));
-        e.type = 2, e.b1 = u8(arg_int(a, 1)), e.b2 = u8(price), e.b3 = u8(price >> 8), e.code = db().code(kCarTable, arg_text(a, 0));
+        e.type = 2, e.b1 = diary_paint(a), e.b2 = u8(price), e.b3 = u8(price >> 8), e.code = db().code(kCarTable, arg_text(a, 0));
         s->put_day(e);
         return Value{};
     });

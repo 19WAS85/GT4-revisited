@@ -218,9 +218,12 @@ TEST(mod_car_package) {
     const fs::path root = fs::temp_directory_path() / "gt4r_test_mod_car_package";
     fs::remove_all(root);
     const fs::path mod = root / "owner" / "mods" / "fast";
-    write(mod / "cars" / "gt4r_net_coupe_26.ini", "[car]\nlabel = gt4r_net_coupe_26\nname = Net Coupe\ndonor = nsx_r_02\nprice = 50000\n[body]\nweight_kg = 1150\n[powertrain]\npower_kw = 240\n[dealer]\nthumb = images/thumb.png\n"
-          "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\ndriver = no\n"
-          "[sounds]\nengine = sounds/custom.engn\nexhaust_3 = sounds/custom.engn\nturbo = sounds/a.wav\ngear_whine = sounds/a.wav\n[parts]\nstock = muf_racing\n[parts.prices]\nmuf_racing = 1234\n");
+    const std::string ini = "[car]\nlabel = gt4r_net_coupe_26\nname = Net Coupe\ndonor = nsx_r_02\nprice = 50000\n"
+                            "[powertrain]\npower_kw = 240\n[dealer]\nthumb = images/thumb.png\n"
+                            "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\ndriver = no\n"
+                            "[sounds]\nengine = sounds/custom.engn\nexhaust_3 = sounds/custom.engn\nturbo = sounds/a.wav\ngear_whine = sounds/a.wav\n"
+                            "[parts]\nstock = muf_racing\n[parts.prices]\nmuf_racing = 1234\n[body]\nweight_kg = 700\n";
+    write(mod / "cars" / "gt4r_net_coupe_26.ini", ini + "yaw_inertia = estimated\n");
     fs::create_directories(mod / "sounds");
     Bytes bank(0x50, 0);
     std::memcpy(bank.data(), "ENGN", 4);
@@ -332,7 +335,7 @@ TEST(mod_car_package) {
     CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n"), *other, "gt4r_net_coupe_26", &why));
     for (const char* bad : {"engine_fits_donor = no_car\n", "[model]\nwing = 0 1 -2 900\n", "[model]\nwing = 0 1 -200 1.5\n", "[model]\nexhaust = 0 0.3 -200\n", "[model]\ncamera_interior = 0.3 1 -200\n"})
         CHECK(!net::validate_package(with_ini(std::string("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\n") + bad), *other, "gt4r_net_coupe_26", &why));
-    CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\nengine_fits_donor = rx8_03\n[model]\nwing = 0 1.1 -2 1.5\nexhaust = 0.4 0.3 -2.1\n"), *other, "gt4r_net_coupe_26", &why));
+    CHECK(net::validate_package(with_ini("[car]\nlabel = gt4r_net_coupe_26\nname = N\ndonor = nsx_r_02\nengine_fits_donor = rx8_03\n[powertrain]\naspiration = turbo\nboost_bar = 1\n[model]\nwing = 0 1.1 -2 1.5\nexhaust = 0.4 0.3 -2.1\n"), *other, "gt4r_net_coupe_26", &why));
     // A body of its own: carried when its file is one the loader reads.
     {
         gt3r::scene::Model tri;
@@ -386,6 +389,15 @@ TEST(mod_car_package) {
     choice.label = "gt4r_net_coupe_26", choice.paint = 0;
     choice.digest = owner_cars.digest(choice);
     CHECK(choice.digest != 0);
+    // Simulate a peer that ignored the new option. Same label, same disc, different physics.
+    {
+        const auto old_ini = mod / "cars" / "legacy.ini";
+        write(old_ini, ini);
+        auto legacy = open_db(*disc, "fast\t" + old_ini.string() + "\n");
+        net::CarBuilder old_cars(*legacy, program, read);
+        CHECK(old_cars.digest(choice) != 0);
+        CHECK(old_cars.problem(choice) == "the car is different on this disc");
+    }
     b.lobby.ask_downloads = true; // (as the app's lobby: nothing comes before the player says so)
     a.lobby.change([&](net::Member& m) { m.choice = choice, m.car = choice.label; });
     std::vector<net::Lobby::Offer> offers;
@@ -412,6 +424,7 @@ TEST(mod_car_package) {
         CHECK(cars.problem(*seen.choice).empty());
         CHECK(cars.digest(*seen.choice) == choice.digest);
         const auto* downloaded = again->mod_cars().def(choice.label);
+        CHECK(downloaded && downloaded->yaw_inertia == db::ModCarDef::YawInertia::Estimated);
         CHECK(downloaded && downloaded->engine_bank == "sounds/custom.engn" && downloaded->effects[0] == "sounds/a.wav" && downloaded->skipped_settings.empty());
         const auto sent = race::mod_car_body(*owner, choice.label, false, 0, 0);
         const auto got = race::mod_car_body(*again, choice.label, false, 0, 0);

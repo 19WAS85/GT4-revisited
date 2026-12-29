@@ -1,4 +1,5 @@
 #include "gt4r/menu/game.h"
+#include "gt4r/formats/db/event_paints.h"
 #include "gt4r/menu/race_natives.h"
 
 #include "gt4r/sim/equipment.h"
@@ -392,7 +393,28 @@ int GameState::garage_count() const {
     return n;
 }
 
+CarRecord GarageEntry::saved_record() const {
+    CarRecord out = *record;
+    if (!livery.empty())
+        for (int i = 0; i < 3; ++i) out.sheet(i)[0x18] = u8(finish);
+    return out;
+}
+
+void GarageEntry::refresh_livery() {
+    if (livery.empty()) return;
+    const int pick = used ? db::EventPaint{car, livery, finish}.pick() : -1;
+    // The menus read the paint as a signed byte. Keep the ID even if the mod is
+    // disabled or its new position is out of range, so it can return later.
+    paint = pick >= 0 && pick <= 127 ? pick : finish;
+    if (record)
+        for (int i = 0; i < 3; ++i) record->sheet(i)[0x18] = u8(paint);
+}
+
 int GameState::add_car(GarageEntry e) {
+    if (auto p = db::installed_event_paint(e.car, e.paint)) {
+        e.livery = std::move(p->id);
+        e.finish = p->finish;
+    }
     e.used = true;
     for (size_t i = 0; i < garage.size(); ++i)
         if (!garage[i].used) {

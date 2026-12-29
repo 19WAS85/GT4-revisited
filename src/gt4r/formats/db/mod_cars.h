@@ -63,6 +63,11 @@ struct ModCarDef {
     std::optional<u8> front_weight_pct;
     std::optional<float> cd, frontal_area_m2;
     bool scale_suspension = true, scale_brakes = true;
+    enum class YawInertia { Legacy, Estimated, Donor, Fixed };
+    YawInertia yaw_inertia = YawInertia::Legacy;
+    u8 fixed_yaw_inertia = 0; // CHASSIS +0x1D, in hundreds of kg m²
+    // No override leaves the cloned chassis byte untouched.
+    std::optional<u8> yaw_inertia_override(u8 donor_byte, u16 donor_weight, u16 donor_length, float donor_width) const;
 
     // [powertrain]
     bool electric = false;
@@ -71,6 +76,10 @@ struct ModCarDef {
     std::optional<u8> output_pct;
     std::optional<u16> sound_id;
     std::string layout_text, aspiration_text, displacement_text;
+    // [powertrain] aspiration = na, turbo or supercharger: how the car breathes as sold (any other text is only shown).
+    enum class Aspiration : u8 { Na, Turbo, Supercharger };
+    std::optional<Aspiration> aspiration;
+    std::optional<float> boost_bar, boost_rpm; // a turbo's greatest boost and the engine speed it is reached at
 
     // [parts] and [parts.prices]. One tire selection covers both axles. A missing
     // shop list inherits all upgrades, an explicit empty set sells none.
@@ -129,6 +138,11 @@ struct ModCarDef {
     // [car] driver_side (the other game's key, which this game reads the same way); unset: the body car's side.
     std::optional<bool> model_driver_left, car_driver_left;
     std::optional<bool> driver_left() const { return model_driver_left ? model_driver_left : car_driver_left; }
+    // [model] cockpit: a disc car whose driver (his figure, seat, steering wheel and pedals) sits in a body of the mod's own, in
+    // every race; driver_seat, steering_wheel: where (glTF frame: m, origin on the ground, front +z; else as in that car).
+    std::string cockpit;
+    std::optional<std::array<float, 3>> driver_seat, steering_wheel;
+    std::optional<float> steering_wheel_radius, steering_wheel_tilt; // m; degrees from upright (0) to flat (90)
     gt3r::race::ModLamps lamps; // [lamps]: a body of its own's lamp glows (the engine's race/car_lamp_list.h)
     // [material.<name>]: a body of its own's lighting and reflections per material by name (the engine's formats/model/gltf.h)
     std::vector<gt3r::GlbMaterialSettings> materials;
@@ -148,6 +162,10 @@ struct ModCarDef {
     // [opponent] races: Gran Turismo mode's races whose pools of opponents it joins, as sold (labels of RACE; "am_sunday_*" any
     // that starts so)
     std::vector<std::string> opponent_races;
+
+    // [car] tuners: the tune shops besides its maker's that take it (TUNER_LIST; names of the game's tuners); unset: the donor's
+    // when it is of the donor's brand.
+    std::optional<std::vector<std::string>> tuners;
 
     // [raw.<TABLE>] bytes of the car's own rows of a table (its clones of the donor's).
     // [raw.<TABLE>.all] writes every cloned row of that table; [raw.<TABLE>.<n>] writes the n-th cloned row (0 = stock).
