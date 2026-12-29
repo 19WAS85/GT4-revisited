@@ -252,7 +252,6 @@ public:
     }
 
 private:
-    static bool same(const Rgba& a, const Rgba& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
     SDL_FRect to_screen(const Rect& r) const { return {ox_ + r.x * scale_, oy_ + r.y * scale_, r.w * scale_, r.h * scale_}; }
     // A point of the page through the widgets' transforms, on the screen.
     SDL_FPoint to_screen(float x, float y) const {

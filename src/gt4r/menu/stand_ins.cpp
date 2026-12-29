@@ -23,8 +23,6 @@ constexpr std::array kKnown{
 
 } // namespace
 
-std::span<const KnownStandIn> known_stand_ins() { return {kKnown.data(), kKnown.size()}; }
-
 const KnownStandIn* known_stand_in(const std::string& what) {
     for (const KnownStandIn& k : kKnown) {
         const std::string name = k.name;

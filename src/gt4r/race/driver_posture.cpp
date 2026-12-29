@@ -215,9 +215,6 @@ LeverMotion lever_motion(int style, const DriverRecord& r) { // 0x3B1DB0
         const F w = r.at(0x34), zero = f(0), one = f(1);
         if (w < zero) m.foot[0] = m.foot[0] * (one - (clamp(-w / f(kHalfPi), zero, one) * f(0.5f)));
         else m.foot[1] = m.foot[1] * (one - (clamp(w / f(kHalfPi), zero, one) * f(0.5f)));
-    } else if (style == 3) {
-        m.foot[0] = r.at(0xD8);
-        m.foot[1] = r.at(0xC8);
     }
     return m;
 }

@@ -30,7 +30,6 @@ struct RecordedRace::Parts {
     std::unique_ptr<sim::ai::PitStops> pits;
     std::vector<CarInput> inputs;
     bool bspec = false;
-    int pace = 3;
 };
 
 s64 resumed_base_ms(const replay::RecorderState& st, sim::StepRate rate) {
@@ -194,7 +193,7 @@ void RecordedRace::step() {
     for (CarInput& c : p.inputs) c = {};
     if (p.bspec) {
         const std::array<u8, 6> m = run_.mail(at_);
-        if (p.field && m[4] == 4) p.pace = std::clamp(int(m[5]), 0, 4), p.field->command(0, {p.pace, -1});
+        if (p.field && m[4] == 4) p.field->command(0, {std::min(int(m[5]), 4), -1});
         else if (p.field && m[4] == 5) p.field->command(0, {-1, m[5] ? 1 : 0});
         else if (p.pits && m[4] == 6) p.pits->command(0, m[5] != 0);
     } else p.inputs[0] = run_.input(at_);
