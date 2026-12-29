@@ -291,13 +291,9 @@ constexpr Sites kSites[] = {
 } // namespace
 
 const char* release_name(Release r) {
-    switch (r) {
-    case Release::Europe: return "SCES-51719 v1.00";
-    case Release::Japan: return "SCPS-17001 v1.05";
-    case Release::SimplifiedChinese: return "SCCS-60002 v1.00";
-    case Release::OnlineTest: return "SCUS-97436 v1.00";
-    default: return "SCUS-97328 v1.01";
-    }
+    for (const ReleaseCode& c : kReleaseCode)
+        if (c.release == r) return c.name;
+    return kReleaseCode[0].name;
 }
 
 static const ReleaseCode* code_of(ByteSpan image, u32 load) {

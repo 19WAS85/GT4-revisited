@@ -17,12 +17,6 @@ struct Writer {
     void u32v(u32 v) {
         for (int i = 0; i < 4; ++i) b.push_back(u8(v >> (8 * i)));
     }
-    void f(float v) {
-        u32 x;
-        std::memcpy(&x, &v, 4);
-        u32v(x);
-    }
-    void vec(const Vec3& v) { f(v.x), f(v.y), f(v.z); }
     void str(const std::string& s) {
         u32v(u32(s.size()));
         b.insert(b.end(), s.begin(), s.end());
@@ -43,17 +37,6 @@ struct Reader {
         need(4);
         const u32 v = rd32(d, at);
         at += 4;
-        return v;
-    }
-    float f() {
-        const u32 x = u32v();
-        float v;
-        std::memcpy(&v, &x, 4);
-        return v;
-    }
-    Vec3 vec() {
-        Vec3 v;
-        v.x = f(), v.y = f(), v.z = f();
         return v;
     }
     std::string str() {

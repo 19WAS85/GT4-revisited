@@ -39,14 +39,7 @@ void put_text(Bytes& b, size_t at, const std::string& s) {
     std::memcpy(b.data() + at, s.data(), s.size());
 }
 
-bool throws(const std::function<void()>& f) {
-    try {
-        f();
-    } catch (const FormatError&) {
-        return true;
-    }
-    return false;
-}
+using test::throws;
 
 } // namespace
 

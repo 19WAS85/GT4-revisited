@@ -64,7 +64,7 @@ void fill_player_car(Runtime& rt, QuickWork& work, const std::string& car_label)
 std::string next_license_test(const std::string& code);
 
 // A race request completed as the menus complete the one they hand to a race (the event's course,
-// a test's car and grid): menu::Runtime::race_request (runtime_internal.h).
+// a test's car and grid): menu::Runtime::race_request (runtime.h).
 struct RaceRequest;
 void complete_race_request(Runtime& rt, RaceRequest& request);
 // The course of the race being set up, once the player has chosen it and before the menus ask for the race ("" until then): on

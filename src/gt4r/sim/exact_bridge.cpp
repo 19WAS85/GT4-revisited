@@ -191,7 +191,6 @@ void gt4_params(const Spec& s, const Program& program, ex::Params& p) {
     using gt3r::ee::F;
     using gt3r::ee::int_to_f;
     const F k100 = F::raw(0x42C80000), k001 = F::raw(0x3C23D70A), kMilli = F::raw(0x3A83126E), kHalf = F::raw(0x3F000000);
-    const F kTenth = F::raw(0x3DCCCCCD);
     // The pitch and roll levers and the pitch's tire term (0x362904 .. 0x362D1C).
     if (s.b(0x25) != 0) {
         const F inertia = int_to_f(s.b(0x25)) * k100;

@@ -68,7 +68,6 @@ struct Database {
     // A race's record unit: its row's place in the RACE table's ids (0x4483B8); labels tried
     // as they are, then with "us", then "jp" in front (0x430D20). -1: none.
     int race_unit(const std::string& label);
-    std::string race_unit_label(int unit);
 
     // What the menus show of a car as sold (its default parts' rows).
     struct Paint {
@@ -114,8 +113,6 @@ inline script::Value number(s32 v) { return script::Value::integer(v); }
 using Fn = script::NativeFunction;
 std::shared_ptr<script::Module> make_class(script::Module& into, const std::string& name);
 void static_fn(script::Module& cls, const std::string& name, Fn fn);
-// The number a "%.2t" in `format` is given: the value times a hundred, whole.
-script::Value fixed_for(const std::string& format, float value);
 // `format.format(args...)` as the scripts' strings do.
 script::Value format_with(script::Vm& vm, const script::Value& format, std::vector<script::Value> args);
 
@@ -192,6 +189,14 @@ void make_used_condition(Database& d, CarRecord& r, u32 meters);
 
 // ---- game_records.cpp
 void install_records(GameNatives& n, Object& game, script::Module& menu);
+// The result names (0x6A55C8), shared by a race unit's three results and a ranking's entries.
+inline constexpr const char* kResults[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
+// A result's number by its name; 15 ("NONE") for another.
+inline int result_number(const std::string& s) {
+    for (int i = 0; i < 16; ++i)
+        if (s == kResults[i]) return i;
+    return 15;
+}
 // ---- game_demo.cpp: MDemonstration.
 void install_demonstration(GameNatives& n, Object& game);
 // Whether all 16 tests of a license ("l0b", "l0a", "lib", "lia", "l0s") are passed with bronze or better.
@@ -221,7 +226,6 @@ s32 prologue_license_points(ByteSpan row, const std::string& result, u32 time_ms
 std::vector<std::string> saved_replays(const std::string& data_dir);
 // Those of the running game for a card manager's mode (MODE_LOAD_REPLAY ..).
 std::vector<std::string> replays_for(GameNatives& n, const std::string& mode);
-struct GameNatives;
 // The card manager's list in MODE_LOAD_REPLAY (the Replay Theater): those replays as files.
 void install_replay_list(GameNatives& n, Object& manager, const std::string& mode);
 void install_demo_list(GameNatives& n, Object& manager, bool sub);

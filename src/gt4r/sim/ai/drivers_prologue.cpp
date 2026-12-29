@@ -352,11 +352,9 @@ void stop(ex::Car& c, F steer) {
     ex::Driver& d = c.ai;
     begin(c);
     prologue::steer(c, steer);
-    d.throttle = kZero;
     const F v = gt3r::ee::sqrt(c.vel.x * c.vel.x + c.vel.y * c.vel.y + c.vel.z * c.vel.z);
     const F w = gt3r::ee::sqrt(c.yaw_rate * c.yaw_rate + c.roll_rate * c.roll_rate + c.pitch_rate * c.pitch_rate);
     if (v < F::raw(0x3D8E38E3) && w < F::raw(0x3D56774E)) {
-        d.brake = kZero;
         c.driver_kind = 8;
         return;
     }
@@ -366,7 +364,6 @@ void stop(ex::Car& c, F steer) {
 void park(ex::Car& c) {
     begin(c);
     steer(c, kZero);
-    c.ai.throttle = c.ai.brake = kZero;
 }
 
 // ---- traffic -----------------------------------------------------------------------------------------------------

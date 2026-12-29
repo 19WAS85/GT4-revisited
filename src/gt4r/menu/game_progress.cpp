@@ -221,9 +221,8 @@ int completion_permille(Runtime& rt) {
     return items && !items->empty() ? int((*items)[0].as_float()) : -1;
 }
 
-ProgressPlan default_progress_plan(Runtime& rt) {
+ProgressPlan default_progress_plan(Runtime&) {
     ProgressPlan plan;
-    (void)rt;
     // A small car, a four-wheel drive sedan, sports cars front- and mid-engined, a racing car,
     // and a four-wheel drive sports car driven (the US disc's labels; the ones it has are kept).
     const char* const wanted[] = {"panda_super_ie_90", "impreza_wrx_sti_02", "rx8_03", "nsx_r_02", "ford_gt_05", "r390_race_98", "r34_gtr_v2_nur_02"};

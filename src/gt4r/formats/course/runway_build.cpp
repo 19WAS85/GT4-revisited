@@ -489,7 +489,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
     }
 
     std::vector<std::vector<u16>> lists(nc);
-    std::vector<bool> kept(nc, false);
     size_t clusters_kept = 0;
     for (size_t c = 0; c < nc; ++c) {
         std::vector<u16>& tl = tree.clusters[c];
@@ -512,7 +511,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             if (same) {
                 for (size_t k = 0; k < tl.size(); ++k) tl[k] = u16(to_new[orig.clusters[c].triangles[k]]);
                 lists[c] = original_list(c);
-                kept[c] = true;
                 ++clusters_kept;
                 continue;
             }
@@ -603,7 +601,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
         bool identity = walls.size() == orig.wall_vertices.size();
         for (size_t i = 0; identity && i < walls.size(); ++i) identity = was[i] == long(i) || was[i] < 0;
 
-        std::vector<std::array<u32, 3>> want;
         std::vector<size_t> which;
         std::vector<std::vector<u16>> lists;
         const std::vector<std::vector<u16>> rule = new_walls || walls_made ? rnw4_triangle_walls(pos, corners, walls) : std::vector<std::vector<u16>>{};
@@ -635,9 +632,6 @@ Bytes rnw4_build(ByteSpan d, const RoadMesh& road, Rnw4BuildReport* report, cons
             const bool from_own = !walls_made && (!new_walls || identity);
             wall_table = rnw4_wall_lookups(walls.size(), lists, words, from_own ? orig.wall_indices : std::vector<s16>{});
             for (size_t i = 0; i < which.size(); ++i) tris[which[i]].flags = words[i];
-        } else if (new_walls && !identity) {
-            std::vector<u32> none;
-            wall_table = rnw4_wall_lookups(walls.size(), {}, none, {});
         }
     }
     const bool new_wall_table = walls_made || wall_table != orig.wall_indices;

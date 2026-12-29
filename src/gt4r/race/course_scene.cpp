@@ -940,8 +940,6 @@ void CourseScene::build_proxy_table() const {
 
     // Extract large solid opaque triangles (>= 1.5 m^2) per kept static node for conservative
     // software occlusion culling of distant non-Vls0 nodes (primarily dense towns like Assisi).
-    occ_tris_.clear();
-    occ_node_start_.clear();
     const render::GpuModel::Geometry* g = scenery_ ? scenery_->geometry() : nullptr;
     if (g && !proxy_info_.empty()) {
         constexpr u32 kNonOcc = scene::kAlphaBlend | scene::kAdditive | scene::kAlphaTest | scene::kMultiplyDest | scene::kAlphaOnly |
@@ -1280,7 +1278,6 @@ bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const rend
 }
 
 void CourseScene::add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const {
-    if (light.highlight_count <= 0) return;
     constexpr float kPlaceDist = 2.0f; // > 0.1 m env-cube near plane and nearer than overhead lamps
     for (int i = 0; i < light.highlight_count; ++i) {
         const CarLight::Highlight& h = light.highlights[size_t(i)];

@@ -35,7 +35,6 @@ std::unique_ptr<render::GpuModel> make_quad(render::GpuContext& ctx, const std::
     mesh.indices = {0, 1, 2, 0, 2, 3};
     scene::Primitive p;
     p.index_count = 6;
-    p.texture = -1;
     p.flags = flags;
     mesh.primitives.push_back(p);
     m.meshes.push_back(std::move(mesh));
@@ -120,9 +119,6 @@ SDL_GPUTexture* RoadReflection::render(render::View3D& v, const render::Mat4& vi
     if (!t || !blur_quad_) return t;
     render::DrawOptions bo;
     for (float& c : bo.clear) c = 0;
-    bo.fog = false;
-    bo.frustum_cull = false;
-    bo.sort_blended = false;
     for (int k = 0; k < blur_; ++k) { // (the engine's picture is its slot 0; the passes take 1 and 2 by turns)
         render::DrawItem it{blur_quad_.get(), {}, 0};
         it.texture = t;

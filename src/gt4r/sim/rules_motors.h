@@ -5,13 +5,8 @@
 
 #include "gt4r/sim/rules.h"
 
-namespace gt4r::sim {
-class Program;
-}
-
 namespace gt4r::sim::rules {
 
-struct WheelLayout;
 struct DriveExtra;
 struct TireExtra;
 struct HybridState;
@@ -46,7 +41,6 @@ MotorTables motor_tables(const u8* bytes); // the 0x1B bytes from kMotorBytes
 MotorTables motor_tables(const Program& program);
 
 // The store (car + 0x788, in the hybrid's state's first word) and the flow counter (the signed byte car + 0x78D).
-F motor_store(const HybridState& h);
 // 0x355DC8 (the car's set-up): the store full, the flow counter and the byte before it 0.
 void motor_start(HybridState& h, const MotorTables& t);
 // 0x355E88: charge the store by x (at most to its capacity); returns what went in. 0x355F08: draw x (at most what it holds);

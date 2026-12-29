@@ -179,7 +179,7 @@ ParamsResult run_params(Disc& disc, bool print) {
         }
         // Gran Turismo 4's converter, ours, word by word against the program's block.
         {
-            static const sim::rules::Tables race = sim::rules::tables(program, ex::Statics{});
+            static const sim::rules::Tables race = sim::rules::tables(program);
             sim::ParamBlock ours;
             ours.base = p_at;
             sim::convert(spec, program, race, sim::ConvertIn{}, ours);
@@ -291,7 +291,7 @@ ParamsResult run_params(Disc& disc, bool print) {
         // The record the session built before (the engine's converter, gt4_params, gt4_extras) against the record from
         // Gran Turismo 4's block (sim::build_record), field by field: what changes for the step.
         if (std::getenv("GT4R_RECORD_CHECK")) {
-            static const sim::rules::Tables race = sim::rules::tables(program, ex::Statics{});
+            static const sim::rules::Tables race = sim::rules::tables(program);
             sim::Record before{car, {}, {}};
             sim::gt4_extras(spec, program, before);
             sim::Record after{};
@@ -329,7 +329,7 @@ ParamsResult run_params(Disc& disc, bool print) {
         // Gran Turismo 4's own part of the record (rules_build.h), bit for bit, every field the parameter block holds.
         {
             // (the record as the session builds it: Gran Turismo 4's converter, build_record)
-            static const sim::rules::Tables race_tables = sim::rules::tables(program, ex::Statics{});
+            static const sim::rules::Tables race_tables = sim::rules::tables(program);
             sim::Record ours{car, {}, {}};
             sim::build_record(spec, program, race_tables, sim::ConvertIn{}, ours);
             sim::rules::step_params(spec, ours); // (the step's own routines' words, rules_step.h)
@@ -681,7 +681,7 @@ ParamsResult run_garage(Disc& disc, bool print, size_t every, size_t builds, siz
         for (u32 o = 0; o < size; o += 4) ee.w32(cond + o, 0);
         ee.call(kStatics, {Arg::ptr(cond)});
     }
-    const sim::rules::Tables race = sim::rules::tables(program, gt3r::sim::exact::Statics{});
+    const sim::rules::Tables race = sim::rules::tables(program);
     const sim::Showroom showroom(sdb, program);
     const u32 eq_at = ee.alloc(0x200), spec_at = ee.alloc(0x600), p_at = ee.alloc(0x1400), rules_at = ee.alloc(0x100), cond_at = ee.alloc(0x20);
     ShowroomCar showroom_car(ee);

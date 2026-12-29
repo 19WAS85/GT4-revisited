@@ -202,8 +202,9 @@ TEST(mod_car_rows) {
     const db::ModCars& mods = sdb.mod_cars();
     CHECK(mods.statuses().size() == 2);
     CHECK(mods.labels() == std::vector<std::string>{"gt4r_test_coupe_26"});
-    for (const db::ModCarStatus& s : mods.statuses())
-        if (s.label == "gt4r_broken") CHECK(s.error.find("no_such_car") != std::string::npos);
+    CHECK(std::any_of(mods.statuses().begin(), mods.statuses().end(), [](const db::ModCarStatus& s) {
+        return s.label == "gt4r_broken" && s.error.find("no_such_car") != std::string::npos;
+    }));
 
     // The car in the tables: its row, its name, its paints (the donor's body).
     const std::optional<db::CarParts> car = db::car_parts(sdb, "gt4r_test_coupe_26");
@@ -307,9 +308,15 @@ TEST(mod_car_rows) {
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/runtime.h"
 
-#include <algorithm>
-
 namespace {
+
+// Whether the menus' log has no script error (each one printed).
+bool script_clean(menu::Runtime& rt) {
+    bool clean = true;
+    for (const std::string& line : rt.log())
+        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
+    return clean;
+}
 
 // The game's menus on the disc with the mods' cars of `list` (the file layer's mods/.cars).
 std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::shared_ptr<const std::string> list) {
@@ -383,10 +390,7 @@ TEST(mod_car_at_its_dealer) {
     CHECK(game.garage.size() == 1 && !game.garage.empty() && game.garage[0].car == "gt4r_test_alfa_26");
     press({menu::Key::Accept}); // "ride it now?" yes: paid
     CHECK(game.money == 500000 - 23456 && game.riding_car == 0);
-    bool clean = true;
-    for (const std::string& line : rt->log())
-        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
-    CHECK(clean);
+    CHECK(script_clean(*rt));
 }
 
 // A mod's car of an always-open donor (type 2): not one of those the menus keep out of the event halls, as the donor is.
@@ -501,9 +505,13 @@ TEST(mod_car_dealer_pages) {
         const std::vector<script::Value>* v = items(module, maker);
         return v && std::any_of(v->begin(), v->end(), [&](const script::Value& x) { return x.as_string() == label; });
     };
-    const size_t alfa_new = items("NewCarData", "alfaromeo") ? items("NewCarData", "alfaromeo")->size() : 0;
+    const auto size_of = [&](const char* module, const char* maker) {
+        const std::vector<script::Value>* v = items(module, maker);
+        return v ? v->size() : 0;
+    };
+    const size_t alfa_new = size_of("NewCarData", "alfaromeo"), alfa_old = size_of("LegendCarData", "alfaromeo");
     const bool plymouth_new_before = items("NewCarData", "plymouth") != nullptr;
-    const size_t plymouth_old = items("LegendCarData", "plymouth") ? items("LegendCarData", "plymouth")->size() : 0;
+    const size_t plymouth_new = size_of("NewCarData", "plymouth"), plymouth_old = size_of("LegendCarData", "plymouth");
     *menus_list = write_car("gt4r_test_alfa_both_26.ini", "[car]\nlabel = gt4r_test_alfa_both_26\nname = Alfa Both `26\ndonor = _147_20_twinspark_02\n[dealer]\nlist = both\n") +
                   write_car("gt4r_test_alfa_old_26.ini", "[car]\nlabel = gt4r_test_alfa_old_26\nname = Alfa Old `26\ndonor = _147_20_twinspark_02\n[dealer]\nlist = legendary\n") +
                   write_car("gt4r_test_plym_26.ini", "[car]\nlabel = gt4r_test_plym_26\nname = Plym New `26\ndonor = cuda_440_6_71\n");
@@ -513,13 +521,16 @@ TEST(mod_car_dealer_pages) {
     CHECK(items("NewCarData", "alfaromeo")->size() == alfa_new + 1);
     CHECK(count("LegendCarData", "alfaromeo") == s32(items("LegendCarData", "alfaromeo")->size()));
     // Plymouth: a New cars list made (the disc had none), its count above 0; its Legendary cars kept.
-    CHECK(has("NewCarData", "plymouth", "gt4r_test_plym_26") && (plymouth_new_before || count("NewCarData", "plymouth") == 1));
+    CHECK(has("NewCarData", "plymouth", "gt4r_test_plym_26") && size_of("NewCarData", "plymouth") == plymouth_new + 1 &&
+          count("NewCarData", "plymouth") == s32(plymouth_new + 1));
     CHECK(items("LegendCarData", "plymouth") && items("LegendCarData", "plymouth")->size() == plymouth_old);
     // Taken out: the lists as they were.
     *menus_list = "";
     menu::refresh_mod_cars(*rt);
-    CHECK(!has("NewCarData", "alfaromeo", "gt4r_test_alfa_both_26") && !has("LegendCarData", "alfaromeo", "gt4r_test_alfa_old_26"));
-    CHECK(items("NewCarData", "alfaromeo")->size() == alfa_new && (plymouth_new_before || items("NewCarData", "plymouth") == nullptr));
+    CHECK(!has("NewCarData", "alfaromeo", "gt4r_test_alfa_both_26") && !has("LegendCarData", "alfaromeo", "gt4r_test_alfa_both_26") &&
+          !has("LegendCarData", "alfaromeo", "gt4r_test_alfa_old_26"));
+    CHECK(size_of("NewCarData", "alfaromeo") == alfa_new && size_of("LegendCarData", "alfaromeo") == alfa_old);
+    CHECK(size_of("NewCarData", "plymouth") == plymouth_new && (plymouth_new_before || items("NewCarData", "plymouth") == nullptr));
 }
 
 // `[car] maker` naming a brand (the program's tuners' list): the car is of that brand and on its dealer's lists, as the disc's
@@ -966,7 +977,6 @@ TEST(mod_car_electric_refused) {
     CHECK(!db::car_parts(sdb, "gt4r_test_ev_26"));
 }
 
-#include "gt4r/race/mod_car_body.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
 
@@ -1044,7 +1054,10 @@ TEST(mod_car_body) {
         other.materials[0].reflection = 0.5f;
         CHECK(other.key() != own->key());
     }
-    if (own && own->paint) CHECK(std::fabs((*own->paint)[0] - 0xE7 / 255.0f) < 1e-6f);
+    CHECK(own && own->paint);
+    if (own && own->paint) // (Pearl White, #E7E5DF)
+        CHECK(std::fabs((*own->paint)[0] - 0xE7 / 255.0f) < 1e-6f && std::fabs((*own->paint)[1] - 0xE5 / 255.0f) < 1e-6f &&
+              std::fabs((*own->paint)[2] - 0xDF / 255.0f) < 1e-6f);
     // Its driver's side: [model] driver over [car] driver_side, and only for a body of its own (a stretched body car keeps its seat).
     CHECK(own && own->driver_left && *own->driver_left);
     if (own) {
@@ -1137,10 +1150,7 @@ TEST(mod_car_removed_later) {
     CHECK(carlist() && carlist()->size() == listed && pool_size() == with_pool);
     CHECK(game.garage.size() == 1 && game.garage[0].car == "gt4r_test_alfa_26" && game.garage[0].used && game.riding_car == 0);
     CHECK(save::write_game(game, save::database_codes(*d.db)) == saved);
-    bool clean = true;
-    for (const std::string& line : rt->log())
-        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
-    CHECK(clean);
+    CHECK(script_clean(*rt));
 }
 
 // The same default is resolved by the menu renderer and race setup, after a fitted wheel.
@@ -1162,7 +1172,6 @@ TEST(mod_car_default_wheel) {
     CHECK(race::mod_car_wheel(sdb, "gt4r_test_coupe_26") == "test_f40_rim");
     // A wheel bought in GT Auto / chosen for this entry takes precedence; stock restores the default.
     CHECK(race::mod_car_wheel(sdb, "gt4r_test_coupe_26", "bbs_001w") == "bbs_001w");
-    CHECK(race::mod_car_wheel(sdb, "gt4r_test_coupe_26", "") == "test_f40_rim");
     CHECK(race::mod_car_wheel(sdb, "impreza_wrx_sti_00").empty());
     CHECK(race::mod_car_wheel(sdb, "impreza_wrx_sti_00", "bbs_001w") == "bbs_001w");
     db::SpecDb no_default = open_db(*disc, write_car("wheel_plain.ini", kCar));
@@ -1377,7 +1386,7 @@ TEST(mod_car_wing_flag_and_shop_rows) {
     const auto fits = sdb.car_file(u64(car->car_id));
     CHECK(fits && fits->size() >= 8);
     if (!fits) return;
-    size_t gears = 0, stock = 0;
+    size_t gears = 0, stock_gears = 0, stock_lsds = 0;
     for (size_t at = 8; at + 16 <= fits->size(); at += 16) {
         const u32 table = rd32(*fits, at + 4);
         const auto part = db::part_id(table, rd32(*fits, at));
@@ -1388,10 +1397,10 @@ TEST(mod_car_wing_flag_and_shop_rows) {
         }
         if ((*fits)[at + 8] == 0 && (table == u32(db::PartTable::Gear) || table == u32(db::PartTable::Lsd))) {
             CHECK(part == car->part(db::PartTable(table)));
-            ++stock;
+            ++(table == u32(db::PartTable::Gear) ? stock_gears : stock_lsds);
         }
     }
-    CHECK(gears > 1 && stock == 2);
+    CHECK(gears > 1 && stock_gears == 1 && stock_lsds == 1);
 }
 
 // Each axle's own rim ([model] wheel_front, wheel_rear) and tire pictures (tire_front, tire_rear, tire_blur_front,

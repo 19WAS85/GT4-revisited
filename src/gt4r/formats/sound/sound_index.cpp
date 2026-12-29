@@ -105,7 +105,6 @@ MusicIndex MusicIndex::parse(ByteSpan d) {
                     try {
                         rec.markers = read_markers(d, rec.value, rec.value);
                     } catch (const FormatError&) { // (an index the game does not read points every piece at its end)
-                        rec.markers = {};
                     }
                 }
             }

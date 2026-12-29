@@ -20,12 +20,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-fs::path fresh(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / name;
-    fs::remove_all(dir);
-    fs::create_directories(dir);
-    return dir;
-}
+using test::fresh;
 
 void put_game(const std::string& card, const std::string& folder = "BASCUS-97328GAMEDATA") {
     fs::create_directories(fs::path(card) / folder);
