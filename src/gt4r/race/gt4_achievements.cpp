@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace gt4r::race {
 namespace {
@@ -170,24 +171,28 @@ void gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) 
 
 void AchievementMenuFiles::read(std::string_view path) {
     constexpr std::string_view folder = "textdata/raw/";
-    if (path.starts_with("textdata/raw/CustomRegulations/")) file_ = path.substr(folder.size());
-    else if (path.ends_with(".gpb")) file_.clear();
+    // The renderer can fetch the same .gpb again several frames after the
+    // menu script read the regulations. Only the script changes this path.
+    if (path.starts_with("textdata/raw/CustomRegulations/")) pending_ = path.substr(folder.size());
 }
 
 std::string_view AchievementMenuFiles::update(std::string_view page, std::string_view parent) {
     // The scripts may open the dialog and read its regulations in a single
     // update. Publish the dialog first, as on the original file reader.
     if (page == "EventInfoDialog") {
+        if (!dialog_ || !pending_.empty()) file_ = std::exchange(pending_, {});
         if (!dialog_) {
             dialog_ = true;
             parent_ = parent;
             return {};
         }
-    } else {
-        dialog_ = false;
-        if (parent_.empty() || page != parent_) file_.clear();
+        return file_;
     }
-    return file_;
+    // A rejected entry opens a message over the same event. Preserve its
+    // regulations for another attempt, and for the tick it pops to the hall.
+    if (parent == "EventInfoDialog") return {};
+    if (std::exchange(dialog_, false) && !parent_.empty() && page == parent_) return file_;
+    return {};
 }
 
 void gt4_menu(Memory& m, const menu::GameState& game, std::string_view project, std::string_view page,

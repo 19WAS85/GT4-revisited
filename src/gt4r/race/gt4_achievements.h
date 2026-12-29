@@ -22,7 +22,7 @@ public:
     std::string_view update(std::string_view page, std::string_view parent = {});
 
 private:
-    std::string file_, parent_;
+    std::string pending_, file_, parent_;
     bool dialog_ = false;
 };
 
