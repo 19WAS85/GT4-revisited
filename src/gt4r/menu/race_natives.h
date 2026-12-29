@@ -85,9 +85,10 @@ RaceRequest kept_race_request(const GameState& g, const std::string& sequence);
 // read by the sequence's start 0x1197B8) and its label the kept one.
 bool championship_kept(const GameState& game);
 // A new championship's field as its sequence draws it at its start (0x3EF0E8 clears the series' six entrants, the race its
-// code names enters them): each entrant's car and paint, 0 the player's, no points. Kept in the series from then on, so a
-// championship left before its first race is saved with the field it would have raced (0x119BD8 writes the six entrants
-// whatever the races run). Nothing when the series already has its entrants (a kept one taken up again).
+// code names enters them): each entrant's car and paint, 0 the player's, no points. Kept in the series from then on (every
+// drawn entrant, up to 32), so a championship left before its first race is saved with the field it would have raced (the
+// stock record keeps the first six; 0x119BD8 writes them whatever the races run). Nothing when the series already has its
+// entrants (a kept one taken up again).
 // (Each entrant as a series keeps it: an opponent drawn from the race's pool by its ENEMY_CARS row's code, as the program
 // writes it, else by its car's.)
 struct FieldEntry {
@@ -95,6 +96,11 @@ struct FieldEntry {
     int paint = 0;
     std::string enemy; // its ENEMY_CARS row ("": the player's, or none)
 };
+// The field a championship sequence draws at its start (player first, then the opponents), before a course's
+// standing-grid trim: entry 0's paint is `paint`, an opponent's from `paints` when it has an entry for it (else
+// its ordinal); `enemies` gives the opponents' ENEMY_CARS rows when it has one per opponent.
+std::vector<FieldEntry> championship_drawn_field(const std::string& car, int paint, const std::vector<std::string>& opponents,
+                                                 const std::vector<u32>& paints, const std::vector<std::string>& enemies);
 void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars);
 // A championship entered again after it was left (its entrants kept in the save, GameState::Series; 0x119AE8, also when it was
 // left before its first race): the field as it was, into the request's entry table (entries 1 .. its opponents: each entrant's

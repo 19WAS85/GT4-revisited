@@ -6049,7 +6049,9 @@ public:
         if (setup_.scripted && (!benchmark_ || (saved && setup_.world_record))) start(app);
         // A new championship's field kept in its series from its start (menu::record_championship_field), so that leaving it
         // before its first race keeps the same opponents.
-        if (menus_ && sequence_ == "championship" && race_) menu::record_championship_field(*menus_, race_field());
+        if (menus_ && sequence_ == "championship" && race_)
+            menu::record_championship_field(*menus_, menu::championship_drawn_field(setup_.car, int(setup_.paint), setup_.opponents,
+                                                                                   setup_.paints, setup_.opponent_enemies));
         if (saved && race_) race_->play_saved(saved_start_);
         if (benchmark_) {
             if (!race_ || !race_->replaying() || !race_->world().playing() || !setup_.world_record) {
@@ -9376,18 +9378,6 @@ private:
         for (size_t i = 0; i < setup_.opponents.size(); ++i)
             entries.emplace_back(setup_.opponents[i], i < setup_.opponent_equipment.size() ? setup_.opponent_equipment[i] : std::nullopt);
         return entries;
-    }
-    // The race's field as built: each entry's car and paint (0 the player's).
-    std::vector<menu::FieldEntry> race_field() const {
-        std::vector<menu::FieldEntry> field;
-        for (size_t i = 0; race_ && i < race_->car_count(); ++i) {
-            // (entry i from 1: the opponent i - 1 as drawn)
-            const std::string enemy = i > 0 && i - 1 < setup_.opponent_enemies.size() && setup_.opponents.size() == setup_.opponent_enemies.size()
-                                          ? setup_.opponent_enemies[(i - 1) % setup_.opponents.size()]
-                                          : std::string();
-            field.push_back({race_->entry(i).label, int(race_->entry(i).paint), enemy});
-        }
-        return field;
     }
 
     std::string championship_race() const {

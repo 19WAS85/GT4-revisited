@@ -279,12 +279,25 @@ std::optional<std::vector<int>> championship_start_places(Runtime& rt, const std
 
 bool championship_kept(const GameState& s) { return s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode; }
 
+std::vector<FieldEntry> championship_drawn_field(const std::string& car, int paint, const std::vector<std::string>& opponents,
+                                                 const std::vector<u32>& paints, const std::vector<std::string>& enemies) {
+    std::vector<FieldEntry> field;
+    field.push_back({car, !paints.empty() ? int(paints[0]) : paint, ""});
+    for (size_t i = 0; i < opponents.size(); ++i) {
+        const size_t entry = i + 1;
+        const int p = entry < paints.size() ? int(paints[entry]) : int(entry);
+        const std::string enemy = enemies.size() == opponents.size() ? enemies[i] : std::string();
+        field.push_back({opponents[i], p, enemy});
+    }
+    return field;
+}
+
 void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     GameState& s = rt.game();
     if (!n || s.series.label.empty() || !s.series.entrants.empty()) return;
     Database& d = n->db();
-    for (size_t k = 0; k < cars.size() && k < 6; ++k) {
+    for (size_t k = 0; k < cars.size(); ++k) {
         // (an opponent by its ENEMY_CARS row, the player and a car drawn from no row by the car)
         const u64 enemy = k > 0 && !cars[k].enemy.empty() ? d.code(kEnemyTable, cars[k].enemy) : ~u64(0);
         const auto p = k > 0 ? db::installed_event_paint(cars[k].car, cars[k].paint) : std::nullopt;
@@ -655,7 +668,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
         // (0x3EEFE0; a player who did not finish gets none and the others move up, 0x3EF1E8),
         // the race's prize, its record; on the last race the series is won when no other
         // entrant has as many points as the player (0x3EF298): the series' record and its grand
-        // prize (the row's +0x2C x 100); the player's rank among the first six (0x3EF2D8).
+        // prize (the row's +0x2C x 100); the player's rank among every entrant, the game's six
+        // slots at least (0x3EF2D8).
         const std::string series = known(r.series);
         if (s.series.label != series) s.series = {series, 0, series_race_count(series), {}};
         auto add_points = [&](bool skip_player) {
@@ -718,7 +732,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
             const s32 mine = s.series.entrants[0].points;
             bool won = true;
             int rank = 0;
-            for (size_t k = 1; k < 6; ++k) {
+            const size_t entrants = std::max<size_t>(6, s.series.entrants.size());
+            for (size_t k = 1; k < entrants; ++k) {
                 const s32 other = k < s.series.entrants.size() ? s.series.entrants[k].points : 0;
                 if (other >= mine) won = false, ++rank;
             }
