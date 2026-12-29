@@ -183,9 +183,9 @@ namespace {
 struct StatusFlow : Flow {
     std::vector<std::string> dialogs; // the dialogs' messages seen
     StatusFlow(Disc& d, const fs::path& dir, const std::string& gt3r, std::shared_ptr<const campaign::Resolved> career = {},
-               const fs::path& earlier = {}) : Flow(d, "US", dir.string(), false) {
+               const fs::path& earlier = {}, bool console_card = false) : Flow(d, "US", dir.string(), false) {
         menu::Runtime::Config config = rt->config();
-        config.gt3r_dir = gt3r;
+        config.gt3r_dir = gt3r, config.console_card = console_card;
         config.campaign = std::move(career);
         config.earlier_save_dir = earlier.string();
         rt = std::make_unique<menu::Runtime>(test::reader(d), config);
@@ -358,7 +358,7 @@ TEST(disc_earlier_gt3_transfer_from_a_console_card) {
     if (disc->info().region != "us") SKIP("the US program's transfer (licenses and credits both from Gran Turismo 3's US save)");
     const fs::path dir = fresh("gt4r-test-transfer-card");
     put(dir / "memorycard" / "BASCUS-97102GAMEDATA" / "BASCUS-97102GAMEDATA", gt3_file(42'000, all(2, 8)));
-    StatusFlow f(*disc, dir, "", true);
+    StatusFlow f(*disc, dir, "", {}, {}, true);
     CHECK(f.gt_mode_with_a_car() && f.to_status());
     const s64 money = f.rt->game().money;
     f.press({menu::Key::Start});
