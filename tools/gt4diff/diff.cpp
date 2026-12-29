@@ -803,7 +803,6 @@ ParamsResult run_garage(Disc& disc, bool print, size_t every, size_t builds, siz
         if (!gears_same && ++fg.off && fg.where.empty()) fg.where = what;
     };
 
-    const gt3r::Volume& vol = disc.volume();
     size_t index = 0, tuned = 0, no_row = 0, lacking = 0;
     std::map<u32, size_t> kinds_of_part; // the parts fitted alone, by table
     for (const db::CarEntry& c : sdb.cars()) {
