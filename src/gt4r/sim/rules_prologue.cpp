@@ -898,7 +898,7 @@ F down_to_zero(F v, F step) {
     return v < F() ? F() : v;
 }
 
-bool stepless(const ex::Driveline& d) { return u8(d.kind - 1) < 2; } // 0x3DB658
+using ex::stepless; // 0x3DB658
 
 } // namespace
 
