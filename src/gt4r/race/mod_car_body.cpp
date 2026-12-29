@@ -27,6 +27,18 @@ std::optional<std::array<float, 4>> dimensions(db::SpecDb& db, const std::string
 
 } // namespace
 
+void ModCarBody::fit_shadows(std::array<gt3r::scene::Model, 3>& models) const {
+    const gt3r::BodyFit* f = point_fit();
+    if (!f) return;
+    gt3r::fit_body(models[0], *f); // cast shadow
+    gt3r::fit_body(models[1], *f); // contact shadow
+    // Model 3 is the headlight projection. Move it with the nose (-Z) without stretching the beam.
+    const float nose = (f->to_length - f->from_length) * 0.0005f;
+    for (auto& mesh : models[2].meshes)
+        for (auto& v : mesh.vertices) v.pos[2] -= nose;
+    models[2].compute_bounds();
+}
+
 std::string ModCarBody::key() const {
     char b[160];
     std::snprintf(b, sizeof b, "%s|%.0f %.0f %.0f %.0f|%.3f %.3f %.3f|%.3f", glb_path.c_str(), fit ? fit->to_length : 0.0, fit ? fit->to_wheelbase : 0.0,

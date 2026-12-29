@@ -79,9 +79,10 @@ private:
     enum class Load { Full, Summary, Resume };
     Result load_game(menu::GameState& into, Load what);
     std::optional<Bytes> read(const std::string& file) const;
-    // The mods' events' records (GameState::mod_race_units): a text file beside the save's folder on the card
-    // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only
-    // into the game of that key.
+    // The mods' events' records (GameState::mod_race_units) and a kept championship's extra data: a text file beside the
+    // save's folder on the card ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's
+    // garage key, read back only into the game of that key. A kept championship of more than six entrants writes its label
+    // (`@entrants`) and entrants 6..N (`@entrant`: index, code, paint, points); its entrants' liveries are `@livery` lines.
     std::string mod_records_file() const;
     // The mods' courses' records (GameState::course_record past the save's 128 units), in the same way: "<folder>.modcourses".
     std::string mod_courses_file() const;

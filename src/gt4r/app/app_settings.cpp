@@ -81,7 +81,9 @@ std::string App::music_folder() const {
 bool App::music_folder_chosen() const { return !config_.get("music", "folder").value_or("").empty(); }
 
 void App::prepare_rendering_passes() {
-    if (gpu_ && effect_settings().use_engine_passes()) gpu_->prepare_cinema();
+    if (!gpu_) return;
+    const auto effects = effect_settings();
+    if (effects.use_engine_passes()) gpu_->prepare_cinema(effects.rt_mode() > 0);
 }
 
 void App::set_music_folder(const std::string& path) {

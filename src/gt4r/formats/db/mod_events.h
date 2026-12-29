@@ -38,6 +38,9 @@ namespace gt4r::db {
 //   [raceN] time_limit   +0x18, minutes up to 1440 (the disc's 24-hour races); the race then has no laps, +0x43 0, as the
 //                        disc's timed races
 
+// Event Creator saves this preset as ordinary [event] points. An empty list uses the disc's table.
+inline const std::vector<int> kTopTenPoints{25, 18, 15, 12, 10, 8, 6, 4, 2, 1};
+
 enum class ModEventHall { Beginner, Professional, Extreme, Japanese, American, European, Endurance, Rally, Dealer };
 ModEventHall mod_event_hall(const std::string& league);
 // Where the event is listed, as the menus name it ("European Events"; a dealer's "One-make: Ford" with `maker`, the maker's name
@@ -115,7 +118,7 @@ private:
 
 // For Dealer append the dealer key to "dealer:".
 const char* mod_event_league(ModEventHall h);
-// The opponents a race may draw: 31 for a single race, 5 for a championship (the save keeps six entrants).
+// The opponents a race may draw: 31 for both; `cars` unset stays five.
 int mod_race_opponent_room(bool championship);
 // The opponents its RACE row records: `cars` clamped to the room; unset (-1) is five (ModEventDef::kDefaultOpponents).
 int mod_race_opponent_count(const gt3r::data::ModEventRace& r, bool championship);

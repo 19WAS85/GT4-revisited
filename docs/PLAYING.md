@@ -51,6 +51,11 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    system file picker. The app reads the image in place, so keep the file and its drive available.
    You can reopen a recent disc from the list. If the file moved, select it again at its new location.
    If the app reports missing disc data, make a new image from your disc.
+
+   On Vulkan and Metal, let **Building shaders** finish to avoid pauses during a race. The game prepares
+   the 3D pipelines and enabled effects up front, including ray tracing when selected with Full lighting.
+   **Skip** opens the game early. You may see temporary shadow maps or a brief pause when a car or
+   course first needs a pipeline that is still compiling.
 2. Follow the prompts to create a save and enter your name. Press any button to skip the opening movie.
    The app remembers your last disc. To choose one on the command line, run `gt4r <disc image>`.
 3. By default, the app stores saves, options and replays in its data folder. On macOS, open
@@ -491,7 +496,8 @@ why one is not in the game, and what of its file this game does otherwise.
 
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
-  game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  default is 10, 6, 4, 3, 2, 1 for any grid size. A list can score up to 32 places. Unlisted places score zero)
+  and `base` (a race of the disc whose rules fill what the file leaves out. Without
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
@@ -541,8 +547,8 @@ why one is not in the game, and what of its file this game does otherwise.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
-  you alone, 0 to 31 for a single race, or omitted for five opponents; a championship's races draw at most five, as the game's
-  save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  you alone, 0 to 31 for a single race or a championship, or omitted for five opponents; the stock save keeps a kept
+  championship's first six entrants and the rest are kept beside the save), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
   Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear_scale` (`default`, `1x`,
   `2x` or `4x`: a numeric choice forces wear on and scales its rate, overriding `tire_wear`; absent or `default` keeps
   the race's rule), `fuel_usage_scale` (`default`, `1x`, `2x` or `4x`: a numeric choice forces fuel use on and scales
@@ -557,21 +563,27 @@ time penalties and corner-by-corner driving settings. Install *Two Stints (GT4)*
 in Beginner Events for a short example. Other events keep their usual settings.
 
 In Original GT Mode, add-on events leave completion and hall unlocks unchanged. Their results and
-prize claims are kept beside the save in `<save>.modevents`. Campaigns choose their own events and
+prize claims are kept beside the save in `<save>.modevents`. A kept championship with more than six
+entrants saves the rest of its field, and its opponents' liveries, beside the save too. Campaigns choose their own events and
 which ones count toward completion.
 
 **The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
-race's room for opponents (none, or up to 31 for a single race and five for a championship). An event's page has its title, description, banner and ticket (any PNG,
+race's room for opponents (none, or up to 31 for a single race or a championship). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
-power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, championship points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
 wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
+For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
+**Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
+Under **Custom**, adjust individual places through 32nd. Every round uses the same table.
+Choosing Original removes the `points` list from the event file. Top 10 and Custom save the list in `[event]`.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 
@@ -835,13 +847,16 @@ Without `.all` the values apply only to stock parts. Set the default and ensure 
 minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
 type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
-The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
-is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
-length, wheelbase, width and height (the wheel arches over its wheels), or with a body of its own in that model's place
-(the body car's wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them, shadow, driver and
-camera places; glTF's meters, +Y up, the car facing +Z, the origin on the ground at the wheelbase's middle; materials
-by name as GT3 Revisited reads them, the paint ones in the [paints] color chosen), and with its body car's pictures or
-the mod's.
+The car uses the donor's database rows (docs/formats/database.md "Mod cars") for racing, sales, tuning, saves and replays.
+The body model fits the car's length, wheelbase, width and height, with the wheel arches over the wheels. A custom glTF
+body uses meters, +Y up, the car facing +Z and the origin on the ground midway between the axles. Materials are matched
+by name as in GT3 Revisited, with paint materials using the chosen `[paints]` color.
+
+The body car supplies the wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them,
+driver and camera positions, and pictures unless the mod supplies its own. Its cast and contact shadows fit the new
+dimensions even for a custom body. The headlight projection moves with the nose and keeps its reach.
+The dealer offers every color in `[paints]`. With borrowed paints, the dealer hides the last color only if the body
+car does.
 
 A mod car can choose its default rim with `[model] wheel = <label>`: a wheel from the disc or an enabled wheel pack.
 The menus and races use it when no other wheel is fitted; a wheel selected in GT Auto or for a race entry takes
@@ -1568,10 +1583,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   (`vulkan_pipelines.cache` in the user data folder, the shared engine's SDL patch): a Pixel Fold (Mali-G710) built the engine's
   list in 3.8 s on a first start and in 0.3 s with the cache (several times longer while the system's file picker is in front:
   a background app's threads run on the slow cores).
-  While the list is built, the game's opening waits behind the "Building shaders" page (the engine's
-  `app/shader_wait.h`): a bar, the count, and Skip, which opens the game at once. It shows only when over 5 s of work is left,
-  as on the first start after an install or an update of the game or the driver. `GT3R_SHADER_WAIT=<ms>` (testing) makes each
-  pipeline take at least that long, and shows the page in scripted runs.
+  For testing, `GT3R_SHADER_WAIT=<ms>` adds a delay per pipeline and enables the shader wait in scripted runs.
   Meta Quest: the `-Pquest` app, as an immersive OpenXR app ([VR.md](VR.md)).
 - iOS ([BUILDING.md](BUILDING.md#ios)): the app's bundle (`packaging/Info-iOS.plist.in`, `org.gt4revisited.gt4r`, the icon's
   asset catalog in `cmake/Packaging.cmake`) is ours; the Files app's pickers for the disc image, mods, memory card images and

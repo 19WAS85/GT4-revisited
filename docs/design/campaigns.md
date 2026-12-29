@@ -335,7 +335,7 @@ first, with the ID breaking ties. The template spaces entries ten apart.
   single events and championships, or change the base race.
 - A round can override its course, `laps` (1–99) or `time_limit` in minutes, field size,
   lineup, start, grid, driver settings and payouts. `cars` counts opponents. The maximum
-  is five in a championship and 31 in a single race. GT Mode uses full courses.
+  is 31 in a championship or a single race. GT Mode uses full courses.
   `prizes` lists up to six places. Write payouts and championship `bonus` in whole hundreds
   of credits. Per-round payouts take precedence over the ticket's defaults.
 - Put [offline rules](../PLAYING.md#mods) on the source event's numbered rounds. For example,
