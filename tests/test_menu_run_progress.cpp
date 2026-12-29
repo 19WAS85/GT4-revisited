@@ -25,7 +25,6 @@ Bytes file_bytes(const std::filesystem::path& p) {
 TEST(disc_gt_mode_progress_saved_and_exported) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt4r-menu-test-progress";
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);

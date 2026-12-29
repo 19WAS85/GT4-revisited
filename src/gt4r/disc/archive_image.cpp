@@ -124,16 +124,9 @@ void ArchiveImage::read_at(u64 offset, void* out, size_t len) {
             // The file at or before the offset: its bytes, or the padding up to the next file.
             const size_t next = size_t(std::upper_bound(starts_.begin(), starts_.end(), offset) - starts_.begin());
             const u64 gap_end = next < starts_.size() ? starts_[next] : size_;
-            size_t i = next; // the last file starting at or before `offset` that has bytes there
-            bool inside = false;
-            while (i-- > 0) {
-                if (offset - starts_[i] < files_[i].size) {
-                    inside = true;
-                    break;
-                }
-                if (files_[i].size) break; // (empty files share their start with the next file)
-            }
-            if (!inside) {
+            // The last file starting at or before `offset` (never an empty one: those share their start with the next file).
+            const size_t i = next - 1;
+            if (next == 0 || offset - starts_[i] >= files_[i].size) {
                 n = size_t(std::min<u64>(len, gap_end - offset));
                 std::memset(dst, 0, n);
             } else {

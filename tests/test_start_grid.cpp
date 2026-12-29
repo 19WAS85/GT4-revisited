@@ -69,13 +69,11 @@ TEST(start_grid_layout_all_courses_disc) {
             CHECK(ground.road_middle(v, start_material, p.pos, mid, &width));
             CHECK(width >= 2.0f * (1.05f + sim::kGridWallMargin));
             float prev_v = 0;
-            if (i > 0 && ground.distance_along(grid.places[i - 1].pos, prev_v) && cs.way == 1)
-                CHECK(v <= prev_v + 1e-3f); // no wrap on a no-lap course
-            if (i >= road->grid.size())
-                for (size_t j = 0; j < i; ++j) {
-                    const course::Vec3 q = grid.places[j].pos;
-                    CHECK(std::hypot(p.pos.x - q.x, p.pos.z - q.z) >= 2.1f + sim::kGridLaneMargin - 0.05f);
-                }
+            if (ground.distance_along(grid.places[i - 1].pos, prev_v) && cs.way == 1) CHECK(v <= prev_v + 1e-3f); // no wrap on a no-lap course
+            for (size_t j = 0; j < i; ++j) {
+                const course::Vec3 q = grid.places[j].pos;
+                CHECK(std::hypot(p.pos.x - q.x, p.pos.z - q.z) >= 2.1f + sim::kGridLaneMargin - 0.05f);
+            }
         }
     }
 }

@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -26,6 +27,19 @@ struct TestCase {
 };
 std::vector<TestCase>& registry();
 int& failures();
+// An empty folder `name` in the system's temporary folder (emptied if there), errors ignored: its path.
+std::string fresh_dir(const char* name);
+// The same, throwing std::filesystem::filesystem_error when it cannot be emptied or made.
+std::filesystem::path fresh(const char* name);
+// Whether f() throws a FormatError (other exceptions pass on).
+inline bool throws(const std::function<void()>& f) {
+    try {
+        f();
+    } catch (const FormatError&) {
+        return true;
+    }
+    return false;
+}
 // The discs of GT4R_DISC that open (opened once); empty without the variable.
 const std::vector<std::unique_ptr<Disc>>& discs();
 // The same less the other releases of Gran Turismo 4 than SCUS-97328 (Europe's SCES-51719, Japan's SCPS-17001): the discs whose

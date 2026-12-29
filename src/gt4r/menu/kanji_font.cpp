@@ -1,5 +1,7 @@
 #include "gt4r/menu/kanji_font.h"
 
+#include "formats/text/charset.h"
+
 #include <algorithm>
 #include <cstdlib>
 
@@ -139,28 +141,7 @@ std::optional<std::vector<u8>> letter_coverage(const KanjiFace& face, u32 code) 
     return out;
 }
 
-std::u32string decode_utf8(std::string_view s) {
-    std::u32string out;
-    for (size_t i = 0; i < s.size();) {
-        const u8 b = u8(s[i]);
-        const int extra = b < 0x80 ? 0 : (b & 0xE0) == 0xC0 ? 1 : (b & 0xF0) == 0xE0 ? 2 : (b & 0xF8) == 0xF0 ? 3 : -1;
-        if (extra < 0 || i + size_t(extra) >= s.size() + (extra == 0 ? 1 : 0)) {
-            out.push_back(0xFFFD);
-            ++i;
-            continue;
-        }
-        char32_t c = extra == 0 ? b : b & (0x3F >> extra);
-        bool ok = true;
-        for (int k = 1; k <= extra; ++k) {
-            const u8 t = u8(s[i + size_t(k)]);
-            if ((t & 0xC0) != 0x80) ok = false;
-            c = c << 6 | (t & 0x3F);
-        }
-        out.push_back(ok ? c : char32_t(0xFFFD));
-        i += ok ? size_t(extra) + 1 : 1;
-    }
-    return out;
-}
+std::u32string decode_utf8(std::string_view s) { return gt3r::text::utf8_decode(s); }
 
 KanjiPicture draw_text(const KanjiFont& font, const KanjiFace& face, std::string_view utf8, size_t palette, u32 background) {
     const std::u32string text = decode_utf8(utf8);

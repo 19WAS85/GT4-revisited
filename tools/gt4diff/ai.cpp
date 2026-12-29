@@ -771,13 +771,11 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
             if (const auto eq = tuned_equipment(disc, sdb, tables, c, u32(std::atoi(b)))) tuned.push_back(*eq);
         if (tuned.size() != cars.size()) {
             result.error = "GT4R_AI_TUNED: a car without parts";
-            if (print) std::printf("ai: %s\n", result.error.c_str());
             return result;
         }
     }
     if (!setup_race(ee, disc, sdb, course, cars, first_pad || first_bspec ? 1 : 0, o, err, true, tuned.empty() ? nullptr : &tuned, before_init)) {
         result.error = err;
-        if (print) std::printf("ai: %s\n", err.c_str());
         return result;
     }
     // The rubber band off (the race's set-up from an event row is left out: the conductor's own values would hurry the
@@ -1174,7 +1172,6 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
         char b[160];
         std::snprintf(b, sizeof b, "stopped after %d steps: %s (pc %08X ra %08X)", step, e.what(), ee.cur_pc, ee.g32(31));
         result.error = b;
-        if (print) std::printf("ai: %s\n", b);
     }
     // GT4R_AI_RECTRACE: the B-spec car's record at the run's end, the program's and ours (a[8], b[8], c[8], d[4], e[4]).
     if (bspec_car >= 0 && field && std::getenv("GT4R_AI_RECTRACE")) {

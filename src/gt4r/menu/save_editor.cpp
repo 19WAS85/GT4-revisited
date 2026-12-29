@@ -23,11 +23,6 @@ using script::Value;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : u16(0); }
-u32 get32(const Bytes& b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
-void put32(Bytes& b, size_t o, u32 v) { b[o] = u8(v), b[o + 1] = u8(v >> 8), b[o + 2] = u8(v >> 16), b[o + 3] = u8(v >> 24); }
-u64 get64(const Bytes& b, size_t o) { return u64(get32(b, o)) | u64(get32(b, o + 4)) << 32; }
-
 constexpr u32 kFreshUnit = 0x0000FFF0u; // no kind, the three results none, no points
 // A license ranking's places.
 constexpr size_t kRankEntry = 0x2C, kRankEntries = 10;

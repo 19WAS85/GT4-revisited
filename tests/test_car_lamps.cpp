@@ -91,5 +91,5 @@ TEST(car_lamps_round_trip_disc) {
         }
     }
     std::printf("  %zu cars, %zu lamps (%zu flashing, %zu on a spoiler)\n", cars, lamps, flashing, spoiler);
-    CHECK(cars > 500);
+    CHECK(cars > 500 && lamps > 0);
 }

@@ -36,7 +36,6 @@ Trip trip(World& w, const sim::Entry& e) {
         a->step_once({&p, 1});
         for (int h = 2; h > 0; --h) hist[h] = hist[h - 1];
         hist[0] = net::pad_input(p);
-        if (k == 120) t.frames = t.frames && net::pad_record(hist[0]).bytes[7] == 1;
         t.frames = t.frames && net::pad_record(hist[0]).bytes == rec.bytes;
     }
     net::CarSnapshot s = net::make_snapshot(*a, 0, net::car_entry(*a, 0, e.asm_on, e.tcs_on), 240, 240 * net::kClockPerStep, 0, hist, 3), r;

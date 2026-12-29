@@ -64,8 +64,6 @@ Value option_value(const OptionValue& v) {
     return Value::string(std::get<std::string>(v));
 }
 
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 } // namespace
 
 // ---- helpers shared by the game natives' files
@@ -1882,8 +1880,6 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     {
         auto cls = make_class(menu, "MSystem");
         static_fn(*cls, "GetRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
-        // The Simplified Chinese program only (0x1AC5D8 in SCCS-60002): the music's region, a text of its own that is "cn" too.
-        static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
         static_fn(*cls, "GetLanguage", [r](Vm&, const Value&, Args) { return text(r->language()); });
         static_fn(*cls, "GetStaticLanguage", [r](Vm&, const Value&, Args) { return text(r->language()); });
         // SetLanguage (0x436170): the language by its code (the program's table 0x6AE404: JP, US, GB, FR, DE, IT, ES, PT, KR,
@@ -1911,7 +1907,8 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         });
         // The online public test's: the music lists' region (its config-beta picks them by "us", "uk", "jp"), the disc's
         // product code (its boot asks whether it begins with "SCES"), and whether its network is started: the app's lobby
-        // stands for it (main::network, game_network.cpp).
+        // stands for it (main::network, game_network.cpp). The Simplified Chinese program has GetMusicRegionCode too (0x1AC5D8
+        // in SCCS-60002), where it is "cn".
         static_fn(*cls, "GetMusicRegionCode", [r](Vm&, const Value&, Args) { return text(r->region()); });
         static_fn(*cls, "GetProductCode", [r](Vm&, const Value&, Args) {
             const std::string& p = r->config().product; // ("BASCUS-97436": the card folder's two letters, then the code)

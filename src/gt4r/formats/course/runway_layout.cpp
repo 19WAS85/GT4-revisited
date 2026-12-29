@@ -27,12 +27,7 @@ u32 bits(float f) {
     std::memcpy(&v, &f, 4);
     return v;
 }
-float rdf(ByteSpan d, size_t o) {
-    const u32 v = rd32(d, o);
-    float f;
-    std::memcpy(&f, &v, 4);
-    return f;
-}
+float rdf(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 void put32(u8* d, u32 v) {
     for (int k = 0; k < 4; ++k) d[k] = u8(v >> (8 * k));
 }

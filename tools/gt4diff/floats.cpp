@@ -255,7 +255,6 @@ static DemoScore play_recording(Disc& disc, const replay::Demonstration& recordi
         tap_inputs = std::make_unique<ex::RaceInputs>(ex::race_inputs(sim::core_program(program), ex::Conductor::SinglePlayer, ex::RaceConfig{}, false, 0));
         taps = std::make_unique<Taps>(ee, o, *tap_inputs);
         add_step_taps(*taps), add_taps_aids(*taps), add_taps_steer(*taps), add_taps_input(*taps), add_taps_start(*taps);
-        add_taps_near(*taps), add_taps_phases(*taps);
     }
     // A free run's recording starts at its lap's line: the car's state as the recorder kept it (RaceFreeRun::vf153, 0x359D40: the race
     // clock's, the car's record and collision body, its times and crossings), no hold.

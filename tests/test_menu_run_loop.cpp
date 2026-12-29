@@ -94,7 +94,6 @@ std::optional<menu::RaceRequest> enter_sunday_cup(Flow& f, int course = 0) {
 TEST(disc_gt_mode_loop_event) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-menu-test-loop").string();
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(dir);
@@ -128,7 +127,6 @@ TEST(disc_gt_mode_loop_event) {
         std::printf("  bought %s, %lld credits left\n", car.c_str(), static_cast<long long>(g.money));
         // The Sunday Cup's first race with that car.
         slot = g.riding_car, cars = g.garage_count();
-        car = g.garage[size_t(slot)].car;
         const std::optional<menu::RaceRequest> race = enter_sunday_cup(f);
         CHECK(race && race->sequence == "solo_event" && race->race == "am_sunday_0001" && race->car == car && race->garage_slot == slot);
         if (!race) return;
@@ -198,7 +196,6 @@ s64 race_event(Flow& f, const menu::RaceRequest& race, int place) {
 TEST(disc_gt_mode_loop_prize_car) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -233,7 +230,6 @@ TEST(disc_gt_mode_loop_prize_car) {
 TEST(disc_gt_mode_loop_championship) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -254,7 +250,7 @@ TEST(disc_gt_mode_loop_championship) {
     Sequence q(f, request);
     const s64 money = g.money;
     s64 total = 0, grand = 0;
-    const bool had_prize_car = g.available_cars.count("mazda_suv_concept_05") > 0;
+    const auto available_before = g.available_cars;
     for (int k = 1; k <= 5; ++k) {
         q.request.race = "jp_mazda_roadster_050" + std::to_string(k);
         q.fill();
@@ -317,6 +313,7 @@ TEST(disc_gt_mode_loop_championship) {
     CHECK(q.leave() && f.page() == "PresentRoot" && g.garage_count() == 2);
     if (g.garage.size() >= 2) {
         // The prize car is open in Arcade from now on.
+        const bool had_prize_car = available_before.count(g.garage[1].car) > 0;
         std::printf("  prize car %s (Arcade had it before: %d)\n", g.garage[1].car.c_str(), had_prize_car);
         CHECK(!had_prize_car && g.available_cars.count(g.garage[1].car) == 1);
     }
@@ -330,7 +327,6 @@ TEST(disc_gt_mode_loop_championship) {
 TEST(disc_gt_mode_loop_license) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -415,7 +411,6 @@ TEST(disc_gt_mode_loop_license) {
 TEST(disc_gt_mode_loop_mission) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -456,7 +451,6 @@ TEST(disc_gt_mode_loop_mission) {
 TEST(disc_gt_mode_loop_championship_left) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -585,7 +579,6 @@ std::optional<menu::RaceRequest> take_up_roadster_cup(Flow& f) {
 TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -642,7 +635,6 @@ TEST(disc_gt_mode_loop_championship_left_before_its_first_race) {
 TEST(disc_gt_mode_loop_championship_course_order_after_resuming) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -682,7 +674,6 @@ TEST(disc_gt_mode_loop_championship_tuning_car_grand_prix_taken_up_again) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
     if (disc->info().region != "us") SKIP("the reference run is the US disc's");
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     if (f.page() != "TopRoot") return;
@@ -1191,7 +1182,9 @@ TEST(disc_menu_jukebox_shuffle) {
             }
             f.rt->game().bgm_playlist.position = 3;
             vm.member(playlist, "play_data")->set(vm, script::Value::array(std::move(turned)));
-            CHECK(list.position == 0 && places(false) == straight && places(true) != straight && complete(places(true)));
+            std::vector<int> reversed;
+            for (int v : straight) reversed.push_back(int(straight.size()) - 1 - v);
+            CHECK(list.position == 0 && places(false) == straight && places(true) == reversed);
         } else { // (the Japanese disc: setting `shuffle` makes the order)
             vm.member(playlist, "shuffle")->set(vm, script::Value::integer(1));
             CHECK(list.shuffle == 1 && places(true) != straight && complete(places(true)));
@@ -1367,11 +1360,12 @@ TEST(disc_mod_event_two_race_championship) {
         CHECK(g.series.label == "am_x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
         Sequence q2(f, request);
         q2.request.race = "am_x_copa_calle_copa_calle_0201";
-        q2.fill();
+        q2.fill(5);
         q2.work().set("SessionNumber", g.series.races_run);
         q2.work().set("IsFinalSession", 0);
         CHECK(q2.menus({menu::Key::Accept}) == "COMMAND_START" && f.clean());
         menu::RaceResult r1 = q2.result(0);
+        r1.order.resize(5);
         r1.kind = menu::RaceResult::Kind::Championship, r1.series = "am_x_copa_calle_copa_calle_0200";
         q2.ran(r1);
         g.suspend_series(true);

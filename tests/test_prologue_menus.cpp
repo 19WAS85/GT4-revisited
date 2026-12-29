@@ -411,7 +411,6 @@ TEST(disc_prologue_license_movie_mask) {
 #include "gt4r/menu/game.h"
 
 #include <map>
-#include <set>
 
 // The streams the new-car pages show their cars by: 14 s of cameras, the first one looking at the car.
 TEST(disc_prologue_model_streams) {
@@ -624,6 +623,6 @@ TEST(disc_prologue_title_timeout) {
         CHECK(seen[2] == "replay/JP/demo_gt40_as/demo_gt40_as" && seen[3] == "prologue_opening" && seen[4] == "replay/JP/demo_ny_gtr/demo_ny_gtr");
     }
     timeout(true); // the list goes on where it was; a key ends the time-out
-    CHECK(seen.size() == 1 && !seen.empty() && seen[0] == "prologue_opening");
+    CHECK(seen.size() == 1 && seen[0] == "prologue_opening");
     CHECK(f.clean());
 }

@@ -29,6 +29,8 @@ using namespace gt4r;
 
 namespace {
 
+u32 word(ByteSpan b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
+
 // Made-up codes: a label "car7" is row 7 of table 0, "course3" row 3 of table 0x22.
 save::Codes made_up_codes() {
     return {[](u32 table, const std::string& label) -> u64 {
@@ -467,7 +469,6 @@ TEST(save_japan_layout) {
     s.major_menu_project = "gtmode";
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     constexpr size_t kOption = 0x38928;
     CHECK(jp.size() == 0x3A0A0 && word(jp, 4) == u32(-s32(0x3A0A0 - 0x10)) && word(jp, kOption + 8) == 0x11D8 && word(us, kOption + 8) == 0x11C0);
     CHECK(s32(word(jp, kOption + 0x1180)) == -2 && s32(word(jp, kOption + 0x118C)) == -5 && word(jp, kOption + 0x1190) == 1 && word(jp, kOption + 0x11A0) == 7);
@@ -486,7 +487,6 @@ TEST(save_japan_layout) {
     menu::GameState t;
     CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     CHECK(t.username == "Driver" && t.major_menu_project == "gtmode" && menu::settings_of(t).race_picture == (std::array<int, 4>{-2, 1, 4, -5}));
-    CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     std::filesystem::remove_all(dir);
 }
 
@@ -509,7 +509,6 @@ TEST(save_japan_language_for_unit) {
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
     constexpr size_t kOption = 0x38928;
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     CHECK(word(jp, kOption + 0x10) == 2 && us[kOption + 0x13] == 2);
     const std::optional<Bytes> back = save::from_layout(jp, save::Layout::Japan);
     CHECK(back && *back == us);
