@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <set>
 #include <filesystem>
 #include <tuple>
@@ -1031,6 +1032,40 @@ TEST(mod_car_body) {
     CHECK(warned);
 }
 
+TEST(mod_car_shadow_dimensions_and_headlight_reach) {
+    std::array<gt3r::scene::Model, 3> original;
+    for (auto& model : original) {
+        auto& vertices = model.meshes.emplace_back().vertices;
+        vertices.resize(2);
+        vertices[0].pos[0] = -1, vertices[1].pos[0] = 1;
+        vertices[0].pos[2] = -2, vertices[1].pos[2] = &model == &original[2] ? -22 : 2;
+        model.compute_bounds();
+    }
+    race::ModCarBody body;
+    auto unchanged = original;
+    body.fit_shadows(unchanged);
+    for (size_t i = 0; i < original.size(); ++i) {
+        const auto& before = original[i].meshes[0].vertices;
+        const auto& after = unchanged[i].meshes[0].vertices;
+        CHECK(after.size() == before.size() && std::memcmp(before.data(), after.data(), before.size() * sizeof(before[0])) == 0);
+    }
+    for (bool glb : {false, true}) {
+        for (float length : {3000.f, 5000.f}) {
+            race::ModCarBody mod;
+            (glb ? mod.donor_fit : mod.fit) = gt3r::BodyFit{4000, 2500, 2000, 1500, length, 2000, 1500, 1500};
+            auto models = original;
+            mod.fit_shadows(models);
+            const float nose = -length / 2000.f;
+            for (size_t i : {0, 1}) {
+                CHECK(models[i].bounds_min[2] == nose && models[i].bounds_max[2] == -nose);
+                CHECK(models[i].bounds_min[0] == -0.75f && models[i].bounds_max[0] == 0.75f);
+            }
+            CHECK(models[2].bounds_max[2] == nose && models[2].bounds_min[2] == nose - 20);
+            CHECK(models[2].bounds_min[0] == -1 && models[2].bounds_max[0] == 1);
+        }
+    }
+}
+
 // The dealer keeps some disc cars' last paint back (GENERIC_CAR +0x12 bit 1): never one of a mod's own [paints], and a borrowed
 // body's as its own car does, whatever the donor.
 TEST(mod_car_last_paint) {
@@ -1054,8 +1089,18 @@ TEST(mod_car_last_paint) {
     list += file("gt4r_test_plain", hides, "");
     list += file("gt4r_test_body_shows", hides, "model = " + shows + "\n");
     list += file("gt4r_test_body_hides", shows, "model = " + hides + "\n");
+    // Import the actual rows as if the original donor were absent on this disc.
+    db::SpecDb original = open_db(*disc, "");
+    const auto records = db::collect_car_records(original, hides);
+    CHECK(records);
+    if (!records) return;
+    const auto imported = file("gt4r_test_imported_paints", "gt4r_no_such_car", "records = hidden.records\n");
+    const std::filesystem::path ini = imported.substr(imported.find('\t') + 1);
+    gt3r::write_host_file((ini.parent_path() / "hidden.records").string(), records->serialize());
+    list += imported;
     db::SpecDb sdb = open_db(*disc, list);
     for (const db::ModCarStatus& s : sdb.mod_cars().statuses()) CHECK(s.loaded());
+    CHECK(race::paints_shown(sdb, "gt4r_test_imported_paints") == race::paints_shown(original, hides));
     CHECK(race::paints_shown(sdb, "gt4r_test_own_paints") == 2);
     CHECK(race::paints_shown(sdb, "gt4r_test_plain") == race::paints_shown(sdb, hides));
     CHECK(race::paints_shown(sdb, "gt4r_test_body_shows") == race::paints_shown(sdb, shows));

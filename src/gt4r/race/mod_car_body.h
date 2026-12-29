@@ -59,6 +59,9 @@ struct ModCarBody {
     // own (tire_blur_front, tire_blur_rear), else on an axle wearing `tire`'s picture tire_blur, else the still one.
     // Decodes on first use (any thread); each picture once, whichever axles wear it.
     std::array<std::shared_ptr<const gt3r::scene::Texture>, 2> tire_pictures(int axle = 0) const;
+    // Placement of the body car's parts, including the ones kept with a replacement GLB.
+    const gt3r::BodyFit* point_fit() const { return fit ? &*fit : donor_fit ? &*donor_fit : nullptr; }
+    void fit_shadows(std::array<gt3r::scene::Model, 3>& models) const;
     // What tells two bodies apart (the race keeps one model of each).
     std::string key() const;
 };

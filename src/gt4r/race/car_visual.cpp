@@ -808,7 +808,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     const int spoiler = opt.wing.empty() ? 0 : 1;
     if (!opt.wing.empty()) {
         const ModCarBody* const mb = opt.mod_body.get();
-        const gt3r::BodyFit* const pf = mb ? (mb->fit ? &*mb->fit : (mb->donor_fit ? &*mb->donor_fit : nullptr)) : nullptr;
+        const gt3r::BodyFit* const pf = mb ? mb->point_fit() : nullptr;
         bool have_wing_mount = false;
         if (mb && mb->glb && mb->wing) {
             const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mb->lower;
@@ -1573,23 +1573,14 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     // The shadows: model 1, the body's shape, which the race throws flat along the light, and
     // model 2, the shadow under the car (flat, at y = 0). Black shapes whose vertex alpha is
     // their strength. (A mod car's are its body car's, at its own dimensions, under a body of its own too.)
-    const gt3r::BodyFit* const point_fit = mod ? (mod->fit ? &*mod->fit : (mod->donor_fit ? &*mod->donor_fit : nullptr)) : nullptr;
+    const gt3r::BodyFit* const point_fit = mod ? mod->point_fit() : nullptr;
     mdls::Converted shadows(body, body_scene(false, 1), &shared);
     for (u32 k = 0; k < 3 && body_models > k + 1; ++k) {
         gt3r::gtm1::Options o;
         o.node = int(k + 1);
         shadow_src_[k] = shadows.build(o, name + "/shadow");
-        if (!point_fit) continue;
-        if (k < 2) {
-            gt3r::fit_body(shadow_src_[k], *point_fit);
-            continue;
-        }
-        // Model 3, the headlamps' light on the road, reaches far past the body: moved with the nose (-Z), its reach kept.
-        const float nose = (point_fit->to_length - point_fit->from_length) * 0.0005f;
-        for (scene::Mesh& mesh : shadow_src_[k].meshes)
-            for (scene::Vertex& v : mesh.vertices) v.pos[2] -= nose;
-        shadow_src_[k].compute_bounds();
     }
+    if (mod) mod->fit_shadows(shadow_src_);
     mounts_ = read_camera_mounts(file);
     if (point_fit)
         for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
