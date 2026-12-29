@@ -1215,7 +1215,6 @@ private:
         car_sel_ = i, paint_ = cars_[i].garage >= 0 ? 0 : paint;
         load_tune(app_.config());
         announce();
-        remember();
     }
     // Our car on tires of `kind` (none kept when they are its own).
     void set_tires(int kind) { tires_ = kind == cars_.facts(car_sel_).tires[0] ? -1 : kind; }

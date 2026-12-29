@@ -1355,7 +1355,7 @@ public:
         finish_camera_.angle = 0;
         board_.begin(world_->car_count(), 0, result_words_, flow_.setup().limit_ms > 0);
         camera_.reset(world_->cars()[0]);
-        history_.clear(), pit_history_.clear(), run_dist_.clear(), saved_recording_.clear(), behind_.reset();
+        history_.clear(), pit_history_.clear(), run_dist_.clear();
         ran_steps_ = 0, record_.reset(), rerun_ = false;
         demo_history_ = demo;
         if (!demo) page_demo_ = false;
@@ -2171,7 +2171,6 @@ public:
             apply_event(replay_flow_, history_[replay_at_], true);
             sample_overlay();
             step_replay_lines(replay_ev);
-            step_behind();
             start_camera_.step();
             step_view(history_[replay_at_]);
             if (replay_ev.start) free_run_start();
@@ -2618,11 +2617,10 @@ public:
         l.velocity = velocity ? *velocity : opening || (course && tv_valid_) ? race::Vec3{} : cars[heard].velocity;
         l.kind = pose.heard_in_car ? audio::SoundListener::Kind::InCar : own && chase ? audio::SoundListener::Kind::Chase : audio::SoundListener::Kind::Other;
         const sim::Session* rerun = replaying_ && rerun_ ? world_->session() : nullptr; // (the race run again: its hits, wheels, torques)
-        const sim::Session* playback = rerun ? rerun : replaying_ && behind_ ? &behind_->session() : nullptr;
-        world_->present(cars, &l, int(heard), live, playback);
+        world_->present(cars, &l, int(heard), live, rerun);
         // Once per race step, independent of the HUD and display rate. Pose-only replays have no contact geometry.
         if (mod_visuals_allowed_ && !net_ && !setup_.online && !menu_scene_ && !page_demo_ && !setup_.section && !setup_.eye)
-            world_->step_mod_effects(live ? world_->session() : playback);
+            world_->step_mod_effects(live ? world_->session() : rerun);
     }
     void pause_sound(bool paused) {
         world_->pause_sound(paused);
@@ -3100,7 +3098,7 @@ public:
     }
     // What a replay counts and shows from its first step: the race's count again over the recorded states (the display's
     // place, laps and times), its lap and section lines from that count (the gaps to the first car through each line counted
-    // anew), the recording run beside it, the cameras and effects.
+    // anew), the cameras and effects.
     void begin_replay_count() {
         const sim::StepRate::Scope at_rate(world_->step_rate());
         menu_scene_ = false; // (asked for from the race's menus: the scene behind them ends)
@@ -3115,7 +3113,6 @@ public:
         step_replay_lines(replay_flow_.step(history_[0]));
         apply_event(replay_flow_, history_[0], true);
         sample_overlay();
-        begin_behind();
         camera_.reset(history_[0][0]);
         replay_camera_.reset();
         pit_shows_ = PitView::None, pit_cut_ = 0;
@@ -3163,13 +3160,12 @@ public:
         std::shared_ptr<const RaceWorld::Saved> world;
         std::shared_ptr<const ReplayState> screen;
     };
-    // Keyframes are kept for a replay run again from its record (not behind a license test's page, nor a saved replay's recording run
-    // beside its states).
+    // Keyframes are kept for a replay run again from its record (not behind a license test's page).
     void set_keyframes_disabled(bool off) {
         keyframes_disabled_ = off;
         if (off) forget_keyframes();
     }
-    bool keeps_keyframes() const { return replaying_ && rerun_ && !page_replay_ && !behind_ && !keyframes_disabled_; }
+    bool keeps_keyframes() const { return replaying_ && rerun_ && !page_replay_ && !keyframes_disabled_; }
     void capture_keyframe();
     bool restore_keyframe(const ReplayKeyframe& k);
     void forget_keyframes() { keyframes_.reset(kKeyframeStride, kKeyframeEntries, kKeyframeBytes); }
@@ -3237,34 +3233,6 @@ public:
         if (lead_gap_steps_ >= 0) ++lead_gap_steps_;
         if (gap_line_steps_ >= 0) ++gap_line_steps_;
     }
-    // A saved replay's race run again behind it from its recording, for what its states do not hold (the sound's inputs: hits, wheels,
-    // the engine's torques); left when the states are not its.
-    void begin_behind() {
-        behind_.reset();
-        if (saved_recording_.empty() || !disc_ || !db_) return;
-        try {
-            std::string error;
-            std::optional<sim::ai::DemoRun> run = sim::ai::DemoRun::load_replay(saved_recording_, sim::Program::load(*disc_), "saved", &error);
-            if (!run) throw FormatError(error);
-            behind_ = std::make_unique<race::RecordedRace>(*disc_, *db_, std::move(*run));
-            step_behind();
-        } catch (const std::exception& e) {
-            LOG_WARN("Drive: the saved replay's recording: %s", e.what());
-            behind_.reset();
-        }
-    }
-    void step_behind() {
-        if (!behind_) return;
-        behind_->step();
-        const std::span<const race::CarState> cars = behind_->session().cars();
-        const std::vector<race::CarState>& shown = history_[replay_at_];
-        for (size_t i = 0; i < cars.size() && i < shown.size(); ++i)
-            if (std::memcmp(&cars[i].position, &shown[i].position, sizeof cars[i].position) != 0) {
-                LOG_WARN("Drive: the saved replay's recording leaves its states at step %zu (car %zu): heard from the states", replay_at_ + 1, i);
-                return behind_.reset();
-            }
-        if (replay_at_ + 1 == history_.size()) LOG_INFO("Drive: the saved replay's recording ran its %zu steps beside it", history_.size());
-    }
     // A run watched with a replay's controls (the program's play modes 2 and 3).
     bool viewing() const { return replaying_ || demonstrating(); }
     // One of the car's own views (not a chase view, not the TV camera), outside replays.
@@ -3331,7 +3299,6 @@ public:
         if (view_.style() == race::ReplayStyle::Dive) begin_dive();
         replay_camera_.set_zoom(1);
         quiet_narration();
-        narration_asked_ = false; // (asked at the run's START: free_run_start)
     }
     // A free run's START in its replay or its Demonstration (RaceFreeRun::vf79 0x3BA740: the race's modes 2 to 4, with the option
     // Narration on): the narration on where the disc has clips (0x3BA938), the music on again if it was off (vf128, vf129), and
@@ -3393,7 +3360,6 @@ public:
             if (narrating_ || (narration() && narration()->clip() != 0)) quiet_narration();
             return;
         }
-        if (narration_asked_) narration_asked_ = false, narration_on();
         audio::Narration* n = narration();
         if (audio::RaceSound* sound = world_->sound()) sound->set_free_run_duck(narrating_ && n && n->playing());
     }
@@ -5331,8 +5297,6 @@ private:
     std::vector<race::CarInput> inputs_;
     Disc* disc_ = nullptr;
     db::SpecDb* db_ = nullptr;
-    Bytes saved_recording_; // a saved replay's own (race/race_recording.h)
-    std::unique_ptr<race::RecordedRace> behind_;
     sim::rules::PadMail mail_; // what the player asks for the next step (B-spec's commands, the pit menu's choice)
     std::vector<replay::PadRecord> records_; // the run's records, one a step
     std::shared_ptr<const GhostLap> ghost_best_; // the ghost's lap (kept for the sequence's next runs)
@@ -5434,7 +5398,7 @@ private:
     std::optional<sim::ai::DemoRun> demo_run_; // a demonstration's recording
     bool demo_lead_ = false; // the steps before a license test's best lap (enter_demo)
     bool live_demo_ = false;                   // the time trial's and free run's Demonstration (begin_run's `shown`)
-    bool narration_option_ = true, narration_asked_ = false, narrating_ = false; // the car narration: the option (a new game's on without the menus), to turn on, on
+    bool narration_option_ = true, narrating_ = false; // the car narration: the option (a new game's on without the menus), on
     size_t run_steps_ = 0, lens_steps_ = 0;
     bool demo_bspec_ = false;                  // of a B-spec run: its car by its driver
     int cones_met_ = 0;
@@ -7026,7 +6990,6 @@ public:
         ui_w_ = ui.width();
         if (editor_) editor_->draw(ui, editor_scene());
         render_end_ns_ = SDL_GetTicksNS();
-        (void)app;
     }
 
     // ---- The camera editor's race (the constructor above).
@@ -7103,10 +7066,7 @@ private:
         }
         if (race_->flow().player_finished() || race_->world().pit_stage(0) != 0 || !load_monitor_movie(app)) return false; // (none after the finish or in the pits)
         monitor_speed_ = 1, monitor_map_ = true; // (each opening at x1 with the map: 0x3D91C0, 0x3D8614)
-        monitor_ = std::make_unique<race::StrobePlayer>(monitor_movie_, [](const std::string&, const std::vector<race::StrobePlayer::Value>&) {
-            return race::StrobePlayer::Value{};
-        });
-        monitor_->restart();
+        monitor_ = std::make_unique<race::StrobePlayer>(monitor_movie_, race::StrobePlayer::Host{});
         // The rows' car names are fitted to their field (0x3DA668): the field the tree names BARn.NAME.
         if (hud_)
             for (const std::string& line : monitor_->tree())
@@ -7198,9 +7158,7 @@ private:
         const bool up = race_ && hud_ && race_->watched() && !race_->replaying() && !monitor_ && !quick_ && race_->world().pit_stage(0) == 0 && race_->display_car() == 0;
         if (!up) return panel_.reset();
         if (!panel_ && load_monitor_movie(app)) {
-            panel_ = std::make_unique<race::StrobePlayer>(monitor_movie_, [](const std::string&, const std::vector<race::StrobePlayer::Value>&) {
-                return race::StrobePlayer::Value{};
-            });
+            panel_ = std::make_unique<race::StrobePlayer>(monitor_movie_, race::StrobePlayer::Host{});
             panel_->go_to(1);
         }
         if (panel_) panel_->advance(float(dt)), fill_pace(*panel_);

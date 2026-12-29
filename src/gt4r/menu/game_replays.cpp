@@ -208,10 +208,6 @@ ReplayRow own_row(GameNatives& n, const std::string& path, const Bytes& bytes) {
     return row;
 }
 
-} // namespace
-
-namespace {
-
 // Whether a replay is one of Prologue's, as the running game asks. For Prologue: the data folder's replays are Gran Turismo 4's
 // too, and their races (their event, course and cars) are not on Prologue's disc.
 bool prologue_replay(GameNatives& n, const race::ReplayFile& f) {

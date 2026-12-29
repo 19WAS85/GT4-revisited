@@ -156,7 +156,7 @@ void RaceFreePhoto::focus() {
 float RaceFreePhoto::ui_alpha(App& app) const {
     const TouchControls& tc = app.touch_controls();
     if (tc.visible() && tc.layout() == TouchLayout::Photo) return std::clamp(tc.alpha(), 0.0f, 1.0f);
-    return legend_ && (!finished() || input_idle_ < kLegendIdleHide) ? 1.0f : 0.0f;
+    return !finished() || input_idle_ < kLegendIdleHide ? 1.0f : 0.0f;
 }
 
 void RaceFreePhoto::update(App& app, const MenuInput& m, double dt) {
@@ -376,8 +376,7 @@ void RaceFreePhoto::draw_finder(App& app, Ui& ui, const SDL_FRect& fr) {
     const int n = std::min(race_.world->accumulated(), race3::kPhotoSamples);
     const bool building = camera_.still() && n < race3::kPhotoSamples;
     if (building) ui.fill(0, H - 3, W * float(n) / float(race3::kPhotoSamples), 3, colors::kAccent);
-    const bool legend = legend_ && (!done || input_idle_ < kLegendIdleHide);
-    if (legend) {
+    if (!done || input_idle_ < kLegendIdleHide) {
         const std::string head = "PHOTO MODE   " + status();
         const char* l1 = touch ? "Stick move   Drag aim   Pinch zoom   Hold crosshair focus"
                                : "{LStick} move ({L3} fast)   {RStick} turn   {L2}/{R2} height   {L1}/{R1} zoom   {Triangle}+{L1}/{R1} roll";
@@ -391,19 +390,9 @@ void RaceFreePhoto::draw_finder(App& app, Ui& ui, const SDL_FRect& fr) {
         ui.text(W / 2 - w / 2 + 8, top + 41, l2, colors::kText);
         return;
     }
-    if (building) { // what this photo took from the crosshair
-        std::string what = mode_ == race3::PhotoMode::Pan ? "Panning with the car" : mode_ == race3::PhotoMode::Fixed ? "Fixed to the car" : "Still camera";
-        if (focus_) {
-            char b[32];
-            std::snprintf(b, sizeof b, ", focus %.1f m", double(*focus_));
-            what += b;
-        }
-        const float w = std::ceil(Ui::text_width(what)) + 12, x = touch ? W / 2 - w / 2 : 8;
-        ui.fill(x, H - 22, w, 16, Color{0, 0, 0, 120});
-        ui.text(x + 6, H - 18, what, colors::kText);
-    }
     if (touch) return;
-    const std::string hint = !building && camera_.still() && !save_ ? "{Cross} save photo   {Start} camera menu" : "{Start} camera menu";
+    // (the photo is finished here, and a save asked for was made before this drawing)
+    const std::string hint = "{Cross} save photo   {Start} camera menu";
     const float w = std::ceil(Ui::text_width(hint)) + 16;
     ui.fill(W - w - 8, H - 26, w, 18, Color{0, 0, 0, 120});
     ui.text(W - w, H - 21, hint, colors::kText);

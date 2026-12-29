@@ -323,11 +323,10 @@ void install_logger_natives(Runtime& rt, script::Module& menu) {
             return text(std::to_string(whole(ps * u.factor + 0.5f)) + u.name); // ("%d%s", 0x4729A0, 0x4726B8)
         });
         // The faces it writes each picture (+0x8C, +0x94, +0x9C).
-        auto faces = [L](std::shared_ptr<LiveWidget>* slot) {
-            return [L, slot](Vm&, const Value&, Args a) {
+        auto faces = [](std::shared_ptr<LiveWidget>* slot) {
+            return [slot](Vm&, const Value&, Args a) {
                 const s32 t = arg_int(a, 0, -1);
                 if (t >= 0 && t < 2 && a.size() > 1) slot[t] = widget_in(a[1]);
-                (void)L;
                 return Value{};
             };
         };

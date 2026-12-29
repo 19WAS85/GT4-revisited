@@ -1154,7 +1154,6 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
     install_records(*this, g, *rt.vm().lookup("menu").as<script::Module>());
     install_prologue_license(g, &config);
     install_spec_ii(rt, g);
-    (void)r;
     return object_value(game);
 }
 
@@ -1200,7 +1199,6 @@ save::Codes GameNatives::codes() {
 // under the same data folder.
 save::SaveLibrary GameNatives::library() {
     Database& base = db();
-    base.get(config);
     if (!config.product.empty()) return save::SaveLibrary(config.data_dir, config.product);
     return save::SaveLibrary(config.data_dir, base.db && base.db->prologue() ? "BISCPS-15055" : "BASCUS-97328");
 }

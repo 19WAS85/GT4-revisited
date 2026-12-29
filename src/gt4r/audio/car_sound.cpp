@@ -28,10 +28,6 @@ std::optional<u32> part(db::SpecDb& db, const std::string& car, const char* tabl
     return l->id(prefix + car + "_a");
 }
 
-} // namespace
-
-namespace {
-
 // The files the four parts' rows name (an empty row: no such part).
 CarSoundFiles files_of(ByteSpan engine, ByteSpan muffler, ByteSpan turbine, ByteSpan gear) {
     CarSoundFiles f;

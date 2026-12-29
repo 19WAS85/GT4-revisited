@@ -559,12 +559,6 @@ TEST(car_pose) {
     s.wheels[0].spin = 0, s.wheels[0].steer = 0.3f;
     const gt3r::render::Vec3 front = race::wheel_frame(s, spec, 0).transform_point({0, 0, -1});
     CHECK(front.z < race::wheel_frame(s, spec, 0).transform_point({0, 0, 0}).z - 0.2f);
-    // The turning pictures from 5 degrees a step.
-    race::WheelState w;
-    w.spin_rate = 5.0f; // 4.8 degrees in a sixtieth
-    CHECK(!race::wheel_turning(w, 1.0f / 60));
-    w.spin_rate = -5.5f;
-    CHECK(race::wheel_turning(w, 1.0f / 60));
 }
 
 // The wheel blur's camera term: each car keeps its own wheels' places on the main view's screen (cars of one model share a

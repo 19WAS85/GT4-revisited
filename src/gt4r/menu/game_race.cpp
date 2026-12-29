@@ -145,10 +145,6 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
     };
 }
 
-} // namespace gt4r::menu
-
-namespace gt4r::menu {
-
 // A championship's points for a place (0 first; the program's signed bytes at 0x6A6EF0, read
 // from the user's own program; none when its tables are not mapped).
 s32 championship_points(Database& d, int place, const std::string& race) {

@@ -35,7 +35,6 @@ F peak_slip(const rules::Tire& t) {
 }
 // The engine and driveline blocks (0x34EF30, 0x34ACA8): the engine's converter's, in Gran Turismo 4's places.
 void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact::Params& p, rules::DriveExtra& x) {
-    (void)s, (void)program;
     rules::EngineBlock& e = x.e;
     e.rev_limit = p.e.rev_limit, e.idle = p.e.idle;
     e.power_cap_on = p.e.power_cap_on, e.power_cap = p.e.power_cap, e.power_cap_soft = p.e.power_cap_soft;

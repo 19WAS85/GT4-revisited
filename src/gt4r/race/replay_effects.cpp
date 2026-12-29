@@ -77,7 +77,6 @@ ReplayEffectSettings ReplayEffectSettings::load(const gt3r::IniDocument& config)
     s.vignette = word("replay_vignette", "on") != "off";
     const std::string mb = word("replay_trail", "on");
     s.motion_blur = mb == "off" ? MotionBlur::Off : mb == "trail" ? MotionBlur::Trail : MotionBlur::Shutter;
-    s.trail = s.motion_blur != MotionBlur::Off;
     const std::string dof = word("depth_of_field", "high");
     s.depth_of_field = dof == "off" ? DepthOfField::Off : dof == "standard" ? DepthOfField::Standard : DepthOfField::High;
     const std::string ls = word("lighting_shading", "original");

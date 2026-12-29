@@ -244,10 +244,9 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 const QuickRow& q = w.rows[size_t(k)];
                 return text(r->vm().attribute(make_car_object(*r, q.car, q.paint), "short_name_no_year").to_string());
             });
-        o->property("licenseCarName", [r, work]() {
+        o->property("licenseCarName", [work]() {
             const QuickWork& w = work();
             return text(w.rows.empty() ? std::string() : w.rows[0].car);
-            (void)r;
         });
         // getColorChipInfo(i): the paint's four chip words (0x445B28).
         o->method("getColorChipInfo", [r, row](Vm& vm, const Value&, Args a) {

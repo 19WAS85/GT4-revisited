@@ -905,11 +905,10 @@ void Runtime::leave_event_loop() {
 
 // The program's event queue (0x250CE0 -> 0x28EB38, popped by 0x2509E0): ordered by priority
 // (lower runs first: 0 normal script/key events, 10 list visible/focus callbacks, 20 list
-// update_callback), FIFO within equal priority.
+// update_callback), FIFO within equal priority (the program's sequence number, mEvent +0x10).
 void Runtime::enqueue(Event e) {
-    e.seq = next_event_seq_++;
     auto it = events_.begin();
-    while (it != events_.end() && (it->priority < e.priority || (it->priority == e.priority && it->seq < e.seq))) ++it;
+    while (it != events_.end() && it->priority <= e.priority) ++it;
     events_.insert(it, std::move(e));
 }
 
