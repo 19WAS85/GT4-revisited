@@ -45,14 +45,7 @@ std::string section_text(const Bytes& file, int slot) {
     return std::string(b.begin(), b.end());
 }
 
-bool throws(const std::function<void()>& f) {
-    try {
-        f();
-    } catch (const FormatError&) {
-        return true;
-    }
-    return false;
-}
+using test::throws;
 
 std::optional<Bytes> read_of(Disc& disc, const std::string& path) {
     const gt3r::Volume::Entry* e = disc.volume().find(path);

@@ -308,9 +308,15 @@ TEST(mod_car_rows) {
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/runtime.h"
 
-#include <algorithm>
-
 namespace {
+
+// Whether the menus' log has no script error (each one printed).
+bool script_clean(menu::Runtime& rt) {
+    bool clean = true;
+    for (const std::string& line : rt.log())
+        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
+    return clean;
+}
 
 // The game's menus on the disc with the mods' cars of `list` (the file layer's mods/.cars).
 std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::shared_ptr<const std::string> list) {
@@ -384,10 +390,7 @@ TEST(mod_car_at_its_dealer) {
     CHECK(game.garage.size() == 1 && !game.garage.empty() && game.garage[0].car == "gt4r_test_alfa_26");
     press({menu::Key::Accept}); // "ride it now?" yes: paid
     CHECK(game.money == 500000 - 23456 && game.riding_car == 0);
-    bool clean = true;
-    for (const std::string& line : rt->log())
-        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
-    CHECK(clean);
+    CHECK(script_clean(*rt));
 }
 
 // A mod's car of an always-open donor (type 2): not one of those the menus keep out of the event halls, as the donor is.
@@ -974,7 +977,6 @@ TEST(mod_car_electric_refused) {
     CHECK(!db::car_parts(sdb, "gt4r_test_ev_26"));
 }
 
-#include "gt4r/race/mod_car_body.h"
 #include "formats/model/gltf.h"
 #include "formats/model/gltf_export.h"
 
@@ -1148,10 +1150,7 @@ TEST(mod_car_removed_later) {
     CHECK(carlist() && carlist()->size() == listed && pool_size() == with_pool);
     CHECK(game.garage.size() == 1 && game.garage[0].car == "gt4r_test_alfa_26" && game.garage[0].used && game.riding_car == 0);
     CHECK(save::write_game(game, save::database_codes(*d.db)) == saved);
-    bool clean = true;
-    for (const std::string& line : rt->log())
-        if (line.find("script error") != std::string::npos) clean = false, std::printf("  %s\n", line.c_str());
-    CHECK(clean);
+    CHECK(script_clean(*rt));
 }
 
 // The same default is resolved by the menu renderer and race setup, after a fitted wheel.

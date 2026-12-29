@@ -411,7 +411,6 @@ TEST(disc_prologue_license_movie_mask) {
 #include "gt4r/menu/game.h"
 
 #include <map>
-#include <set>
 
 // The streams the new-car pages show their cars by: 14 s of cameras, the first one looking at the car.
 TEST(disc_prologue_model_streams) {

@@ -27,12 +27,7 @@ using script::Value;
 
 namespace {
 
-fs::path fresh(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / name;
-    fs::remove_all(dir);
-    fs::create_directories(dir);
-    return dir;
-}
+using test::fresh;
 
 void put(const fs::path& path, ByteSpan b) {
     fs::create_directories(path.parent_path());

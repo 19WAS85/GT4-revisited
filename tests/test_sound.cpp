@@ -51,14 +51,7 @@ size_t put_text(Bytes& b, const std::string& s) {
     b.push_back(0);
     return at;
 }
-bool throws(const std::function<void()>& f) {
-    try {
-        f();
-    } catch (const FormatError&) {
-        return true;
-    }
-    return false;
-}
+using test::throws;
 
 // A looping square wave as SPU2 sample data: a silent frame, then two frames of one cycle
 // each (28 samples: 1575 Hz at 44.1 kHz).
