@@ -403,7 +403,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
             for (size_t k = i; k < batches.size() && k <= i + ahead - (beside && *beside ? 1 : 0); ++k)
                 if (!made[k].valid()) made[k] = std::async([&build, &b = batches[k]] { return build(b); });
             store(batches[i], made[i].get());
-            made[i] = {};
         }
         for (Animated& a : models_) {
             if (a.layers.empty()) {
@@ -428,7 +427,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
     // and any layers), and conservative minimum vertex alphas once at load time.
     const size_t tex_count = textures_.textures.size();
     for (Animated& a : models_) {
-        a.key_pad.assign(a.keys.size(), 0.0f);
         float layer_pad = 0.0f;
         for (const Layer& l : a.layers) {
             for (const Key& lk : l.keys) {
@@ -461,7 +459,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
                 if (((f.color ^ t.color) & 0xFF000000u) != 0) a.alpha_anim = true;
             }
             const float pad = (max_d2 > 0.0f ? std::sqrt(max_d2) : 0.0f) + layer_pad;
-            a.key_pad[ki] = pad;
             const scene::Mesh& m = key.first;
             const u32 nv = u32(m.vertices.size());
             if (nv > 0) {
@@ -477,10 +474,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
                 }
                 key.radius = std::sqrt(r2) + pad;
             }
-            key.clean_indices.clear();
-            key.clean_primitives.clear();
-            key.primitive_spheres.clear();
-            key.primitive_min_alpha.clear();
             for (const scene::Primitive& p : m.primitives) {
                 scene::Primitive q = p;
                 q.first_index = u32(key.clean_indices.size());

@@ -1356,7 +1356,6 @@ public:
         wrong_way_ = false, wrong_prev_ = judge_v_ = goal_prev_ = -1;
         judge_ = race::LicenseJudge(judge_.rules());
         finish_camera_.angle = 0;
-        goal_prev_ = -1;
         board_.begin(world_->car_count(), 0, result_words_, flow_.setup().limit_ms > 0);
         camera_.reset(world_->cars()[0]);
         history_.clear(), pit_history_.clear(), run_dist_.clear(), saved_recording_.clear(), behind_.reset();
@@ -1415,7 +1414,6 @@ public:
                 return;
             }
             if (!demo_label.empty() && begin_demo(*app_, demo_label, true)) {
-                page_demo_label_ = demo_label;
                 start_driving_line(false);
                 world_->quiet();
                 return;
@@ -2415,7 +2413,6 @@ public:
             logged_mark_ = mark, logged_stage_ = stage;
         }
         if (finish_view()) finish_camera_.angle += 0.5f;
-        beeps_ += ev.beep;
         start_camera_.step();
         if (const float d = start_camera_.dissolve(); d > 0) begin_dissolve(int(std::lround(d * float(steps_a_second()))));
         const bool shown = demonstrating(); // (a recorded demonstration or the time trial's and free run's)
@@ -3684,7 +3681,6 @@ public:
     // The race's words for one lap and several (the results' "+1Lap").
     void set_card(int tire, std::string race_word, int number = -1) { tire_index_ = tire, race_word_ = std::move(race_word), race_number_ = number; }
     void set_result_words(race::ResultBoard::Words w) { result_words_ = w, board_.set_words(std::move(w)); }
-    int beeps() const { return beeps_; }
     std::span<const race::CarState> shown() const { return replaying_ ? std::span<const race::CarState>(history_[replay_at_]) : world_->cars(); }
 
     bool overlay_view() const {
@@ -3935,8 +3931,8 @@ public:
         h.fuel_on = world_->counts_fuel() && !world_->course().road().gtrw && shown_car == 0;
         h.fuel = replaying_ ? 1.0f : world_->fuel_share(shown_car);
         // The tire diagram: only in a race that wears its tires (the display's flag), each wheel in the color of its
-        // wear level; B-spec's pit command waiting.
-        // (Both only for a car a player drives, by the pad or in B-spec (0x3451D8: F +0x466 0, 1 or 4): not for another car followed.)
+        // wear level.
+        // (Only for a car a player drives, by the pad or in B-spec (0x3451D8: F +0x466 0, 1 or 4): not for another car followed.)
         const bool own = shown_car == 0;
         h.nitrous = own && !h.replay ? world_->nitrous_share(shown_car) : std::nullopt;
         // The boost gauge: the shown car's turbocharger (the display's set-up, 0x3F3790: P +0x230 not 0) and its intake pressure
@@ -3945,7 +3941,6 @@ public:
         if (!replaying_) world_->boost(shown_car, h.turbo, h.boost);
         h.tires_on = !replaying_ && !demo && world_->wears_tires() && own;
         for (int w = 0; w < 4; ++w) h.tire_rgb[w] = h.tires_on ? race::tire_color(world_->tire_level(shown_car, w)) : 0;
-        h.pit_command = watched_ && !replaying_ && world_->pit_requested(shown_car);
         h.suggested_gear = replaying_ || watched_ || demo ? -1 : world_->suggested_gear(0);
         h.suggested_blink = h.suggested_gear > 0 && world_->suggested_gear_blinks(0);
         h.shift_lamp = world_->shift_lamp(shown_car);
@@ -4013,7 +4008,6 @@ public:
         h.run_time = world_->run_time();
         // B-spec: the commands' bar and the race's time (display mode 1).
         h.bspec = watched_ && !replaying_ && !menu_scene_;
-        h.pace = bspec_pace_, h.overtake = overtake_steps_ > 0;
         h.total_ms = flow.time_ms();
         h.total_display = setup_.conductor == race::Conductor::Other && race::total_time_display(setup_.laps, flow_.setup().limit_ms);
         h.help = bspec_help_;
@@ -4166,7 +4160,6 @@ public:
                       : (gt3_road_ || !lap_word_ ? std::string() : hud.word("WordOfLapTime") + std::to_string(event_lap_) + (setup_.laps > 0 ? "/" + std::to_string(setup_.laps) : std::string()) + "   ") +
                             race::format_lap_time(flow.car(target).last_lap_ms);
             h.event_opacity = std::min(1.0f, float(event_steps_) / 9.0f) * window(event_steps_, 3.0f, 0.15f);
-            h.event_gap.clear(), h.event_gap_opacity = 0, h.event_gap_lead = false;
             if (event_to_best_ && !gt3_road_) { // (to the best lap's time: a lead in blue)
                 h.event_gap = race::format_gap(event_gap_ms_);
                 h.event_gap_lead = event_gap_ms_ < 0;
@@ -5492,7 +5485,6 @@ private:
     bool start_recorded_ = false; // (the run's start a recent event)
     bool page_replay_ = false; // the replay runs behind a license test's page (stand)
     bool page_demo_ = false;   // the test's demonstration runs behind a license test's page (stand)
-    std::string page_demo_label_;
     bool demo_history_ = false; // the run's history is a demonstration's
     bool preview_ = false; // the scene behind the menus is Prologue's run (stand)
     // Prologue's lesson's recorded run (read once), and the one the page plays at its step.
@@ -5548,7 +5540,7 @@ private:
     int section_place_ = 0;
     struct SectionStart;
     std::shared_ptr<const SectionStart> section_start_;
-    int event_steps_ = -1, event_lap_ = 0, beeps_ = 0;
+    int event_steps_ = -1, event_lap_ = 0;
     int name_steps_ = -1; // B-spec's Select Car: steps since the display was set up for another car (its name on the strip)
     std::map<int, std::pair<s64, size_t>> lap_first_; // laps done -> the clock (ms) when the first car completed them, and that car
     std::vector<int> laps_seen_;   // each car's laps done as last seen
@@ -9207,7 +9199,6 @@ private:
             {"freerun", "GTMODE_FREE_RUN"},        {"practice", "GTMODE_FREE_PRACTICE"}, {"mission", "GTMODE_LICENSE_MISSION"},
             {"photo_drive", "GTMODE_EVENT_RACE"}, // (the race's +0xD68 13: ✔ a photo of the original's photo drive)
         };
-        m.first = "NOTHING";
         for (const auto& [sequence, mode] : kModes)
             if (sequence_ == sequence) m.first = mode;
         if (sequence_ == "machinetest") // ("mt400_testcourse")
@@ -9293,7 +9284,6 @@ private:
         const std::string path = over.empty() ? folder + "/" + setup_.course + "-" + stamp + ".gt4rrep" : over;
         const Bytes b = file.encode();
         if (host::write(path, b)) {
-            last_saved_ = path;
             LOG_INFO("Drive: the replay saved to %s (%zu bytes)", path.c_str(), b.size());
             return true;
         }
@@ -10117,7 +10107,6 @@ private:
     bool card_replay_ = false;
     race::ExitFade replay_exit_, points_exit_;
     bool replay_quit_ = false;  // the player ended it (Start)
-    std::string last_saved_;
     menu::GameSettings settings_; // the game's options as the race reads them
     App& app_;
     BenchmarkSession* benchmark_ = nullptr;

@@ -71,11 +71,8 @@ PedalCurve make_curve(u32 kind, s32 pct) {
         k.b = (-c) * gt3r::ee::sqrt(-k.a);
     } else if (kind == 3) {
         const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
-        k.a = k0;
         k.c = f_of(p) * kHundredth;
         k.b = kOne - k.c;
-    } else {
-        k.c = k0, k.a = k0, k.b = k0;
     }
     return k;
 }
@@ -407,7 +404,6 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
     bool extend = kind != 6;
     if (kind == 4) {
         const gt3r::s8 type = x.wheel_type;
-        extend = true;
         if (type == 1 || type == 2 || type == 3) {
             const F least = type == 2 ? t.least_lock_b[size_t(row == 1)] : t.least_lock_a[size_t(row == 1)];
             if (lock < least) lock = least;

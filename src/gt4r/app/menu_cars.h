@@ -41,7 +41,6 @@ public:
     void end_frame();
     // Draws a car face (PageDrawer::draw_live): `at` its rectangle in the page, `dst` on the screen.
     void draw(const menu::LiveWidget& face, menu::Project* project, const std::string& page, const menu::Rect& at, const SDL_FRect& dst, float opacity);
-    size_t shown() const { return faces_.size(); }
     // The faces' views and the drawing targets let go (another screen covers the menus, so end_frame does not run); the
     // cars stay built, and the next draw makes the targets again.
     void release_pictures();
