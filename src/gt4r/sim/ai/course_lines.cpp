@@ -5,6 +5,7 @@
 #include "gt4r/sim/ai/drivers_prologue.h"
 #include "gt4r/sim/ai/ee_math.h"
 #include "sim/exact/build_math.h"
+#include "sim/exact/tick.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,15 +20,6 @@ constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kTwoPi = 2 * kPi;
 
 using gt3r::ee::F;
-
-// 0x36CB90: an angle into [-pi, pi) (beyond three half turns by whole turns, 0x36CB20).
-F angle_in_turn(F x) {
-    const F pi = F::raw(0x40490FDA), two_pi = F::raw(0x40C90FDA), three_pi = F::raw(0x4116CBE3);
-    auto turns = [&] { return gt3r::ee::int_to_f(gt3r::ee::to_int(((gt3r::ee::abs(x) + pi) / two_pi).bits)); };
-    if (x < -pi) return x < -three_pi ? x + turns() * two_pi : x + two_pi;
-    if (pi <= x) return three_pi < x ? x + turns() * (-two_pi) : x - two_pi;
-    return x;
-}
 
 } // namespace
 
@@ -118,19 +110,17 @@ void CourseLines::prepare(int k) {
             if (best >= 0) {
                 const auto& st = stops[size_t(best)];
                 p.x = st.pos.x, p.y = (-F(st.pos.z)).host();
-                // A half turn added, then into [-pi, pi) (0x36CB90).
+                // A half turn added, then into [-pi, pi) (0x36CB90, with the 2002 Tokyo-Geneva turn constants).
                 u32 bits;
                 std::memcpy(&bits, &st.heading, 4);
-                p.heading = angle_in_turn(F::raw(bits) + F::raw(0x40490FDA)).host();
+                p.heading = gt3r::sim::exact::angle_wrap(F::raw(bits) + F::raw(0x40490FDA), gt3r::sim::Program::ConceptGenevaAsia).host();
             }
         }
         const F x(p.x), y(p.y);
         // The distance along the course at the query's height (0x3955E8: the road cluster under it from 1,000 m above).
         {
             const F at[3] = {x, query, -y};
-            bool found = false;
-            F s = ground_->course_distance(at, -1, &found);
-            p.dist = s.host();
+            p.dist = ground_->course_distance(at, -1).host();
         }
         p.height = 0, p.slope = 0, p.bank = 0, p.surface = 0, p.pit = false;
         // 0x46A140 (not on line 5): the road under the point from the query's height, and its slope and bank from the

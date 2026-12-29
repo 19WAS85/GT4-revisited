@@ -71,11 +71,8 @@ PedalCurve make_curve(u32 kind, s32 pct) {
         k.b = (-c) * gt3r::ee::sqrt(-k.a);
     } else if (kind == 3) {
         const s32 p = pct > 0 ? (pct < 101 ? pct : 100) : 0;
-        k.a = k0;
         k.c = f_of(p) * kHundredth;
         k.b = kOne - k.c;
-    } else {
-        k.c = k0, k.a = k0, k.b = k0;
     }
     return k;
 }
@@ -311,8 +308,7 @@ void pad_hud(ex::Car& c, const PadFrame& f) {
     }
 }
 
-void steer_prefilter(ex::Car& c, InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
-    (void)c;
+void steer_prefilter(InputExtra& x, const PadTables& t, const InputRace& race, PadFrame& f) {
     const size_t row = f.kind == 6 ? (x.wheel_ratio == 0 ? 1 : 2) : 0;
     const s32 order = t.prefilter[row][0];
     s32 gain = t.prefilter[row][1];
@@ -407,7 +403,6 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
     bool extend = kind != 6;
     if (kind == 4) {
         const gt3r::s8 type = x.wheel_type;
-        extend = true;
         if (type == 1 || type == 2 || type == 3) {
             const F least = type == 2 ? t.least_lock_b[size_t(row == 1)] : t.least_lock_a[size_t(row == 1)];
             if (lock < least) lock = least;
@@ -683,13 +678,11 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         back = 0;
         if (0 < h(f.brake)) th = 0;
     }
-    if (style < 7) {
-        if (style <= 2) { // the back axis replaces a smaller throttle
-            if (back < th) back = 0;
-            else th_analog = back_analog, th = back;
-        } else if (style == 5) {
-            back = 0;
-        }
+    if (style <= 2) { // the back axis replaces a smaller throttle
+        if (back < th) back = 0;
+        else th_analog = back_analog, th = back;
+    } else if (style == 5) {
+        back = 0;
     }
     c.reverse_req = gt3r::s8(back != 0 ? 1 : 0);
     F p = k0;
@@ -935,7 +928,7 @@ void driver_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTabl
         c.torque_wot = c.torque_wot * (x.drive.fuel.nitrous_share + kOne);
     }
     c.full_throttle = 1;
-    steer_prefilter(c, x.input, t, race, f);
+    steer_prefilter(x.input, t, race, f);
     bool computer = false;
     if (c.control == 1) {
         pad_hud(c, f);

@@ -15,7 +15,6 @@
 #include "net/session.h"
 
 #include <array>
-#include <deque>
 #include <functional>
 #include <map>
 #include <optional>

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 namespace gt4r::race {
 
@@ -13,11 +12,7 @@ namespace render = gt3r::render;
 using RVec = render::Vec3;
 constexpr float kPi = 3.14159265f;
 
-float f32_at(ByteSpan d, size_t o) {
-    float f;
-    std::memcpy(&f, d.data() + o, 4);
-    return f;
-}
+float f32_at(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 
 // A curve at an offset of the block: u32 n, then n x {f32 t, f32 value}. (0: none.)
 ReplayCurve read_curve(ByteSpan d, u32 at) {

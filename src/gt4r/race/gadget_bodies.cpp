@@ -57,8 +57,8 @@ void cap_turn(GadgetBodies::Body& b) {
 
 // 0x3E3840: an impulse at hull point r (body frame) along the course-space normal n: restitution 0.25
 // (none when the point moves slower than 0.9 m/s), friction 0.5 of the impulse, at most the point's
-// sliding speed. Returns false when the point already leaves.
-bool road_impulse(GadgetBodies::Body& b, const Gadgets::Kind& k, const V& r, const V& n) {
+// sliding speed. None when the point already leaves.
+void road_impulse(GadgetBodies::Body& b, const Gadgets::Kind& k, const V& r, const V& n) {
     const float inv_m = 1.0f / k.mass;
     const V nb = to_body(b.rot, n);
     const V rn = cross(r, nb);
@@ -67,7 +67,7 @@ bool road_impulse(GadgetBodies::Body& b, const Gadgets::Kind& k, const V& r, con
     const V vp = add(to_world(b.rot, cross(vec(b.omega), r)), b.vel);
     const float e = dot(vp, vp) < 0.81f ? 0.0f : 0.25f;
     const float j = -(e + 1) * dot(n, vp) / kk;
-    if (j < 0) return false;
+    if (j < 0) return;
     const float dv = j * inv_m;
     b.hits += j;
     const V vt = sub(vp, mul(n, dot(n, vp)));
@@ -80,7 +80,6 @@ bool road_impulse(GadgetBodies::Body& b, const Gadgets::Kind& k, const V& r, con
     b.omega[0] += (j * rn.x - fm * tb.x) / k.inertia[0];
     b.omega[1] += (j * rn.y - fm * tb.y) / k.inertia[1];
     b.omega[2] += (j * rn.z - fm * tb.z) / k.inertia[2];
-    return true;
 }
 
 struct CarPlanes {

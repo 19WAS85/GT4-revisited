@@ -377,8 +377,6 @@ std::vector<int> qualify_places(std::span<const s64> best_ms) {
     for (size_t i = 0; i < n; ++i) {
         size_t p = size_t(rank[i]);
         while (p < n && taken[p]) ++p;
-        if (p >= n) p = 0;
-        while (taken[p]) ++p;
         taken[p] = true, place[i] = int(p);
     }
     return place;
@@ -410,10 +408,9 @@ void ResultBoard::set_words(Words words) {
 }
 
 void ResultBoard::set_player_row(int row) {
-    // Both the old and the new row are marked (the place's colour moves).
+    // The old row is marked as the new one is (put): the place's color moves.
     if (player_row_ != row && size_t(player_row_) < rows_.size()) rows_[size_t(player_row_)].changed = true;
     player_row_ = row;
-    if (size_t(row) < rows_.size()) rows_[size_t(row)].changed = true;
 }
 
 void ResultBoard::put(size_t row, int car) {

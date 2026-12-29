@@ -711,7 +711,6 @@ private:
             pages.push_back(a);
         }
         if (!finger_.down && !finger_.up && !pinch_.on) claim_down_ = claim_up_ = {-1e9f, -1e9f};
-        if (!error_.empty()) return;
         // A drag the pages had begun before it was claimed (a pinch's first finger): let go where it last was.
         if (claimed_drag && pointer_drag_.started)
             menu::pointer_drag(rt_, boxes_, pointer_drag_, pointer_drag_.x, pointer_drag_.y, pointer_drag_.x, pointer_drag_.y, true);

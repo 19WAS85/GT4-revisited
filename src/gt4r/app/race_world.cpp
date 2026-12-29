@@ -989,7 +989,6 @@ int RaceWorld::start_back(size_t car, float course_v) const {
 
 // The line each car's driver starts on, and the cars their drivers hold in a rolling start.
 void RaceWorld::first_lines(const sim::Program& program) {
-    if (!field_) return;
     if (course_->road().gtrw) { // (Prologue, 0x3C93A0: kinds 2 .. 5 the main line, else by the grid place)
         for (size_t i = 0; i < starts_.size(); ++i) {
             const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
@@ -2451,7 +2450,6 @@ void RaceWorld::set_driver_skeleton(size_t car, size_t seat, const race::posture
 
 // The car's pit crew and the wheels they have.
 void RaceWorld::Impl::add_pit_crew(std::vector<render::DrawItem>& out, size_t car, const race::CarVisual& visual) {
-    if (!pit_scene) return;
     pit_wheels.clear();
     pit_scene->add_items(out, pit_wheels, car);
     for (const race::PitScene::Wheel& w : pit_wheels) visual.add_loose_wheel(out, w.wheel, w.frame);
@@ -2501,7 +2499,6 @@ void RaceWorld::render_eyes(Ui& ui, std::span<const race::CarState> cars, const 
                             std::span<const Eye> eyes, size_t focus, int hidden) {
     Impl& m = *impl_;
     Impl::ViewState& v = m.views[0];
-    if (!v.view) v.view = std::make_unique<render::View3D>(*app_.gpu());
     if (eyes.empty() || eyes[0].h <= 0) return;
     const float aspect = float(eyes[0].w) / float(eyes[0].h);
     m.eyes = true;
@@ -2553,7 +2550,6 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     const float dt = first_view && !(lens_ && lens_->still_wheels) ? setup_.rate.length() : 0.0f;
     const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
     s.focus_car_pos = RVec{me.position.x, me.position.y + 0.6f, me.position.z};
-    s.has_focus_car_pos = true;
     s.focus_car_dist = render::length(s.focus_car_pos - pose.eye);
     const gt3r::race::SunParams& env = course_->env();
     const float course_far = unlimited ? std::max(course_->far_clip(), 15000.0f) : course_->far_clip();
@@ -2839,8 +2835,6 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
             eo.draw_distance = 200, eo.far_clip = 0;
             eo.fog = false;
             eo.quantize_rgb5 = false;
-            for (float& c : eo.clear) c = 0;
-            eo.clear[3] = 1;
             const int size = lens_ && lens_->photo_map ? 256 : 128;
             if (drawn && !m.eyes) v.view->begin_batch();
             if (drawn && v.view->render_env_cube(at, m.env_items, eo, size, 0x3Fu)) o.env_cube = v.view->env_cube(), o.env_gt3_lookup = true, v.env_ready = true;
@@ -3038,10 +3032,8 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.has_shadow_dir = true;
     }
     // The shadow maps are centered on the followed car, so its shadow stays sharp however far the camera is.
-    if (scene.has_focus_car_pos) {
-        o.cinema.focus_pos = scene.focus_car_pos;
-        o.cinema.has_focus_pos = true;
-    }
+    o.cinema.focus_pos = scene.focus_car_pos;
+    o.cinema.has_focus_pos = true;
     // The cars' shade from the course (CarLight::shadow): in the shade the sun's shadows fade.
     o.cinema.car_shade_count = int(std::min(cars.size(), std::min(m.lights.size(), size_t(6))));
     for (int i = 0; i < o.cinema.car_shade_count; ++i) {
@@ -3102,7 +3094,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     if (o.cinema.tier4 && o.cinema.volumetric_spray && m.vol_spray.loaded()) {
         // Built once a frame: build_frame hands over the time since its last call, and each eye's view steps a spray of its
         // own by it. Both eyes get the same.
-        if (scene.new_frame) m.vol_spray.build_frame(o.cinema.has_focus_pos ? o.cinema.focus_pos : pose.eye, true, m.fluid_frame);
+        if (scene.new_frame) m.vol_spray.build_frame(o.cinema.focus_pos, true, m.fluid_frame);
         o.cinema.fluid = &m.fluid_frame;
     } else {
         o.cinema.fluid = nullptr;
@@ -3129,20 +3121,10 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     if (wet_items) m.items.erase(m.items.begin() + std::ptrdiff_t(scene.wet_at), m.items.begin() + std::ptrdiff_t(scene.wet_at + wet_items));
 }
 
-int RaceWorld::accumulated() const {
-    const render::View3D* v = impl_->views[0].view.get();
-    return v ? v->accumulated() : 0;
-}
-void RaceWorld::reset_accumulation() {
-    if (render::View3D* v = impl_->views[0].view.get()) v->reset_accumulation();
-}
-void RaceWorld::release_accumulation() {
-    if (render::View3D* v = impl_->views[0].view.get()) v->release_accumulation();
-}
-bool RaceWorld::read_picture(std::vector<u32>& rgba, int& w, int& h) {
-    render::View3D* v = impl_->views[0].view.get();
-    return v && v->read_picture(rgba, w, h);
-}
+int RaceWorld::accumulated() const { return impl_->views[0].view->accumulated(); }
+void RaceWorld::reset_accumulation() { impl_->views[0].view->reset_accumulation(); }
+void RaceWorld::release_accumulation() { impl_->views[0].view->release_accumulation(); }
+bool RaceWorld::read_picture(std::vector<u32>& rgba, int& w, int& h) { return impl_->views[0].view->read_picture(rgba, w, h); }
 
 race::MusicMarkers RaceWorld::music_markers(const std::string& file) const {
     race::MusicMarkers m;
@@ -3262,8 +3244,7 @@ render::Mat4 large_icon_projection() {
 }
 } // namespace
 
-bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items, render::Vec3& light) {
-    if (ic.car >= car_visuals_.size()) return false;
+void RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items, render::Vec3& light) {
     constexpr float kIconWidth = 64, kIconHeight = 32, kFill = 0.85f;
     constexpr float kMetre = kIconMetre;
     race::CarVisual& v = *car_visuals_[ic.car];
@@ -3313,7 +3294,6 @@ bool RaceWorld::icon_items(const Icon& ic, std::vector<render::DrawItem>& items,
     if (kind0) v.add_icon_shadow(items, model);
     v.add_items(items, st, RVec{st.position.x, st.position.y, st.position.z + 100});
     for (size_t j = first; j < items.size(); ++j) items[j].transform = scaled * items[j].transform; // (the car's own metres to the icon's)
-    return true;
 }
 
 render::DrawOptions RaceWorld::icon_options(float opacity, const render::Vec3& light) {
@@ -3362,14 +3342,14 @@ void RaceWorld::draw_icons(Ui& ui, const SDL_FRect& canvas, std::span<const Icon
             // Its 128 x 64 about its place, through its own lens.
             std::vector<render::DrawItem> large;
             RVec from{0, 0, 1};
-            if (!icon_items(ic, large, from)) continue;
+            icon_items(ic, large, from);
             if (!m.large_view) m.large_view = std::make_unique<render::View3D>(*app_.gpu());
             const float sx = canvas.w / 640, sy = canvas.h / 480, h = ic.box_h > 0 ? ic.box_h : 64;
             m.large_view->draw(ui.renderer(), {canvas.x + (ic.x - h) * sx, canvas.y + (ic.y - h / 2) * sy, 2 * h * sx, h * sy}, render::Mat4::identity(),
                                large_icon_projection(), RVec{0, 0, 0}, large, icon_options(ic.opacity, from));
             continue;
         }
-        if (icon_items(ic, items, light)) opacity = std::max(opacity, ic.opacity); // (a page's icons are turned alike)
+        icon_items(ic, items, light), opacity = std::max(opacity, ic.opacity); // (a page's icons are turned alike)
     }
     if (items.empty()) return;
     if (!m.icon_view) m.icon_view = std::make_unique<render::View3D>(*app_.gpu());
@@ -3390,7 +3370,6 @@ void RaceWorld::prepare_gap_pictures(const SDL_FRect& canvas) {
 // Render kind 0's whole 128 x 64 view straight into the screen pixels of the gap's 64 x 32 box.
 bool RaceWorld::make_gap_picture(size_t car, int w, int h) {
     Impl& m = *impl_;
-    if (car >= m.gap_pictures.size()) return false;
     Impl::GapPicture& p = m.gap_pictures[car];
     render::GpuContext& gpu = *app_.gpu();
     if (!p.gpu) {
@@ -3409,7 +3388,7 @@ bool RaceWorld::make_gap_picture(size_t car, int w, int h) {
     Icon ic;
     ic.car = car, ic.gap = true;
     RVec light{0, 0, 1};
-    if (!icon_items(ic, items, light)) return false;
+    icon_items(ic, items, light);
     if (!m.gap_view) m.gap_view = std::make_unique<render::View3D>(gpu);
     if (!m.gap_view->draw_to(p.gpu, w, h, render::Mat4::identity(), large_icon_projection(), RVec{0, 0, 0}, items, icon_options(1, light)))
         return false;
@@ -3439,7 +3418,7 @@ void RaceWorld::draw_model(Ui& ui, const SDL_FRect& rect, const render::GpuModel
     o.frustum_cull = false;
     for (float& c : o.clear) c = 0;
     o.composite_alpha = std::clamp(alpha, 0.0f, 1.0f);
-    if (!own_reflection && m.views[0].view && m.views[0].env_ready) o.env_cube = m.views[0].view->env_cube(), o.env_gt3_lookup = true;
+    if (!own_reflection && m.views[0].env_ready) o.env_cube = m.views[0].view->env_cube(), o.env_gt3_lookup = true;
     m.icon_view->draw(ui.renderer(), rect, render::Mat4::identity(), proj, RVec{0, 0, 0}, items, o);
 }
 
@@ -3494,14 +3473,13 @@ void RaceWorld::render_mirror(Ui& ui, const SDL_FRect& rect, std::span<const rac
             for (size_t k = first; k < m.mirror_items.size(); ++k) m.mirror_items[k].alpha = a;
     }
     if (ghost_due) add_ghost(); // (nearer than every car)
+    // (far: the program's far plane, the screen's depth, as the race view's)
     render::DrawOptions o = draw_options(*course_, kDepth, !app_.db()->prologue());
     o.mirrored = true;
     o.prepass_first = true;
-    o.far_clip = kDepth; // (the program's far plane: the screen's depth, as the race view's)
     o.post_grade = grade_;
     const gt3r::race::SunParams& env = course_->env();
     if (env.has_env) {
-        o.fog = true, o.fog_gt3 = true;
         o.fog_start = std::max(env.mirror_fog_a, 0.0f);
         o.fog_max = std::clamp(1.0f - env.mirror_fog_b, 0.0f, 1.0f);
         for (int i = 0; i < 3; ++i) o.fog_color[i] = std::clamp(env.mirror_fog_rgb[size_t(i)], 0.0f, 1.0f);

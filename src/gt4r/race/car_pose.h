@@ -22,6 +22,10 @@ namespace gt4r::race {
 // y = R - q + its travel in the model's frame.
 gt3r::render::Mat4 body_matrix(const CarState& s, const CarSpec& spec);
 
+// The frame whose x, y and z axes are `right`, `up` and `back`, at `origin`.
+gt3r::render::Mat4 basis(const gt3r::render::Vec3& right, const gt3r::render::Vec3& up, const gt3r::render::Vec3& back,
+                         const gt3r::render::Vec3& origin);
+
 // Where wheel `w`'s hub is drawn: its center, lowered along the body's up axis where it would put
 // the top of its tire above the axle's tire top (CarSpec::tire_top, in that frame); the game's
 // model caps each hub it is given so (docs/formats/model.md "Wheels as the game places them").

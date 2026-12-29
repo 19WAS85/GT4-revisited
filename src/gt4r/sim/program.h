@@ -73,15 +73,14 @@ public:
     // The static physics block: Gran Turismo 3's block with 24 surfaces (the per-surface arrays grown
     // from 16 entries, what follows them 0x30 bytes further on).
     static constexpr u32 kStatic = 0x620CD8, kStaticSize = 0x160;
-    static constexpr u32 kSurfaces = 24;
     // The spec builder's defaults: the inertia shares (percent of the yaw byte: pitch, roll) and the
     // defaults of two spec bytes.
     static constexpr u32 kPitchInertiaPct = 0x620E15, kRollInertiaPct = 0x620E16;
     static constexpr u32 kSpec11CDefault = 0x620E22, kSpec112Default = 0x620E23;
     // A rally car's changes on a loose course (6 bytes) and the ASCC switch byte after them.
     static constexpr u32 kLooseSetup = 0x6224A0, kAsccSwitch = 0x6224A8;
-    // The default steering lock curve (x 6 bytes, y 6 bytes at +8) and tire curve B (the same shape).
-    static constexpr u32 kSteerCurve = 0x6A4028, kTireCurveB = 0x622420;
+    // The default steering lock curve (x 6 bytes, y 6 bytes at +8).
+    static constexpr u32 kSteerCurve = 0x6A4028;
     // A material's soft flag (24 words).
     static constexpr u32 kSoft = 0x622430;
 

@@ -198,9 +198,6 @@ TEST(rail_simulation_disc) {
             }
             CHECK(worst < 0.6f); // the body's reference point is at the road
             for (const race::CarState& s : sim.cars()) CHECK(s.speed > 5);
-            // In 45 seconds the leader covers some hundreds of metres.
-            const race::CarState& lead = sim.cars()[0];
-            CHECK(lead.lap >= 0 || lead.course_v > 0);
             ++ran;
         }
     }

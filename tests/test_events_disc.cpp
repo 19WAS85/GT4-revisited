@@ -95,7 +95,9 @@ TEST(disc_every_event_can_be_raced) {
             if (!allowed) problem(label, "no car in its entry list");
         }
         std::printf("  %s: %zu events, %zu with opponents (%zu cars), %zu entry lists (%zu places for cars not on the disc), %zu with gold, silver and bronze times, %zu problems\n", d->info().serial.c_str(), races, pools, cars, lists, unknown, timed, bad);
-        CHECK(races > 600 && pools > 500 && bad == 0);
+        // (the US disc's events: entry lists, and licenses with all three times)
+        const bool us = d->info().serial.rfind("SCUS_973.28", 0) == 0;
+        CHECK(races > 600 && pools > 500 && bad == 0 && (!us || (lists > 0 && timed > 0)));
     }
     if (!any) SKIP("needs a Gran Turismo 4 disc (GT4R_DISC)");
 }
