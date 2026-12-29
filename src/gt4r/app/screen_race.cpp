@@ -1818,7 +1818,6 @@ public:
     // Returns std::nullopt if ineligible or if career capture fails (never downgrades a career race).
     std::optional<Bytes> capture_suspension(u32 reason, u64 generation = 0, menu::Runtime* menus = nullptr) {
         if (!suspend_capture_eligible()) return std::nullopt;
-        const WorldRecord rec = world_->record();
         sim::suspend::RaceSnapshot snap;
         if (!world_->fill_suspension(snap)) return std::nullopt;
         snap.flow = sim::suspend::capture_flow(flow_);
@@ -1830,7 +1829,6 @@ public:
         meta.creation_reason = reason;
         meta.feature_flags = suspend_feature_flags();
         meta.generation = generation;
-        meta.step_count = rec.steps;
         if (run_id_.empty()) {
             // The run's id, drawn once for the run via std::random_device (a replacement capture supersedes within it).
             run_id_ = race::suspend::format_run_id(gt3r::race::suspend::new_run_id());
@@ -1863,7 +1861,9 @@ public:
         try {
             meta.best_run = capture_best_run_chunk();
             meta.ghost = capture_ghost_chunk();
-            return race::suspend::write_checkpoint(snap, rec.steps, rec.encode(), meta, level, compression);
+            auto [steps, record] = world_->encoded_record();
+            meta.step_count = steps;
+            return race::suspend::write_checkpoint(snap, steps, std::move(record), meta, level, compression);
         } catch (const std::exception& e) {
             LOG_WARN("Suspend: the capture does not assemble: %s", e.what());
             return std::nullopt;

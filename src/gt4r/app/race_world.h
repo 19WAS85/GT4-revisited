@@ -45,6 +45,7 @@
 #include <cstring>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gt4r {
@@ -200,6 +201,8 @@ public:
     // machines (an online race) is not kept so: false.
     bool recordable() const;
     WorldRecord record() const;
+    // The same record for immediate capture: its step count and encoded bytes, without copying the live log first.
+    std::pair<u32, Bytes> encoded_record() const;
     // A suspend checkpoint (docs/formats/suspend.md): whether this race can be captured — the game's simulation running
     // (not the stand-in) on Gran Turismo 4's rules, the computer drivers present, no remote cars, no record playing back.
     bool suspend_capture_possible() const;
@@ -840,6 +843,8 @@ private:
         bool overtake = false;
     };
     std::vector<Command> commands_;
+    // record() without the log: what encoded_record() writes ahead of the live log's bytes.
+    WorldRecord record_header() const;
     // The log (race/race_log.h): written as the race runs from its last restart; what the race was built from then, to build it
     // again. A call from outside the world (not one of its own methods' calls) is logged, unless a record is playing back or
     // the call changes nothing (the crossings, the rank or the back crossings set as they are, a rolling count run out).
