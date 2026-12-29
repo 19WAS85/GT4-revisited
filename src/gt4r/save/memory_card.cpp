@@ -116,7 +116,9 @@ std::string GameSave::mod_records_file() const { return card_.empty() ? std::str
 
 static std::string mod_records(const GameState& s) {
     const bool paints = s.suspended && std::any_of(s.series.entrants.begin(), s.series.entrants.end(), [](const auto& e) { return !e.livery.empty(); });
-    if (s.mod_race_units.empty() && !paints) return {};
+    // The stock game data keeps a championship's first six entrants; the rest are kept beside it.
+    const bool many = s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode && s.series.entrants.size() > 6;
+    if (s.mod_race_units.empty() && !paints && !many) return {};
     std::ostringstream out;
     char line[32];
     std::snprintf(line, sizeof line, "key %08X\n", s.garage_key);
@@ -125,6 +127,15 @@ static std::string mod_records(const GameState& s) {
         if (word == 0x0000FFF0u || code.empty() || code.find_first_of(" \t\r\n") != std::string::npos) continue;
         std::snprintf(line, sizeof line, " %08X\n", word);
         out << code << line;
+    }
+    if (many) {
+        out << "@entrants " << s.suspended_racecode << "\n";
+        for (size_t i = 6; i < s.series.entrants.size(); ++i) {
+            const GameState::Series::Entrant& e = s.series.entrants[i];
+            char hex[20];
+            std::snprintf(hex, sizeof hex, "%016llX", static_cast<unsigned long long>(e.code));
+            out << "@entrant " << i << ' ' << hex << ' ' << e.paint << ' ' << e.points << "\n";
+        }
     }
     if (paints)
         for (size_t i = 0; i < s.series.entrants.size(); ++i)
@@ -142,14 +153,36 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
     std::string header, word, key;
     if (!std::getline(in, header) || header != "GT4R mod event records" || !(in >> word >> key) || word != "key") return !codes_.campaign;
     if (std::strtoul(key.c_str(), nullptr, 16) != s.garage_key) return !codes_.campaign; // (another game's: a save made or copied in since)
-    std::string code, value;
+    std::string code, value, entrants_label;
+    struct Extra {
+        size_t index;
+        u64 code;
+        s32 paint, points;
+    };
+    std::vector<Extra> extras;
+    std::vector<std::pair<size_t, std::string>> liveries;
     while (in >> code >> value) {
-        if (code == "@livery") {
-            const auto i = std::strtoul(value.c_str(), nullptr, 10);
+        if (code == "@entrants") entrants_label = value;
+        else if (code == "@entrant") {
+            const size_t i = std::strtoul(value.c_str(), nullptr, 10);
+            std::string c;
+            s32 p = 0, pts = 0;
+            if (in >> c >> p >> pts) extras.push_back({i, u64(std::strtoull(c.c_str(), nullptr, 16)), p, pts});
+        } else if (code == "@livery") {
+            const size_t i = std::strtoul(value.c_str(), nullptr, 10);
             std::string id;
-            if (in >> std::quoted(id) && i < s.series.entrants.size()) s.series.entrants[i].livery = id;
+            if (in >> std::quoted(id)) liveries.emplace_back(i, std::move(id));
         } else s.mod_race_units[code] = u32(std::strtoul(value.c_str(), nullptr, 16));
     }
+    if (s.suspended && !entrants_label.empty() && s.suspended_racecode == entrants_label && s.series.label == entrants_label) {
+        for (const Extra& e : extras) {
+            if (e.index < 6) continue;
+            if (s.series.entrants.size() <= e.index) s.series.entrants.resize(e.index + 1);
+            s.series.entrants[e.index].code = e.code, s.series.entrants[e.index].paint = e.paint, s.series.entrants[e.index].points = e.points;
+        }
+    }
+    for (const auto& [i, id] : liveries)
+        if (i < s.series.entrants.size()) s.series.entrants[i].livery = id;
     return true;
 }
 
