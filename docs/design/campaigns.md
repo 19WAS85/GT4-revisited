@@ -16,6 +16,10 @@ one small text file, even if you change the distance of one race.
 3. Use **Saved games** to switch back or start another slot. **Play** and the next startup
    use the last selected career for that disc.
 
+RetroAchievements is off for the whole campaign, including tests and resumed races.
+This applies even to an unmodified copy of a disc event. You can still earn achievements
+in **Original GT Mode** with the campaign installed.
+
 The campaign applies to that GT Mode career. Ordinary event mods appear there only when the
 campaign includes them. Installing a car pack makes its cars available to the author. The
 campaign still chooses which cars the player can buy. Prologue uses its own School Mode.

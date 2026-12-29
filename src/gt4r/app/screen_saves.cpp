@@ -173,6 +173,7 @@ private:
                 start(*ap, m.id);
             });
             if (preview_) {
+                rows_.info("RetroAchievements", "Off for custom campaigns");
                 rows_.info("Events", std::to_string(preview_->events.size()));
                 if (preview_->rules.credits) rows_.info("Starting credits", grouped(*preview_->rules.credits));
             }
@@ -191,6 +192,7 @@ private:
             const auto g = games_[size_t(chosen_)];
             if (g.readable || !g.campaign_id.empty())
                 row(hooks_.start ? "Load" : "Load save", g.current ? "Active" : "", "play", [this, g, ap] { start(*ap, g.campaign_id, g.card); });
+            if (!g.campaign_id.empty()) rows_.info("RetroAchievements", "Off for custom campaigns");
             if (g.campaign_id.empty()) row("Export PS2 card image", "", "choose file", [this, g, ap] {
                 from_ = g.card;
                 ask(*ap, true, (g.name.empty() ? std::string("GT4") : g.name) + ".ps2");

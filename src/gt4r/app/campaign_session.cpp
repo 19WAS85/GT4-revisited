@@ -17,7 +17,12 @@ campaign::Session& App::campaigns() {
 
 void App::play_campaign(std::shared_ptr<const campaign::Resolved> campaign) {
     if (playing_campaign_ == campaign) return;
+    // A campaign can change progression, prizes and even ordinary disc
+    // events. Detach before its first menu tick, including tests and resumes.
+    // Keep the account and let earlier stock awards finish syncing in idle().
+    if (campaign && !playing_campaign_) achievements.close_disc();
     playing_campaign_ = std::move(campaign);
+    load_achievements_ = !playing_campaign_;
     db_.reset(), db_tried_ = false;
 }
 

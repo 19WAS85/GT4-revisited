@@ -1057,6 +1057,9 @@ private:
         save_rows(app);
         rows_.action("Saved games", "", "manage saves", [a] { a->push(make_saves_screen(*a)); });
         updates_rows(app);
+        rows_.heading("RetroAchievements");
+        rows_.action("Casual Mode", a->achievements.signed_in() ? a->achievements.account() : "Sign in",
+                     "view achievements", [a] { a->push(make_achievements_screen()); });
         // The server online battles meet through (the offered one until another or none is chosen; the lobby's first page takes a
         // name typed).
         rows_.heading("Online battle");

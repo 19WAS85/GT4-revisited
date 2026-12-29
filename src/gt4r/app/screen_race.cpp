@@ -22,6 +22,7 @@
 #include "app/replay_timeline.h"
 #include "race/replay_scrub.h"
 #include "gt4r/app/app.h"
+#include "gt4r/race/gt4_achievements.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/app/menu_painter.h"
@@ -6554,6 +6555,82 @@ public:
             if (audio::AppSound* sound = app.sound()) sound->menu().play(bspec_se);
     }
 
+    // Keep the PS2 view on the simulation clock. In particular, an
+    // accelerated B-spec race still has one sample per original step.
+    void achievement_frame() {
+        auto* memory = app_.achievements.memory();
+        // Menu launches also set setup_.scripted to bypass the car/course
+        // picker. from_menus_ separates them from GT4R_RACE launches.
+        if (!memory || !from_menus_ || !menus_ || online_ || demo_ || attract_ || setup_.auto_drive ||
+            setup_.is_quick_race || setup_.world_record || quick_ || race_->viewing() || race_->menu_scene() ||
+            !race_->run_steps()) return;
+        const auto& world = race_->world();
+        const auto* session = world.session();
+        const auto& flow = race_->flow();
+        if (!session || !session->gt4_rules() || !flow.car_count()) return;
+        const auto& g = menus_->game();
+        auto& r = achievement_run_;
+        if (race_->run_steps() == 1 || !r.mode) {
+            r = {};
+            r.mode = race::gt4_sequence(sequence_);
+            if (!r.mode || !app_.db()) return;
+            r.event = sequence_ == "championship" ? championship_race() : g.race.race;
+            if (r.event.empty()) r.event = setup_.race;
+            if (r.event.empty() && sequence_ == "single_race") r.event = "sample_entry_6";
+            if (r.event.empty() && sequence_ == "time_trial") r.event = "sample_timetrial";
+            r.course = setup_.course;
+            if (!race::gt4_identify(r, *app_.db(), region_of(app_))) return;
+            r.count = std::min({flow.car_count(), world.session_entries().size(), r.cars.size()});
+            r.laps = flow.setup().laps;
+            for (size_t i = 0; i < r.count; ++i) {
+                auto& car = r.cars[i];
+                car.id = u32(world.session_entries()[i].equipment.part(sim::Equipment::Car));
+                car.paint = race_->entry(i).paint;
+            }
+        }
+        if (!r.count) return;
+        for (size_t i = 0; i < r.count; ++i) {
+            auto& car = r.cars[i];
+            const auto& body = session->record(i);
+            car.x = body.pos.x.host(), car.y = body.pos.y.host(), car.z = body.pos.z.host();
+            car.control = u8(body.control);
+            car.driver = body.driver_kind;
+            car.front = world.fitted_tire(i, 0);
+            car.rear = world.fitted_tire(i, 1);
+            car.set_timing(flow, i);
+        }
+        if (r.grid) {
+            // Publish the configured field before the first driving tick,
+            // including on a retry that went straight to the grid.
+            race::gt4_race(*memory, g, r);
+            app_.achievements.frame();
+            r.grid = false;
+        }
+        const auto& me = session->record(0);
+        r.clock = u32(flow.clock());
+        r.lap_ms = u32(std::max<s64>(0, flow.lap_ms(0)));
+        r.position = flow.place(0);
+        r.camera = race_->player_view().value_or(0);
+        r.mini = !race_->car_view();
+        r.bspec = race_->watched();
+        r.aids = me.ascc_status || me.tcs_status;
+        r.gear = me.gear;
+        r.speed_kmh = world.cars()[0].speed * 3.6f;
+        r.penalty = session->gt4_record(0).aids.start_count;
+        r.hit = session->gt4_record(0).phases.hit.host();
+        for (size_t w = 0; w < 4; ++w) r.road[w] = me.g[w].material;
+        r.finished = flow.player_finished();
+        r.finish_ms = r.finished ? u32(std::max<s64>(0, flow.run_ms(0))) : 0;
+        r.score = race_->aspec_taken();
+        if (r.finished && is_license(sequence_)) {
+            const int grade = prize_level();
+            r.result = race_->license_failed() ? -1 : grade < 3 ? grade + 2 : 0;
+            if (r.result >= 0) r.result_ms = u32(flow.run_ms(0));
+        }
+        race::gt4_race(*memory, g, r);
+        app_.achievements.frame();
+    }
+
     void run_steps(App& app, double dt) {
         // Whole simulation steps for the time that has passed (at most four a frame).
         const Uint64 t0 = SDL_GetTicksNS();
@@ -6581,6 +6658,7 @@ public:
             }
             for (int k = steps; k-- > 0;) {
                 race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
+                if (app.achievements.active()) achievement_frame();
                 // The monitor closes at the finish or pit entry. Extra accelerated steps here make mileage and wear
                 // depend on which slot of a 2x/3x frame crossed the line.
                 if (monitor_ && (race_->flow().player_finished() || race_->world().pit_stage(0) != 0)) {
@@ -8688,6 +8766,11 @@ private:
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
             if (session_kind()) w.set("prize", s32(std::clamp<s64>(prize, 0, 0x7FFFFFFF)));
+            if (achievement_run_.count && r.finished && app_.achievements.active()) {
+                race::gt4_payout(*app_.achievements.memory(), menus_->game(), prize,
+                                 sequence_ == "championship" ? w.get("GrandPrize") : 0);
+                app_.achievements.frame();
+            }
         } catch (const std::exception& e) {
             LOG_WARN("Race result: %s", e.what());
         }
@@ -10015,6 +10098,7 @@ private:
     std::string device_; // the player's pad or wheel as last seen while driving
     s64 targets_[3] = {-1, -1, -1}; // a test's gold, silver and bronze times from its event (ms)
     std::string caption_for_, caption_title_, caption_artist_; // the replay's music caption (for the piece caption_for_)
+    race::AchievementRun achievement_run_;
     bool demo_ = false, reported_ = false; // the run is a demonstration; its result was given
     gt3r::race::SongSkipHold song_hold_, pause_song_hold_; // (ours: the song controls held)
     double song_shown_ = 0;                                // a skip while driving shows the song this long more

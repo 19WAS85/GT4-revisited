@@ -1,4 +1,7 @@
 #include "gt4r/app/app.h"
+
+#include "app/achievements_ui.h"
+#include "gt4r/race/gt4_achievements.h"
 #include "gt4r/app/screen_campaign_creator.h"
 #include "gt4r/app/app_identity.h"
 #include "gt4r/app/disc_letters.h"
@@ -267,6 +270,7 @@ bool App::init(int argc, char** argv) {
     else if (scripted_) SDL_SetEventFilter([](void*, SDL_Event* e) { return !settings::is_real_input(e->type); }, nullptr);
     data_dir_ = user_data_dir();
     SDL_CreateDirectory(data_dir_.c_str());
+    achievements.start(data_dir_, !scripted_ && !run_.windowless && !device_test && !benchmark_);
     SDL_CreateDirectory(mods_dir().c_str());
     gt3r::delete_removed_mods(mods_dir()); // (what a game closed meanwhile left)
     config_path_ = data_dir_ + "config.ini";
@@ -505,6 +509,7 @@ bool App::init(int argc, char** argv) {
         }
         else if (start_ == "saveeditor") push(make_save_editor(*this));
         else if (start_ == "database") push(make_database_screen(*this));
+        else if (start_ == "achievements") push(make_achievements_screen());
         else if (start_ == "settings") push(make_settings_screen(*this));
         else if (start_ == "quickrace") push(make_quick_race_screen(*this));
         else if (start_ == "eventcreator") push(make_event_creator_screen(*this));
@@ -578,7 +583,9 @@ std::string App::open_disc(const std::string& path) {
     vfs_.reset();
     db_.reset(), db_tried_ = false;
     campaigns_.reset(), playing_campaign_.reset();
+    achievements.close_disc();
     disc_ = std::move(disc);
+    load_achievements_ = true;
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     if (!own_games_folder(disc_->info()).empty()) host::make_dirs(games_dir());
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
@@ -863,6 +870,13 @@ SDL_AppResult App::iterate() {
         config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
+    // A career can be restored by a screen destructor, including during
+    // shutdown or a disc change. Only open a new set on a live app update.
+    if (load_achievements_ && disc_ && !playing_campaign_) {
+        load_achievements_ = false;
+        achievements.open_disc(disc_->file_systems().front()->sectors(), race::gt4_achievements(disc_->info()));
+    }
+    achievements.idle(dt);
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
     // A Skip press belongs to the wait through the end of this frame.
     const bool was_waiting = shader_wait_.active();
@@ -1012,6 +1026,7 @@ SDL_AppResult App::iterate() {
     back_button_ = {}; // (the page draws it again: page_header)
     if (held) shader_wait_.render(*ui_);
     else if (!screens_.empty()) screens_.back()->render(*this, *ui_);
+    if (!playing_campaign_) gt3r::ra::draw_notifications(achievements, *ui_);
     draw_parting();
     updates().dialog_render(*ui_); // (centered on whatever width the screen below laid out)
     if (touch_ui_) {
@@ -1281,6 +1296,7 @@ void App::shutdown() {
     if (benchmark_ && !benchmark_->write_result(*this)) LOG_ERROR("Benchmark: could not write %s", benchmark_->config().output_path.c_str());
     if (profile_report_on_exit_ && gt3r::global_profiler().frame_count() > 0)
         LOG_INFO("\n%s", gt3r::global_profiler().format_report().c_str());
+    achievements.shutdown();
     discord_status().shutdown(); // clears the Discord status
     // The device test's copy ended before its result (the player closed it): a stop, not a failure.
     if (device_runner_ && !device_runner_->done()) device_runner_->stop();
