@@ -89,7 +89,7 @@ public:
                 build_sheet();
             }
         }
-        view_.draw(ui, sheet_);
+        view_.draw(ui, sheet_, &app.overlays);
     }
 
 private:

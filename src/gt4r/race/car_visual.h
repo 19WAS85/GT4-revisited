@@ -29,6 +29,7 @@
 #include "render/view3d.h"
 #include "formats/texture_pack.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <string>
@@ -173,6 +174,8 @@ public:
         ByteSpan brake_parts;
         // A mod car's body (mod_car_body.h): the model's stretched, or one of its own in its place. Null: the file's.
         std::shared_ptr<const ModCarBody> mod_body;
+        // Spec II's numbers for the mod body's camera places (formats/db/mod_car_cameras.h).
+        bool spec_ii_places = false;
         // Generate automatic LOD 1/2 for single-LOD high-poly glTF mod bodies ([video] generate_mod_lods).
         bool generate_mod_lods = false;
         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.
@@ -228,6 +231,12 @@ public:
         // the race's sponsor's virtual 16 0x3D7448); a menu's car face and the car-selection stage lay theirs at the
         // wheels' contact points (0: the showroom's sponsor's virtual 16 0x459D60, the stage's floor plane 0x6956D8).
         float lift = 0.02f;
+        // The same look: every field (the bytes between them say nothing).
+        bool operator==(const Shadow& o) const {
+            return on == o.on && depth_pass == o.depth_pass && std::equal(rgb, rgb + 3, o.rgb) && alpha == o.alpha && light_factor == o.light_factor &&
+                   lamps == o.lamps && lamp_rgb == o.lamp_rgb && headlamps == o.headlamps && shear.x == o.shear.x && shear.y == o.shear.y &&
+                   shear.z == o.shear.z && height_drop == o.height_drop && lift == o.lift;
+        }
     };
     void set_shadow(const Shadow& s);
     // Where the light throws the shadow (Shadow::shear), without making the shadows anew (a light
@@ -480,6 +489,7 @@ private:
     // The driver's models, and the figures (a co-driver's too) of a car whose driver sits still.
     std::unique_ptr<DriverModels> driver_models_;
     std::vector<std::unique_ptr<DriverFigure>> still_;
+    std::optional<render::Vec3> own_interior_eye_; // a mod body's own interior view's place ([model] camera_interior)
     std::vector<posture::Cockpit> cockpits_; // the driver's, a co-driver's
     bool moving_driver_ = false;
     void build_driver(ByteSpan file, const Options& opt, const std::string& name);

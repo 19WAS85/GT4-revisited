@@ -13,6 +13,7 @@
 #include "gt4r/app/menu_models.h"
 #include "gt4r/app/menu_movies.h"
 #include "gt4r/app/screen_saves.h"
+#include "gt4r/save/host_files.h"
 #include "gt4r/app/suspend_resume.h"
 #include "gt4r/race/suspend_career.h"
 #include "gt4r/race/suspend_checkpoint.h"
@@ -110,9 +111,10 @@ public:
     bool autodemo_ = false; // the title's time-out is playing its demonstrations (menu::autodemo_step)
     bool attract_replay_ = false; // the race asked for is one of them (RaceStart::attract)
 
-    explicit MenuViewer(App& app, bool player = false, std::string new_card = {}, bool online = false,
+    explicit MenuViewer(App& app, bool player = false, campaign::Launch launch = {}, bool online = false,
                         std::optional<race::suspend::Checkpoint> resume = std::nullopt)
-        : new_card_(std::move(new_card)), player_(player), pending_resume_(std::move(resume)) {
+        : launch_(std::move(launch)), previous_(app.playing_campaign()), player_(player), pending_resume_(std::move(resume)) {
+        if (launch_.fresh) new_card_ = launch_.card;
         start_boot_ = player;
         online_start_ = online;
         // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
@@ -369,10 +371,23 @@ private:
             Disc* disc = app.disc();
             if (disc) config.program_image = [disc] { return disc->program_image(); };
             if (disc) config.region = disc->info().region, config.product = disc->info().product; // (Prologue: "jp", its units, PS and kgfm)
-            config.data_dir = app.games_dir();
+            config.data_dir = launch_.dir.empty() ? app.games_dir() : launch_.dir;
+            if (player_) {
+                app_ = &app;
+                app.play_campaign(launch_.campaign);
+                config.campaign = launch_.campaign;
+                config.campaign_test = launch_.test;
+                mods_seen_ = app.mods_generation();
+                if (!launch_.test && !online_start_ && !launch_.dir.empty())
+                    config.remember_career = [libs = app.campaigns().libraries(), id = launch_.id()] { return libs.remember(id); };
+                if (config.campaign) app.db(); // install liveries before the menus build the race database
+            }
             config.console_card = !card_.empty(); // (GT4R_MENU card=: the original's card pages)
-            config.new_card = new_card_;
+            // A suspended championship can belong to a different slot than
+            // the library's current one. Open the exact slot we validated.
+            config.new_card = launch_.card;
             config.gt3r_dir = gt3r_data_dir(), config.choose_earlier_save = true; // (the Status page's transfer: screen_earlier_saves.cpp)
+            if (config.campaign && config.campaign->rules.transfer) config.earlier_save_dir = app.games_dir();
             while (!config.data_dir.empty() && (config.data_dir.back() == '/' || config.data_dir.back() == '\\')) config.data_dir.pop_back();
             if (!projects_.empty()) config.language = projects_[size_t(std::clamp(project_sel_, 0, int(projects_.size()) - 1))].language;
             runtime_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
@@ -492,16 +507,21 @@ private:
         }
     }
     // The game from its start again with another game (`load`: its folder) or a new one (`new_card`), the one played saved before.
-    void restart(const std::string& load, const std::string& new_card) {
-        if (!runtime_ || !app_) return;
+    std::string restart(campaign::Launch next) {
+        if (!runtime_ || !app_) return "The game is no longer running.";
         App& app = *app_;
-        menu::autosave(*runtime_);
-        if (!load.empty())
-            if (const auto n = menu::natives_of(*runtime_)) n->library().set_current(load);
+        if (const auto n = menu::natives_of(*runtime_); n && runtime_->game().valid_game_data && !n->unreadable &&
+                n->saved_print && n->saved_print != menu::game_print(*n)) {
+            const auto why = menu::save_game_now(*runtime_);
+            if (!why.empty()) return why;
+        } else menu::autosave(*runtime_);
+        if (!next.fresh && !app.campaigns().libraries().select(next.id(), next.card)) return "Could not select this saved game.";
         stop();
-        new_card_ = new_card;
+        launch_ = std::move(next);
+        new_card_ = launch_.fresh ? launch_.card : std::string();
         advertise_on_ = false, skip_opening_ = true;
         run(app, true);
+        return {};
     }
     // The transitions' pictures (the screen can go without stop(): another disc chosen; the app ends with the screens
     // before the renderer).
@@ -509,6 +529,8 @@ public:
     ~MenuViewer() override {
         if (runtime_ && player_) menu::autosave(*runtime_); // (the app ends with the game being played: saved as when it is left)
         release_pictures();
+        if (app_ && player_) app_->play_campaign(previous_);
+        if (launch_.test) host::remove_all(launch_.dir);
     }
 
 private:
@@ -615,6 +637,16 @@ private:
         // Mods installed or switched since: their new cars into the menus' database and makers' lists (an online download).
         if (app.mods_generation() != mods_seen_) {
             mods_seen_ = app.mods_generation();
+            if (launch_.campaign) {
+                std::string why;
+                const auto checked = app.campaigns().find(launch_.id(), why);
+                if (!checked || checked->fingerprint != launch_.campaign->fingerprint) {
+                    menu::autosave(*runtime_);
+                    stop();
+                    error_ = why.empty() ? "Campaign changed. Reopen the save to use the new version." : why;
+                    return;
+                }
+            }
             if (const std::vector<std::string> added = menu::refresh_mod_cars(*runtime_); !added.empty())
                 LOG_INFO("Menus: %zu mod cars added (%s ...)", added.size(), added[0].c_str());
         }
@@ -699,8 +731,12 @@ private:
             if (runtime_->take_saves_asked()) {
                 SavesHooks hooks;
                 hooks.save_now = [this]() { return menu::save_game_now(*runtime_); };
-                hooks.load = [this](const std::string& card) { restart(card, {}); };
-                hooks.new_game = [this](const std::string& card) { restart({}, card); };
+                if (launch_.test) {
+                    menu::save_game_now(*runtime_);
+                    return;
+                }
+                if (const auto n = menu::natives_of(*runtime_)) hooks.active_card = n->card().card();
+                hooks.start = [this](campaign::Launch next) { return restart(std::move(next)); };
                 cover(app, make_saves_screen(app, hooks));
                 return;
             }
@@ -1389,6 +1425,8 @@ private:
     std::unique_ptr<OnlineMenus> online_; // the online races' part of the menus
     std::unique_ptr<PageDrawer> live_drawer_;
     std::unique_ptr<MenuMovies> movies_; // the running menus' movie faces
+    campaign::Launch launch_;
+    std::shared_ptr<const campaign::Resolved> previous_;
     std::string new_card_;               // a new game to make there (started so)
     bool skip_opening_ = false;
     bool online_start_ = false; // the home screen's Online battle: the connection first, the home screen after
@@ -1465,10 +1503,21 @@ private:
 } // namespace
 
 std::unique_ptr<Screen> make_menu_viewer(App& app) { return std::make_unique<MenuViewer>(app); }
-std::unique_ptr<Screen> make_game_screen(App& app, const std::string& new_card) { return std::make_unique<MenuViewer>(app, true, new_card); }
-std::unique_ptr<Screen> make_online_game_screen(App& app) { return std::make_unique<MenuViewer>(app, true, std::string(), true); }
+std::unique_ptr<Screen> make_career_screen(App& app, campaign::Launch launch) { return std::make_unique<MenuViewer>(app, true, std::move(launch)); }
+std::unique_ptr<Screen> make_game_screen(App& app, const std::string& new_card) {
+    SavesHooks fallback;
+    const auto id = new_card.empty() ? app.campaigns().libraries().active() : std::string();
+    auto launch = app.campaigns().prepare(id, "", !new_card.empty(), fallback.message);
+    if (!launch) return make_saves_screen(app, std::move(fallback));
+    if (!new_card.empty()) launch->card = new_card;
+    return make_career_screen(app, std::move(*launch));
+}
+std::unique_ptr<Screen> make_online_game_screen(App& app) { return std::make_unique<MenuViewer>(app, true, campaign::Launch{}, true); }
 std::unique_ptr<Screen> make_resumed_game_screen(App& app, race::suspend::Checkpoint&& cp) {
-    return std::make_unique<MenuViewer>(app, true, std::string(), false, std::move(cp));
+    SavesHooks fallback;
+    auto launch = app.campaigns().resume(cp.launch.save_card_id, fallback.message);
+    if (!launch) return make_saves_screen(app, std::move(fallback));
+    return std::make_unique<MenuViewer>(app, true, std::move(*launch), false, std::move(cp));
 }
 
 } // namespace gt4r

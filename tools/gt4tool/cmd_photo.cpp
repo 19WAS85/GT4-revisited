@@ -7,7 +7,7 @@
 //   gt4tool photo <disc> card <card folder> [outdir]
 //       the photos of a card's folder: number, portrait, KB, car, course; with [outdir] their JPEG files.
 //   gt4tool photo <disc> check <card folder>
-//       each photo's record, icon and icon.sys made again from what they hold and compared, and the JPEG
+//       each photo's record and icon made again from what they hold and compared, and the JPEG
 //       decoded and coded again: the sizes of both.
 //   gt4tool photo <disc> film <film file>
 //       a film's data (a card's F folder's file) unscrambled, its chunks listed.
