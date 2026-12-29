@@ -859,9 +859,9 @@ sequence starts when the scripts that asked for it finish (a new work object, 0x
   `SeriesRank` is the number of the others with at least the player's points (0x3EF2D8); the
   diary's note is 0 for a won championship; the day's time is the best lap, as an event's (0x119E50, 0x11A080). The race's menus' rows (0x11A168), in finishing order, carry the place's points (the work's +0x37C + 4 i, read by `getWeight`: Session Results' Pts) and the entrant's points so far (+0x364 + 4 i, `getPower`: Total; the pre-race page's Pts column reads it too, 0 before the first race; when the player did not finish, 0x11A2D8: the others moved up, the player in the last row with no points); the work's race label is the session's race (the series' label with the race's number), whose last two digits the prize page writes as "Race n". A championship left in the middle is kept
   (`GameState::suspend_series`, 0x119BD8) in the save and offered again on the map.
-  Port note: a mod championship whose grid has 10 cars or more scores Formula 1 points (25, 18, 15, 12, 10, 8, 6, 4, 2, 1)
-  for places 1 to 10 and none past, unless the event sets `points`; a grid under 10 cars and disc championships use the
-  game's 10, 6, 4, 3, 2, 1. The win check and `SeriesRank` count every stored entrant, with the game's six-slot minimum
+  A mod championship uses the game's 10, 6, 4, 3, 2, 1 on any grid unless the event supplies `points`.
+  The Top 10 preset writes an ordinary points list (25, 18, 15, 12, 10, 8, 6, 4, 2, 1). Places beyond the list score zero.
+  The win check and `SeriesRank` count every stored entrant, with the game's six-slot minimum
   always present (missing slots are 0-point rivals).
 - **A mission** (its sequence 0x11BB60): a run that ended other than by Retry (end code 4) counts only when the
   player's car finished (its +0x5B6): then 0x11C328, the place's prize whatever the place, the record ("mission",

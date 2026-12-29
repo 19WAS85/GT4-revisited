@@ -235,7 +235,6 @@ struct Setup {
     std::string wing;        // `wing=<label>`: the player's car with that fitted wing (a WING row: "p001")
     std::string wheel;       // `wheel=<label>`: the player's car on those fitted wheels (a WHEEL row: "bbs_001w")
     std::vector<u32> paints; // every car's paint (a saved replay's); empty: the player's `paint`, the others by number
-    std::vector<int> entrant_of_car; // the series entrant each race car is after a standing grid trim (empty: its number)
     std::string replay_file; // `replay_file=<path>`: a saved replay played, or a recorded race of the disc's (replay/<name>/<name>)
     std::shared_ptr<const WorldRecord> world_record; // a saved replay's race (app/world_record.h): the world built from it
     std::shared_ptr<const sim::ai::DemoRun> demo_run; // that recorded race
@@ -973,7 +972,7 @@ FuelUsageSetting race_fuel_usage(App& app, const Setup& setup, const std::string
 
 // A local standing start longer than the course's safe grid capacity drops rear opponents before the world is built
 // (sim/start_grid.h); the player always keeps a place.
-void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws) {
+void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws, std::vector<int>& entrants) {
     if (setup.start == race::StartType::Rolling || setup.start == race::StartType::Moving || setup.online || setup.world_record || setup.rail) return;
     if (ws.entries.empty()) return;
     for (const WorldEntry& e : ws.entries)
@@ -1019,18 +1018,15 @@ void trim_standing_grid(App& app, Setup& setup, WorldSetup& ws) {
     const sim::StartGridFit fit = sim::fit_start_grid(places, capacity);
     const size_t old_size = ws.entries.size();
     std::vector<WorldEntry> kept;
-    std::vector<int> kept_entrants;
     kept.reserve(fit.entries.size());
-    kept_entrants.reserve(fit.entries.size());
+    entrants.assign(fit.entries.begin(), fit.entries.end());
     for (size_t k = 0; k < fit.entries.size(); ++k) {
         const size_t from = fit.entries[k];
-        kept_entrants.push_back(from < setup.entrant_of_car.size() ? setup.entrant_of_car[from] : int(from));
         WorldEntry e = std::move(ws.entries[from]);
         e.grid_place = fit.places[k];
         kept.push_back(std::move(e));
     }
     ws.entries = std::move(kept);
-    setup.entrant_of_car = std::move(kept_entrants);
     setup.cars = int(ws.entries.size());
     setup.grid_slots = fit.places;
     LOG_WARN("Grid: %s holds %d safe places; trimming %zu cars", ws.course.c_str(), capacity, old_size - ws.entries.size());
@@ -1134,9 +1130,15 @@ public:
             std::shared_ptr<audio::RacePlaylist> playlist = ws.playlist;
             ws = setup.world_record->setup, ws.playlist = std::move(playlist), ws.spec_ii = setup.spec_ii;
         }
-        setup_.entrant_of_car.resize(ws.entries.size());
-        for (size_t i = 0; i < ws.entries.size(); ++i) setup_.entrant_of_car[i] = int(i);
-        trim_standing_grid(app, setup_, ws);
+        // Keep the entire draw with its resolved paints, even when this course has fewer starting places.
+        if (setup.sequence == "championship") {
+            for (size_t i = 0; i < ws.entries.size(); ++i) {
+                const WorldEntry& car = ws.entries[i];
+                const bool enemy = i > 0 && setup.opponent_enemies.size() + 1 == ws.entries.size();
+                field_.push_back({car.label, int(car.paint), enemy ? setup.opponent_enemies[i - 1] : std::string()});
+            }
+        }
+        trim_standing_grid(app, setup_, ws, entrants_);
         world_ = std::make_unique<RaceWorld>(app, ws, std::move(kept));
         world_->check_steps(setup.check_replay);
         world_->set_player(setup.player);
@@ -5225,6 +5227,8 @@ public:
     void set_player_names(std::vector<std::string> names) { player_names_ = std::move(names); }
     const WorldEntry& entry(size_t i) const { return world_->setup().entries[i]; }
     size_t car_count() const { return world_->car_count(); }
+    const std::vector<menu::FieldEntry>& championship_field() const { return field_; }
+    const std::vector<int>& entrants() const { return entrants_; }
     const race::CourseScene& course() const { return world_->course(); }
     int mount() const { return mount_; }
     // The view the player drives with: not the course's cameras of a results page or a B-spec run (the view before them).
@@ -5284,6 +5288,8 @@ public:
 private:
     App* app_ = nullptr;
     Setup setup_;
+    std::vector<menu::FieldEntry> field_;
+    std::vector<int> entrants_; // Original field index per car after a trim. Empty for an untrimmed grid.
     std::unique_ptr<RaceWorld> world_;
     input::HShifter shifter_;
     float clutch_throw_ = 0;
@@ -5959,15 +5965,8 @@ public:
         if (setup_.scripted && (!benchmark_ || (saved && setup_.world_record))) start(app);
         // A new championship's field kept in its series from its start (menu::record_championship_field), so that leaving it
         // before its first race keeps the same opponents.
-        if (menus_ && sequence_ == "championship" && race_) {
-            std::vector<u8> equipment_paints;
-            equipment_paints.reserve(setup_.opponent_equipment.size());
-            for (const auto& eq : setup_.opponent_equipment) equipment_paints.push_back(eq ? eq->b(0x18) : u8(0xFF));
-            const std::vector<u32> paints =
-                menu::championship_field_paints(int(setup_.paint), setup_.opponents.size(), setup_.paints, equipment_paints);
-            menu::record_championship_field(*menus_, menu::championship_drawn_field(setup_.car, int(setup_.paint), setup_.opponents,
-                                                                                   paints, setup_.opponent_enemies));
-        }
+        if (menus_ && sequence_ == "championship" && race_)
+            menu::record_championship_field(*menus_, race_->championship_field());
         if (saved && race_) race_->play_saved(saved_start_);
         if (benchmark_) {
             if (!race_ || !race_->replaying() || !race_->world().playing() || !setup_.world_record) {
@@ -8385,7 +8384,7 @@ private:
             // The grid's Pts column (the page reads getPower: the work's +0x364, which holds each entrant's points so
             // far in a championship, 0x11A168; none before the first race).
             for (size_t i = 0; i < n; ++i) {
-                const size_t entrant = size_t(menu::race_entry_number(setup_.entrant_of_car, int(i)));
+                const size_t entrant = size_t(menu::race_entry_number(race_->entrants(), int(i)));
                 w.rows[size_t(places[i])].power = entrant < g.series.entrants.size() ? g.series.entrants[entrant].points : 0;
             }
             w.race_label = championship_race();
@@ -8676,7 +8675,7 @@ private:
             if (row.finished) f.time_ms = u32(row.total_ms);
             r.order.push_back(std::move(f));
         }
-        menu::map_result_entries(r, setup_.entrant_of_car);
+        menu::map_result_entries(r, race_->entrants());
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
             if (session_kind()) w.set("prize", s32(std::clamp<s64>(prize, 0, 0x7FFFFFFF)));
@@ -9452,7 +9451,7 @@ private:
             if (sequence_ == "championship" && menus_) {
                 const menu::GameState& g = menus_->game();
                 auto entrant_of = [this](int car) {
-                    return car <= 0 ? size_t(0) : size_t(menu::race_entry_number(setup_.entrant_of_car, car));
+                    return car <= 0 ? size_t(0) : size_t(menu::race_entry_number(race_->entrants(), car));
                 };
                 auto before_of = [&](size_t r) {
                     const size_t e = entrant_of(board.rows()[r].car);

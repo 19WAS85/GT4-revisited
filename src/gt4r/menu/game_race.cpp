@@ -260,31 +260,6 @@ std::optional<std::vector<int>> championship_start_places(Runtime& rt, const std
 
 bool championship_kept(const GameState& s) { return s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode; }
 
-std::vector<FieldEntry> championship_drawn_field(const std::string& car, int paint, const std::vector<std::string>& opponents,
-                                                 const std::vector<u32>& paints, const std::vector<std::string>& enemies) {
-    std::vector<FieldEntry> field;
-    field.push_back({car, !paints.empty() ? int(paints[0]) : paint, ""});
-    for (size_t i = 0; i < opponents.size(); ++i) {
-        const size_t entry = i + 1;
-        const int p = entry < paints.size() ? int(paints[entry]) : int(entry);
-        const std::string enemy = enemies.size() == opponents.size() ? enemies[i] : std::string();
-        field.push_back({opponents[i], p, enemy});
-    }
-    return field;
-}
-
-std::vector<u32> championship_field_paints(int paint, size_t opponents, const std::vector<u32>& paints,
-                                           const std::vector<u8>& equipment_paints) {
-    if (!paints.empty()) return paints;
-    std::vector<u32> out(1 + opponents);
-    out[0] = u32(paint);
-    for (size_t i = 0; i < opponents; ++i) {
-        const u8 eq = i < equipment_paints.size() ? equipment_paints[i] : u8(0xFF);
-        out[i + 1] = eq != 0xFF ? u32(eq) : u32(i + 1);
-    }
-    return out;
-}
-
 int race_entry_number(const std::vector<int>& entrant_of_car, int car) {
     return car >= 0 && size_t(car) < entrant_of_car.size() ? entrant_of_car[size_t(car)] : car;
 }
@@ -700,7 +675,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
             if (!last && recorded) unit_result(w, 2, u32(p)); // (driven or watched: only the score is the driver's)
             day.b1 = u8(p), day.word = best_lap;
             fill_rows(false);
-            work.set("playerGridNumber", s32(p));
+            // The save and diary have four bits for a place. The results page has the full grid.
+            work.set("playerGridNumber", s32(std::max(0, place)));
             // 0x11A168: each row (finishing order) the place's points (+0x37C + 4 i, getWeight: the Pts column) and the
             // entrant's points so far (+0x364 + 4 i, getPower: Total).
             for (size_t i = 0; i < work.rows.size() && i < r.order.size(); ++i) {
@@ -732,7 +708,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
                 else if (series_record != series || (mod_race && d.code(kRaceTable, series) != kNoCode)) unit_result(s.mod_race_units.emplace(series_record, 0xFFF0u).first->second, 2, 0);
                 day.b2 = 0;
             }
-            if (recorded) unit_result(w, 2, u32(place < 0 ? 15 : place));
+            if (recorded) unit_result(w, 2, u32(place < 0 ? 15 : std::min(place, 15)));
             work.set("GrandPrize", s32(grand));
             work.set("SeriesRank", s32(rank));
         }

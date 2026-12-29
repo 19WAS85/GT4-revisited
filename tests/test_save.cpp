@@ -643,6 +643,8 @@ TEST(save_card_keeps_championship_entrants_past_six) {
     const std::string text((std::istreambuf_iterator<char>(in)), {});
     CHECK(text.find("@entrants am_x_m_many_0200") != std::string::npos);
     CHECK(text.find("@entrant 6 ") != std::string::npos && text.find("@entrant 7 ") != std::string::npos);
+    // Entries outside the extended grid must leave the saved field intact.
+    std::ofstream(sidecar, std::ios::app) << "@entrant 0 1234 1 1\n@entrant 32 1234 1 1\n";
     menu::GameState loaded;
     CHECK(save::GameSave(dir, codes).load(loaded) == save::Result::Ok);
     CHECK(loaded.suspended && loaded.series.label == "am_x_m_many_0200" && loaded.series.entrants.size() == 8);

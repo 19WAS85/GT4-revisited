@@ -97,15 +97,6 @@ struct FieldEntry {
     int paint = 0;
     std::string enemy; // its ENEMY_CARS row ("": the player's, or none)
 };
-// The field a championship sequence draws at its start (player first, then the opponents), before a course's
-// standing-grid trim: entry 0's paint is `paint`, an opponent's from `paints` when it has an entry for it (else
-// its ordinal); `enemies` gives the opponents' ENEMY_CARS rows when it has one per opponent.
-std::vector<FieldEntry> championship_drawn_field(const std::string& car, int paint, const std::vector<std::string>& opponents,
-                                                 const std::vector<u32>& paints, const std::vector<std::string>& enemies);
-// The paints each field entry races in when a championship draws its field: `paints` when the race has them, else the
-// player's `paint` and for each opponent its equipment's paint (`equipment_paints`: 0xFF none, its entry's number).
-std::vector<u32> championship_field_paints(int paint, size_t opponents, const std::vector<u32>& paints,
-                                           const std::vector<u8>& equipment_paints);
 // The series entry a race car is: `entrant_of_car[car]` after a standing grid trimmed a large field (the kept entries keep
 // their numbers), else the car's own number.
 int race_entry_number(const std::vector<int>& entrant_of_car, int car);

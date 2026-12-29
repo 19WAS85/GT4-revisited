@@ -1,5 +1,6 @@
 #include "gt4r/save/memory_card.h"
 
+#include "game/data/mod_event_def.h"
 #include "gt4r/save/codec.h"
 #include "gt4r/campaign/campaign.h"
 #include "gt4r/save/campaign_files.h"
@@ -172,7 +173,7 @@ bool GameSave::restore_records(GameState& s, ByteSpan game, ByteSpan garage) con
     }
     if (s.suspended && !entrants_label.empty() && s.suspended_racecode == entrants_label && s.series.label == entrants_label) {
         for (const Extra& e : extras) {
-            if (e.index < 6) continue;
+            if (e.index < 6 || e.index > gt3r::data::ModEventDef::kMaxOpponents) continue;
             if (s.series.entrants.size() <= e.index) s.series.entrants.resize(e.index + 1);
             s.series.entrants[e.index].code = e.code, s.series.entrants[e.index].paint = e.paint, s.series.entrants[e.index].points = e.points;
         }

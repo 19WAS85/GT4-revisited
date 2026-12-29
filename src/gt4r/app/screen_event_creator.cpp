@@ -52,7 +52,6 @@ using gt3r::data::ModEventRace;
 using gt3r::data::ModEventTune;
 
 constexpr const char* kModId = "my_events";
-constexpr int kMaxGridPlaces = 6; // a championship's points: a place each
 constexpr size_t kMaxPool = 32;
 constexpr int kMaxLaps = 99;
 constexpr u32 kPrizeStep = 500;
@@ -791,7 +790,7 @@ private:
         for (size_t k = 0; k < 6; ++k) sum_row(r, ordinal(int(k) + 1) + " place", ed_.prizes[k], max_prize_);
         if (ed_.championship) {
             sum_row(r, "Champion's bonus", ed_.bonus, max_bonus_);
-            r.action("Points", points_summary(), "the points each place scores", [this] { open(Page::Points); });
+            r.action("Points system", points_summary(), "the points each place scores", [this] { open(Page::Points); });
         }
         const std::string won = ed_.championship ? "winning the championship" : ed_.races.size() == 1 ? "winning the race" : "winning every race";
         if (campaign_) r.heading(ed_.championship ? "Win the championship" : ed_.races.size() == 1 ? "Win the race" : "Win every race");
@@ -845,20 +844,27 @@ private:
         put_back_row(r);
     }
 
-    std::string points_summary() {
-        if (ed_.points.empty()) return "Game default";
-        std::string s;
-        for (int v : ed_.points) s += (s.empty() ? "" : ", ") + std::to_string(v);
-        return s;
+    std::string points_summary() const {
+        if (ed_.points.empty()) return "Original";
+        return ed_.points == db::kTopTenPoints ? "Top 10" : "Custom";
     }
     void build_points(PageRows& r) {
-        for (int p = 0; p < kMaxGridPlaces; ++p) {
+        r.action("Original", "10, 6, 4, 3, 2, 1", "Use the game's points on any grid", [this] {
+            ed_.points.clear();
+            dirty_ = true;
+        });
+        r.action("Top 10", "25, 18, 15, 12, 10, 8, 6, 4, 2, 1", "Award points to the first ten places", [this] {
+            ed_.points = db::kTopTenPoints;
+            dirty_ = true;
+        });
+        r.heading("Custom");
+        for (int p = 0; p < ModEventDef::kMaxPoints; ++p) {
             const int v = ed_.points.empty() ? game_points(p) : p < int(ed_.points.size()) ? ed_.points[size_t(p)] : 0;
             PageRow& row = r.info(ordinal(p + 1), count_of(size_t(v), "point", "points"));
             row.kind = PageRow::Kind::Choice;
             row.change = [this, p](int d) {
                 if (ed_.points.empty())
-                    for (int k = 0; k < kMaxGridPlaces; ++k) ed_.points.push_back(game_points(k));
+                    for (int k = 0; k < ModEventDef::kMaxPoints; ++k) ed_.points.push_back(game_points(k));
                 if (int(ed_.points.size()) <= p) ed_.points.resize(size_t(p) + 1, 0);
                 int& e = ed_.points[size_t(p)];
                 e = std::clamp(e + d, 0, ModEventDef::kMaxPointsValue);
@@ -866,8 +872,6 @@ private:
                 dirty_ = true;
             };
         }
-        r.heading("");
-        r.action("Restore default points", "", "score as the game's championships do", [this] { ed_.points.clear(), dirty_ = true; });
         put_back_row(r);
     }
 
@@ -1113,7 +1117,8 @@ private:
                                     : "The prize car is given once, the first time the event is won.",
                  colors::kDim);
         } else if (p.kind == Page::Points) {
-            line("The points each place scores in a round of the championship.", colors::kDim);
+            line(points_summary(), colors::kAccent);
+            line("Choose a preset or adjust individual places. The same points apply in every round.", colors::kDim);
         } else if (p.kind == Page::Rules || p.kind == Page::Allowed) {
             line("The rules Gran Turismo mode checks before you enter: the license, the car's type, drivetrain and engine, and "
                  "the list of the cars allowed.", colors::kDim);

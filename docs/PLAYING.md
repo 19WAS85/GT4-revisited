@@ -491,8 +491,8 @@ why one is not in the game, and what of its file this game does otherwise.
 
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
-  game's 10, 6, 4, 3, 2, 1 under 10 cars, Formula 1's 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 from 10 cars; an explicit list is used
-  as written (up to 32 places)) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  default is 10, 6, 4, 3, 2, 1 for any grid size. A list can score up to 32 places. Unlisted places score zero)
+  and `base` (a race of the disc whose rules fill what the file leaves out. Without
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
@@ -568,12 +568,17 @@ which ones count toward completion.
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
 race's room for opponents (none, or up to 31 for a single race or a championship). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
-power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points (up to 32 places, showing the game or Formula 1 default), a prize car, or up to four for the roulette, and their colors), its opponents and
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, championship points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
 wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
+For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
+**Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
+Under **Custom**, adjust individual places through 32nd. Every round uses the same table.
+Choosing Original removes the `points` list from the event file. Top 10 and Custom save the list in `[event]`.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 

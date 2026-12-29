@@ -19,7 +19,8 @@ The new Revisited menus use the full landscape screen. Browse cars by maker, pre
 ## Racing
 
 - Quick race custom grids and single races in mod events can have up to 31 opponents. The grid adapts to the course and the cars that fit. Online races stay at six cars. Thanks to @19WAS85 (#818).
-- Mod championships can now field up to 31 opponents (32 cars); grids of 10 or more cars score Formula 1 points, smaller grids keep the game's points.
+- Mod championships support up to 32 cars. Choose Original, Top 10 or custom points per championship in Event Creator.
+  Existing events keep their scoring when you change the grid size.
 - Choose **SUSPEND** directly in the game's pause menu, then **Resume race** on the Revisited home screen. Thanks to @gtpdz (#824).
 - Choose **30 fps**, **60 fps** or **Unlimited** under **Settings → Display → Frame rate target**. At 30 fps input still targets 60 Hz. VR follows the headset.
 - This update restores wheel blur in motion, fixes pit crew animation and brings back the Monitor zoom and distance controls in Spec II.
