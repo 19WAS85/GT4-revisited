@@ -70,6 +70,11 @@ struct CinemaEnvConfig {
 };
 }
 
+CinemaEnvSwitches cinema_env_switches() {
+    const CinemaEnvConfig& c = CinemaEnvConfig::get();
+    return {c.active, c.tier2, c.tier3, c.tier4, !c.dyn_lights, !c.shadows, !c.volumetric_spray};
+}
+
 ReplayEffectSettings ReplayEffectSettings::load(const gt3r::IniDocument& config) {
     ReplayEffectSettings s;
     auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(config.get("video", key).value_or(otherwise)); };

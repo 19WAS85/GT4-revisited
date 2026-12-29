@@ -40,7 +40,6 @@
 #include "base/log.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
-#include "gt4r/formats/db/race_labels.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/project.h"
@@ -415,13 +414,8 @@ private:
             const auto it = course_names.find(label);
             return it != course_names.end() ? it->second : label;
         };
-        const auto row = [&](const std::string& label) -> std::optional<db::RaceEvent> {
-            for (const std::string& l : db::race_labels(label, region))
-                if (std::optional<db::RaceEvent> e = rows.event(l)) return e;
-            return std::nullopt;
-        };
         const auto add = [&](Category& cat, QuickEvent q) {
-            if (const std::optional<db::RaceEvent> e = row(q.race)) {
+            if (const std::optional<db::RaceEvent> e = db::find_event(rows, q.race, region)) {
                 q.course = e->course, q.laps = e->laps, q.grid = e->grid;
                 if (q.course_name.empty() || !can_show(q.course_name)) q.course_name = course_name(e->course);
             }
@@ -774,7 +768,6 @@ private:
         std::vector<gt3r::IniDocument::Section>& all = app_.config().sections();
         all.erase(std::remove_if(all.begin(), all.end(), [](const gt3r::IniDocument::Section& s) { return s.name.rfind(kSavedSection, 0) == 0; }), all.end());
         for (size_t i = 0; i < saved_.size(); ++i) saved_[i].write(app_.config(), kSavedSection + std::to_string(i + 1));
-        app_.save_config();
     }
     void save_as(const std::string& name) {
         custom_.name = name;
@@ -787,7 +780,7 @@ private:
     void remove_saved(size_t i) {
         if (custom_.name == saved_[i].name) custom_.name.clear(), keep_custom();
         saved_.erase(saved_.begin() + long(i));
-        write_saved();
+        write_saved(), app_.save_config();
     }
     void ask_name() {
         name_field_.open(app_, "Name of this race", "Save", custom_.name, true);

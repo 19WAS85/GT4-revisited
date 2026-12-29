@@ -60,6 +60,14 @@ struct EffectView {
     bool several = false; // a half of the screen or a linked one: none of the passes
 };
 
+// GT4R_CINEMA's switches the race's own drawing reads (`active`: the variable is set): its tiers 2 to 4 and its
+// "nolights", "noshadows" and "nospray" words.
+struct CinemaEnvSwitches {
+    bool active = false, t2 = false, t3 = false, t4 = false;
+    bool no_lights = false, no_shadows = false, no_spray = false;
+};
+CinemaEnvSwitches cinema_env_switches();
+
 class ReplayEffects {
 public:
     // A race's set-up: the lenses from the course's Env0 +0xB0 (0x496488, 0x496548).

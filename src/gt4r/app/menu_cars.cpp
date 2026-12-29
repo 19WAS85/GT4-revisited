@@ -1320,8 +1320,6 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
         } else {
             items_.insert(items_.end(), shadow_items_.begin(), shadow_items_.end());
         }
-        if (stage_cmd) SDL_SubmitGPUCommandBuffer(stage_cmd), stage_cmd = nullptr;
-        if (backdrop_pending) composite_backdrops(page_rect, opacity);
     }
     if (stage_cmd) {
         SDL_SubmitGPUCommandBuffer(stage_cmd);

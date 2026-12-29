@@ -106,6 +106,18 @@ Setup setup_from_env() {
     return s;
 }
 
+// A game option's text (empty when it has none) and switch (`otherwise` when it has none).
+std::string option_text(const std::map<std::string, menu::OptionValue>& o, const char* name) {
+    const auto it = o.find(name);
+    const std::string* v = it == o.end() ? nullptr : std::get_if<std::string>(&it->second);
+    return v ? *v : std::string();
+}
+bool option_flag(const std::map<std::string, menu::OptionValue>& o, const char* name, bool otherwise) {
+    const auto it = o.find(name);
+    const s32* v = it == o.end() ? nullptr : std::get_if<s32>(&it->second);
+    return v ? *v != 0 : otherwise;
+}
+
 // The tires of a kind on an equipment, both axles (0x330650: the car's fitting parts, 0x44A048, set by 0x4468F8; kinds without a part leave
 // the axle as it is).
 void fit_tires(App& app, sim::Equipment& eq, int kind) {
@@ -664,18 +676,9 @@ public:
             setup_.playlist = playlist_from(g.bgm_playlist);
             pictures_from_options(setup_.options);
             setup_.rules = race::SplitRules::from_options(setup_.options);
-            const auto text = [&](const char* name) {
-                const auto it = setup_.options.find(name);
-                const std::string* v = it == setup_.options.end() ? nullptr : std::get_if<std::string>(&it->second);
-                return v ? *v : std::string();
-            };
-            setup_.view = {race::DriveCamera::of_option(text("view_type")), race::DriveCamera::of_option(text("view_type_2p"))};
-            const auto flag = [&](const char* name, bool otherwise) {
-                const auto it = setup_.options.find(name);
-                const s32* v = it == setup_.options.end() ? nullptr : std::get_if<s32>(&it->second);
-                return v ? *v != 0 : otherwise;
-            };
-            setup_.replay_split = flag("replay_2p_split", true);
+            setup_.view = {race::DriveCamera::of_option(option_text(setup_.options, "view_type")),
+                           race::DriveCamera::of_option(option_text(setup_.options, "view_type_2p"))};
+            setup_.replay_split = option_flag(setup_.options, "replay_2p_split", true);
             if (const char* e = SDL_getenv("GT4R_AUTODRIVE"); e && *e == '1') setup_.auto_drive = {true, true};
         } else {
             if (setup_.car[0].empty()) setup_.car[0] = "ka_01";
@@ -848,22 +851,12 @@ private:
     RaceWorld::PlayerChoice player_choice(size_t i) {
         const menu::RaceRequest& q = menus_->game().race;
         const std::map<std::string, menu::OptionValue>& o = menus_->game().options;
-        const auto text = [&](const char* name) {
-            const auto it = o.find(name);
-            const std::string* v = it == o.end() ? nullptr : std::get_if<std::string>(&it->second);
-            return v ? *v : std::string();
-        };
-        const auto flag = [&](const char* name) {
-            const auto it = o.find(name);
-            const s32* v = it == o.end() ? nullptr : std::get_if<s32>(&it->second);
-            return v && *v != 0;
-        };
         RaceWorld::PlayerChoice c;
         c.automatic = (i ? q.manual_2p : q.manual) == 0;
         c.asm_on = (i ? q.assist_asm_2p : q.assist_asm) != 0, c.tcs_on = (i ? q.assist_tcs_2p : q.assist_tcs) != 0;
-        const std::string assist = text(i ? "steering_assist_2p" : "steering_assist_1p");
+        const std::string assist = option_text(o, i ? "steering_assist_2p" : "steering_assist_1p");
         c.wheel_lock = assist == "PROFESSIONAL" ? 1 : assist == "SIMULATION" ? 2 : 0;
-        c.wheel_aid = flag(i ? "active_steering_2p" : "active_steering_1p");
+        c.wheel_aid = option_flag(o, i ? "active_steering_2p" : "active_steering_1p", false);
         controllers_ = menu::settings_from(o).controllers;
         const input::DeviceConfig& wheel = controllers_.port[i].of(input::Device::Cheetah);
         c.wheel_strength = gt3r::s16(std::clamp(input::get_feedback(wheel, input::Device::Cheetah, "POWER"), 0, 2));

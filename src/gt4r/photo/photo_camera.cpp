@@ -230,12 +230,11 @@ bool PhotoCamera::drag_step(Mode mode, bool entered, const Pad& pad) {
         follow(drag_.x, drag_.z);
         return done;
     }
+    zoom(pad.zoom);
     if (mode == Mode::Camera) {
-        zoom(pad.zoom);
         drag_by(pad);
         pointed_cell_ = course_.cell_at(pointer_, pixels_z(24));
     } else {
-        zoom(pad.zoom);
         car_heading = wrap360(pad.heading ? *pad.heading : car_heading + pad.turn * 2);
         drag_by(pad);
         car = pointer_;
@@ -263,8 +262,6 @@ void PhotoCamera::move(const Pad& pad) {
         fit_angle(yaw, fov, cut);
     }
     angle = fov;
-    drag_ = {eye.x, eye.z};
-    follow(drag_.x, drag_.z);
 }
 
 void PhotoCamera::pan(const Pad& pad) {
@@ -282,8 +279,6 @@ void PhotoCamera::pan(const Pad& pad) {
     pitch = std::clamp(pitch + up, -30.0f, 45.0f);
     float a = angle;
     clamp_yaw(a);
-    drag_ = {eye.x, eye.z};
-    follow(drag_.x, drag_.z);
 }
 
 void PhotoCamera::roll_by(const Pad& pad) {
@@ -297,15 +292,11 @@ void PhotoCamera::roll_by(const Pad& pad) {
         if (now < 0 ? roll > 0 : now > 0 ? roll < 0 : true) roll = 0, roll_rest_ = 9;
         else roll = now, roll_rest_ = 0;
     }
-    drag_ = {eye.x, eye.z};
-    follow(drag_.x, drag_.z);
 }
 
 void PhotoCamera::climb(const Pad& pad) {
     height -= pad.y * 0.0666667f;
     place_height(cell);
-    drag_ = {eye.x, eye.z};
-    follow(drag_.x, drag_.z);
 }
 
 bool PhotoCamera::step(Mode mode, bool entered, const Pad& pad) {
@@ -323,9 +314,14 @@ bool PhotoCamera::step(Mode mode, bool entered, const Pad& pad) {
     case Mode::Orbit:
     case Mode::Climb: climb(pad); break;
     case Mode::Move: move(pad); break;
-    default: follow(drag_.x, drag_.z); break;
+    default:
+        follow(drag_.x, drag_.z);
+        if (mode == Mode::MapZoom && pad.zoom) zoom(pad.zoom);
+        return false;
     }
-    if (mode == Mode::MapZoom && pad.zoom) zoom(pad.zoom);
+    // The map follows the camera where it moved.
+    drag_ = {eye.x, eye.z};
+    follow(drag_.x, drag_.z);
     return false;
 }
 

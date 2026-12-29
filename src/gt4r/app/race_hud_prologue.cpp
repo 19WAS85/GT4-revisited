@@ -300,6 +300,7 @@ struct PrologueHud::Impl {
     void draw_onboard(const HudState& s, const Extra& e, float opacity);
     void draw_simple(const HudState& s, const Extra& e, float opacity);
     void draw_gear(const FontSpec& f, float x, float y, int gear, float opacity);
+    void draw_suggested_gear(FontSpec f, float x, float y, const HudState& s, float opacity);
     void draw_message(float x, float y, const FontSpec& f, u32 color, float opacity, const std::string& s);
 };
 
@@ -640,26 +641,29 @@ void PrologueHud::Impl::draw_gear(const FontSpec& f, float x, float y, int gear,
     text(f, x, y, gear > 0 ? kOrange : kRed, opacity, std::string(1, gear > 0 ? char('@' + std::min(gear, 8)) : 'I'));
 }
 
+// The suggested gear in `f` at 0.81 over a blank segment, blinking at 2 Hz while it differs from the gear.
+void PrologueHud::Impl::draw_suggested_gear(FontSpec f, float x, float y, const HudState& s, float opacity) {
+    f.sx = f.sy = 0.81f;
+    text(f, x, y, 0x40000000, opacity, "J");
+    if (s.suggested_gear > 0 && s.suggested_gear != s.gear)
+        text(f, x, y, kRed, opacity * (std::fmod(clock, 0.5) < 0.25 ? 1.0f : 0.0f), std::string(1, char('@' + std::min(s.suggested_gear, 8))));
+}
+
 // The in-car view's panel (0x38D730's first list): the tachometer at (345, 431), the speedometer ending at 295, the gear's box and the
 // lamps between them.
 void PrologueHud::Impl::draw_onboard(const HudState& s, const Extra& e, float opacity) {
     const float kmh = std::fabs(s.speed) * 3.6f;
     // (0x3CDFF8: the tachometer's range the thousand under the limiter's revolutions + 1,500; the speedometer's 80 km/h steps over
     // 1.1 x the top speed, 160 .. 320)
+    const auto pick = [](const std::vector<Face>& faces, float value) {
+        for (const Face& f : faces)
+            if (value <= f.limit) return &f;
+        return &faces.back();
+    };
     const float range = float(int((e.rev_limit + 1500) / 1000) * 1000);
-    const Face* rev = &rev_faces.back();
-    for (const Face& f : rev_faces)
-        if (range <= f.limit) {
-            rev = &f;
-            break;
-        }
+    const Face* rev = pick(rev_faces, range);
     const float top = float(std::clamp(int(s.top_speed * 1.1f / 22.2222f) + 1, 2, 4) * 80);
-    const Face* speed = &speed_faces.back();
-    for (const Face& f : speed_faces)
-        if (top <= f.limit) {
-            speed = &f;
-            break;
-        }
+    const Face* speed = pick(speed_faces, top);
     const Box tach{345, 431 - 122, 155, 122}, dial{295 - 155, 431 - 122, 155, 122};
     draw_boost(e, opacity);
     draw_dial(tach, rev->name, s.rpm, 1000, rev->max, 174, 394, e.shift_rpm, needles[1], opacity, DialShape{});
@@ -693,11 +697,7 @@ void PrologueHud::Impl::draw_onboard(const HudState& s, const Extra& e, float op
         FontSpec f = font("DC_24_5", 90, 1);
         const float x = b.x + 36, y = b.y + line_height(f);
         draw_gear(f, x - 12, panel_y(y + 3), s.gear < 0 ? 0 : s.gear, opacity);
-        FontSpec small = f;
-        small.sx = small.sy = 0.81f;
-        text(small, x - 9, panel_y(y + 32), 0x40000000, opacity, "J");
-        if (s.suggested_gear > 0 && s.suggested_gear != s.gear)
-            text(small, x - 9, panel_y(y + 32), kRed, opacity * (std::fmod(clock, 0.5) < 0.25 ? 1.0f : 0.0f), std::string(1, char('@' + std::min(s.suggested_gear, 8))));
+        draw_suggested_gear(f, x - 9, panel_y(y + 32), s, opacity);
     }
 }
 
@@ -710,11 +710,7 @@ void PrologueHud::Impl::draw_simple(const HudState& s, const Extra& e, float opa
     {
         FontSpec f = font("DC_24_5", 90, 1);
         draw_gear(f, at - 52, y, s.gear < 0 ? 0 : s.gear, opacity);
-        FontSpec small = f;
-        small.sx = small.sy = 0.81f;
-        text(small, at - 52 + 26, y, 0x40000000, opacity, "J");
-        if (s.suggested_gear > 0 && s.suggested_gear != s.gear)
-            text(small, at - 52 + 26, y, kRed, opacity * (std::fmod(clock, 0.5) < 0.25 ? 1.0f : 0.0f), std::string(1, char('@' + std::min(s.suggested_gear, 8))));
+        draw_suggested_gear(f, at - 52 + 26, y, s, opacity);
     }
     // The speed and its unit.
     {
