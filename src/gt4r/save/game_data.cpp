@@ -444,10 +444,9 @@ Bytes to_layout(ByteSpan p, Layout l, ByteSpan before) {
         return b;
     }
     Bytes b(kJapanPayloadSize, 0);
-    std::memcpy(b.data(), p.data(), kGameZone);
-    std::memcpy(b.data() + kGameZone + kJapanShift, p.data() + kGameZone, kPayloadSize - kGameZone);
     // Japan's block from +0x11A4 to its end: zeros, as the program writes it (no field: save.md "Japan's game data").
-    std::memset(b.data() + option(0x1180), 0, kGameZone + kJapanShift - option(0x1180));
+    std::memcpy(b.data(), p.data(), option(0x1180));
+    std::memcpy(b.data() + kGameZone + kJapanShift, p.data() + kGameZone, kPayloadSize - kGameZone);
     for (const auto& m : kJapanMoved) std::memcpy(b.data() + option(m[1]), p.data() + option(m[0]), m[2]);
     // Option +0x10: Japan's language_for_unit, a u32 (from this layout's +0x13), where the others keep three unit bytes.
     put32(b, option(0x10), p[option(0x13)]);
@@ -475,9 +474,8 @@ std::optional<Bytes> from_layout(ByteSpan p, Layout l) {
         get32(p, 8) != crc32(ByteSpan(p.data() + 0x10, kJapanPayloadSize - 0x10)))
         return std::nullopt;
     Bytes b(kPayloadSize, 0);
-    std::memcpy(b.data(), p.data(), kGameZone);
+    std::memcpy(b.data(), p.data(), option(0x1180));
     std::memcpy(b.data() + kGameZone, p.data() + kGameZone + kJapanShift, kPayloadSize - kGameZone);
-    std::memset(b.data() + option(0x1180), 0, kGameZone - option(0x1180));
     for (const auto& m : kJapanMoved) std::memcpy(b.data() + option(m[0]), p.data() + option(m[1]), m[2]);
     // Japan's language_for_unit: the three unit bytes by it (0x46A868), the language at +0x13 (❓ a word above 255 kept in
     // its low byte).

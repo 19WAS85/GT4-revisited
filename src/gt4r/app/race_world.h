@@ -8,6 +8,7 @@
 
 #include "gt4r/formats/replay/demonstration.h"
 #include "gt4r/app/app.h"
+#include "gt4r/app/race_parts.h"
 #include "base/ee_float.h"
 #include "game/data/event_rules.h"
 #include "gt4r/race/glow_filter.h"
@@ -30,6 +31,7 @@
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
+#include "gt4r/sim/start_grid.h"
 #include "gt4r/sim/step_rate.h"
 #include "gt4r/sim/suspend_snapshot.h"
 
@@ -137,9 +139,12 @@ class RaceWorld {
 public:
     // The B-spec driver's book and the course's marks the next run's driver starts from (a run again in the same sequence).
     void set_bspec_book(const std::array<u16, 3 * 64>& book, const std::array<u8, 8>& marks);
-    // Throws FormatError (no such course, a car without a race model).
-    RaceWorld(App& app, const WorldSetup& setup);
+    // Throws FormatError (no such course, a car without a race model). `kept`: another world's (take_parts), used where this one
+    // would load the same, else let go before it loads its own.
+    RaceWorld(App& app, const WorldSetup& setup, RaceParts kept = {});
     ~RaceWorld();
+    // The course and the cars, for the next world. This one is only to be destroyed after, and before they are used.
+    RaceParts take_parts();
 
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
@@ -469,6 +474,7 @@ public:
     // The same with the cameras of a split screen's views, each about the car of its number.
     void present(std::span<const race::CarState> cars, std::span<const audio::SoundListener> cameras, bool live);
     void clear_effects();
+    void step_mod_effects(const sim::Session* simulation);
     // How far the cars given to `render` are from the last step (0) to this one (1): the sparks and leaves with them.
     void set_effects_blend(float t) { effects_blend_ = t; }
     // The race's sound stopped (a menu).
@@ -786,6 +792,7 @@ private:
 
     App& app_;
     WorldSetup setup_;
+    RaceParts::Source source_; // what the course and the cars were made from
     std::unique_ptr<race::CourseScene> course_;
     std::vector<race::CarVisual*> car_visuals_;
     std::vector<std::string> names_, short_names_;
@@ -794,6 +801,8 @@ private:
     race::Simulation* sim_ = nullptr;
     std::unique_ptr<race::RailSimulation> rail_; // the stand-in, when the simulation is not running
     std::unique_ptr<sim::Session> session_;
+    std::shared_ptr<const course::Runway> session_road_; // the course's road, and the grid extended on it: every restart's
+    sim::KeptStartGrid start_grid_;
     std::vector<sim::Entry> entries_;
     std::unique_ptr<sim::ai::Field> field_; // the computer drivers, on the game's simulation
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops

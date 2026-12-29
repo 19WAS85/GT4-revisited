@@ -8,7 +8,6 @@
 #include "gt4r/race/replay_file.h"
 #include "gt4r/save/best_lap_card.h"
 #include "gt4r/save/card_icon.h"
-#include "gt4r/save/codec.h"
 #include "gt4r/save/replay_list.h"
 #include "gt4r/save/photo_file.h"
 #include "gt4r/menu/game_internal.h"
@@ -69,7 +68,7 @@ TEST(disc_menu_replay_theater) {
     for (const auto& line : f.rt->log())
         if (line.find("script error") != std::string::npos) std::printf("  %s\n", line.c_str());
     CHECK(f.rt->project() && f.rt->project()->name() == "labomode" && f.page() == "ReplayTheaterRoot");
-    // The list shows the replay: its course and car as the database names them.
+    // The list shows the replay: with no title, by its file's name.
     CHECK(f.text_of("title") == "tsukuba-20261124-101500");
     // Right to the list, Accept chooses the replay, right to Play, Accept: the replay is loaded
     // and the theater's project ends asking for it to be shown.
@@ -216,7 +215,7 @@ TEST(disc_prologue_replay_theater) {
     std::filesystem::remove_all(dir);
 }
 
-// The Demo tab: its list, a demo chosen and played: the race side shows the disc's recorded race, then the theater comes back.
+// The Demo tab: its list, a demo chosen and played: the theater's project ends asking for the disc's recorded race.
 TEST(disc_menu_replay_theater_demo) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
@@ -488,16 +487,15 @@ TEST(disc_menu_replay_play_list) {
     std::filesystem::remove(b);
     CHECK(menu::play_list_next(*f.rt, true) && g.replay_file == a.string());
     CHECK(!menu::play_list_next(*f.rt, false)); // (missed as many times as the list is long: over)
-    // Shuffled: 0x6012C0's order from the seed (here 5489, the generator's usual one): for two, the second swapped with the first when the draw x 2 is 0.
+    // Shuffled: 0x6012C0's order from the seed: for two, the second swapped with the first when the draw x 2 is 0. Seed 1's
+    // first draw is 1791095845, under 2^31: the two swap, so the second replay plays first.
     write_replay(b, "fuji_90s", "panda_super_ie_90");
     g.options["replay_play_mode"] = std::string("SHUFFLE");
-    g.demonstration.card_seed = 5489, g.demonstration.card_at = 0;
-    save::Mt19937 mt(5489);
-    const bool swapped = mt.below(2) == 0;
+    g.demonstration.card_seed = 1, g.demonstration.card_at = 0;
     const bool played = menu::play_list_next(*f.rt, true);
-    std::printf("  shuffled (%s, %s): %d %s\n", swapped ? "swapped" : "in order", g.option_text("replay_play_mode").c_str(), played, g.replay_file.c_str());
-    CHECK(played && g.replay_file == (swapped ? b : a).string());
-    CHECK(menu::play_list_next(*f.rt, false) && g.replay_file == (swapped ? a : b).string());
+    std::printf("  shuffled (%s): %d %s\n", g.option_text("replay_play_mode").c_str(), played, g.replay_file.c_str());
+    CHECK(played && g.replay_file == b.string());
+    CHECK(menu::play_list_next(*f.rt, false) && g.replay_file == a.string());
     CHECK(f.clean());
     std::filesystem::remove_all(dir);
 }

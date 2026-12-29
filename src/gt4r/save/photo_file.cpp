@@ -137,16 +137,15 @@ Bytes pack(const std::vector<u16>& p) {
     Bytes out(4, 0);
     auto word = [&out](u32 v) { out.push_back(u8(v)), out.push_back(u8(v >> 8)); };
     size_t i = 0, single = 0;
-    bool stretch = false;
     auto give = [&](size_t end) {
         word(u32(0x10000 - single) & 0xFFFF);
         for (size_t k = end - single; k < end; ++k) word(p[k]);
     };
     while (i < p.size()) {
         const size_t n = run(p, i);
-        if (!stretch) {
+        if (!single) {
             if (n < 2) {
-                ++i, single = n, stretch = true;
+                ++i, single = n;
                 continue;
             }
             word(u32(n)), word(p[i]);
@@ -161,7 +160,7 @@ Bytes pack(const std::vector<u16>& p) {
         }
         give(i);
         word(u32(n)), word(p[i]);
-        i += n, stretch = false, single = 0;
+        i += n, single = 0;
     }
     if (single) give(i);
     put32(out, 0, u32(out.size() - 4));

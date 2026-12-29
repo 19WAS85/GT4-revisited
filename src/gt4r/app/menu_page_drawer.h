@@ -42,7 +42,6 @@
 #include <functional>
 #include <map>
 #include <unordered_map>
-#include <set>
 
 namespace gt4r {
 
@@ -405,9 +404,9 @@ private:
     }
     // A picture face's `from_disk` picture: a Tex1 file of the disc (`piece/nation_bg/japan.img`).
     const gt3r::Tex1::Image* disk_image(const std::string& path) {
-        std::unique_ptr<gt3r::Tex1::Image>& slot = disk_images_[path];
-        if (slot || !vfs_ || tried_.count(path)) return slot.get();
-        tried_.insert(path);
+        const auto [at, fresh] = disk_images_.try_emplace(path);
+        std::unique_ptr<gt3r::Tex1::Image>& slot = at->second;
+        if (!fresh || !vfs_) return slot.get();
         std::string name = path;
         while (!name.empty() && name[0] == '/') name.erase(0, 1);
         try {
@@ -1193,7 +1192,6 @@ private:
     std::map<const LiveWidget*, Clock> clocks_;
     std::map<std::string, std::unique_ptr<gt3r::Tex1::Image>> disk_images_;
     std::unordered_map<const gt3r::Tex1::Image*, menu::PicturePlace> disk_places_; // of the texture packs' among them
-    std::set<std::string> tried_;
     std::string page_;
 };
 

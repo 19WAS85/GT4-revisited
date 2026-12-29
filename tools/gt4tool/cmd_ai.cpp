@@ -546,8 +546,7 @@ int cmd_ai(Disc& disc, const Args& args) {
     } else cars.assign(kDefaultField.begin(), kDefaultField.begin() + 6);
     const int laps = a.size() > 2 ? std::max(1, std::atoi(a[2].c_str())) : 3;
     // [trace=<car>]: that car's plan every half second.
-    int trace = -1;
-    trace = int(option(args, "trace", -1));
+    const int trace = int(option(args, "trace", -1));
     auto on_step = [&](const sim::Session& s, const sim::ai::Field& f) {
         if (trace < 0 || size_t(trace) >= s.cars().size() || std::lround(s.time() * 60) % 30 != 0) return;
         const race::CarState& st = s.cars()[size_t(trace)];

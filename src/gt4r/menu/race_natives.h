@@ -20,8 +20,8 @@ struct GameState;
 struct QuickRow {
     std::string car; // the car's label
     int paint = 0;
-    int power = -1;  // PS (0 is written "--"); -1: the car's catalog value
-    int weight = -1; // kg; -1: the car's catalog value
+    int power = -1;  // PS (0 is written "--"); -1: the car's stock showroom figure
+    int weight = -1; // kg; -1: the car's stock showroom figure
     int tire = 0;   // the scripts' tire index: 0-2 normal, 3-5 sports, 6.. racing
     s64 time_ms = 0x157529FF; // the finish time (the program's "no time" value: none)
     bool unfinished = false;  // a race the player left: "-" in the car's place (0x110898)

@@ -263,7 +263,7 @@ void Field::init(const course::AiData& data, const Program& program, std::span<c
             for (u32 k = 0; k < 0x54; ++k) d->lay_raw[k] = program.b(rules::kWheelLayouts + rules::kWheelLayoutSize * row + k);
         }
         setup(*d);
-        // The first line: the main line, or the nearest of the others to the car.
+        // The first line: line 6, or the first present of its fallbacks (CourseLines::resolve).
         d->line = d->prev_line = lines_.resolve(6);
         drivers_[car] = std::move(d);
     }
@@ -2040,8 +2040,7 @@ void Field::incidents_after(Driver& d) {
     const ex::Car& c = session_->record(d.car);
     // Walls and cars against the body's ends (the collision step's front and rear flags are not public).
     const float fx = st.forward.x, fz = st.forward.z;
-    const ex::Car& rc = c;
-    const float front = rc.p.body_front.host(), rear = rc.p.body_rear.host(), half = rc.p.body_width.host() * 0.5f;
+    const float front = c.p.body_front.host(), rear = c.p.body_rear.host(), half = c.p.body_width.host() * 0.5f;
     d.hit_front = d.hit_rear = false;
     bool wall = false, car = false;
     const Vec3 cog{c.pos.x.host(), c.pos.z.host(), -c.pos.y.host()};
