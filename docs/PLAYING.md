@@ -399,8 +399,9 @@ has its own set. Prologue and the unmodified Online Public Test are unsupported.
 RetroAchievements checks your [disc hash](https://retroachievements.org/game/20580/hashes)
 and supplies the current set and your previous unlocks. Wait for the unlocked
 count before starting a challenge. Live play counts once the set has loaded.
-Replays and demonstrations do not earn achievements. Loading a save does
-not replay past wins.
+Built-in modes such as Family Cup and Spec II's Event Synthesizer use the
+usual achievement rules. Races added by mods, replays and demonstrations
+do not earn race achievements. Loading a save does not replay past wins.
 
 Signing in shares game activity and unlocks with RetroAchievements.
 **Remember me** saves your username and a login token on this device.

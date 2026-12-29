@@ -13,6 +13,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "vfs/mod_archive.h"
 #include "gt4r/formats/db/race_events.h"
+#include "gt4r/race/gt4_achievements.h"
 #include "gt4r/race/start_rule.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
@@ -297,9 +298,20 @@ TEST(disc_mod_event_offline_rule_scope) {
                    "refuel_dl_s=50\n[race1.car2]\ndriver=One\nrelief=Two\nchange_at=1\nballast_kg=50\n"
                    "[race2]\ncourse=tsukuba\nlaps=2\n");
     CHECK(m.f->gt_mode_with_a_car());
-    const auto& events = menu::natives_of(*m.f->rt)->db().db->mod_events();
+    auto& db = *menu::natives_of(*m.f->rt)->db().db;
+    const auto& events = db.mod_events();
     const auto* first = events.rules("pr_x_m_stints_0001");
     const auto* second = events.rules("pr_x_m_stints_0002");
+    // Neither a modified grid nor a plain player-created race belongs to
+    // the original set. The same installation can still run a disc event.
+    race::AchievementRun run;
+    run.event = "pr_x_m_stints_0001";
+    CHECK(!race::gt4_identify(run, db, disc->info().region));
+    run.event = "pr_x_m_stints_0002";
+    CHECK(!race::gt4_identify(run, db, disc->info().region));
+    run.event = "am_sunday_0001";
+    CHECK(race::gt4_identify(run, db, disc->info().region));
+    CHECK(run.event_id == db.labels("RACE")->id(run.event).value());
     CHECK(first && first->behavior && first->grid == 1 && first->place == 2);
     CHECK(first && first->tire_wear == TireWearSetting::Two && first->fuel_usage == FuelUsageSetting::Four);
     CHECK(second && !second->behavior && second->tire_wear == TireWearSetting::Default &&
