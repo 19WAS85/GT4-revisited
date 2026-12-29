@@ -12,6 +12,7 @@ struct DiscInfo;
 namespace db { class SpecDb; }
 namespace menu { struct GameState; }
 namespace race {
+class RaceFlow;
 
 // A dialog can pop back to the page underneath it without reloading that
 // page. In that case the last file read is still the regulation file.
@@ -31,6 +32,8 @@ struct AchievementEntry {
     s64 last_lap = -1;
     float x = 0, y = 0, z = 0;
     u8 control = 0, driver = 0;
+
+    void set_timing(const RaceFlow& flow, size_t index);
 };
 
 // The same view is used from the pre-race page through the result payment.
