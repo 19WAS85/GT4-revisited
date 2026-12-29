@@ -164,6 +164,22 @@ std::string mod_folder_of(const std::string& file, std::string_view sub) {
 
 std::string ModCarDef::folder() const { return mod_folder_of(file, "cars"); }
 
+std::optional<u8> ModCarDef::yaw_inertia_override(u8 donor_byte, u16 donor_weight, u16 donor_length, float donor_width) const {
+    if (yaw_inertia == YawInertia::Fixed) return fixed_yaw_inertia;
+    if (yaw_inertia == YawInertia::Donor || !donor_weight || !donor_length) return std::nullopt;
+    const double kg = weight_kg.value_or(donor_weight), length = length_mm.value_or(donor_length);
+    const double width = width_mm ? float(*width_mm) : donor_width;
+    if (kg == donor_weight && length == donor_length && width == donor_width) return std::nullopt;
+
+    const double before = double(donor_length) * donor_length + double(donor_width) * donor_width;
+    const double after = length * length + width * width;
+    if (yaw_inertia == YawInertia::Legacy) return u8(clamp8(donor_byte * kg / donor_weight * (after / before)));
+
+    // Fit to the European disc's cars. Keep each chassis's ratio to the fit, including for light donors.
+    const auto estimate = [](double mass, double size_squared) { return std::max(18.0, 13.05 + 0.566 * mass * size_squared / 12e8); };
+    return u8(clamp8(std::max(18.0, donor_byte * estimate(kg, after) / estimate(donor_weight, before))));
+}
+
 std::string ModCarDef::model_path(bool menu, int time_of_day) const {
     // The menus: menu, else file, else the race's; a race: its time of day's, else race, else file, else another time's, else
     // menu.
@@ -335,6 +351,14 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     const std::string side = to_lower(v);
                     if (side != "left" && side != "right") return fail("[car] driver_side is left or right, not '" + v + "'");
                     d.car_driver_left = side == "left";
+                } else if (key == "tuners") {
+                    d.tuners.emplace();
+                    for (size_t pos = 0; to_lower(v) != "none" && pos <= v.size();) {
+                        const size_t sep = std::min(v.find(',', pos), v.size());
+                        if (const std::string t(trim(std::string_view(v).substr(pos, sep - pos))); !t.empty()) d.tuners->push_back(t);
+                        pos = sep + 1;
+                    }
+                    if (d.tuners->size() > 9) return fail("[car] tuners: at most 9");
                 } else known = false;
             } else if (sn == "body") {
                 if (key == "weight_kg") set_u16(d.weight_kg);
@@ -350,7 +374,19 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "ride_height_mm") set_u16(d.ride_height_mm);
                 else if (key == "scale_suspension") d.scale_suspension = yes(v);
                 else if (key == "scale_brakes") d.scale_brakes = yes(v);
-                else known = false;
+                else if (key == "yaw_inertia") {
+                    const std::string mode = to_lower(v);
+                    if (mode == "legacy") d.yaw_inertia = ModCarDef::YawInertia::Legacy;
+                    else if (mode == "donor") d.yaw_inertia = ModCarDef::YawInertia::Donor;
+                    else if (mode == "estimated") d.yaw_inertia = ModCarDef::YawInertia::Estimated;
+                    else {
+                        const auto n = number(v);
+                        if (!n || *n < 100 || *n > 25500 || std::fmod(*n, 100) != 0)
+                            return fail("[body] yaw_inertia: use legacy, donor, estimated or 100 to 25500 kg m² in steps of 100");
+                        d.yaw_inertia = ModCarDef::YawInertia::Fixed;
+                        d.fixed_yaw_inertia = u8(*n / 100);
+                    }
+                } else known = false;
             } else if (sn == "powertrain") {
                 if (key == "type") {
                     const std::string t = to_lower(v);
@@ -493,6 +529,28 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                         d.show_driver = yes(how);
                         d.model_driver_left.reset();
                     } else return fail("[model] driver must be left, right, yes or no. Found '" + v + "'.");
+                } else if (key == "cockpit") d.cockpit = v;
+                else if (key == "driver_seat" || key == "steering_wheel") {
+                    // (the wheel's radius and tilt too, when written)
+                    const std::vector<std::string> ws = words(v);
+                    const bool wheel = key == "steering_wheel";
+                    const auto wrong = [&] {
+                        return fail("[model] " + key + (wheel ? ": expected 'x y z [radius [tilt]]', meters and degrees (radius 0.05 to 0.5, tilt 0 to 90)" : ": expected 'x y z', meters"));
+                    };
+                    if (ws.size() < 3 || ws.size() > (wheel ? 5u : 3u)) return wrong();
+                    std::array<float, 5> f{};
+                    for (size_t i = 0; i < ws.size(); ++i) {
+                        const auto n = number(ws[i]);
+                        const bool ok = n && (i < 3 ? std::fabs(*n) <= 10 : i == 3 ? *n >= 0.05 && *n <= 0.5 : *n >= 0 && *n <= 90);
+                        if (!ok) return wrong();
+                        f[i] = float(*n);
+                    }
+                    (wheel ? d.steering_wheel : d.driver_seat) = std::array<float, 3>{f[0], f[1], f[2]};
+                    if (wheel) {
+                        d.steering_wheel_radius.reset(), d.steering_wheel_tilt.reset();
+                        if (ws.size() > 3) d.steering_wheel_radius = f[3];
+                        if (ws.size() > 4) d.steering_wheel_tilt = f[4];
+                    }
                 } else known = false;
             } else if (sn.rfind("material.", 0) == 0) {
                 // [material.<name>]: the settings of the body's materials whose names contain <name>
@@ -551,6 +609,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
         d.model_time[1].empty() && d.model_time[2].empty())
         warn(std::string(d.model_driver_left ? "[model] driver" : "[car] driver_side") +
              ": only a body of the mod's own ([model]) moves the driver; the body car's seat is kept");
+    if (d.cockpit.empty() && (d.driver_seat || d.steering_wheel)) warn("[model] driver_seat, steering_wheel: only with [model] cockpit");
+    if (!d.cockpit.empty() && d.model_path(false, 0).empty()) warn("[model] cockpit: only a body of the mod's own ([model]) takes it");
     if (!d.paints.empty() && d.model_file.empty() && d.model_menu.empty() && d.model_race.empty() && d.model_time[0].empty() &&
         d.model_time[1].empty() && d.model_time[2].empty()) {
         warn("[paints]: only a body of the mod's own ([model]) takes them; the body car's paints are kept");
@@ -967,11 +1027,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (get16(b, 0x0A) == d_height) put16(b, 0x0A, height);
         if (get16(b, 0x0C) == old_weight) put16(b, 0x0C, weight);
         put8(b, 0x1C, front);
-        // The yaw inertia (x 100 kg m2) ~ m (L2 + W2), the donor's scaled; the center of gravity's height term by the height.
-        if (d_weight && d_len) {
-            const double was = double(d_len) * d_len + double(d_width) * d_width, now = double(len) * len + double(width) * width;
-            put8(b, 0x1D, clamp8(get8(b, 0x1D) * double(weight) / d_weight * (was > 0 ? now / was : 1.0)));
-        }
+        if (const auto yaw = d.yaw_inertia_override(u8(get8(b, 0x1D)), u16(d_weight), u16(d_len), d_width)) put8(b, 0x1D, *yaw);
         if (d_height) put8(b, 0x1E, clamp8(get8(b, 0x1E) * double(height) / d_height));
         // The width across each axle's tires and how high a wheel's top reaches.
         const std::optional<u16> track[2] = {d.front_track_mm, d.rear_track_mm};
@@ -1206,6 +1262,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
         }
     }
+    const u32 car_brand = get8(car, 0x10);
     out.rows_["GENERIC_CAR"].emplace_back(car_id, std::move(car));
     out.labels_["GENERIC_CAR"].emplace_back(d.label, car_id);
 
@@ -1313,11 +1370,25 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         }
         if (!joined) st.warnings.push_back("[opponent] races: no race of this disc with a pool of opponents matches");
     }
-    if (const std::optional<u32> t = id_of("TUNER_LIST", d.donor)) {
-        const ByteSpan r = disc_row("TUNER_LIST", *t);
-        const u32 id = new_id(d.label, "TUNER_LIST", 0);
-        out.labels_["TUNER_LIST"].emplace_back(d.label, id);
-        out.rows_["TUNER_LIST"].emplace_back(id, Bytes(r.begin(), r.end()));
+    // (canTune reads the list by the car's own number, as every row of the disc's has it: so the row takes the car's.)
+    if (db.table("TUNER_LIST")) {
+        Bytes list;
+        if (d.tuners) {
+            list.assign(10, 0);
+            size_t n = 0;
+            for (const std::string& name : *d.tuners) {
+                const std::optional<int> tuner = tuner_named(db.tuners(), name);
+                if (tuner) list[n++] = u8(*tuner);
+                else if (!db.tuners().empty()) st.warnings.push_back("[car] tuners: '" + name + "' is not a tuner of this game");
+            }
+        } else if (const std::optional<u32> t = id_of("TUNER_LIST", d.donor); t && car_brand == donor_row[0x10]) {
+            const ByteSpan r = disc_row("TUNER_LIST", *t);
+            list.assign(r.begin(), r.end());
+        }
+        if (!list.empty()) {
+            out.labels_["TUNER_LIST"].emplace_back(d.label, car_id);
+            out.rows_["TUNER_LIST"].emplace_back(car_id, std::move(list));
+        }
     }
     return true;
 }
@@ -1372,6 +1443,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         if (ids.count(key)) continue;
         const std::string p = language_prefix(r.table);
         if (r.table == "GENERIC_CAR" && r.id == rec->car_id) ids[key] = car_id;
+        else if (r.table == "TUNER_LIST") ids[key] = car_id; // (found by the car's number)
         else if (p == "CAR_NAME_" || p == "CAR_VARIATION_") ids[key] = car_id;
         else if (p == "VARIATION") ids[key] = group;
         else if (r.table == "RACE") {

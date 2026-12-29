@@ -42,6 +42,9 @@ struct ModCarBody {
     float lower = 0;                              // m: [model] lower_mm
     bool show_driver = true;
     std::optional<bool> driver_left;              // ModCarDef::driver_left: its driver's side, true left (unset: the body car's)
+    std::string cockpit;                          // [model] cockpit: that car's model (its driver sits here), "" the body car's
+    std::optional<std::array<float, 3>> driver_seat, steering_wheel; // where, in glTF frame
+    std::optional<float> steering_wheel_radius, steering_wheel_tilt; // m; degrees from upright
     gt3r::race::ModLamps lamps; // [lamps]: the body of its own's lamp glows (race/car_lamp_list.h)
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame

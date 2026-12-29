@@ -96,5 +96,12 @@ TEST(car_export) {
     std::unique_ptr<db::SpecDb> own = db_with(*eu, list);
     const std::vector<db::ModCarStatus>& st2 = own->mod_cars().statuses();
     CHECK(st2.size() == 1 && st2[0].loaded() && !own->mod_cars().def(ex->label)->imported);
+    const auto yaw = [](db::SpecDb& sdb, const std::string& label) -> int {
+        const auto parts = db::car_parts(sdb, label);
+        const auto chassis = parts ? db::Chassis::read(db::part_row(sdb, parts->part(db::PartTable::Chassis))) : std::nullopt;
+        return chassis ? chassis->yaw_inertia : -1;
+    };
+    const int original = yaw(*source, "vauxhall_vx220_00");
+    CHECK(original >= 0 && yaw(*target, ex->label) == original && yaw(*own, ex->label) == original);
     fs::remove_all(dir);
 }

@@ -63,7 +63,7 @@ Open **Events**. The **All races** rows at the top apply to every race in the ca
 
 | Row | Choices | What the race gets |
 | --- | --- | --- |
-| **Opponents** | 1–31 | That many opponents. Championships take at most 5. A race you drive alone stays alone. |
+| **Opponents** | 1–31 | Sets the number of opponents for single races and championships. Solo races stay solo. |
 | **Starting place** | Pole, 2nd … 32nd | Your place on the grid. Later championship rounds still line up by the standings. |
 | **Laps** | 2x–8x | The event's laps multiplied, up to 99. Timed races and the Endurance hall keep their length. |
 | **Tire wear** | 1x, 2x, 4x | Tire wear on, at that rate. |
@@ -291,7 +291,7 @@ fuel_usage_scale = 2x
 
 | Key | Values | Effect |
 | --- | --- | --- |
-| `cars` | 1–31 | Opponents. A championship takes at most 5. A round with no opponents keeps none. |
+| `cars` | 1–31 | Sets the number of opponents for single races and championships. Rounds with no opponents stay solo. |
 | `place` | 1–32 | Your starting place, `1` pole. Later championship rounds line up by the standings. |
 | `laps_scale` | `1x`–`8x` | Multiplies a lap race's laps, up to 99. Timed races and the `endurance` hall keep theirs. |
 | `tire_wear_scale` | `1x`, `2x`, `4x` | Turns tire wear on at that rate. Replaces a round's `tire_wear = off`. |

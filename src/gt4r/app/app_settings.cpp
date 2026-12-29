@@ -428,7 +428,7 @@ void App::mouse_event(const SDL_Event& e) {
 }
 
 // The mouse in a script (--keys): "move:<x>:<y>", "click:<x>:<y>", "back:<x>:<y>" (the right button), "wheel:<turns>:<x>:<y>",
-// "drag:<x0>:<y0>:<x1>:<y1>", in UI units.
+// "drag:<x0>:<y0>:<x1>:<y1>", in UI units. Use mousedown, move and mouseup to hold a drag across frames.
 bool App::pointer_token(const std::string& token) {
     const std::vector<std::string_view> part = gt3r::split(token, ':');
     const auto num = [&part](size_t i) { return float(std::atof(std::string(part[i]).c_str())); };
@@ -449,6 +449,8 @@ bool App::pointer_token(const std::string& token) {
         const Uint8 which = what == "back" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
         button(true, which, num(1), num(2));
         button(false, which, num(1), num(2));
+    } else if ((what == "mousedown" || what == "mouseup") && part.size() == 3) {
+        button(what == "mousedown", SDL_BUTTON_LEFT, num(1), num(2));
     } else if (what == "wheel" && part.size() == 4) {
         SDL_Event e{};
         e.type = SDL_EVENT_MOUSE_WHEEL;
