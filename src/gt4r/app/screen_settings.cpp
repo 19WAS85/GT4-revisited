@@ -14,6 +14,7 @@
 #include "gt4r/app/screen_saves.h"
 #include "gt4r/app/settings_vr.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/sound_editor.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/app/text_field.h"
 #include "gt4r/app/updates.h"
@@ -43,6 +44,8 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <map>
+#include <set>
 #include <thread>
 
 namespace gt4r {
@@ -124,7 +127,8 @@ public:
         if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) look_again_ = true;
     }
 
-    void update(App& app, double) override {
+    void update(App& app, double seconds) override {
+        if (editing_sound_) sound_editor_->update(seconds);
         if (!install_.empty()) {
             const std::string path = std::move(install_);
             install_.clear();
@@ -200,8 +204,10 @@ public:
             area = sections_.draw(ui, area, {names, count}, section(app));
         }
         if (name_field_.active()) area = gt3r::menu_message(ui, area, name_field_.text + "_");
+        else if (editing_sound_ && !sound_editor_->message().empty())
+            area = gt3r::menu_message(ui, area, sound_editor_->message(), sound_editor_->error());
         else if (!message_.empty()) area = gt3r::menu_message(ui, area, message_, message_bad_);
-        else if (page_ == kMods && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
+        else if (page_ == kMods && !editing_sound_ && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
             area = gt3r::menu_message(ui, area, "No mods installed.");
         rows_.render(ui, area, !sections_.focused);
         const std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
@@ -229,7 +235,7 @@ private:
     // A sub-page (a camera's, the song list, the benchmark's results, a mod's): its own page under its tab, back one step to it.
     bool sub_page() const {
         return (page_ == kViews && camera_page_) || (page_ == kAudio && song_list_) || (page_ == kDisplay && bench_results_) ||
-               (page_ == kMods && !mod_.empty());
+               (page_ == kMods && (editing_sound_ || !mod_.empty()));
     }
 
     static int page_at(App& app, int index) { return app.touch_ui() ? int(kTouchOrder[index]) : index; }
@@ -251,6 +257,13 @@ private:
         build(app);
     }
     void back(App& app) {
+        if (editing_sound_) {
+            if (sound_editor_->busy()) return;
+            sound_editor_->stop();
+            editing_sound_ = false;
+            rows_.selected = list_row_, rows_.scroll.first = list_first_;
+            return;
+        }
         if (camera_page_) { // a camera's page: back to the list, at it
             select_camera_ = std::exchange(camera_page_, 0);
             return;
@@ -308,13 +321,18 @@ private:
         case kViews: return views(app);
         case kDisc: return disc(app);
         default:
+            if (editing_sound_) {
+                page_title_ = "Car sound editor";
+                return sound_editor_->build(app, rows_, question_);
+            }
             // Both the list and a mod's details show counts, including for disabled mods after a rescan.
             if (app.vfs()) app.vfs()->list_textures();
             // Campaigns live outside the shared engine's list of add-ons.
             // Scan manifests once per change, including disabled packs.
-            if (app.vfs() && app.disc() && campaigns_seen_ != app.mods_generation()) {
+            if (app.vfs() && app.disc() && mods_seen_ != app.mods_generation()) {
                 campaigns_ = campaign::discover(app.vfs()->mods(), app.disc()->info());
-                campaigns_seen_ = app.mods_generation();
+                check_mod_formats(app);
+                mods_seen_ = app.mods_generation();
             }
             return mod_.empty() ? mods(app) : mod(app);
         }
@@ -1202,6 +1220,50 @@ private:
         return out.empty() ? "No supported files found" : out;
     }
 
+    void open_mod(const std::string& id) {
+        if (mod_ == id) return;
+        mod_ = id;
+        message_.clear();
+        list_row_ = rows_.selected;
+        list_first_ = rows_.scroll.first;
+        rows_.selected = rows_.scroll.first = 0;
+    }
+
+    void enable_mod(App& app, const std::string& id, bool on) {
+        app.set_mod_enabled(id, on);
+        if (on) check_installed_.insert(id);
+    }
+
+    // One dialog for an install or enable, even for a pack of many cars. Mods copied into
+    // the folder get the same warning on the list without interrupting a rescan.
+    void check_mod_formats(App& app) {
+        format_warnings_.clear();
+        const auto& mods = app.vfs()->mods();
+        if (std::any_of(mods.begin(), mods.end(), [](const auto& m) { return m.active() && !m.cars.empty(); })) {
+            if (db::SpecDb* sdb = app.db(); sdb && !sdb->prologue()) {
+                const auto& cars = sdb->mod_cars();
+                for (const auto& status : cars.statuses()) {
+                    if (!status.loaded()) continue;
+                    const auto* car = cars.def(status.label);
+                    if (car && !car->skipped_settings.empty())
+                        format_warnings_[status.mod].insert(car->skipped_settings.begin(), car->skipped_settings.end());
+                }
+            }
+        }
+        std::vector<std::string> lines;
+        std::string first;
+        for (const auto& m : mods) {
+            const auto it = format_warnings_.find(m.id);
+            if (it == format_warnings_.end() || !check_installed_.count(m.id)) continue;
+            if (first.empty()) first = m.id;
+            lines.push_back(m.name);
+            lines.insert(lines.end(), it->second.begin(), it->second.end());
+        }
+        check_installed_.clear();
+        if (!lines.empty())
+            question_.ask("Mod warning", lines, "View details", "OK", [this, first] { open_mod(first); });
+    }
+
     void mods(App& app) {
         App* a = &app;
         rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
@@ -1233,26 +1295,29 @@ private:
                               if (!pack_picking_) say("Could not open the folder picker.", true);
                           });
         });
+        rows_.action("Car sound editor", "Build engine and exhaust banks", "open", [this, a] {
+            if (!sound_editor_) sound_editor_ = std::make_unique<SoundEditor>(a->audio().voices());
+            list_row_ = rows_.selected;
+            list_first_ = rows_.scroll.first;
+            rows_.selected = rows_.scroll.first = 0;
+            editing_sound_ = true;
+            message_.clear();
+        });
         if (!app.vfs() || app.vfs()->mods().empty()) return;
         rows_.heading("Mods higher in the list take priority");
         for (const settings::ModPlace& place : places(app))
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
                     const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
-                    auto open = [this, id = m.id] {
-                        mod_ = id;
-                        message_.clear();
-                        list_row_ = rows_.selected;
-                        list_first_ = rows_.scroll.first;
-                        rows_.selected = rows_.scroll.first = 0;
-                    };
+                    auto open = [this, id = m.id] { open_mod(id); };
                     const auto* ext = app.overlays.find(m.id);
                     const bool single = ext && standalone_overlay(m);
                     PageRow& r = single
                         ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
-                        : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
+                        : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [this, a, id = m.id](size_t i) { enable_mod(*a, id, i == 1); });
                     if (!single) {
                         r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
+                        if (format_warnings_.count(m.id)) r.value += "   Warning", r.bad = true;
                         if (!m.for_disc) r.change = nullptr;
                         r.press = open;
                         r.press_hint = "open";
@@ -1320,12 +1385,14 @@ private:
         const std::string id = m->id;
         const bool single = standalone_overlay(*m);
         if (m->for_disc) {
-            if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
+            if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [this, a, id](size_t i) { enable_mod(*a, id, i == 1); });
         } else {
             std::string discs;
             for (const std::string& d : m->discs) discs += (discs.empty() ? "" : ", ") + d;
             rows_.info("Compatible discs", discs);
         }
+        if (const auto it = format_warnings_.find(id); it != format_warnings_.end())
+            for (const auto& warning : it->second) rows_.info("Warning", warning).bad = true;
         overlay_rows(app, *m, single);
         const std::vector<settings::ModPlace> all = places(app);
         size_t at = 0;
@@ -1539,7 +1606,10 @@ private:
         }
         case InstallJob::Stage::Done: {
             std::string names;
-            for (const gt3r::ArchiveMod& m : job_->plan().mods) names += (names.empty() ? "" : ", ") + m.name;
+            for (const gt3r::ArchiveMod& m : job_->plan().mods) {
+                names += (names.empty() ? "" : ", ") + m.name;
+                check_installed_.insert(m.id);
+            }
             job_.reset();
             app.rescan_mods();
             say("Installed: " + names);
@@ -1571,6 +1641,8 @@ private:
     UiRect stop_{};
     PageQuestion question_;
     std::vector<Known> discs_;
+    std::unique_ptr<SoundEditor> sound_editor_;
+    bool editing_sound_ = false;
     FileWindow archive_;
     // The save folder as the page shows it (looked at again when it changes).
     struct SavesView {
@@ -1582,7 +1654,9 @@ private:
     std::unique_ptr<InstallJob> job_;
     TextureDump dump_;
     std::string install_, message_, mod_;
-    std::optional<u32> campaigns_seen_;
+    std::optional<u32> mods_seen_;
+    std::set<std::string> check_installed_;
+    std::map<std::string, std::set<std::string>> format_warnings_;
     std::vector<campaign::Manifest> campaigns_;
     // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
     int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;

@@ -189,14 +189,20 @@ std::optional<Image> card_photo(const std::string& label, Size to, const CourseF
     return fitted(px, 408, 122, to, true);
 }
 
-float meters(const gt3r::IniDocument& ini, const char* key, const std::string& file) {
-    const std::optional<std::string> v = ini.get("menu", key);
-    if (!v || v->empty()) return 0;
+// Some courses keep their menu text in [course] and the images in [pictures]. An explicit [menu] value wins.
+std::pair<const char*, std::string> menu_value(const gt3r::IniDocument& ini, const char* key, const char* fallback) {
+    if (auto v = ini.get("menu", key)) return {"menu", std::move(*v)};
+    return {fallback, ini.get(fallback, key).value_or("")};
+}
+
+float meters(const gt3r::IniDocument& ini, const char* key, const std::string& file, const char* fallback = "menu") {
+    const auto [section, v] = menu_value(ini, key, fallback);
+    if (v.empty()) return 0;
     // (strtod: Android's C++ library has no floating-point from_chars)
     char* end = nullptr;
-    const double f = std::strtod(v->c_str(), &end);
-    if (end == v->c_str() + v->size() && f >= 0 && f < 1e6) return float(f);
-    LOG_WARN("Mod course %s: [menu] %s is a number of meters, not '%s'", file.c_str(), key, v->c_str());
+    const double f = std::strtod(v.c_str(), &end);
+    if (end == v.c_str() + v.size() && f >= 0 && f < 1e6) return float(f);
+    LOG_WARN("Mod course %s: [%s] %s is a number of meters, not '%s'", file.c_str(), section, key, v.c_str());
     return 0;
 }
 
@@ -204,16 +210,17 @@ float meters(const gt3r::IniDocument& ini, const char* key, const std::string& f
 
 ModCourseMenu read_mod_course_menu(const gt3r::IniDocument& ini, const std::string& file) {
     ModCourseMenu m;
-    if (const std::optional<std::string> c = ini.get("menu", "category"); c && !c->empty()) {
-        const std::string v = gt3r::to_lower(*c);
-        if (v == "world") m.category = ModCourseMenu::Category::World;
-        else if (v == "original") m.category = ModCourseMenu::Category::Original;
+    const auto [section, category] = menu_value(ini, "category", "course");
+    if (!category.empty()) {
+        const std::string v = gt3r::to_lower(category);
+        if (v == "world" || v == "circuit") m.category = ModCourseMenu::Category::World;
+        else if (v == "original" || v == "road") m.category = ModCourseMenu::Category::Original;
         else if (v == "city") m.category = ModCourseMenu::Category::City;
         else if (v == "dirt") m.category = ModCourseMenu::Category::Dirt;
-        else LOG_WARN("Mod course %s: [menu] category is world, original, city or dirt, not '%s'", file.c_str(), c->c_str());
+        else LOG_WARN("Mod course %s: [%s] category is world, original, city or dirt, not '%s'", file.c_str(), section, category.c_str());
     }
-    m.short_name = ini.get("menu", "short_name").value_or("");
-    m.description = ini.get("menu", "description").value_or("");
+    m.short_name = menu_value(ini, "short_name", "course").second;
+    m.description = menu_value(ini, "description", "course").second;
     if (const gt3r::IniDocument::Section* s = ini.find("menu"))
         for (const auto& [key, value] : s->entries)
             if (gt3r::to_lower(key).starts_with("description.") && !value.empty()) {
@@ -221,16 +228,16 @@ ModCourseMenu read_mod_course_menu(const gt3r::IniDocument& ini, const std::stri
                 else LOG_WARN("Mod course %s: [menu] %s: no such language", file.c_str(), key.c_str());
             }
     const auto picture = [&](const char* key) {
-        const std::string v = ini.get("menu", key).value_or("");
+        const auto [source, v] = menu_value(ini, key, "pictures");
         if (v.empty()) return v;
-        if (v.front() == '/' || v.find(':') != std::string::npos || v.find("..") != std::string::npos) {
-            LOG_WARN("Mod course %s: [menu] %s is a file of the mod's folder, not '%s'", file.c_str(), key, v.c_str());
+        if (v.front() == '/' || v.front() == '\\' || v.find(':') != std::string::npos || v.find("..") != std::string::npos) {
+            LOG_WARN("Mod course %s: [%s] %s is a file of the mod's folder, not '%s'", file.c_str(), source, key, v.c_str());
             return std::string();
         }
         return mod_folder_of(file, "courses") + v;
     };
-    m.photo = picture("photo"), m.map = picture("map"), m.logo = picture("logo");
-    m.length = meters(ini, "length", file), m.height = meters(ini, "height", file);
+    m.photo = picture("photo"), m.map = picture("map"), m.logo = picture("logo"), m.thumb = picture("thumb");
+    m.length = meters(ini, "length", file), m.height = meters(ini, "height", file, "course");
     if (const std::optional<std::string> w = ini.get("menu", "week"); w && !w->empty()) {
         int n = 0;
         const auto [end, ec] = std::from_chars(w->data(), w->data() + w->size(), n);
@@ -262,7 +269,7 @@ std::optional<gt3r::Tex1::Image> mod_course_picture(const ModCourseMenu& menu, b
         if ((out = png_picture(menu.logo, size, false)) || (out = piece("crs_logo", what.label, read))) return out;
         return drawn_map(what.label, open, size, read);
     case Kind::Mini:
-        if ((out = piece("crs_mini", what.label, read)) || (out = png_picture(menu.photo, size, true))) return out;
+        if ((out = png_picture(menu.thumb, size, true)) || (out = piece("crs_mini", what.label, read)) || (out = png_picture(menu.photo, size, true))) return out;
         return card_photo(what.label, size, read);
     case Kind::Map:
     case Kind::LargeMap:

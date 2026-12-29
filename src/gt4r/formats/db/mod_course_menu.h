@@ -21,7 +21,7 @@ struct ModCourseMenu {
     std::string short_name; // on Arcade's narrow course buttons ("": its name)
     std::string description;
     std::map<std::string, std::string> descriptions; // by language (gt3r::data::mod_event_language)
-    std::string photo, map, logo;                    // PNG files ("": the mod's piece/crs_* pictures, the map drawn from the road)
+    std::string photo, map, logo, thumb;             // PNG files ("": the mod's piece/crs_* pictures, the map drawn from the road)
     float length = 0, height = 0;                    // meters; 0: the length from the drivers' line
     int week = 0;                                    // opened once that many weeks have passed; 0: from the start
 };
