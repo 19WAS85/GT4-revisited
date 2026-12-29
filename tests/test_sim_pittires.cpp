@@ -89,7 +89,7 @@ TEST(sim_pittires_change_on_the_block) {
         session->retune_tires(i, program, 3);
         sim::Record fresh;
         sim::ParamBlock fresh_block;
-        sim::build_record(spec, program, sim::rules::tables(program, {}), sim::ConvertIn{}, fresh, &fresh_block);
+        sim::build_record(spec, program, sim::rules::tables(program), sim::ConvertIn{}, fresh, &fresh_block);
         int differ = 0;
         for (u32 k = 0x410; k < 0x410 + 6 * 0x1EC; ++k) differ += fresh_block.bytes[k] != session->params(i).bytes[k];
         const float g0 = before.f(0x418).host(), g1 = session->params(i).f(0x418).host(); // (the front record's paved grip)

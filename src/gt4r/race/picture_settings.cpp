@@ -53,10 +53,10 @@ F levels_log(F x) {
     return e * kLn2 + q;
 }
 
-// 2^k for a whole k (0 under the smallest scale; the largest scale is not reached from the levels' and the gains' arguments).
+// 2^k for a whole k from -127 (the callers give 0 under that; the largest scale is not reached from the levels' and the gains'
+// arguments).
 F scale(s32 k) {
     const s32 v = k + 127;
-    if (v < 0) return kZero;
     return F::raw(u32(std::min(v, 255)) << 23);
 }
 
@@ -225,9 +225,7 @@ gt3r::render::DrawOptions::PostGrade correction_grade(const float gamma[3], floa
     g.white = white;
     // The grade's own tables (DrawOptions::PostGrade::own_table): GT4's levels, in place of the engine's curve.
     g.own_table = true;
-    const std::array<std::array<u8, 3>, 256> levels = correction_levels(gamma, black, white, most);
-    for (size_t i = 0; i < 256; ++i)
-        for (size_t c = 0; c < 3; ++c) g.table[i][c] = levels[i][c];
+    g.table = correction_levels(gamma, black, white, most);
     return g;
 }
 

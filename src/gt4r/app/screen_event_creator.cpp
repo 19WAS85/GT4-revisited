@@ -179,7 +179,7 @@ public:
         car_preview_.reset();
         if (campaign_) return;
         if (dirty_ && pages_.size() > 1) persist();
-        flush();
+        if (saved_) app_.rescan_mods(); // (the mods read again, once the creator closes: Gran Turismo mode lists the events)
     }
 
     bool landscape_ui() const override { return true; }
@@ -201,7 +201,7 @@ public:
         }
         if (question_.open()) return question_.update(app);
         if (typing_ != Typing::None) return edit_text(app);
-        take_files(app);
+        take_files();
         if (!campaign_ && pages_.size() > 1 && dirty_) persist();
         PageState& p = pages_.back();
         build(p);
@@ -324,7 +324,7 @@ private:
         for (const std::string& f : failed) LOG_WARN("Event creator: %s", f.c_str());
     }
 
-    // The menus, for what the course data says (its field) and the game's championship points.
+    // The menus, for the game's championship points.
     menu::Runtime* menus() {
         if (!menus_) try {
                 gt3r::Vfs* vfs = app_.vfs();
@@ -778,13 +778,12 @@ private:
         return name;
     }
 
-    PageRow& sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
+    void sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
         PageRow& row = r.action(std::move(label), money(v), "Enter an amount", [this, &v, cap] { type_sum(&v, cap); });
         row.kind = PageRow::Kind::Choice;
         row.change = [this, &v, cap](int d) {
             v = u32(std::clamp<s64>(s64(v) + d * s64(kPrizeStep), 0, cap)), dirty_ = true;
         };
-        return row;
     }
 
     void build_prizes(PageRows& r) {
@@ -1233,10 +1232,6 @@ private:
         saved_ = true;
         LOG_INFO("Event creator: saved %s (%s)", ed_.title.c_str(), id_.c_str());
     }
-    // The mods read again (Gran Turismo mode lists the events), once the creator closes.
-    void flush() {
-        if (std::exchange(saved_, false)) app_.rescan_mods();
-    }
     void delete_event() {
         const std::string dir = mod_dir();
         gt3r::host_remove(dir + "/events/" + id_ + ".ini");
@@ -1250,7 +1245,7 @@ private:
     }
 
     // The file windows' answers: a picture chosen, the .zip's place.
-    void take_files(App& app) {
+    void take_files() {
         std::string path, error;
         if (picture_window_.take(path, error)) {
             if (!error.empty()) note_ = error;
@@ -1269,7 +1264,6 @@ private:
             const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes());
             note_ = gt3r::write_host_file(path, zip) ? "Exported: others install it from the Mods page." : "Could not save the .zip.";
         }
-        (void)app;
     }
 
     // ---- Typing --------------------------------------------------------------------------------------------------------

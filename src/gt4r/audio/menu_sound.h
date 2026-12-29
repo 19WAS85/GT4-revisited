@@ -33,7 +33,7 @@
 
 namespace gt4r::audio {
 
-// What plays a music stream for MenuSound (the app's is the shared engine's AudioEngine).
+// What plays a music stream for MenuSound (the app's: app_sound.h stream_player).
 struct StreamPlayer {
     std::function<bool(const std::string& path, bool repeat, float level)> play;
     std::function<void()> stop;
@@ -124,7 +124,6 @@ public:
 
 private:
     bool start(int group, int number, bool restart);
-    void stop(bool remember);
     int draw(int count) const;
     bool active() const {
         return pending_ || driver_.music_active() || (!recording_.empty() && (!recordings_.playing || recordings_.playing()));

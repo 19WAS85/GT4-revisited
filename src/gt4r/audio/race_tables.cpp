@@ -77,8 +77,6 @@ bool find_float_gains(ByteSpan d, RaceSoundTables& t) {
     return false;
 }
 
-// The microphones: for each output mode three pairs of floats (slope, reach). The engine's pair
-// is the same in every mode and every reach is the same distance.
 // The afterfire's table: right before the views' gains, eight pairs of powers (x 10 PS), each
 // pair rising.
 bool find_afterfire(ByteSpan d, size_t gains, RaceSoundTables& t) {
@@ -90,6 +88,8 @@ bool find_afterfire(ByteSpan d, size_t gains, RaceSoundTables& t) {
     return true;
 }
 
+// The microphones: for each output mode three pairs of floats (slope, reach). The engine's pair
+// is the same in every mode and every reach is the same distance.
 bool find_mics(ByteSpan d, RaceSoundTables& t) {
     constexpr size_t kPairs = RaceSoundTables::kMics * RaceSoundTables::kModes, kRow = 8 * RaceSoundTables::kMics;
     const auto slope_ok = [](float f) { return f > 0.001f && f <= 4.0f; };

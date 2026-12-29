@@ -119,10 +119,6 @@ u32 sample(const scene::Texture& t, float u, float v) {
     return out;
 }
 
-} // namespace
-
-namespace {
-
 // A picture's color at a point of a triangle (bilinear, weighted by alpha); 0 for an unusable picture.
 u32 color_at(const scene::Model& m, const Tri& t, const float b[3]) {
     const scene::Texture& tex = m.textures[size_t(t.texture)];

@@ -15,24 +15,6 @@
 
 namespace gt4r::diff::prologue {
 
-namespace {
-
-std::vector<u8> raw_row(Disc& disc, const std::string& name, u32 id) {
-    const gt3r::Volume::Entry* e = disc.volume().find("specdb/GT4_PROLOGUE1000/" + name + ".dbt");
-    if (!e) return {};
-    const Bytes b = disc.volume().read(*e);
-    const u32 rows = rd32(b, 8), size = rd32(b, 12);
-    const size_t base = 16 + size_t(rows) * 8;
-    for (u32 k = 0; k < rows; ++k)
-        if (rd32(b, 16 + 8 * k) == id) {
-            const size_t at = base + rd32(b, 20 + 8 * k);
-            return {b.begin() + std::ptrdiff_t(at), b.begin() + std::ptrdiff_t(at + size)};
-        }
-    return {};
-}
-
-} // namespace
-
 StartTablesStats start_tables_check(Disc& disc, bool print) {
     namespace ex = gt3r::sim::exact;
     StartTablesStats st;
@@ -57,7 +39,7 @@ StartTablesStats start_tables_check(Disc& disc, bool print) {
         if (!ev) return st.err = std::string("no RACE row ") + k.label, st;
         Lesson lesson;
         lesson.conductor = k.conductor;
-        lesson.row = raw_row(disc, "RACE", ev->id);
+        lesson.row = table_row(disc, "RACE", ev->id);
         if (lesson.row.size() < 0x58) return st.err = "a short RACE row", st;
         std::vector<u8> mapped(ev->bytes.begin(), ev->bytes.end());
         if (k.wear)

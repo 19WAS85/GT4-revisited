@@ -40,13 +40,12 @@ TEST(pit_motion_sequences_disc) {
         CHECK(q.at(t)->number == 0);
         for (int i = 0; i < 600; ++i) t = q.advance(t, 1 / 60.0f, 1);
         CHECK(q.at(t)->number == 1);
-        float gun = 0, nut = 0, jack = 0;
+        float gun = 0, nut = 0;
         for (int i = 0; i < 1500; ++i) {
             const float was = t;
             t = q.advance(t, 1 / 60.0f, 2);
             gun += m.events(n.sequence, "wheel_gun", was, t, 1 / 60.0f);
             nut += m.events(n.sequence, "wheel_nut", was, t, 1 / 60.0f);
-            jack += m.events(n.sequence, "jack_up", was, t, 1 / 60.0f);
         }
         CHECK(gun > 0 && nut > 0);
         CHECK(t <= q.length + 0.001f);

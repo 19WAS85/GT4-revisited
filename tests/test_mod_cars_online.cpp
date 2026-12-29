@@ -67,15 +67,13 @@ void write(const fs::path& p, const std::string& text) {
     gt3r::write_host_file(p.string(), ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()));
 }
 
-// A picture of w x h, as PNG.
-Bytes picture(u32 w, u32 h);
-
 } // namespace
 
 #include "formats/model/gltf_export.h"
 #include "formats/png_writer.h"
 
 namespace {
+// A picture of w x h, as PNG.
 Bytes picture(u32 w, u32 h) {
     std::vector<u32> rgba(size_t(w) * h, 0xFF2040C0u);
     return gt3r::encode_png(w, h, rgba);

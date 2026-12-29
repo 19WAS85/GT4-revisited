@@ -3,6 +3,7 @@
 #include "base/log.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/sim/equipment.h"
+#include "gt4r/sim/ground.h"
 #include "vfs/vfs.h"
 
 #include <algorithm>
@@ -26,10 +27,6 @@ std::optional<u32> part(db::SpecDb& db, const std::string& car, const char* tabl
     if (defaults && defaults->id("df_pt_" + car)) return std::nullopt; // (sold without the part)
     return l->id(prefix + car + "_a");
 }
-
-} // namespace
-
-namespace {
 
 // The files the four parts' rows name (an empty row: no such part).
 CarSoundFiles files_of(ByteSpan engine, ByteSpan muffler, ByteSpan turbine, ByteSpan gear) {
@@ -157,19 +154,7 @@ bool tarmac(int surface) { return surface == 0 || (surface >= 7 && surface <= 9)
 
 } // namespace
 
-int sound_surface(u8 material, u8 flags) {
-    if (!(flags & 2)) return material;
-    switch (material) {
-    case 0:
-    case 7: return 20;
-    case 1:
-    case 10:
-    case 11:
-    case 12: return 21;
-    case 9: return 22;
-    default: return material;
-    }
-}
+int sound_surface(u8 material, u8 flags) { return sim::surface_index(material, flags); }
 
 SoundView sound_view(SoundListener::Kind kind, bool target) {
     switch (kind) {

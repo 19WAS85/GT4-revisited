@@ -1,6 +1,7 @@
 #pragma once
 
-// Mod cars: new cars a mod defines in small text files, mods/<id>/cars/<label>.ini (docs/MODDING.md "Adding cars").
+// Mod cars: new cars a mod defines in small text files, mods/<id>/cars/<label>.ini (the engine's docs/MODDING.md "Adding
+// cars"; docs/PLAYING.md for this game's limits).
 //
 // A file names a donor, a car on the player's disc, and what is different: dimensions, weight, engine, gearing, drive,
 // tires, price, maker. The car is made of the donor's rows of Gran Turismo 4's own tables: every row its parts as sold and
@@ -31,6 +32,9 @@ namespace gt4r::db {
 // starts, and whether it is in the mod's folder `sub` ("cars", "makers").
 size_t mod_file_name_at(std::string_view file);
 bool mod_file_in(std::string_view file, std::string_view sub);
+// A mod file's value without a trailing " ; comment" / " # comment" (a ; or # after a space or tab), trimmed; a # that
+// starts it stays (a paint's "#RRGGBB").
+std::string value_text(std::string_view v);
 // The mod's folder of a file in its folder `sub`, with its separator ("" none: the file's own folder).
 std::string mod_folder_of(const std::string& file, std::string_view sub);
 

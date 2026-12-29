@@ -73,6 +73,9 @@ namespace tool { int cmd_regions(Disc& disc, const std::vector<std::string>& arg
 namespace tool { int cmd_modcar(Disc& disc, const std::vector<std::string>& args); } // cmd_modcar.cpp
 namespace tool { int cmd_cardb(Disc& disc, const std::vector<std::string>& args); } // cmd_cardb.cpp
 namespace tool { int cmd_carlamps(Disc& disc, const std::vector<std::string>& args); } // cmd_carlamps.cpp
+namespace tool { int cmd_car(Disc& disc, const std::vector<std::string>& args); } // cmd_sim.cpp
+namespace tool { int cmd_road(Disc& disc, const std::vector<std::string>& args); } // cmd_sim.cpp
+namespace tool { int cmd_drive(Disc& disc, const std::vector<std::string>& args); } // cmd_sim.cpp
 namespace tool { int cmd_script_ops(Disc& disc, const std::vector<std::string>& args); } // cmd_script_ops.cpp
 namespace tool { int cmd_script_coverage(Disc& disc, const std::vector<std::string>& args); } // cmd_script_coverage.cpp
 }
@@ -190,13 +193,15 @@ int cmd_extract(Disc& disc, const Args& a) {
     return n ? 0 : 1;
 }
 
+// A file of the disc's a command needs (a FormatError when it is not there).
+Bytes required_file(Disc& disc, const std::string& path) {
+    const gt3r::Volume::Entry* e = disc.volume().find(path);
+    if (!e) throw FormatError("no such file: " + path);
+    return disc.volume().read(*e);
+}
+
 int cmd_tex(Disc& disc, const Args& a) {
-    const gt3r::Volume::Entry* e = disc.volume().find(a[0]);
-    if (!e) {
-        std::fprintf(stderr, "error: no such file: %s\n", a[0].c_str());
-        return 1;
-    }
-    const Bytes data = disc.volume().read(*e);
+    const Bytes data = required_file(disc, a[0]);
     const std::vector<size_t> sets = gt3r::find_tex1_sets(data);
     std::printf("%zu texture set(s)\n", sets.size());
     for (size_t s = 0; s < sets.size(); ++s) {
@@ -221,12 +226,7 @@ int cmd_tex(Disc& disc, const Args& a) {
 
 // A file's model sets as the shared decoder builds them: meshes, primitives and their draw state.
 int cmd_model(Disc& disc, const Args& a) {
-    const gt3r::Volume::Entry* e = disc.volume().find(a[0]);
-    if (!e) {
-        std::fprintf(stderr, "error: no such file: %s\n", a[0].c_str());
-        return 1;
-    }
-    const Bytes data = disc.volume().read(*e);
+    const Bytes data = required_file(disc, a[0]);
     for (size_t off : mdls::find_model_sets(data)) {
         const ByteSpan set = ByteSpan(data).subspan(off);
         const mdls::Header h = mdls::read_header(set);
@@ -414,12 +414,7 @@ int cmd_db(Disc& disc, const Args& a) {
 // A script's listing, or with no path how many of the disc's scripts read.
 int cmd_adc(Disc& disc, const Args& a) {
     if (!a.empty()) {
-        const gt3r::Volume::Entry* e = disc.volume().find(a[0]);
-        if (!e) {
-            std::fprintf(stderr, "error: no such file: %s\n", a[0].c_str());
-            return 1;
-        }
-        const script::Script s = script::Script::parse(disc.volume().read(*e));
+        const script::Script s = script::Script::parse(required_file(disc, a[0]));
         std::fputs(script::disassemble(s.code).c_str(), stdout);
         return 0;
     }
@@ -664,17 +659,18 @@ const Command kCommands[] = {
      [](Disc& d, const Args& a) { return gt4r::tool::cmd_course_recipe(d, a); }},
     {"script-coverage", "<disc> <marks file> [base=<disc>] [all] [path.adc ...]: which script functions ran (GT4R_VM_COVERAGE), new and changed ones against the base disc (cmd_script_coverage.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_script_coverage(d, a); }},
     {"script-ops", "<disc> [sweep [cars=N]]: the scripts' operators and float formats; the Car database's script calls on every car (cmd_script_ops.cpp)", 0, [](Disc& d, const Args& a) { return gt4r::tool::cmd_script_ops(d, a); }},
+    {"car", "<disc> [car label]", 0, gt4r::tool::cmd_car},
+    {"road", "<disc> [course]", 0, gt4r::tool::cmd_road},
+    {"drive", "<disc> <car label> <course> [seconds] [straight | careful]", 2, gt4r::tool::cmd_drive},
 };
 
 } // namespace
 
-namespace gt4r::tool { int sim_main(int argc, char** argv); void sim_usage(); } // cmd_sim.cpp
 namespace gt4r::tool { int sound_main(int argc, char** argv); } // cmd_sound_compare.cpp
 namespace gt4r::tool { int menudraw_main(int argc, char** argv); } // cmd_menudraw.cpp
 namespace gt4r::tool { int course_main(int argc, char** argv); } // cmd_course.cpp
 
 int main(int argc, char** argv) {
-    if (const int r = gt4r::tool::sim_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::sound_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::menudraw_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::course_main(argc, argv); r >= 0) return r;
@@ -694,6 +690,5 @@ int main(int argc, char** argv) {
         }
     std::fprintf(stderr, "usage: gt4tool <command> <disc.iso|disc.chd> [args]\n\n");
     for (const Command& c : kCommands) std::fprintf(stderr, "  %-13s %s\n", c.name, c.usage);
-    gt4r::tool::sim_usage();
     return 2;
 }

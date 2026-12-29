@@ -137,14 +137,8 @@ void sweep_segment(Body& b, const Walls& walls, int P) {
         const F c1 = (m1x * ey) - (m1y * ex);
         const F a1 = (m1x * ry) - (m1y * rx);
         const F a2 = (m2x * (ay - p2.sy)) - (m2y * (ax - p2.sx));
-        if (c1 < kZero) {
-            if (kZero < a1) continue;
-            if (kZero < a2) continue;
-        }
-        if ((m2x * ey) - (m2y * ex) < kZero) {
-            if (a1 < kZero) continue;
-            if (a2 < kZero) continue;
-        }
+        if (c1 < kZero && kZero < a1) continue;
+        if ((m2x * ey) - (m2y * ex) < kZero && a2 < kZero) continue;
         if (a1 < kZero) continue;
         if (kZero < a2) continue;
         const F den = e0 - e1;
@@ -515,8 +509,8 @@ void reset_hit(Body& b) {
     b.sensor = 0;
 }
 
-// 0x45D8E0: the walls of the box of the body's start and end points, then its earliest point or corner crossing (a
-// point first on a tie).
+// 0x45D8E0: the walls of the box of the body's start and end points, then its earliest point or corner crossing (on a
+// tie the first in the scan: point k, edge k, then point k + 1).
 bool wall_sweep(Body& b, const Walls& walls) {
     F xmin = b.p[0].sx, xmax = xmin, ymin = b.p[0].sy, ymax = ymin;
     for (size_t k = 0; k < 8; ++k) {
@@ -901,10 +895,7 @@ void build(Body& b, int car, F front, F rear, F width, F mass, F iz) {
         const F l = ee::sqrt((q.lx * q.lx) + (q.ly * q.ly));
         q.ux = q.lx / l;
         q.uy = q.ly / l;
-        q.flags = 0;
-        q.hit = 0;
         Edge& e = b.e[k];
-        e.x1c = 0;
         e.sx = q.lx, e.sy = q.ly, e.ex = n.lx, e.ey = n.ly;
         const F ex = n.lx - q.lx, ey = n.ly - q.ly, nex = -ex;
         const F len = ee::sqrt((ey * ey) + (nex * nex));
@@ -916,11 +907,6 @@ void build(Body& b, int car, F front, F rear, F width, F mass, F iz) {
     }
     b.radius = ee::sqrt(r2);
     b.enabled = 1;
-    b.sound_level = kZero;
-    b.have_points = 0;
-    b.rumble_steps = 0;
-    b.rumble_level = kZero;
-    b.sound_steps = 0;
 }
 
 void pair_tables(std::vector<Body>& bodies) {

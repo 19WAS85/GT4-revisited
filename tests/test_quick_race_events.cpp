@@ -69,7 +69,6 @@ TEST(disc_quick_race_every_event_offers_aspec) {
 TEST(disc_free_run_page_of_a_car_without_catalog_drivetrain) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    if (disc->info().game != Game::GT4) SKIP("a Gran Turismo 4 disc");
     gt3r::Volume* vol = &disc->volume();
     db::SpecDb sdb(
         test::reader(*disc),

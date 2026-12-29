@@ -25,10 +25,6 @@ gt4r::menu::FileReader disc_reader(gt4r::Disc& disc); // cmd_menu.cpp
 namespace gt4r::tool {
 
 int cmd_textures(Disc& disc, const std::vector<std::string>& args) {
-    if (args.empty()) {
-        std::printf("gt4tool textures <disc> <outdir | -> [prefix]\n");
-        return 1;
-    }
     const std::string out = args[0], prefix = args.size() > 1 ? args[1] : std::string();
     const settings::FileReader read = gt4tool::disc_reader(disc);
     gt3r::texture_pack::Dump dump(out);
@@ -54,10 +50,6 @@ int cmd_textures(Disc& disc, const std::vector<std::string>& args) {
 }
 
 int cmd_pcsx2_pack(Disc& disc, const std::vector<std::string>& args) {
-    if (args.size() < 2) {
-        std::printf("gt4tool pcsx2-pack <disc> <PCSX2 textures/<serial> folder> <mod dir>\n");
-        return 1;
-    }
     const std::string pack = settings::pcsx2_pack_folder(args[0], disc.info().key);
     if (pack.empty()) {
         std::printf("%s: no replacements folder (in it, or in its %s folder)\n", args[0].c_str(), disc.info().key.c_str());

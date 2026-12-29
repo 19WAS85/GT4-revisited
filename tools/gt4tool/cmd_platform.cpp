@@ -62,20 +62,9 @@ u64 state_hash(const race::CarState& c) {
     return h.h;
 }
 
-std::vector<std::string> split(const std::string& s) {
-    std::vector<std::string> out;
-    size_t a = 0;
-    while (a <= s.size()) {
-        const size_t b = s.find(',', a);
-        const std::string part = s.substr(a, b == std::string::npos ? std::string::npos : b - a);
-        if (!part.empty()) out.push_back(part);
-        if (b == std::string::npos) break;
-        a = b + 1;
-    }
-    return out;
-}
-
 } // namespace
+
+std::vector<std::string> split(const std::string& s); // cmd_ai.cpp
 
 int cmd_state_hash(Disc& disc, const std::vector<std::string>& a) {
     std::vector<std::string> cars = {"_1100_standard_type11_49", "z_act_70", "n360_67", "midget2_d_type_98", "s500_63", "ka_01"};

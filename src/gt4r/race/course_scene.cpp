@@ -223,12 +223,10 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
             animated->textures = std::make_unique<render::GpuModel>(ctx, holder);
             animated->gpu = std::make_unique<render::GpuModel>(ctx, *animated->textures);
             animated->gpu->keep_geometry();
-            if (!moving.empty()) {
-                animated->is_animated.assign(size_t(moving.back()) + 1, 0);
-                for (u32 n : moving) animated->is_animated[n] = 1;
-                animated->made.assign(animated->is_animated.size(), 0);
-                animated->frame_used.assign(animated->is_animated.size(), 0);
-            }
+            animated->is_animated.assign(size_t(moving.back()) + 1, 0);
+            for (u32 n : moving) animated->is_animated[n] = 1;
+            animated->made.assign(animated->is_animated.size(), 0);
+            animated->frame_used.assign(animated->is_animated.size(), 0);
         }
     }
     if (adjust) adjust(m, label);
@@ -940,8 +938,6 @@ void CourseScene::build_proxy_table() const {
 
     // Extract large solid opaque triangles (>= 1.5 m^2) per kept static node for conservative
     // software occlusion culling of distant non-Vls0 nodes (primarily dense towns like Assisi).
-    occ_tris_.clear();
-    occ_node_start_.clear();
     const render::GpuModel::Geometry* g = scenery_ ? scenery_->geometry() : nullptr;
     if (g && !proxy_info_.empty()) {
         constexpr u32 kNonOcc = scene::kAlphaBlend | scene::kAdditive | scene::kAlphaTest | scene::kMultiplyDest | scene::kAlphaOnly |
@@ -971,13 +967,9 @@ void CourseScene::build_proxy_table() const {
                     const render::Vec3 a = m.transform.transform_point({gv0[0], gv0[1], gv0[2]});
                     const render::Vec3 b = m.transform.transform_point({gv1[0], gv1[1], gv1[2]});
                     const render::Vec3 c = m.transform.transform_point({gv2[0], gv2[1], gv2[2]});
-                    const render::Vec3 e1{b.x - a.x, b.y - a.y, b.z - a.z};
-                    const render::Vec3 e2{c.x - a.x, c.y - a.y, c.z - a.z};
-                    const float cx = e1.y * e2.z - e1.z * e2.y;
-                    const float cy = e1.z * e2.x - e1.x * e2.z;
-                    const float cz = e1.x * e2.y - e1.y * e2.x;
-                    // 0.5 * |e1 x e2| >= 1.5 m^2  <=>  |e1 x e2|^2 >= 9.0
-                    if (cx * cx + cy * cy + cz * cz < 9.0f) continue;
+                    const render::Vec3 normal = render::cross(b - a, c - a);
+                    // 0.5 * |normal| >= 1.5 m^2  <=>  |normal|^2 >= 9.0
+                    if (render::dot(normal, normal) < 9.0f) continue;
                     SoftwareOccluder::Tri t;
                     t.v[0][0] = a.x, t.v[0][1] = a.y, t.v[0][2] = a.z;
                     t.v[1][0] = b.x, t.v[1][1] = b.y, t.v[1][2] = b.z;
@@ -1284,7 +1276,6 @@ bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const rend
 }
 
 void CourseScene::add_env_highlights(std::vector<render::DrawItem>& items, const render::Vec3& eye, const CarLight& light) const {
-    if (light.highlight_count <= 0) return;
     constexpr float kPlaceDist = 2.0f; // > 0.1 m env-cube near plane and nearer than overhead lamps
     for (int i = 0; i < light.highlight_count; ++i) {
         const CarLight::Highlight& h = light.highlights[size_t(i)];

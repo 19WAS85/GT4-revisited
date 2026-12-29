@@ -13,7 +13,8 @@
 //
 // Every sound's level is its own strength x the view's gain for its kind (race_tables.h) x a
 // microphone's gain for its distance x the race's master level, panned by where it is from
-// the camera; its pitch carries the car's Doppler factor.
+// the camera; its pitch carries the car's Doppler factor, but for the turbo's spool, nitrous and
+// the single notes.
 //
 // Which banks a car plays comes from the car database as the game reads it:
 //   sound/engine/<id>           id: the car's ENGINE row, u16 at +0x18

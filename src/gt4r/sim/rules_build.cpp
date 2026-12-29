@@ -35,7 +35,6 @@ F peak_slip(const rules::Tire& t) {
 }
 // The engine and driveline blocks (0x34EF30, 0x34ACA8): the engine's converter's, in Gran Turismo 4's places.
 void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact::Params& p, rules::DriveExtra& x) {
-    (void)s, (void)program;
     rules::EngineBlock& e = x.e;
     e.rev_limit = p.e.rev_limit, e.idle = p.e.idle;
     e.power_cap_on = p.e.power_cap_on, e.power_cap = p.e.power_cap, e.power_cap_soft = p.e.power_cap_soft;
@@ -143,7 +142,7 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
                 if (!(share == F())) d.awd_k = kOne / ((share * F::raw(0x42C80000)) * F::raw(0x3C8EFA34));
                 d.awd_capacity = capacity(15);
                 break;
-            case 5: d.layout = 7; break; // (0x355978: the motors' set-up, not ported)
+            case 5: d.layout = 7; break; // (0x355978: the motors' set-up, the motor tables: rules_motors.h)
             case 6: d.layout = 9, d.driven_axle = 0; break;
             case 7: d.layout = 8; break;
             default: d.layout = 10; break;
@@ -163,7 +162,6 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
     // 100; a later gear below 100 ends the box there) times the final drive (+0x150, x 0.001; 4.0 below 500), reverse
     // negative; then the second reduction (+0x152 x 0.001, from 500) by its kind (+0x154): 1 every gear times it, 2
     // reverse and the gears from the fifth on, 3 reverse and the third and fourth, each times it over the final drive.
-    d.ratio = {};
     {
         const gt3r::s16 fw = gt3r::s16(s.h(0x150));
         const F fin = int_to_f(fw < 500 ? 4000 : fw) * F::raw(0x3A83126E);
@@ -199,7 +197,6 @@ void drive_blocks(const Spec& s, const Program& program, const gt3r::sim::exact:
         // axle's tire radius.
         d.engine_inertia = int_to_f(s.h(0xB8)) * F::raw(0x3A83126E);
         if (s.h(0xB8)) d.inv_engine_inertia = kOne / d.engine_inertia;
-        d.gear_speed = {};
         for (u32 g = 0; g <= d.gears && g < 10; ++g) d.gear_speed[g] = d.ratio[g] / d.tire_radius[d.driven_axle & 1];
     }
     d.unequal = (d.layout == 5 && !(d.tire_radius[0] == d.tire_radius[1])) || s.b(0x154) == 4 ? 1 : 0;
@@ -292,8 +289,9 @@ void gt4_extras(const Spec& s, const Program& program, Record& r) {
         t.tire_index[0][sf] = k, t.tire_index[1][sf] = u8(k + 3);
     }
     // The records (0x361570 / 0x3613D8): the block of the record's own index, or with spec +0x1E0 0 the
-    // front's for the rear too. The curves are the engine's converter's (the same rules); the grips,
-    // the wear's floor and the three kind bytes from the block.
+    // front's for the rear too. Curves C and D and the slips are the engine's converter's (the same rules); curves A
+    // and B, the load curve (B and the load curve the converter's where the block has none), the grips, the wear's floor
+    // and the three kind bytes from the block.
     for (int k = 0; k < 6; ++k) {
         rules::Tire& o = t.tire[size_t(k)];
         const gt3r::sim::exact::TireRecord& e = p.tire[size_t(k)];

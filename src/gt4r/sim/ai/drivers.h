@@ -4,10 +4,11 @@
 // step. They follow the course's driving lines at the speeds the car's tires allow, brake for the arcs, keep
 // apart from and pass the cars around them, and turn round or back out after a spin or a wall.
 //
-//   ai::Field field = ai::Field::open(disc, "tsukuba", session, {1, 2, 3, 4, 5});  // cars 1.. are the computer's
+//   const std::vector<size_t> computer{1, 2, 3, 4, 5};  // cars 1.. are the computer's
+//   std::unique_ptr<ai::Field> field = ai::Field::open(disc, "tsukuba", session, computer);
 //   std::vector<race::CarInput> in(session.cars().size());
-//   while (countdown) { field.hold(in); session.hold_once(in); }
-//   for (;;) { /* in[0] = the player's pad */ field.drive(in); field.apply_time_scales(session); session.step_once(in); }
+//   for (int k = 0; k < Session::kHoldSteps; ++k) { field->hold(in); session.hold_once(in); }
+//   for (;;) { /* in[0] = the player's pad */ field->drive(in); field->apply_time_scales(session); session.step_once(in); }
 //
 // The drivers read the cars through Session's public interface; they write only the entries of the cars
 // they drive.
@@ -121,7 +122,7 @@ struct Pace {
 struct Incidents {
     int wall_hits = 0;     // steps that began a wall contact
     int car_hits = 0;      // steps that began a contact with another car
-    int spins = 0;         // times the heading turned more than 80 degrees off the line (recovery state 2)
+    int spins = 0;         // times the driver went into recovery state 2 (turning round: off the line, hit behind, backing out)
     int off_road = 0;      // times all four wheels left the road's paved or the course's own surface
     int lane_changes = 0;
     float stuck_seconds = 0; // time spent slower than 5 km/h after the start
@@ -247,8 +248,7 @@ public:
     void step(Session& session, std::span<race::CarInput> inputs, int keep = -1, u32 count = 0);
     // drive() in its parts: the step's common part (the order, the rubber band, the pairs pass), then each driven car's
     // decision, then the step's end.
-    void begin_step(bool near_pass = true); // `near_pass` off: the proximity pass runs within the session's step (near_pass())
-    void near_pass() { proximity(); }
+    void begin_step(bool near_pass = true); // `near_pass` off: the proximity pass runs within the session's step (step()'s callback)
     void decide_car(size_t car, race::CarInput& input);
     void end_step();
 
@@ -358,7 +358,6 @@ public:
     const Params& params(size_t car) const;
     const Incidents& incidents(size_t car) const;
     int line(size_t car) const;        // the line driven
-    int recovery(size_t car) const;    // 0 racing, 1 backing out, 2 turning round
     // A driver's plan and outputs this step, for checks and tools.
     struct Snapshot {
         int line = -1, next = 0, mode = 0, status = 0, state = 0, follow = -1;

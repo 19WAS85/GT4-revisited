@@ -16,7 +16,6 @@ namespace {
 const F k0 = F::raw(0), kOne = F::raw(0x3F800000), kTwo5th = F::raw(0x3E4CCCCC); // 0.2, a unit low
 const F kHundred = F::raw(0x42C80000), kFifty = F::raw(0x42480000), kFiftyThousand = F::raw(0x47435000);
 const F kKmh = F::raw(0x3E8E38E3);     // 1 km/h in m/s, a unit low
-const F kFuelMass = F::raw(0x3F3D70A3); // 0.74 kg a liter, a unit low
 
 constexpr s8 kLeanMax = 30;                  // the lean's limit
 constexpr u8 kNodPeriod = 0x30;              // the nod's period
@@ -86,13 +85,11 @@ bool all_soft(const ex::Car& c, const WheelLayout& l, const std::array<u32, 32>&
     return true;
 }
 
-s32 laps_apart(const PassBy& p, int i, int j, F lap, F& gap) {
+s32 laps_apart(const PassBy& p, int i, int j, F lap) {
     s32 laps = p.laps[size_t(i)][size_t(j)];
-    F g = p.gap[size_t(i)][size_t(j)];
-    const F half = lap * F::raw(0x3F000000);
-    if (half < g) g = g - lap, ++laps;
-    else if (g < -half) g = g + lap, --laps;
-    gap = g;
+    const F g = p.gap[size_t(i)][size_t(j)], half = lap * F::raw(0x3F000000);
+    if (half < g) ++laps;
+    else if (g < -half) --laps;
     return laps;
 }
 
@@ -102,8 +99,7 @@ s32 rival_level(const PassBy& p, int i, int count, F lap, s32* who) {
         if (j == i) continue;
         const u8 a = p.state[size_t(i)][size_t(j)], b = p.state[size_t(j)][size_t(i)];
         if (a < 2 && b < 2) continue;
-        F gap;
-        const s32 laps = laps_apart(p, i, j, lap, gap);
+        const s32 laps = laps_apart(p, i, j, lap);
         s32 level = 0;
         if (laps != 0) level = laps < 0 ? 2 : 1;
         else if (a == 3 || b == 3) level = 5;

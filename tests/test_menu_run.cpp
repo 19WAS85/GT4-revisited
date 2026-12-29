@@ -27,6 +27,18 @@ using script::Value;
 
 namespace {
 
+// The whole numbers in a text, in order ("1/1 cars" and "1 of 1 cars": 1, 1).
+std::vector<int> numbers_in(const std::string& s) {
+    std::vector<int> v;
+    for (size_t i = 0; i < s.size(); ++i)
+        if (s[i] >= '0' && s[i] <= '9') {
+            int n = 0;
+            for (; i < s.size() && s[i] >= '0' && s[i] <= '9'; ++i) n = n * 10 + (s[i] - '0');
+            v.push_back(n);
+        }
+    return v;
+}
+
 // A page with two buttons side by side and a box of four rows that shows one at a time.
 const char* kLayout = R"(Project {
 	name string {"TestProject"}
@@ -1035,7 +1047,7 @@ TEST(disc_menu_buy_a_car) {
     f.press({menu::Key::Accept});
     CHECK(f.page() == "GarageRoot" && f.clean());
     const std::shared_ptr<menu::LiveWidget> cars = f.rt->current_page()->child("Info") ? f.rt->current_page()->child("Info")->child("cars") : nullptr;
-    CHECK(cars && cars->data.text("text").find("1") != std::string::npos);
+    CHECK(cars && numbers_in(cars->data.text("text")) == std::vector<int>({1, 1}));
     if (cars) std::printf("  the garage: %s\n", cars->data.text("text").c_str());
 }
 
@@ -1340,19 +1352,22 @@ TEST(disc_menu_gt_mode_places) {
     h.focus_on("Garage");
     h.press({menu::Key::Accept});
     const std::string count = h.text_of("cars"); // (the US disc's "1/1 cars", Europe's "1 of 1 cars")
-    CHECK(h.page() == "GarageRoot" && count.size() > 2 && count[0] == '1' && count.find('1', 1) != std::string::npos);
+    CHECK(h.page() == "GarageRoot" && numbers_in(count) == std::vector<int>({1, 1}));
     h.focus_on("Line0");
     h.press({menu::Key::Accept});
     CHECK(h.page() == "CarViewRoot" && h.focus() == "Change");
     // Sold: a quarter of its used price, the place left free, no car driven.
     const s64 money = h.rt->game().money;
+    script::Vm& hvm = h.rt->vm();
+    const Value riding = hvm.attribute(hvm.attribute(hvm.lookup("game"), "garage"), "riding_car");
+    const s64 quarter = riding.p ? hvm.call(hvm.attribute(riding, "getUsedSellPrice"), {}).i : 0;
     h.press({menu::Key::Left, menu::Key::Accept});
     CHECK(h.page() == "BuyCarDialog");
     h.press({menu::Key::Right, menu::Key::Accept}); // "sell"
     CHECK(h.page() == "ConfirmDialog");
     h.press({menu::Key::Accept}); // yes
     for (int i = 0; i < 4 && h.page() == "ConfirmDialog"; ++i) h.press({menu::Key::Accept});
-    CHECK(h.rt->game().garage_count() == 0 && h.rt->game().riding_car == -1 && h.rt->game().money > money);
+    CHECK(h.rt->game().garage_count() == 0 && h.rt->game().riding_car == -1 && quarter > 0 && h.rt->game().money == money + quarter);
     std::printf("  sold for %lld credits\n", static_cast<long long>(h.rt->game().money - money));
     CHECK(h.clean());
 }
@@ -1656,7 +1671,8 @@ TEST(disc_menu_course_rankings) {
     const Value first[1] = {Value::integer(0)};
     const std::string fastest = vm.call(vm.attribute(mtmax, "getBestSpeed"), first).as_string();
     std::printf("  the top speed test: %d ranked, the first %s\n", int(vm.call(vm.attribute(mtmax, "getRankNumMaxSpeed"), {}).i), fastest.c_str());
-    CHECK(vm.call(vm.attribute(mtmax, "getRankNumMaxSpeed"), {}).i == 2 && (fastest.rfind("320", 0) == 0 || fastest.rfind("199", 0) == 0));
+    const bool mph = std::string(f.rt->game().velocity_unit().name) == "mph";
+    CHECK(vm.call(vm.attribute(mtmax, "getRankNumMaxSpeed"), {}).i == 2 && fastest == (mph ? "199mph" : "320km/h"));
     // Names are compared exactly (0x433C98): no unit for any other text.
     CHECK(menu::machine_test_unit("0_400") == 0 && menu::machine_test_unit("LASVEGAS") == 3 && menu::machine_test_unit("max") < 0 &&
           menu::machine_test_unit("1000") < 0);
@@ -1864,7 +1880,8 @@ TEST(menu_focus_moves_as_the_search_orders) {
     CHECK(go(menu::Key::Left) == "A" && go(menu::Key::Down) == "D" && go(menu::Key::Right) == "E" && go(menu::Key::Up) == "E");
     // With a clip angle the page lets the focus go to the side.
     top->set_property("navigate_clip_angle", Value::integer(80));
-    CHECK(go(menu::Key::Up) == "B" || go(menu::Key::Up) == "C");
+    const std::string side = go(menu::Key::Up);
+    CHECK(side == "B" || side == "C");
     // Without wraparound the end is the end.
     top->set_property("navigate_wraparound", Value::integer(0));
     rt.set_focus(*top, top->child("C"));
@@ -2009,8 +2026,7 @@ TEST(disc_menu_full_restoration) {
         if (!item) return "no restoration";
         t.rt->set_focus(*t.rt->current_page(), item);
         t.press({menu::Key::Accept});
-        const std::string said = t.page() == "ConfirmDialog" ? t.text_of("message") : t.page();
-        return said;
+        return t.page() == "ConfirmDialog" ? t.text_of("message") : t.page();
     };
     auto leave = [&] {
         for (int i = 0; i < 8 && t.page() != "TopRoot"; ++i) t.press({t.page() == "ConfirmDialog" ? menu::Key::Accept : menu::Key::Cancel});

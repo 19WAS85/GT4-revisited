@@ -189,6 +189,8 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         // Every script object reads and writes the one quick work of the game.
         auto o = std::make_shared<Object>("MQuickWork");
         auto work = [r]() -> QuickWork& { return quick_work(r->game()); };
+        // The integer attributes' writer: the value as an integer, as it is.
+        auto set_int = [work](const std::string& n) { return [work, n](const Value& v) { work().set(n, script::value_int(v)); }; };
         for (const auto& [name, v] : QuickWork().ints) {
             const std::string n = name;
             const bool times = n == "goldTime" || n == "silverTime" || n == "bronzeTime";
@@ -203,21 +205,17 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             // The scripts index their page's grid rows with the entry count and the player's place: no more than the page has
             // (QuickWork::page_rows).
             if (n == "numberOfEntries") {
-                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, [work, n](const Value& v) {
-                    work().set(n, script::value_int(v));
-                });
+                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, set_int(n));
                 continue;
             }
             if (n == "playerGridNumber") {
                 o->property(n, [work] {
                     const s32 p = work().get("playerGridNumber");
                     return number(p >= 0 && p < work().page_rows ? p : -1);
-                }, [work, n](const Value& v) { work().set(n, script::value_int(v)); });
+                }, set_int(n));
                 continue;
             }
-            o->property(n, [work, n] { return number(work().get(n)); }, [work, n](const Value& v) {
-                work().set(n, script::value_int(v));
-            });
+            o->property(n, [work, n] { return number(work().get(n)); }, set_int(n));
         }
         // selectedCommand: a command's name (an unknown one is COMMAND_NOTHING).
         o->property("selectedCommand", [work] { return text(work().command); }, [work](const Value& v) {
@@ -246,10 +244,9 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 const QuickRow& q = w.rows[size_t(k)];
                 return text(r->vm().attribute(make_car_object(*r, q.car, q.paint), "short_name_no_year").to_string());
             });
-        o->property("licenseCarName", [r, work]() {
+        o->property("licenseCarName", [work]() {
             const QuickWork& w = work();
             return text(w.rows.empty() ? std::string() : w.rows[0].car);
-            (void)r;
         });
         // getColorChipInfo(i): the paint's four chip words (0x445B28).
         o->method("getColorChipInfo", [r, row](Vm& vm, const Value&, Args a) {

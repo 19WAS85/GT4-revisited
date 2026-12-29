@@ -51,7 +51,6 @@ namespace gt4r {
 namespace {
 
 namespace render = gt3r::render;
-using RVec = render::Vec3;
 
 constexpr float kStep = 1.0f / 60;
 constexpr size_t kPlayers = 2;
@@ -110,7 +109,6 @@ Setup setup_from_env() {
 // The tires of a kind on an equipment, both axles (0x330650: the car's fitting parts, 0x44A048, set by 0x4468F8; kinds without a part leave
 // the axle as it is).
 void fit_tires(App& app, sim::Equipment& eq, int kind) {
-    if (kind < 0) return;
     gt3r::Vfs* vfs = app.vfs();
     const std::vector<sim::FittingPart> parts = sim::fitting_parts([vfs](const std::string& path) { return vfs->read(path); }, *app.db(), eq.part(sim::Equipment::Car));
     const db::PartId front = sim::fitting_part(parts, u32(db::PartTable::FrontTire), u8(kind)), rear = sim::fitting_part(parts, u32(db::PartTable::RearTire), u8(kind));
@@ -138,7 +136,6 @@ public:
         db::SpecDb& sdb = *app.db();
         gt3r::Vfs* vfs = app.vfs();
         const race::CourseStart course = race::course_start(sdb, setup.course);
-        start_type_ = race::StartType::Ten;
         // The race's event (sample_entry_1: its start type, its hits' limits ...), with the battle's rules in it.
         if (const std::optional<db::RaceEvent> e = db::RaceEvents(sdb, [vfs](const std::string& path) { return vfs->read(path); }).event(setup.race)) {
             ws.event_row = e->bytes;
@@ -180,14 +177,11 @@ public:
         }
         world_ = std::make_unique<RaceWorld>(app, ws);
         for (size_t i = 0; i < kPlayers; ++i) world_->set_player(setup.choice[i], i);
-        const auto script = [this](int slot, race::ReplayScript& out) {
-            if (const ByteSpan rep = world_->course().section(slot); race::ReplayScript::is_script(rep)) try {
-                    out = race::ReplayScript::parse(rep);
-                } catch (const std::exception& e) {
-                    LOG_WARN("Split: the cameras: %s", e.what());
-                }
-        };
-        script(course::kSlotReplay, replay_script_);
+        if (const ByteSpan rep = world_->course().section(course::kSlotReplay); race::ReplayScript::is_script(rep)) try {
+                replay_script_ = race::ReplayScript::parse(rep);
+            } catch (const std::exception& e) {
+                LOG_WARN("Split: the cameras: %s", e.what());
+            }
         for (int k = 0; k < 2; ++k)
             if (const ByteSpan mot = world_->course().section(k ? race::kSlotReplayStartMotion : race::kSlotStartMotion); race::CameraMotion::is_motion(mot)) try {
                     (k ? replay_motion_ : start_motion_) = race::CameraMotion::parse(mot);
@@ -331,7 +325,6 @@ public:
     }
 
     void start_replay() {
-        if (history_.empty() || replaying_) return;
         replaying_ = true, replay_done_ = false, replay_at_ = 0;
         world_->begin_animations(float(flow_.hold_total()) / 60), world_->animate_on(1, history_[0]); // (the replay's first picture: the run's first step)
         prev_cars_.clear();

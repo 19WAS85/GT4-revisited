@@ -59,26 +59,30 @@ namespace {
 
 using Args = std::vector<std::string>;
 
-Bytes read_course(Disc& disc, const std::string& name) {
+// A course file's bytes and its sections.
+struct Course {
+    Bytes data;
+    course::CourseFile file;
+};
+Course read_course(Disc& disc, const std::string& name) {
     const std::string path = name.rfind("crs/", 0) == 0 ? name : "crs/" + name;
     const gt3r::Volume::Entry* e = disc.volume().find(path);
     if (!e) throw FormatError("no file " + path);
     Bytes data = disc.volume().read(*e);
     if (!course::CourseFile::looks_like_course(data)) throw FormatError(path + " is not a course");
-    return data;
+    course::CourseFile file = course::CourseFile::parse(data);
+    return {std::move(data), std::move(file)};
 }
 
 int race_sections(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     for (const course::Section& s : file.sections()) std::printf("%2d  %-4s  0x%08x  %8u bytes\n", s.slot, s.tag.c_str(), s.offset, s.size);
     return 0;
 }
 
 // The course's replay cameras (slot 44): each shot's distances, kind, its eye and look at the start.
 int race_replay_script(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     const race::ReplayScript s = race::ReplayScript::parse(file.section(data, a.size() > 2 ? std::atoi(a[2].c_str()) : course::kSlotReplay));
     std::printf("lap %.1f, end %.1f, %u variants, %zu shots\n", double(s.lap_length), double(s.end), s.variants, s.records.size());
     auto first = [](const race::ReplayCurve& c) { return c.empty() ? 0.0 : double(c.keys[0][1]); };
@@ -91,8 +95,7 @@ int race_replay_script(Disc& disc, const Args& a) {
 }
 
 int race_rail(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     const course::Runway road = course::Runway::parse(file.section(data, course::kSlotRunway));
     const float seconds = a.size() > 2 ? std::strtof(a[2].c_str(), nullptr) : 120.0f;
     std::vector<race::RailCar> specs(6);
@@ -129,8 +132,7 @@ int race_rail(Disc& disc, const Args& a) {
 
 // A course slot's model set as the race view decodes it: per model, what it draws and how.
 int race_models(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     const int slot = a.size() > 2 ? std::atoi(a[2].c_str()) : course::kSlotWorld;
     const ByteSpan s = file.section(data, slot);
     if (!mdls::is_mdls(s)) throw FormatError("the slot holds no model set");
@@ -229,8 +231,7 @@ int race_car(Disc& disc, const Args& a) {
 // A course slot's model scripts run once at a time of the race: the variables, and what each
 // scripted model's registers come to.
 int race_script(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     const int slot = a.size() > 2 ? std::atoi(a[2].c_str()) : course::kSlotWorld;
     const int ms = a.size() > 3 ? std::atoi(a[3].c_str()) : 1230;
     const mdls::Script script = mdls::Script::parse(file.section(data, slot));
@@ -509,8 +510,7 @@ int race_strobe_tree(Disc& disc, const Args& a) {
 }
 
 int race_motion(Disc& disc, const Args& a) {
-    const Bytes data = read_course(disc, a[1]);
-    const course::CourseFile file = course::CourseFile::parse(data);
+    const auto [data, file] = read_course(disc, a[1]);
     const bool replay = a.size() > 2 && a[2] == "replay";
     const race::CameraMotion m = race::CameraMotion::parse(file.section(data, replay ? race::kSlotReplayStartMotion : race::kSlotStartMotion));
     for (const race::MotionClip& c : m.clips)

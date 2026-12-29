@@ -19,9 +19,6 @@
 
 namespace gt4r::diff::prologue {
 
-namespace {
-
-// Row `id` of the plain table `name` (docs/formats/prologue.md "The car database").
 std::vector<u8> table_row(Disc& disc, const std::string& name, u32 id) {
     const gt3r::Volume::Entry* e = disc.volume().find("specdb/GT4_PROLOGUE1000/" + name + ".dbt");
     if (!e) return {};
@@ -35,8 +32,6 @@ std::vector<u8> table_row(Disc& disc, const std::string& name, u32 id) {
         }
     return {};
 }
-
-} // namespace
 
 int run_demo(Disc& disc, const std::string& label, int limit) {
     namespace ex = gt3r::sim::exact;

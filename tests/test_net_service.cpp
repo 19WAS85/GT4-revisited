@@ -32,7 +32,6 @@ int other_kind(const sim::PitTires& t, int axle, bool hardest = false) {
 struct PitOwner {
     std::unique_ptr<sim::ai::Field> field;
     std::unique_ptr<sim::ai::PitStops> pits;
-    sim::ai::PitHooks hooks;
     int want = -1;
     bool chose = false;
     s64 boxed = -1, left = -1; // the race's clock at the box and when the hold ran out
@@ -89,7 +88,6 @@ Result pit_race(World& w, const Link& link, bool service, bool hardest, int seco
     h.face_box = [f = h.face_box, note](size_t i, gt3r::ee::F hd) { f(i, hd), i == 0 ? note(true, K::Face, hd.bits) : void(); };
     h.set_fuel = [f = h.set_fuel, note](size_t i, gt3r::ee::F l) { f(i, l), i == 0 ? note(true, K::Fuel, l.bits) : void(); };
     h.flags = [f = h.flags, note](size_t i, u8 x) { f(i, x), i == 0 ? note(true, K::Flags, x) : void(); };
-    owner->hooks = h;
     owner->pits = std::make_unique<sim::ai::PitStops>(*owner->field, w.program, m0.session->cars().size(), h);
     m0.inputs = [owner](Machine& m, std::vector<race::CarInput>& in) {
         if (m.clock < 0) return owner->field->hold(in);
@@ -146,7 +144,7 @@ Result pit_race(World& w, const Link& link, bool service, bool hardest, int seco
             if (k - touched > 120) out.after_apart.add(e);
         }
     }
-    out.kinds_after = owner->hooks.tires(0).first;
+    out.kinds_after = h.tires(0).first;
     out.reruns = r.machines[1]->field->remote(1).reruns();
     for (auto& m : r.machines) out.warnings += m->warnings, out.warning += m->warning;
     std::printf("    (%s: the box at %.2f s, out at %.2f s, %d stop, kind %d, fuel %.2f of %.2f)\n", service ? "with" : "without", double(owner->boxed) / 3000, double(owner->left) / 3000,

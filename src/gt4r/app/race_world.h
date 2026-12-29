@@ -187,8 +187,8 @@ public:
     // The game's computer drivers drive the cars (false: the caller's inputs, e.g. the stand-in's
     // simple driver, for every car).
     bool computer_drivers() const { return field_ != nullptr; }
-    // One simulation step of 1/60 s. `hold`: the start's hold (the engines answer the throttle, the
-    // cars stay).
+    // One simulation step at the race's rate (WorldSetup::rate). `hold`: the start's hold (the engines
+    // answer the throttle, the cars stay).
     // `player_by_computer`: when the computer drivers were set up for the player's car too, they drive
     // it this step (else its input is the caller's: a rolling start handed over).
     // `hold_left`: the hold's steps left in this step (the race information's +0xBC).
@@ -468,7 +468,7 @@ public:
     float tank(size_t car) const { return session_ && car < car_visuals_.size() ? session_->tank(car) : 0; }
     // What goes with the cars shown in a step, live (the simulation's) or recorded: smoke and dust
     // from the wheels, and the race's sound heard from `camera` (none: no sound) about car `target`.
-    // `heard`: a recorded step's simulation run again (a saved replay's recording): heard in place of the states.
+    // `heard`: a recorded step's simulation run again (a replay run again from its record): heard in place of the states.
     void present(std::span<const race::CarState> cars, const audio::SoundListener* camera, int target, bool live, const sim::Session* heard = nullptr);
     // The same with the cameras of a split screen's views, each about the car of its number.
     void present(std::span<const race::CarState> cars, std::span<const audio::SoundListener> cameras, bool live);
@@ -663,9 +663,6 @@ public:
     // The signs' states of a car (RaceDisplay::vf2 0x39E280): the aids' (the greater of ASCC's and TCS's status: on 1, acting 3), the
     // handbrake past 0.25 (2), the oil past its distance (2).
     std::array<int, 3> signs(size_t i) const;
-    // The car's gearbox is a stepless one (0x3F1F78).
-    // The race display's G meter (RaceDisplay::vf2 0x39E1E0 into RaceSimplePanel::vf27): the car's follower of its
-    // lateral acceleration (F +0x560, 0x35DE20) over -9.81, in g: false off Gran Turismo 4's rules.
     // A car's odometer as the race display reads it (RaceDisplay::vf2 0x39E234: the car's condition block, +0x6DC, whose
     // first word the step adds each step's distance to, 0x35DD00), in meters: none off Gran Turismo 4's rules.
     std::optional<u32> odometer(size_t i) const {
@@ -675,6 +672,8 @@ public:
         std::memcpy(&m, c.data(), sizeof m);
         return m;
     }
+    // The race display's G meter (RaceDisplay::vf2 0x39E1E0 into RaceSimplePanel::vf27): the car's follower of its
+    // lateral acceleration (F +0x560, 0x35DE20) over -9.81, in g: false off Gran Turismo 4's rules.
     bool meter_g(size_t i, float& g) const {
         if (!session_ || !session_->gt4_rules() || i >= session_->cars().size()) return false;
         g = -session_->gt4_record(i).speeds.g_follow.host() / 9.81f;
@@ -687,6 +686,7 @@ public:
         if (in.steer_kind != 0 && in.steer_kind != 3) return std::nullopt;
         return in.steer_view.host();
     }
+    // The car's gearbox is a stepless one (0x3F1F78).
     bool stepless(size_t i) const { return session_ && i < car_visuals_.size() && session_->gt4_record(i).drive.d.kind == 1; }
     // A car's fuel left as a share of its tank (1 without a tank).
     float fuel_share(size_t i) const;
@@ -749,9 +749,9 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
-    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
+    void icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
@@ -765,7 +765,6 @@ private:
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
         gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
-        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.

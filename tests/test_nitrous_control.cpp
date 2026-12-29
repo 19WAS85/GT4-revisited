@@ -39,7 +39,6 @@ TEST(input_nitrous_control) {
     CHECK(console_layout(in, 0));
     press_b();
     CHECK(read_player(in, 0, WheelSettings{}).frame.nitrous == 1);
-    gt3r::clear_extra_controls();
     register_extra_controls();
 }
 

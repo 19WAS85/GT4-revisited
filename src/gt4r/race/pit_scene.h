@@ -53,7 +53,7 @@ public:
         bool known = false;     // a car file was read
     };
 
-    // The filler and the flags of a car file (car/lod); the rest as given. Throws FormatError.
+    // The filler and its axis, the seat and the flags of a car file (car/lod), and `known`; the rest as given. Throws FormatError.
     static void read_car_file(ByteSpan car_file, CarSizes& s);
     // A car's frame and hubs as it stands (the body as drawn).
     static void place_car(Car& out, const CarVisual& visual, const CarState& s);

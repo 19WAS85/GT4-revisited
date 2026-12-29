@@ -124,7 +124,7 @@ void fresh_playlist(Bytes& b, size_t rows) {
 
 void put_record(Bytes& b, size_t o, const CarRecord& r) { std::memcpy(b.data() + o, r.bytes.data(), CarRecord::kSize); }
 
-// A sorted list of codes, the rest -1 (0x42E968).
+// A list of codes (sorted when asked), the rest -1 (0x42E968).
 void put_codes(Bytes& b, size_t o, size_t n, std::vector<u64> codes, bool sorted) {
     if (sorted) std::sort(codes.begin(), codes.end());
     for (size_t i = 0; i < n; ++i) put64(b, o + 8 * i, i < codes.size() ? codes[i] : ~u64(0));
@@ -171,7 +171,6 @@ Codes database_codes(db::SpecDb& db) {
 
 Bytes new_game_payload() {
     Bytes b(kPayloadSize, 0);
-    const GameState fresh;
     // The named blocks' values of a new game come from write_game below; here the rest.
     // Options (Option+8 on): the block's own size, the sound's switches and volumes (115), the
     // play lists, the race and replay settings (MOption's constructors).
@@ -198,7 +197,6 @@ Bytes new_game_payload() {
     // ❓ The network block's three set words.
     put32(b, kNetwork + 0x40, 1), put32(b, kNetwork + 0x104, 1), put32(b, kNetwork + 0x1CC, 0x50);
     std::memset(b.data() + kLogger, 1, 5);
-    (void)fresh;
     return b;
 }
 
@@ -465,7 +463,6 @@ std::optional<Bytes> from_layout(ByteSpan p, Layout l) {
         if (!valid_test_game(p)) return std::nullopt;
         Bytes b = new_game_payload();
         for (const auto& m : kTestMoved) std::memcpy(b.data() + m[0], p.data() + m[1], m[2]);
-        std::memset(b.data() + kRidingRecord, 0, CarRecord::kSize);
         get_test_record(b.data() + kRidingRecord, p.data() + kTestRecord);
         fill_header(b);
         return b;
@@ -516,7 +513,6 @@ bool read_game(ByteSpan p, GameState& s, const Codes& codes, std::vector<int>* r
         GarageEntry& e = s.garage[i];
         const u64 flags = get64(p, o + 8);
         e.car = codes.label(get64(p, o));
-        e.missing_code = ~u64(0);
         e.used = flags & 1, e.paint = int((flags >> 2) & 0x7F), e.power = u32((flags >> 9) & 0x3FFFF), e.weight = u32((flags >> 32) & 0x1FFF);
         e.kept_flags = flags;
         const u32 day = get32(p, o + 0x10);
@@ -540,7 +536,7 @@ bool read_game(ByteSpan p, GameState& s, const Codes& codes, std::vector<int>* r
     if (s.riding_car >= 0 && size_t(s.riding_car) < s.garage.size() && s.garage[size_t(s.riding_car)].missing())
         s.riding_missing = s.riding_car, s.riding_car = -1;
     for (size_t i = 0; i < s.race_units.size(); ++i) s.race_units[i] = get32(p, kRaceUnits + 4 * i);
-    s.mod_race_units.clear(); // (a save of its own: save/memory_card.h)
+    // (mod_race_units: a save of its own, save/memory_card.h)
     s.course_record.assign(p.begin() + kCourseRecord, p.begin() + kCourseRecord + menu::kCourseUnit * menu::kCourseUnits);
     s.machine_record.assign(p.begin() + kMachineRecord, p.begin() + kMachineRecord + menu::kCourseUnit * menu::kMachineUnits);
     s.license_record.assign(p.begin() + kLicenseRecord, p.begin() + kLicenseRecord + menu::kLicenseUnit * menu::kLicenseUnits);

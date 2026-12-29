@@ -23,14 +23,7 @@ void put16(Bytes& b, size_t at, u16 v) {
     if (b.size() < at + 2) b.resize(at + 2);
     std::memcpy(b.data() + at, &v, 2);
 }
-bool throws(const std::function<void()>& f) {
-    try {
-        f();
-    } catch (const FormatError&) {
-        return true;
-    }
-    return false;
-}
+using test::throws;
 
 // One face "medium" of 4 x 2 cells over U+3041..U+3044: U+3042 is cell 1, U+3044 cell 0 (2 where 0 is none), the
 // others have none. Cell 1 is 1 2 3 4 / 5 6 7 8.

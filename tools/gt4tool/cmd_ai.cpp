@@ -45,7 +45,6 @@
 #include <memory>
 #include <cstdlib>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -55,10 +54,7 @@ gt4r::menu::FileReader disc_reader(gt4r::Disc& disc); // cmd_menu.cpp
 
 namespace gt4r::tool {
 
-namespace {
-
-using Args = std::vector<std::string>;
-
+// A comma-separated list's parts, without the empty ones.
 std::vector<std::string> split(const std::string& s) {
     std::vector<std::string> out;
     size_t a = 0;
@@ -71,6 +67,10 @@ std::vector<std::string> split(const std::string& s) {
     }
     return out;
 }
+
+namespace {
+
+using Args = std::vector<std::string>;
 
 // A field of small cars of different classes (the grid of a Tsukuba race of the original).
 const std::vector<std::string> kDefaultField = {"_1100_standard_type11_49", "z_act_70", "n360_67", "midget2_d_type_98", "s500_63", "ka_01",
@@ -432,8 +432,8 @@ int demo_run(Disc& disc, const Args& a, int hold) {
 } // namespace
 
 int cmd_ai(Disc& disc, const Args& args) {
-    if (args.empty()) return 2;
     const Args a = positional(args);
+    if (a.empty()) return 2;
     const float rolling = float(option(args, "rolling", 0) / 3.6);
     if (a[0] == "entrant" && a.size() > 1) return entrant(disc, a);
     if (a[0] == "entrants") return entrants(disc);

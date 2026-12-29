@@ -41,7 +41,6 @@ constexpr F k98 = F::raw(0x42C3FFFF), k980 = F::raw(0x4474FFFE), k9800 = F::raw(
 constexpr F kAwd3 = F::raw(0x3EB851ED);                                    // 0.36
 constexpr F kHalfPiRange = F::raw(0x3FC90FDA), kHalfPiB = F::raw(0x3FC90FD9); // curve A's range cap, curve B's span
 constexpr F kCamberStep = F::raw(0x3D8EFA34), kThirtySecond = F::raw(0x3D000000);
-constexpr F kHalfPi = F::raw(0x3FC90FDA), kPi = F::raw(0x40490FDA);
 
 F cvt(s32 v) { return int_to_f(v); }
 
@@ -363,7 +362,7 @@ void driven(u8 lay, bool out[2]) {
 
 // 0x3DFE98: an axle's tire radius, width and sidewall from the spec's size bytes (a width of 0 reads as 10 mm); a special
 // car's radius and width from the program's table (+0 / +4 front, +8 / +0xC rear) with half the width for the sidewall.
-F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
+void tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
     const Img& s = c.s;
     const u8 w = s.b(0x11A + axle);
     const s32 w5 = w ? s32(w) * 5 : 10;
@@ -381,7 +380,6 @@ F tire_size(const Ctx& c, u32 axle, F& radius, F& width, F& sidewall) {
         radius = row_f(r, axle ? 8 : 0);
         sidewall = width * kHalf;
     }
-    return radius;
 }
 
 // 0x3DF2A8: layout, differentials, gear ratios, tire sizes, inertias, launch and shift speeds, gear speed factors.
@@ -421,7 +419,7 @@ void driveline(Ctx& c, u32 Dv, u32 E) {
         default: p.set(o + 0x14, ini * k001), p.set(o + 0x1C, acc * k001), p.set(o + 0x24, dec * k001); break;
         }
     }
-    // (0x3DF1C8 generates the gear words when the spec's +0xCA and +0xCB are set; Prologue's builder leaves them 0)
+    // (0x3DF1C8 generates the gear words when the spec's +0xCA and +0xCB are set; Prologue's builder leaves +0xCA 0)
     const u8 gears = s.b(0xC8);
     p.set8(Dv + 2, gears);
     const u8 kind = s.b(0xE1);
@@ -582,11 +580,8 @@ F peak_slip_angle(const Ctx& c, u32 R) {
     F best = k0;
     s32 at = 0x5A;
     for (s32 d = 0; d < 0x2E; ++d) {
-        F a = (cvt(d) * kDeg) - k0, sign = k1;
-        if (a < -kHalfPi) a = a + kPi;
-        else if (a < k0) sign = -k1, a = -a;
-        else if (!(a < kHalfPi)) sign = -k1, a = kPi - a;
-        const F v = p_lookup(c, R + 0x48, a) * sign;
+        // (0x3BAF48's fold into 0 .. pi / 2 keeps these angles, 0 .. pi / 4, as they are and gives them the sign 1)
+        const F v = p_lookup(c, R + 0x48, (cvt(d) * kDeg) - k0) * k1;
         if (best < v) best = v, at = d;
     }
     return cvt(at) * kDeg;
@@ -746,28 +741,21 @@ void top_speed(Ctx& c) {
     }
 }
 
-// 0x3B8478's power peak: the speed (rpm) of the engine's greatest power, in 100 rpm steps from the curve's first point.
+// 0x3B8478's power peak: the speed (rpm) of the engine's greatest power, in 100 rpm steps from the curve's first point
+// (rounded, as a half word) up to the rev limit (the program scans on to the curve's last point; those speeds change nothing).
 s32 power_peak_rpm(const Ctx& c) {
     const Img& p = c.p;
     const u32 E = 0x138;
-    std::array<s16, 16> pts{};
-    s32 m = 0;
-    for (s32 i = 0; i < p.sh(E) && i < s32(pts.size()); ++i) {
-        const s32 rpm = to_int((p.f(E + 0xC + 4 * u32(i)) * k60) / kTwoPi);
-        const s32 r = (rpm + 50) / 100 * 100;
-        if (m <= 0 || pts[size_t(m - 1)] < r) pts[size_t(m++)] = s16(r);
-    }
-    if (m == 0) return 0;
+    if (p.sh(E) <= 0) return 0;
+    const s32 first = s16((to_int((p.f(E + 0xC) * k60) / kTwoPi) + 50) / 100 * 100);
     const s32 rev = p.h(E + 0x8C);
-    const s32 top = std::max<s32>(rev, pts[size_t(m - 1)]);
     F best = k0;
     s32 at = 0;
-    for (s32 rpm = pts[0]; rpm <= top; rpm += 100) {
+    for (s32 rpm = first; rpm <= rev; rpm += 100) {
         const F n = cvt(rpm);
         const F w = n * kRpm;
         const F kgfm = capped_torque(c, E, torque_at(c, E, w), w) / kG;
         const F ps = (kgfm * n) / k7162;
-        if (rev < rpm) continue;
         if (best < ps) best = ps, at = rpm;
     }
     return at;
@@ -813,7 +801,6 @@ ConvertData convert_data(const Program& program) {
     d.roll_scale = cvt(s16(d.statics[0x2C] | (d.statics[0x2D] << 8))) * k001;
     for (u32 k = 0; k < 6; ++k) {
         d.steer_x[k] = program.b(0x571C78 + k), d.steer_y[k] = program.b(0x571C80 + k);
-        d.curve_b_x[k] = program.b(0x503E18 + k), d.curve_b_y[k] = program.b(0x503E20 + k);
     }
     for (u32 k = 0; k < 16; ++k) d.surface_class[k] = program.b(0x571C88 + k);
     return d;
@@ -829,14 +816,12 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
     out[0x0F] = 0;
     out[0x2F] = s.b(0x25), out[0x30] = s.b(0x26);
     out[0xE1] = s.b(0x158);
-    out[0x112] = 0, out[0x113] = 0;
     for (int k = 0; k < 6; ++k) {
         const u32 B = (k < 3 ? 0x142u : 0x292u) + 0x70u * u32(k % 3);
         for (u32 row : {10u, 11u, 15u}) out[B + 0x4B + row] = 0;
         for (u32 j = 0; j < 3; ++j) out[B + 0x6C + j] = s.b(Spec::tire_block(k) + 3 + j);
     }
     // 0x3B3998.
-    out[0x10] = 2;
     out[0x2D] = 0;
     if (label == "sl500_02" || label == "sl55_amg_02") out[0x11] = 7;
     if (label == "pod_tmv_01") out[0x11] = 1;
@@ -848,7 +833,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
             out[0x3A] = 0x3C, out[0x4A] = 0x32, out[0x67] = 100, out[0x66] = 100;
         }
     }
-    out[0x0A] = 0;
     // The aerodynamic devices (spec +0x0A .. +0x0E): the kind, two speeds (km/h), a rate, a downforce.
     auto device = [&](u8 kind, u8 lo, u8 hi, u8 rate) { out[0x0A] = kind, out[0x0B] = lo, out[0x0C] = hi, out[0x0D] = rate, out[0x0E] = 0; };
     if (label == "r35_gtr_tmv_01") device(1, 0x3C, 0x50, 0x14);
@@ -873,13 +857,12 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
         out[0xEF] = 6;
         for (u32 k = 0; k < 6; ++k) out[0xF0 + k] = d.steer_x[k], out[0xF6 + k] = d.steer_y[k];
     }
-    if (out[0x112] == 0) out[0x112] = 100;
-    if (out[0x113] == 0) out[0x113] = 50;
+    out[0x112] = 100, out[0x113] = 50; // (the defaults for the inner builder's empty bytes)
     if (out[0x117] == 100) out[0x110] = 0;
-    out[0x12] = 1;
     for (u32 k = 0; k < 16; ++k) out[0x132 + k] = d.surface_class[k];
-    // The front tire block's surfaces 12, 13, 14 from 0, 1, 9 when empty; each block's curve range (45 degrees) and curve B
-    // when empty, and its empty surfaces from the front block's.
+    // The front tire block's surfaces 12, 13, 14 from 0, 1, 9 when empty; each block's curve range (45 degrees) when empty,
+    // and its empty surfaces from the front block's. (Curve B's default, 0x503E18 x and 0x503E20 y, fills a block with no
+    // points: the core's spec gives every block six.)
     {
         const u32 B = 0x142;
         if (out[B + 0x57] == 0) out[B + 0x57] = out[B + 0x4B];
@@ -889,10 +872,6 @@ void core_spec(const Spec& s, const std::string& label, int course_kind, const C
     for (u32 k = 0; k < 6; ++k) {
         const u32 B = 0x142 + 0x70 * k;
         if (out[B + 1] == 0) out[B + 1] = 0x2D;
-        if (out[B + 0x5E] == 0) {
-            out[B + 0x5E] = 6;
-            for (u32 j = 0; j < 6; ++j) out[B + 0x5F + j] = d.curve_b_x[j], out[B + 0x65 + j] = d.curve_b_y[j];
-        }
         for (u32 i = 0; i < 16; ++i)
             if (out[B + 0x4B + i] == 0) out[B + 0x4B + i] = out[0x18D + i];
     }
