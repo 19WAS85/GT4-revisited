@@ -8,14 +8,14 @@
 //   net::Lobby lobby;
 //   lobby.session().set_disc(...) (net::online_disc); lobby.session().host(...) / join(...);
 //   lobby.begin("Player1"); every frame: lobby.poll();
-//   the menus' natives (menu/game_network.*) notify and peek; lobby.take_race() gives the race once the host loads it.
+//   the app's lobby pages change and read the records (the menus' natives, menu/game_network.*, do nothing);
+//   lobby.take_race() gives the race once the host loads it.
 
 #include "gt4r/net/car_choice.h"
 
 #include "net/session.h"
 
 #include <array>
-#include <deque>
 #include <functional>
 #include <map>
 #include <optional>
@@ -35,7 +35,7 @@ const char* type_rule_name(int type);             // "any", "production", "race"
 const char* drive_rule_name(int drive);           // "any", "FF", "FR", "4WD", "MR", "RR"
 const char* aspiration_rule_name(int aspiration); // "any", "naturally aspirated", "turbo", "supercharged"
 
-// What the host lets race, ours (the original's LAN battle has no such rules): 0 and true allow everything.
+// What the host lets race, ours (the original's LAN battle has no such rules): the defaults allow everything.
 struct LobbyLimits {
     u16 max_power = 0;        // PS as the car races (0: no limit)
     bool garage_cars = true;  // Gran Turismo mode's cars with parts the car as sold does not have
@@ -77,7 +77,8 @@ struct Member {
     bool cpu_cars = false; // its game knows the host's CPU cars (none of an older one)
     bool operator==(const Member& o) const;
 };
-// A block of at most 1 KB; nullopt for another version's or a malformed one.
+// A member's block (empty when its car cannot be written; Lobby::publish sends none past the session's 1 KB);
+// nullopt for another version's or a malformed one.
 Bytes encode_member(const Member& m, bool host);
 std::optional<Member> decode_member(ByteSpan data);
 

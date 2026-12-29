@@ -304,7 +304,6 @@ void suspension(ex::Car& c, CarPart& x, const Tables& t) {
     }
     std::array<F, 4> bar{};
     for (int k = 0; k < l.groups && k < 4; ++k) {
-        bar[size_t(k)] = F();
         const u8 first = l.group_first[size_t(k)];
         const u8 other = l.partner[first & 7];
         if (other == 0x7F) continue;

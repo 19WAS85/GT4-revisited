@@ -50,7 +50,6 @@ bool past_dead_band(F& d, F dead) {
     return true;
 }
 
-// A front motor's torque limits by its wheel's speed (356418's loops).
 } // namespace
 
 MotorTables motor_tables(const u8* b) {
@@ -85,8 +84,6 @@ MotorTables motor_tables(const Program& program) {
     for (u32 k = 0; k < sizeof b; ++k) b[k] = program.b(kMotorBytes + k);
     return motor_tables(b);
 }
-
-F motor_store(const HybridState& h) { return h.engine_target; }
 
 void motor_start(HybridState& h, const MotorTables& t) {
     h.engine_target = kOne * t.capacity;
@@ -207,7 +204,6 @@ void front_motors(ex::Car& c, DriveExtra& x, const TireExtra& tires, const Wheel
             if (share[b] < kMinusOne) share[b] = kMinusOne;
         }
         for (int i = 0; i < 2; ++i) {
-            out[size_t(i)] = kZero;
             if (!slow[size_t(i)]) {
                 const F rim = c.w[size_t(i)].rim_speed;
                 F s = share[size_t(i)] * (t.front * torque_k / rim);

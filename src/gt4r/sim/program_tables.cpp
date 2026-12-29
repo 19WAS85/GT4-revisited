@@ -1,6 +1,6 @@
 // Gran Turismo 4's program tables as values; see program_tables.h. Each table area is a struct with named fields packed back
 // into its bytes in field order (program_tables_values.inc, the field comments give each one's offset, its address in
-// SCUS-97328 v1.01 and what reads it; a field named other_* is one GT4R does not read).
+// SCUS-97328 v1.01 and what reads it; a field named other_* has no name of its own: its comment says whether it is read).
 
 #include "gt4r/sim/program_tables.h"
 
@@ -286,13 +286,9 @@ constexpr Sites kSites[] = {
 } // namespace
 
 const char* release_name(Release r) {
-    switch (r) {
-    case Release::Europe: return "SCES-51719 v1.00";
-    case Release::Japan: return "SCPS-17001 v1.05";
-    case Release::SimplifiedChinese: return "SCCS-60002 v1.00";
-    case Release::OnlineTest: return "SCUS-97436 v1.00";
-    default: return "SCUS-97328 v1.01";
-    }
+    for (const ReleaseCode& c : kReleaseCode)
+        if (c.release == r) return c.name;
+    return kReleaseCode[0].name;
 }
 
 static const ReleaseCode* code_of(ByteSpan image, u32 load) {

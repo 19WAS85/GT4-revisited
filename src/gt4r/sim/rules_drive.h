@@ -147,7 +147,7 @@ F boost_capped(const EngineBlock& e, gt3r::s16 n0, gt3r::s16 n1);
 // 2 and 9 the front, 3 and 10 their mean, 8 the rear's plus the split times the difference).
 F driven_axle_speed(const ex::Car& c, const DrivelineBlock& d);
 // 0x350E28: the clutch's wheel side: the driven axles' speed times the gear's ratio (a stepless box of
-// kind 2: its second gear's from the second on), not below 0.
+// kind 2: its first gear's from the second on), not below 0.
 F wheel_side_speed(const ex::Car& c, const DrivelineBlock& d);
 // 0x3554A0: the engine's torque at throttle x: the turbo's lag and boost, the blow-off, the rev
 // limiter (0x355410), the power cap (0x34EA68); the turbo's spool level.

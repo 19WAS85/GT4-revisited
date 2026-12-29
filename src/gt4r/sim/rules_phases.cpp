@@ -16,7 +16,6 @@ namespace {
 const F k0 = F::raw(0), kOne = F::raw(0x3F800000), kTwo5th = F::raw(0x3E4CCCCC); // 0.2, a unit low
 const F kHundred = F::raw(0x42C80000), kFifty = F::raw(0x42480000), kFiftyThousand = F::raw(0x47435000);
 const F kKmh = F::raw(0x3E8E38E3);     // 1 km/h in m/s, a unit low
-const F kFuelMass = F::raw(0x3F3D70A3); // 0.74 kg a liter, a unit low
 
 constexpr s8 kLeanMax = 30;                  // the lean's limit
 constexpr u8 kNodPeriod = 0x30;              // the nod's period
@@ -86,13 +85,11 @@ bool all_soft(const ex::Car& c, const WheelLayout& l, const std::array<u32, 32>&
     return true;
 }
 
-s32 laps_apart(const PassBy& p, int i, int j, F lap, F& gap) {
+s32 laps_apart(const PassBy& p, int i, int j, F lap) {
     s32 laps = p.laps[size_t(i)][size_t(j)];
-    F g = p.gap[size_t(i)][size_t(j)];
-    const F half = lap * F::raw(0x3F000000);
-    if (half < g) g = g - lap, ++laps;
-    else if (g < -half) g = g + lap, --laps;
-    gap = g;
+    const F g = p.gap[size_t(i)][size_t(j)], half = lap * F::raw(0x3F000000);
+    if (half < g) ++laps;
+    else if (g < -half) --laps;
     return laps;
 }
 
@@ -102,8 +99,7 @@ s32 rival_level(const PassBy& p, int i, int count, F lap, s32* who) {
         if (j == i) continue;
         const u8 a = p.state[size_t(i)][size_t(j)], b = p.state[size_t(j)][size_t(i)];
         if (a < 2 && b < 2) continue;
-        F gap;
-        const s32 laps = laps_apart(p, i, j, lap, gap);
+        const s32 laps = laps_apart(p, i, j, lap);
         s32 level = 0;
         if (laps != 0) level = laps < 0 ? 2 : 1;
         else if (a == 3 || b == 3) level = 5;
@@ -118,15 +114,13 @@ s32 rival_level(const PassBy& p, int i, int count, F lap, s32* who) {
 void moods(const ex::Car& c, Extra& x, const MoodTables& t, const WheelLayout& l, const std::array<u32, 32>& soft, s32 rival) {
     if (!pod(x)) return;
     special(x, 6) = 0;
-    bool timed = true; // (the moods asked for below go on to the time's count; the rest asks first)
     if (x.phases.finished != 0) set_mood(x, t, s8(c.rank) == 1 ? kMoodHappy : kMoodSad, 0);
     else if (x.phases.wrong_way == 1) set_mood(x, t, kMoodWrongWay, 0);
     else if (c.x535 & 0x10) set_mood(x, t, kMoodPit, 0);
     else if (rival == 5) set_mood(x, t, kMoodRival, kRivalTime);
     else if (c.slip_filter == kOne) set_mood(x, t, kMoodHappy, kRivalTime);
     else if (all_soft(c, l, soft)) set_mood(x, t, kMoodDirt, 0);
-    else timed = false;
-    if (!timed && special(x, 2) == 0) set_mood(x, t, kMoodRest, -1);
+    else if (special(x, 2) == 0) set_mood(x, t, kMoodRest, -1); // (the rest only once the mood's time has run out)
     // the mood's time
     if (const u8 left = special(x, 2); left != 0 && left != 0xFF) {
         special(x, 2) = u8(left - 1);

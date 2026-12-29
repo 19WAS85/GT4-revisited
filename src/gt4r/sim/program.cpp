@@ -44,13 +44,7 @@ std::shared_ptr<const TableCheck> checked(const std::shared_ptr<const gt3r::Core
     });
 }
 
-// The image as a Prologue build: looked for once per image (the search reads the whole
-// program several times over, and a race's load asks for the program at every step).
-PrologueProgram prologue_build(const std::shared_ptr<const gt3r::CoreImage>& core) {
-    return once_per_image<PrologueProgram>(core, [&] { return PrologueProgram::locate(core->program, core->load_address); });
-}
-
-// A release's values read from each disc program, once.
+// A release's values read from each disc program, once (by the image they were read from).
 std::shared_ptr<const ReleaseValues> values_of(const std::shared_ptr<const gt3r::CoreImage>& core, Release r) {
     return once_per_image<std::shared_ptr<const ReleaseValues>>(core, [&] {
         auto v = release_values(r, core->program, core->load_address);
@@ -86,9 +80,10 @@ Program Program::from_image(Bytes image, u32 load_address) {
     Program p;
     p.core_ = std::move(core);
     p.base_ = p.core_->load_address;
-    if (const PrologueProgram build = PrologueProgram::locate(p); build.recognized()) {
+    p.prologue_build_ = std::make_shared<const PrologueProgram>(PrologueProgram::locate(p.image(), p.base_));
+    if (p.prologue_build_->recognized()) {
         p.issue_ = kPrologue;
-        p.scaj20066_ = build.build() == PrologueProgram::Build::Scaj20066;
+        p.scaj20066_ = p.prologue_build_->build() == PrologueProgram::Build::Scaj20066;
         return p;
     }
     p.known_ = reference_build(p.image(), p.base_);
@@ -102,7 +97,8 @@ Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core, bool pro
     Program p;
     p.core_ = std::move(core);
     p.base_ = p.core_->load_address;
-    const PrologueProgram build = prologue_build(p.core_);
+    p.prologue_build_ = PrologueProgram::of(p.core_);
+    const PrologueProgram& build = *p.prologue_build_;
     if (build.recognized()) {
         p.issue_ = kPrologue;
         p.prologue_ = true;

@@ -5,6 +5,7 @@
 #include "base/ee_math.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program.h"
+#include "gt4r/sim/rules_input.h"
 
 namespace gt4r::sim::rules {
 
@@ -186,7 +187,6 @@ void contact(NearExtra& xa, const ex::Car& b, F gap, F rate) {
 
 void proximity(std::span<const NearCar> cars, NearPairs& pairs, F lap, u8 rule_kind, bool japan, bool apart_lets_go) {
     const size_t n = cars.size() < size_t(NearPairs::kCars) ? cars.size() : size_t(NearPairs::kCars);
-    for (size_t i = 0; i < n; ++i) cars[i].x->chain = 0;
     for (size_t i = 0; i < n; ++i) near_reset(*cars[i].x);
     for (size_t i = 0; i < n; ++i)
         for (size_t j = i + 1; j < n; ++j) {
@@ -327,14 +327,7 @@ void speed_part(ex::Car& c, NearExtra& x, u8 kind, F& state) {
     for (int k = 0; k < n; ++k) {
         F& s = k == 0 ? state : x.speed_part_state2;
         const F rate = k == 1 ? x.speed_rate + x.speed_rate : x.speed_rate;
-        const F t = target[k];
-        if (s < t) {
-            const F m = s + rate * c.dt;
-            s = t < m ? t : m;
-        } else if (t < s) {
-            const F m = s - rate * c.dt;
-            s = m < t ? t : m;
-        }
+        slew(s, target[k], rate * c.dt);
     }
 }
 

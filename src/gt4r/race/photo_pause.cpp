@@ -164,14 +164,13 @@ int blinking(const PadButtons& b) {
     return n < 2 ? v : -1;
 }
 
-float ShotCamera::Ramp::step(bool on, float most, int sign) {
+float ShotCamera::Ramp::step(bool on, float most) {
     if (!on) {
         count = 0;
         return 0;
     }
     if (count < limit) ++count;
-    const float v = most * float(count) / float(limit);
-    return sign < 0 ? -v : v;
+    return most * float(count) / float(limit);
 }
 
 void ShotCamera::begin(Shot& shot, float aspect) {

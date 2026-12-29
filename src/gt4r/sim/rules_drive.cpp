@@ -60,41 +60,6 @@ F engine_output(ex::Car& c, const EngineBlock& e, F x) {
     return power_cap(e, t - c.torque_friction, c.omega);
 }
 
-// 0x34EB00: a turbo stage's boost at rpm n.
-F turbo_stage(const EngineBlock& e, s16 n, int i) {
-    const size_t k = size_t(i);
-    const s32 knee = e.turbo_knee[k];
-    if (n < knee) {
-        switch (e.turbo_shape[k]) {
-        case 0: {
-            const F d = int_to_f(n - knee);
-            return e.turbo_peak[k] - e.turbo_coef[k] * d * d;
-        }
-        case 1: {
-            const F d = int_to_f(n);
-            return e.turbo_coef[k] * d * d;
-        }
-        case 2: return (e.turbo_peak[k] * int_to_f(n)) / int_to_f(knee);
-        default: return k0;
-        }
-    }
-    if (!(n < knee + knee + knee)) return k0;
-    const F d = int_to_f(n - knee);
-    return e.turbo_peak[k] - e.turbo_coef[k] * d * d * F::raw(0x3E800000);
-}
-
-// 0x34ECF0 (0x34EC30): 1 plus the stages' boosts at rpm n0 / n1, at most 1 + the cap.
-F boost(const EngineBlock& e, s16 n0, s16 n1) {
-    const s16 n[2] = {n0, n1};
-    F sum = k0;
-    for (int i = 0; i < 2; ++i)
-        if (!(e.turbo_peak[size_t(i)] == k0)) sum = sum + turbo_stage(e, n[i], i);
-    F b = sum + kOne;
-    const F cap = e.boost_max + kOne;
-    if (cap < b) b = cap;
-    return b;
-}
-
 // 0x36D738: the slipping clutch's factor by the speeds' difference.
 F clutch_slip_factor(F d) {
     if (d < k0) d = -d;
@@ -342,12 +307,43 @@ void change_gear(ex::Car& c, int g) {
 
 } // namespace
 
-F boost_capped(const EngineBlock& e, s16 n0, s16 n1) { return boost(e, n0, n1); }
+// 0x34EB00: a turbo stage's boost at rpm n.
+F turbo_boost(const EngineBlock& e, s16 n, int i) {
+    const size_t k = size_t(i);
+    const s32 knee = e.turbo_knee[k];
+    if (n < knee) {
+        switch (e.turbo_shape[k]) {
+        case 0: {
+            const F d = int_to_f(n - knee);
+            return e.turbo_peak[k] - e.turbo_coef[k] * d * d;
+        }
+        case 1: {
+            const F d = int_to_f(n);
+            return e.turbo_coef[k] * d * d;
+        }
+        case 2: return (e.turbo_peak[k] * int_to_f(n)) / int_to_f(knee);
+        default: return k0;
+        }
+    }
+    if (!(n < knee + knee + knee)) return k0;
+    const F d = int_to_f(n - knee);
+    return e.turbo_peak[k] - e.turbo_coef[k] * d * d * F::raw(0x3E800000);
+}
+
+// 0x34ECF0 (0x34EC30): 1 plus the stages' boosts at rpm n0 / n1, at most 1 + the cap.
+F boost_capped(const EngineBlock& e, s16 n0, s16 n1) {
+    const s16 n[2] = {n0, n1};
+    F sum = k0;
+    for (int i = 0; i < 2; ++i)
+        if (!(e.turbo_peak[size_t(i)] == k0)) sum = sum + turbo_boost(e, n[i], i);
+    F b = sum + kOne;
+    const F cap = e.boost_max + kOne;
+    if (cap < b) b = cap;
+    return b;
+}
 
 s32 up_shift_rpm(const ex::Car& c, const DriveExtra& x) { return up_speed(c, x); }
 s32 down_shift_rpm(const ex::Car& c, const DriveExtra& x, int g) { return down_speed(c, x, x.d.down_rpm[size_t(g - 2) < 8 ? size_t(g - 2) : 7]); }
-
-F turbo_boost(const EngineBlock& e, s16 n, int stage) { return turbo_stage(e, n, stage); }
 
 DriveTables drive_tables(const u8* awd, const u8* stepless_bytes, const u8* settings) {
     DriveTables t;
@@ -410,7 +406,7 @@ F engine_torque(ex::Car& c, const DriveExtra& x, F throttle) {
         c.turbo_load_prev = throttle;
     } else {
         const F dt = c.dt;
-        const F b = boost(e, c.rpm, c.rpm);
+        const F b = boost_capped(e, c.rpm, c.rpm);
         c.turbo_load_prev = c.turbo_load;
         const F target = (c.turbo_load * int_to_f(c.rpm)) / b;
         for (size_t i = 0; i < 2; ++i) {
@@ -420,7 +416,7 @@ F engine_torque(ex::Car& c, const DriveExtra& x, F throttle) {
             c.turbo_lag[i] = s16(u16(lag));
             if (s32(lag << 16) < 0) c.turbo_lag[i] = 0;
         }
-        const F load = throttle * boost(e, c.turbo_lag[0], c.turbo_lag[1]);
+        const F load = throttle * boost_capped(e, c.turbo_lag[0], c.turbo_lag[1]);
         F k = kHalf - (int_to_f(c.rpm) * F::raw(0x39800000)) * F::raw(0x3E800000);
         if (k < F::raw(0x3D800000)) k = F::raw(0x3D800000);
         c.blowoff = k0;
@@ -939,7 +935,6 @@ void engine_speed(ex::Car& c, DriveExtra& x, const WheelLayout& l, const DriveTa
             }
             s = 1;
             c.clutch = 1;
-            w = c.omega;
         } else {
             const F e0 = c.clutch_engine, w0 = c.clutch_wheel;
             bool lock = (e0 <= w0 && ws <= w) || (w0 <= e0 && w <= ws); // the speeds crossed: locked
@@ -987,7 +982,7 @@ int gear_for_speed(const ex::Car& c, const DriveExtra& x, F v) {
 void gear_step(ex::Car& c, DriveExtra& x, const WheelLayout& l, const TireExtra& tires, const DriveTables& t) {
     const DrivelineBlock& d = x.d;
     if (d.kind == 3 || d.kind == 1 || c.p.special == 2) {
-        // 0x351EB0 (a one-speed box after 0x3694D0, not ported; a stepless box of kind 1; a special car of kind 2):
+        // 0x351EB0 (a one-speed box after 0x3694D0, rules_step.cpp; a stepless box of kind 1; a special car of kind 2):
         // forward or reverse alone.
         int g = -1;
         if (c.hold != 0) {

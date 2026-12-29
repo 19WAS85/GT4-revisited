@@ -48,22 +48,14 @@ struct Flow {
     // `region`: another region's lists than the disc's own (empty: the disc's). `files`: what the menus read (a file layer with
     // mods); empty: the disc's files.
     explicit Flow(Disc& d, const std::string& language = "US", const std::string& data_dir = {}, bool console_card = true, const std::string& new_card = {},
-                  const std::string& region = {}, menu::FileReader files = {})
+                  const std::string& region = {}, menu::FileReader files = {}, std::shared_ptr<const campaign::Resolved> career = {})
         : disc(d) {
         menu::Runtime::Config config;
         config.language = language;
+        config.campaign = std::move(career);
         config.data_dir = data_dir;
         config.console_card = console_card, config.new_card = new_card;
-        config.list = [&d](const std::string& folder) {
-            std::vector<std::string> out;
-            for (const gt3r::Volume::Entry& e : d.volume().entries()) {
-                if (e.path.compare(0, folder.size(), folder) != 0) continue;
-                const size_t slash = e.path.find('/', folder.size());
-                std::string name = e.path.substr(folder.size(), slash == std::string::npos ? slash : slash + 1 - folder.size());
-                if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
-            }
-            return out;
-        };
+        config.list = test::lister(d);
         config.program = [&d] { return d.read_program(); };
         // The disc's region and product (the program's zone: its lists of cars, EU_carlist on the European disc), and its own
         // language where the one asked for is not on it (the European disc's GB, the Japanese disc's JP for "US"), as the app's
@@ -72,12 +64,7 @@ struct Flow {
         if (!region.empty()) config.region = region;
         if (const std::vector<std::string> langs = menu::project_languages(config.list, "boot"); !langs.empty() && std::find(langs.begin(), langs.end(), config.language) == langs.end())
             config.language = std::find(langs.begin(), langs.end(), d.info().language) != langs.end() ? d.info().language : langs[0];
-        if (!files)
-            files = [&d](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = d.volume().find(path);
-                if (!e) return std::nullopt;
-                return d.volume().read(*e);
-            };
+        if (!files) files = test::reader(d);
         rt = std::make_unique<menu::Runtime>(std::move(files), config);
     }
     void press(std::initializer_list<menu::Key> keys) {

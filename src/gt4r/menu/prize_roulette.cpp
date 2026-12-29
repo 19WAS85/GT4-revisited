@@ -3,6 +3,7 @@
 #include "base/game_random.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/logger.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/runtime_internal.h"
 #include "gt4r/race/car_spec.h"
@@ -12,7 +13,6 @@
 
 namespace gt4r::menu {
 
-using script::Kind;
 using script::Value;
 using gt3r::game::CarGetRoulette;
 
@@ -36,11 +36,8 @@ bool cars_randomized(script::Vm& vm) {
     return !flag.is_nil() && (vm.integer(flag) & 1) != 0;
 }
 
-// getColorNum: the paints, less the last when the car's row hides it.
-int paint_count(GameNatives& n, const std::string& car) {
-    const ByteSpan row = n.db().car_row(car);
-    return std::max(int(n.db().spec(car).paints.size()) - (row.size() > 0x12 && (row[0x12] & 2) ? 1 : 0), 1);
-}
+// getColorNum's count of a car's paints (Database::paint_count), at least one.
+int paint_count(GameNatives& n, const std::string& car) { return std::max(n.db().paint_count(car), 1); }
 
 std::shared_ptr<PrizeRoulette> draw(GameNatives& n, Runtime& rt, const db::ModEventSeries& s) {
     ProgramRandom& random = n.random;
@@ -109,12 +106,7 @@ float PrizeRoulette::blend() const {
 
 float PrizeRoulette::shade() const { return std::clamp(float(revealed_) / kLightPictures, 0.0f, 1.0f); }
 
-std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face) {
-    const auto it = face.extras.find(kExtra);
-    if (it == face.extras.end()) return nullptr;
-    const auto cell = std::dynamic_pointer_cast<script::Variable>(it->second);
-    return cell ? cell->value.as<PrizeRoulette>() : nullptr;
-}
+std::shared_ptr<PrizeRoulette> prize_roulette_of(const LiveWidget& face) { return face_value(face, kExtra).as<PrizeRoulette>(); }
 
 void end_prize_roulette(LiveWidget& face) { face.extras.erase(kExtra); }
 
