@@ -659,8 +659,8 @@ aspiration = turbo           ; na | turbo | supercharger, as sold (below; the do
 boost_bar = 0.9              ; optional (turbo): its greatest boost, and boost_rpm = the engine speed it is reached at
 [drivetrain]
 drive = FR                   ; FF | FR | MR | RR | AWD; front_torque_pct for AWD
-gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11
-final_drive = 4.1            ; and reverse
+gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11 (as sold; a racing donor's automatic setting moves them from there)
+final_drive = 4.1            ; and reverse (only a racing gearbox, the donor's or [raw.GEAR] 0x22 = 3 with 0x25 = 1, lets it be set)
 [tires]
 front = 225/40R18            ; rear = ..., or size = ... for both; width and aspect in fives
 grip_pct = 105               ; its tires as sold

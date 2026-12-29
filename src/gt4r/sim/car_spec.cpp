@@ -438,6 +438,17 @@ bool computed_gears(db::SpecDb& db, const Program& program, Equipment& eq) {
         core[0xC8] = u8(n); // (the row's gear count: the core's counts only the ratios the equipment holds)
         prologue::gear_ratios(core, prologue::convert_data(program), 10 * int(eq.b(E::GearSlider)), out);
     } else return false;
+    // A made gearbox with ratios written too (a mod car's [drivetrain] gears; the disc's rows have none): those at the slider's
+    // and the final drive's defaults, and elsewhere moved as the program moves the ones it makes.
+    if (program.known() && rd16(gear, 0) != 0 && gear[0x28] != 0) {
+        gt3r::s16 as_sold[12] = {};
+        s.set_h(0x150, rd16(gear, 0x1C));
+        gear_ratios(s, program, 10 * int(gear[0x28]), as_sold);
+        for (int i = 0; i <= n; ++i) {
+            const int written = rd16(gear, i == 0 ? 0x16 : 2 * u32(i - 1));
+            if (as_sold[i] > 0) out[i] = gt3r::s16(std::clamp((written * int(out[i]) + as_sold[i] / 2) / as_sold[i], 1, 32767));
+        }
+    }
     for (int i = 0; i <= n; ++i) eq.set_h(E::GearRatios + 2 * u32(i), u16(out[i]));
     return true;
 }

@@ -297,7 +297,10 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   spring rates by each axle's load, the ride heights; `BRAKE` the torques by the weight; `ENGINE` the curve (the donor's
   scaled, or the file's), the catalog power and torque and their speeds' texts, the limits, idle, output factor, sound
   number and texts; `DRIVETRAIN` the layout, a four wheel drive system the disc's four wheel drive cars have most when the
-  car becomes one, the front share; `GEAR` the ratios as written (a box of steps), reverse, the final drive; the tires'
+  car becomes one, the front share; `GEAR` the ratios as written (a box of steps), reverse, the final drive (with a range
+  on a racing gearbox, +0x22 = 3, alone: the donor's moved by halves until the car's is 0.3 inside it), and on a box with a slider
+  (+0x25, the donor's or `[raw.GEAR]`'s) the slider's default at the top gear's speed at the rev limit: `sim::computed_gears` gives
+  the written ratios there and moves them elsewhere as the program's generator moves its own; the tires'
   `TIRESIZE` row (the disc's of that size, else a new one) and copies of the stock tires' compounds with the grip scaled.
 - Its own: a `GENERIC_CAR` row (the donor's with its set, price, year, maker with the maker's country and the brand
   (+0x10) most of the maker's cars have, category, for sale, and whether the last paint is kept back (+0x12

@@ -1212,12 +1212,13 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     if (!d.gears.empty()) {
         for (size_t i = 0; i < 11; ++i) put16(*ge, 2 * i, i < d.gears.size() ? clamp16(d.gears[i] * 1000.0f) : 0);
         put8(*ge, 0x24, u32(d.gears.size()));
-        put8(*ge, 0x23, 0), put8(*ge, 0x25, 0); // a box of steps, its ratios as written
+        put8(*ge, 0x23, 0); // a box of steps, its ratios as written (+0x25 as the donor's: the slider of a box that has one moves them)
     }
     if (d.reverse) put16(*ge, 0x16, clamp16(*d.reverse * 1000.0f));
+    const u32 donor_final[2] = {get16(*ge, 0x18), get16(*ge, 0x1A)};
     if (d.final_drive) {
         const u32 f = clamp16(*d.final_drive * 1000.0f);
-        put16(*ge, 0x18, std::min(get16(*ge, 0x18), f)), put16(*ge, 0x1A, std::max(get16(*ge, 0x1A), f)), put16(*ge, 0x1C, f);
+        put16(*ge, 0x18, f), put16(*ge, 0x1A, f), put16(*ge, 0x1C, f); // (a fixed one; a racing gearbox's range: below)
     }
 
     // ---- [raw.*]: on the car's own rows of the table (stock only by default; .all or .<n> for upgrades) ----
@@ -1246,6 +1247,34 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             case 'i': put32(b, p.offset, u32(std::clamp(p.value, 0.0, 4294967295.0))); break;
             default: putf(b, p.offset, float(p.value)); break;
             }
+        }
+    }
+
+    // ---- the gearbox's settings (after [raw.GEAR], which can make a donor's fixed box a racing one: +0x22 = 3, +0x25 = 1) ----
+    auto poked_at = [&](size_t from, size_t to) {
+        return std::any_of(d.pokes.begin(), d.pokes.end(), [&](const ModCarDef::Poke& p) {
+            return p.offset < to && p.offset + (p.type == 'b' ? 1 : p.type == 'h' ? 2 : 4) > from && *table_id_of(p.table) == u32(PartTable::Gear);
+        });
+    };
+    // Only a racing gearbox's final drive has a range, on the disc 3.000 wide and placed by halves (2.500 to 5.500 the usual):
+    // the donor's, moved until the car's is well inside it. Every other gearbox's is fixed.
+    if (get8(*ge, 0x22) == 3 && !poked_at(0x18, 0x1C)) {
+        const int f = int(get16(*ge, 0x1C));
+        int lo = int(donor_final[0]), hi = int(donor_final[1]);
+        if (lo >= hi) lo = 2500, hi = 5500;
+        while (f < lo + 300 && lo > 500) lo -= 500, hi -= 500;
+        while (f > hi - 300 && hi < 30000) lo += 500, hi += 500;
+        put16(*ge, 0x18, u32(std::min(lo, f))), put16(*ge, 0x1A, u32(std::max(hi, f)));
+    }
+    // The slider's default: the top gear's speed at the rev limit (/ 10 km/h), its range moved when that is not well inside it.
+    if (!d.gears.empty() && get8(*ge, 0x25) != 0 && !poked_at(0x26, 0x29)) {
+        const std::optional<TireSize> t = size_of(get8(*dt, 0x10) == 1 ? *ft : *rt);
+        const float ratio = d.gears.back() * float(get16(*ge, 0x1C)) * 0.001f;
+        if (t && ratio > 0) {
+            const float radius = t->rim_inches * 0.0127f + float(t->width_mm * t->aspect) * 0.00001f;
+            const int v = std::clamp(int(std::lround(float(get8(*en, 0x51)) * 100.0f * 0.1047198f * radius / ratio * 0.36f)), 8, 230);
+            put8(*ge, 0x28, u32(v));
+            if (v < int(get8(*ge, 0x26)) + 3 || v > int(get8(*ge, 0x27)) - 3) put8(*ge, 0x26, u32(v - 7)), put8(*ge, 0x27, u32(v + 17));
         }
     }
 
