@@ -8483,14 +8483,7 @@ private:
     // They are not filled again after a run: the page shows the choice made (its script reads them back).
     void fill_quick_tune(menu::QuickWork& w) {
         quick_tune_filled_ = true;
-        const menu::RaceRequest& q = menus_->game().race;
-        const int tire = setup_.course_kind == 3 ? 12 : q.tire;
-        w.set("IsDryCourse", setup_.course_kind == 2 || setup_.course_kind == 3 ? 0 : 1); // (0x111B50's +0x48C: the page's tire lists)
-        w.set("QuickTunePowerLevel", 0), w.set("QuickTuneWeightLevel", 0);
-        w.set("QuickTuneFrontTireType", tire), w.set("QuickTuneRearTireType", tire);
-        w.set("QuickTuneTransmission", q.manual ? 1 : 0);
-        w.set("QuickTuneDrivingAssist", q.assist_asm ? 2 : q.assist_tcs ? 1 : 0);
-        w.set("IsQuickTuned", 0);
+        menu::fill_arcade_quick_tune(w, menus_->game().race, setup_.course_kind);
         sim::GearSliderRange gears;
         if (db::SpecDb* sdb = app_.db(); sdb && !sdb->prologue() && app_.disc()) {
             try {

@@ -72,6 +72,8 @@ std::string date_text(const Bytes& b, size_t o, bool day_first) {
     return t;
 }
 
+} // namespace
+
 // The license tests' units (0x4323D0): "us" dropped; l + category + number: 0b, 0a, ib, ia,
 // 0s by 16, then the coffee breaks (0c) and the missions (0m).
 int license_unit(std::string label) {
@@ -86,6 +88,8 @@ int license_unit(std::string label) {
     const int unit = cat < 5 ? cat * 16 + n - 1 : cat == 5 ? 79 + n : 84 + n;
     return unit >= 0 && unit < int(kLicenseUnits) ? unit : -1;
 }
+
+namespace {
 
 // Every test 1 .. `last` of a license's category ("l0b", ...) by a rule on its unit's type and result (0x430B58 on).
 template <class Rule> bool all_tests(Database& d, const GameState& s, const std::string& cat, int last, Rule rule) {
@@ -144,6 +148,13 @@ void hold_every_license(Runtime& rt) {
 int course_record_unit(Database& d, GameState& s, const std::string& label, bool make) {
     const u64 code = d.code(kCourseTable, label);
     return code == kNoCode ? -1 : s.course_unit(code, make);
+}
+
+void ranking_delete(Bytes& b, size_t base, bool by_speed, size_t i) {
+    std::memmove(b.data() + base + 8 + i * 0x30, b.data() + base + 8 + (i + 1) * 0x30, (9 - i) * 0x30);
+    const size_t o = base + 8 + 9 * 0x30;
+    std::memset(b.data() + o, 0, 0x30);
+    put32(b, o, by_speed ? 0 : kNoTime), put64(b, o + 8, kNoCode), std::memset(b.data() + o + 0x10, '-', 8);
 }
 
 // A ranking's insert (0x433260 by time: before the first entry empty or slower; 0x433348 by top speed: before the first
@@ -503,10 +514,7 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
             return [b, base, by_speed](Vm&, const Value&, Args a) {
                 const s32 i = arg_int(a, 0, -1);
                 if (i < 0 || i >= 10) return Value{};
-                std::memmove(b->data() + base + 8 + size_t(i) * 0x30, b->data() + base + 8 + size_t(i + 1) * 0x30, size_t(9 - i) * 0x30);
-                const size_t o = base + 8 + 9 * 0x30;
-                std::memset(b->data() + o, 0, 0x30);
-                put32(*b, o, by_speed ? 0 : kNoTime), put64(*b, o + 8, kNoCode), std::memset(b->data() + o + 0x10, '-', 8);
+                ranking_delete(*b, base, by_speed, size_t(i));
                 return Value{};
             };
         };

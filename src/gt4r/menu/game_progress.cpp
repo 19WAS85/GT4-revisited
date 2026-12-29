@@ -310,16 +310,15 @@ ProgressReport play_progress(Runtime& rt, const ProgressPlan& plan) {
                                 (d.win_event(run.event, won_car, run.race, run.place) ? "place " + std::to_string(run.place + 1) : "no such race"));
         // More events won until the completion asked for: the event data's other lists in turn.
         int done = completion_permille(rt);
+        const Value all = d.project("EventData::AllEvents");
+        const std::vector<Value>* lists = all.items();
         {
             std::string names;
-            const std::vector<Value>* lists = d.project("EventData::AllEvents").items();
             for (size_t i = 0; lists && i < lists->size(); ++i)
                 if (const std::vector<Value>* e = (*lists)[i].items(); e && !e->empty()) names += " " + (*e)[0].to_string() + "(" + std::to_string(e->size() - 1) + ")";
             out.steps.push_back("event lists:" + names);
         }
         if (plan.completion_permille > 0 && done < plan.completion_permille) {
-            const Value all = d.project("EventData::AllEvents");
-            const std::vector<Value>* lists = all.items();
             for (size_t i = 0; lists && i < lists->size() && done < plan.completion_permille; ++i) {
                 const std::vector<Value>* events = (*lists)[i].items();
                 if (!events || events->empty()) continue;

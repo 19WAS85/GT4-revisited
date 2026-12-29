@@ -33,8 +33,6 @@ const TypeRow kTypeRows[] = {
     {8, "Weight reduction", true}, {15, "PORTPOLISH", true}, {16, "ENGINEBALANCE", true}, {17, "DISPLACEMENT", true}, {31, "STIFFNESS", true},
 };
 
-s32 int_of(const Value& v) { return v.kind == Kind::Int ? v.i : v.is_number() ? s32(v.as_float()) : 0; }
-
 std::vector<s32> ints(const Value& v) {
     std::vector<s32> out;
     if (const std::vector<Value>* items = v.items())
@@ -449,8 +447,7 @@ std::vector<SaveEditor::Setting> SaveEditor::settings(int slot) {
         if (r.size() >= 12) {
             const bool ayc = fitted(24) == 5;
             add(g, label("LSDRoot", "initial torque") + front, "LSD", 0, get("getLSDSetting", 0), r[0], r[1]);
-            if (ayc) add(g, label("AYCCRoot", "AYCC"), "LSD", 3, get("getLSDSetting", 3), r[6], r[7]);
-            else add(g, label("LSDRoot", "initial torque") + rear, "LSD", 3, get("getLSDSetting", 3), r[6], r[7]);
+            add(g, ayc ? label("AYCCRoot", "AYCC") : label("LSDRoot", "initial torque") + rear, "LSD", 3, get("getLSDSetting", 3), r[6], r[7]);
             add(g, label("LSDRoot", "LSD accel") + front, "LSD", 1, get("getLSDSetting", 1), r[2], r[3]);
             add(g, label("LSDRoot", "LSD accel") + rear, "LSD", 4, get("getLSDSetting", 4), r[8], r[9]);
             add(g, label("LSDRoot", "LSD decel") + front, "LSD", 2, get("getLSDSetting", 2), r[4], r[5]);

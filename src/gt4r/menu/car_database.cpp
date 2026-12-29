@@ -25,7 +25,6 @@ using script::Value;
 namespace {
 
 std::string string_of(const Value& v) { return v.kind == Kind::String ? v.as_string() : std::string(); }
-s32 int_of(const Value& v) { return v.kind == Kind::Int ? v.i : v.is_number() ? s32(v.as_float()) : 0; }
 
 std::string one_line(std::string s) {
     for (char& c : s)
@@ -140,10 +139,8 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
         // Gran Turismo mode's scripts and text on a new game (nothing of it is kept).
         config.data_dir.clear();
         editor_ = std::make_unique<SaveEditor>(read, config);
-        GameState fresh;
-        fresh.option_defaults(config.region);
-        fresh.money = 0;
-        editor_->start(fresh);
+        state.money = 0;
+        editor_->start(state);
         state = editor_->state();
         own_.reset();
     }
