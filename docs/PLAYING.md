@@ -640,6 +640,7 @@ engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 driver_side = left           ; optional (own GLB): left | right, the driver's side (below); [model] driver wins
 [body]
+yaw_inertia = legacy         ; legacy (default), estimated, donor or a value in kg·m²
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
 front_track_mm = 1500        ;   rear_track_mm, ride_height_mm, cd, frontal_area_m2;
                              ;   scale_suspension, scale_brakes = yes | no (springs and brakes for the new weight)
@@ -690,6 +691,19 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+Yaw inertia controls how strongly the car resists turning about its vertical axis. In `[body]`, choose one of these
+settings for a car built from a donor.
+
+- Omit `yaw_inertia` or use `legacy` to keep existing handling. The donor's inertia scales with mass and size.
+- Use `estimated` to scale it using a curve fitted to the European disc's cars. This helps when resizing a light
+  car. The estimate has a minimum of 1,800 kg·m².
+- Use `donor` to keep the original inertia even after changing weight, length or width.
+- Set a value such as `yaw_inertia = 2400` for an exact inertia in kg·m². GT4 stores multiples of 100 from 100 to 25,500.
+
+Both scaling modes keep the original byte when weight, length and width are unchanged. A `[raw.CHASSIS]` write
+to `0x1D` takes precedence on that row. For online races, older builds ignore the new key. The lobby rejects a
+car if the players build different physics from it.
 
 Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
 A car with an always-open donor (`caterham_7_fb_02`, `prowler_02`) keeps its driver in a full field, and enters the event halls,

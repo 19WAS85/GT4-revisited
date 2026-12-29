@@ -270,9 +270,14 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   part cloned is the clone in the `CARS/` file too, so fitting stock again fits the car's own. The
   other tables' rows (the shop's parts by percent, the aids,
   compounds and sizes) stay the donor's. Labels are the donor's with its label replaced by the car's (`ch_<car>_a`).
-- The values written: `CHASSIS` the dimensions and weight (+0x00 .. +0x0D), front weight, the yaw inertia scaled by the
-  line the disc's cars follow, max(18, 13.05 + 0.566 x mass x (length² + width²) / 1200) in kg and m (none is under 18: the
-  light cars' byte is that least, not a measure of them), the center of gravity's term by the height, the widths across the tires and the wheels' tops
+- `CHASSIS` +0x1D stores yaw inertia in units of 100 kg·m². The `[body]` key `yaw_inertia` defaults to `legacy`,
+  scaling the donor byte by the ratio of mass × (length² + width²). For `estimated`, the fit to European disc cars is
+  `f = max(18, 13.05 + 0.566 × mass × (length² + width²) / 1200)` in kg and metres. The new byte is
+  `max(18, donor_byte × f(new) / f(donor))`, rounded to the nearest byte and capped at 255. Both modes skip the write
+  for unchanged mass, length and width. `donor` skips it unconditionally. An explicit value in kg·m² sets the byte
+  directly (divide by 100). Raw row edits apply last.
+- `CHASSIS` also stores the dimensions and weight (+0x00 .. +0x0D), front weight, the center of gravity's term
+  scaled by the height, the widths across the tires and the wheels' tops scaled
   by the tires' change; `RACINGMODIFY` the treads (track + twice the wheel offset) and the drag coefficient; `SUSPENSION` the
   spring rates by each axle's load, the ride heights; `BRAKE` the torques by the weight; `ENGINE` the curve (the donor's
   scaled, or the file's), the catalog power and torque and their speeds' texts, the limits, idle, output factor, sound

@@ -160,6 +160,22 @@ std::string mod_folder_of(const std::string& file, std::string_view sub) {
 
 std::string ModCarDef::folder() const { return mod_folder_of(file, "cars"); }
 
+std::optional<u8> ModCarDef::yaw_inertia_override(u8 donor_byte, u16 donor_weight, u16 donor_length, float donor_width) const {
+    if (yaw_inertia == YawInertia::Fixed) return fixed_yaw_inertia;
+    if (yaw_inertia == YawInertia::Donor || !donor_weight || !donor_length) return std::nullopt;
+    const double kg = weight_kg.value_or(donor_weight), length = length_mm.value_or(donor_length);
+    const double width = width_mm ? float(*width_mm) : donor_width;
+    if (kg == donor_weight && length == donor_length && width == donor_width) return std::nullopt;
+
+    const double before = double(donor_length) * donor_length + double(donor_width) * donor_width;
+    const double after = length * length + width * width;
+    if (yaw_inertia == YawInertia::Legacy) return u8(clamp8(donor_byte * kg / donor_weight * (after / before)));
+
+    // Fit to the European disc's cars. Keep each chassis's ratio to the fit, including for light donors.
+    const auto estimate = [](double mass, double size_squared) { return std::max(18.0, 13.05 + 0.566 * mass * size_squared / 12e8); };
+    return u8(clamp8(std::max(18.0, donor_byte * estimate(kg, after) / estimate(donor_weight, before))));
+}
+
 std::string ModCarDef::model_path(bool menu, int time_of_day) const {
     // The menus: menu, else file, else the race's; a race: its time of day's, else race, else file, else another time's, else
     // menu.
@@ -298,7 +314,19 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "ride_height_mm") set_u16(d.ride_height_mm);
                 else if (key == "scale_suspension") d.scale_suspension = yes(v);
                 else if (key == "scale_brakes") d.scale_brakes = yes(v);
-                else known = false;
+                else if (key == "yaw_inertia") {
+                    const std::string mode = to_lower(v);
+                    if (mode == "legacy") d.yaw_inertia = ModCarDef::YawInertia::Legacy;
+                    else if (mode == "donor") d.yaw_inertia = ModCarDef::YawInertia::Donor;
+                    else if (mode == "estimated") d.yaw_inertia = ModCarDef::YawInertia::Estimated;
+                    else {
+                        const auto n = number(v);
+                        if (!n || *n < 100 || *n > 25500 || std::fmod(*n, 100) != 0)
+                            return fail("[body] yaw_inertia: use legacy, donor, estimated or 100 to 25500 kg m² in steps of 100");
+                        d.yaw_inertia = ModCarDef::YawInertia::Fixed;
+                        d.fixed_yaw_inertia = u8(*n / 100);
+                    }
+                } else known = false;
             } else if (sn == "powertrain") {
                 if (key == "type") {
                     const std::string t = to_lower(v);
@@ -896,14 +924,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (get16(b, 0x0A) == d_height) put16(b, 0x0A, height);
         if (get16(b, 0x0C) == old_weight) put16(b, 0x0C, weight);
         put8(b, 0x1C, front);
-        // The yaw inertia (x 100 kg m2). The disc's cars follow m (L2 + W2) / 12 on a line, and none is under 18 (most cars
-        // under 900 kg are at it): the donor's byte keeps its distance from that line, so that a light donor's 18 is not
-        // scaled as if it were its own. A car of the donor's weight and size keeps the donor's byte.
-        if (d_weight && d_len) {
-            const auto line = [](double kg, double l, double w) { return 13.05 + 0.566 * kg * (l * l + w * w) / 12e8; };
-            const double was = std::max(18.0, line(d_weight, d_len, d_width)), now = line(weight, len, width);
-            put8(b, 0x1D, clamp8(std::max(18.0, get8(b, 0x1D) * now / was)));
-        }
+        if (const auto yaw = d.yaw_inertia_override(u8(get8(b, 0x1D)), u16(d_weight), u16(d_len), d_width)) put8(b, 0x1D, *yaw);
         if (d_height) put8(b, 0x1E, clamp8(get8(b, 0x1E) * double(height) / d_height));
         // The width across each axle's tires and how high a wheel's top reaches.
         const std::optional<u16> track[2] = {d.front_track_mm, d.rear_track_mm};
