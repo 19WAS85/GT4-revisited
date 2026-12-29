@@ -726,13 +726,16 @@ Without `.all` the values apply only to stock parts. Set the default and ensure 
 minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
 type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
-The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
-is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
-length, wheelbase, width and height (the wheel arches over its wheels), or with a body of its own in that model's place
-(the body car's wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them, shadow, driver and
-camera places; glTF's meters, +Y up, the car facing +Z, the origin on the ground at the wheelbase's middle; materials
-by name as GT3 Revisited reads them, the paint ones in the [paints] color chosen), and with its body car's pictures or
-the mod's.
+The car uses the donor's database rows (docs/formats/database.md "Mod cars") for racing, sales, tuning, saves and replays.
+The body model fits the car's length, wheelbase, width and height, with the wheel arches over the wheels. A custom glTF
+body uses meters, +Y up, the car facing +Z and the origin on the ground midway between the axles. Materials are matched
+by name as in GT3 Revisited, with paint materials using the chosen `[paints]` color.
+
+The body car supplies the wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them,
+driver and camera positions, and pictures unless the mod supplies its own. Its cast and contact shadows fit the new
+dimensions even for a custom body. The headlight projection moves with the nose and keeps its reach.
+The dealer offers every color in `[paints]`. With borrowed paints, the dealer hides the last color only if the body
+car does.
 
 A mod car can choose its default rim with `[model] wheel = <label>`: a wheel from the disc or an enabled wheel pack.
 The menus and races use it when no other wheel is fitted; a wheel selected in GT Auto or for a race entry takes
