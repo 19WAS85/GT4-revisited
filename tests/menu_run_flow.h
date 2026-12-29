@@ -246,7 +246,7 @@ struct Flow {
     void past_messages() {
         for (int i = 0; i < 8 && test::spec_ii(disc) && page() == "ConfirmDialog"; ++i) press({menu::Key::Accept});
     }
-    // From power on, without a card to ask about, to the name entry (Spec II: its language page and its message answered).
+    // From power on, without a card to ask about, to name entry. PAL and Spec II ask for a language first.
     void boot_to_name_entry() {
         rt->boot();
         rt->start_project(rt->first_project());
@@ -255,7 +255,10 @@ struct Flow {
     // The same from a page on the way.
     void to_name_entry() {
         rt->settle();
-        if (test::spec_ii(disc) && page() == "LanguageRoot") press({menu::Key::Accept});
+        if (page() == "LanguageRoot") {
+            press({menu::Key::Accept});
+            if (rt->finished()) rt->advance(); // The European disc leaves the language project here.
+        }
         for (int i = 0; i < 600 && page() != "EntryRoot" && !(test::spec_ii(disc) && page() == "ConfirmDialog"); ++i) {
             if (rt->finished() && (!test::spec_ii(disc) || !rt->advance())) break;
             rt->update();
