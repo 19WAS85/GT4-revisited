@@ -1583,7 +1583,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     if (mod) mod->fit_shadows(shadow_src_);
     mounts_ = read_camera_mounts(file);
     if (point_fit)
-        for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
+        for (size_t i = 0; i < mounts_.size(); ++i) // (the chase view is no place on the body: the disc's cars have it 6 m back at nearly any length)
+            if (i != size_t(DriveCamera::kChase)) mounts_[i].pos = fit_point(*point_fit, mounts_[i].pos);
     if (own) {
         // The mod's own camera places, in its body's frame (own_body's drop).
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;

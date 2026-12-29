@@ -708,7 +708,8 @@ has it (on the car's centerline), and VR's *Match the car* seat follows the driv
 handlebar cockpits) has no side and stays. Without a body of the mod's own the key changes nothing and the log says
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
 
-The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions,
+The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions
+(but the chase view, which keeps the body car's distance: the disc's cars have it 6 m back at nearly any length),
 unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the lens's
 angle as the car files give it (20 to 120 degrees; the picture shows more: 52, the roof view's, shows about 71 degrees across
 a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's when left out:
