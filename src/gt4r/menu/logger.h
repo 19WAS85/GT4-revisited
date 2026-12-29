@@ -80,7 +80,6 @@ struct Logger {
     std::array<std::vector<std::array<float, 2>>, 2> places; // each sample's x, z (at its first metre)
     std::array<s64, 2> ms{-1, -1};
     std::array<bool, 2> has{false, false}; // a lap in the track (a recorder's +0x1D0 0)
-    std::array<std::string, 2> car;
     bool running = false, analyzed = false; // +0x2A4, +0x2A8
     size_t progress_at = 0, progress_of = 0; // +0x2AC, +0x2B0
     std::shared_ptr<LiveWidget> time_face[2], speed_face[2], map_face;

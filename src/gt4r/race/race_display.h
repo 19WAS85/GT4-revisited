@@ -140,6 +140,8 @@ struct DialFace {
 // the same program; empty when the table is not found.
 std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address);
 std::vector<DialFace> read_speed_faces(ByteSpan program, u32 load_address, bool mph);
+// The picture of a license test's best time's word: "JP/best" where the program has that name, else "JP/best_time".
+std::string license_best_word(ByteSpan program);
 const DialFace* pick_face(const std::vector<DialFace>& faces, float value);
 // A dial face's picture set from the first of the disc's race display packs that has it (`read`: a file of the disc by its path). The
 // faces are number rings, the same in every language, but a language's pack may lack some (Japan's disc has all 13 in JP/ and TW/ alone).

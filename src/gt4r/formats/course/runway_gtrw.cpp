@@ -19,7 +19,6 @@ struct Box {
 // place nearest the upper median of its triangles' box midpoints (the cell's middle when it has
 // none), a leaf listing every triangle whose box meets its cell (in x and z).
 struct TreeBuilder {
-    const Runway& r;
     std::vector<Box> boxes; // per triangle
     std::vector<float> centre[3];
     Bytes nodes;
@@ -109,7 +108,7 @@ Runway runway_from_gtrw(ByteSpan section) {
     }
     // The lookup tree: about 32 triangles a leaf.
     if (!r.triangles.empty()) {
-        TreeBuilder tb{r, {}, {}, {}, {}};
+        TreeBuilder tb{};
         tb.boxes.resize(r.triangles.size());
         for (auto& c : tb.centre) c.resize(r.triangles.size());
         std::vector<u16> all(r.triangles.size());

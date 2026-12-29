@@ -384,6 +384,7 @@ TEST(net_lobby_required_course) {
     b.change([](net::Member& m) { m.choice = some_choice(), m.sequence = 8; });
     gt3r::net::Settings st;
     st.course = "rain_cup";
+    st.hud_overlays = gt3r::net::HudPolicy::Player;
     st.course_mod = gt3r::net::CourseMod{std::string(64, 'a'), 2000, "Rain Cup"};
     p.a.session.set_settings(st);
     a.want_race(st.course);
@@ -397,6 +398,9 @@ TEST(net_lobby_required_course) {
         return ra && rb;
     }));
     CHECK(ra && rb && ra->course == st.course && rb->course == st.course);
+    // Publishing GT4's rules at Load preserves the host's HUD policy.
+    CHECK(p.a.session.settings().hud_overlays == st.hud_overlays);
+    CHECK(p.b.session.settings().hud_overlays == st.hud_overlays);
 }
 
 TEST(net_lobby_conditions) {
@@ -405,7 +409,7 @@ TEST(net_lobby_conditions) {
     if (!p.ok) return;
     net::Lobby &a = p.a.lobby, &b = p.b.lobby;
     CHECK(a.host() && !b.host() && a.my_index() == 0 && b.my_index() == 1 && a.name(1) == "Two" && b.name(0) == "One");
-    // The matching page: the host asks for two players from a second from now.
+    // The matching page: the host asks for two players from 300 ms from now.
     CHECK(!a.all_connected() && !b.all_connected());
     a.change([&](net::Member& m) { m.sequence = 2, m.client_count = 2, m.time = a.game_time() + 300; });
     b.change([](net::Member& m) { m.sequence = 2; });
@@ -587,12 +591,13 @@ TEST(net_lobby_cpu_cars) {
         for (size_t i = 0; i < r->cars.size(); ++i) {
             const net::RaceCar& c = r->cars[i];
             CHECK(c.cpu == gt3r::net::is_cpu_id(c.id) && !(c.cpu && int(i) == r->ours));
-            CHECK(c.id == ra->cars[i].id && c.label == ra->cars[i].label);
+            if (r != &*ra) CHECK(c.id == ra->cars[i].id && c.label == ra->cars[i].label);
             if (!c.cpu) continue;
             ++n;
             CHECK(c.player == "the " + c.label && c.cpu_driver[0] == (c.label == "ka_01" ? 90 : 91));
         }
         CHECK(n == 2 && r->cars[0].cpu && !r->cars[1].cpu && !r->cars[2].cpu && r->cars[3].cpu);
+        CHECK(r->cars[0].label == "ka_01" && r->cars[3].label == "gto_90");
     }
     // Back in the lobby they are still there; taken off, the guest sees none.
     a.end_race(), b.end_race();

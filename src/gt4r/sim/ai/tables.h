@@ -71,7 +71,7 @@ struct Tables {
     // (0x622080 / 0x622081).
     struct PaceLevel {
         u8 shift = 128;
-        gt3r::ee::F brake{1.0f}, corner{1.0f}, x20E0{1.0f};
+        gt3r::ee::F brake{1.0f}, corner{1.0f};
     };
     std::array<PaceLevel, 5> pace{};
     std::array<u8, 2> pace_start{2, 2};

@@ -64,7 +64,6 @@ public:
     const gt3r::race::WetRoadParams& params() const { return wet_.params(); }
     // The color animations of its sets (slot 9's), played as the course's (CourseScene::restart_colors).
     gt3r::race::ClutAnimations& clut_animations() { return wet_.clut_animations(); }
-    int blur() const { return blur_; }
     void add_buffer_items(std::vector<gt3r::render::DrawItem>& items, const gt3r::render::Mat4& view, const gt3r::render::Vec3& eye) {
         if (scenery_) wet_.add_buffer_items(items, view, eye, {});
     }

@@ -25,7 +25,7 @@ struct SpecIISwitches {
     bool dials(int view) const;
     // The view a race starts in for the options' one: the options' third is the bonnet view, the first view while its switch is off.
     int start_view(int view) const;
-    // A race's number of laps: the override's when above 0, else `laps`.
+    // A race's number of laps: the override's when above 0, else `given`.
     int race_laps(int given) const { return laps > 0 ? laps : given; }
 };
 

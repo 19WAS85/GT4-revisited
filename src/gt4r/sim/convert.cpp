@@ -240,7 +240,6 @@ void drive(const Spec& s, const Program& program, ParamBlock& p, ConvertGlobals*
     case 3: {
         p.set_b(kD, 5);
         F k = p.f(kD + 4) * F::raw(0x3EB851ED);
-        p.set_f(kD + 4, k);
         const F cap = int_to_f(s32(program.b(kAwdBytes + 1)) * 10) * kG;
         k = k * (int_to_f(program.b(kAwdBytes)) / kHundred);
         p.set_f(kD + 4, k);

@@ -105,9 +105,9 @@ void blend(const SkinVertex& v, const Palette& palette, float pos[3], float norm
 size_t pose(const std::vector<gt3r::scene::Mesh>& bind, const SkinTable& table, const Palette& palette, std::vector<gt3r::scene::Mesh>& out);
 
 // A model's meshes bound to their skin once, for a figure posed every picture (the drivers in the
-// open cars): each vertex's blend inputs as the program's conversions give them (weight, position
-// x scale, normal), or, for a vertex the table lacks, its place by its mesh's transform (which no
-// pose moves). pose() then blends with the host's floats in blend()'s order: the same picture as
+// open cars, the people of race/posed_figure.h): each vertex's blend inputs as the program's
+// conversions give them (weight, position x scale, normal), or, for a vertex the table lacks, its
+// place by its mesh's transform (which no pose moves). pose() then blends with the host's floats in blend()'s order: the same picture as
 // pose() above to within the last bit of a float, without the table's lookups or the PS2's
 // arithmetic per vertex.
 class BoundSkin {

@@ -20,6 +20,8 @@ class Disc;
 
 namespace gt4r::sim {
 
+class PrologueProgram;
+
 class Program {
 public:
     Program() = default;
@@ -39,6 +41,9 @@ public:
     bool ours() const { return ours_; }
     // Prologue's tables served (a Prologue disc's program, program_tables_prologue.h), not the image's bytes.
     bool prologue_values() const { return prologue_; }
+    // The image looked through for a Prologue build (program_prologue.h; null without an image): found once per image, and
+    // "not recognized" for Gran Turismo 4's.
+    const std::shared_ptr<const PrologueProgram>& prologue_build() const { return prologue_build_; }
     // The disc's program against our tables (empty rows for an image or Prologue's).
     const TableCheck& check() const;
     // The release whose tables are served (program_tables.h): the program's own, SCUS-97328 v1.01's for another build.
@@ -84,6 +89,7 @@ public:
 private:
     static Program from_core(std::shared_ptr<const gt3r::CoreImage> core, bool prologue_disc);
     std::shared_ptr<const gt3r::CoreImage> core_; // (shared: every Program of a disc holds the one image)
+    std::shared_ptr<const PrologueProgram> prologue_build_; // (shared likewise)
     std::shared_ptr<const TableCheck> check_;     // (shared likewise: made once per image)
     std::shared_ptr<const ReleaseValues> values_; // (a release whose values are read from its program; shared likewise)
     u32 base_ = 0;

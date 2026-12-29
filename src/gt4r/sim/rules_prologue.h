@@ -4,7 +4,7 @@
 // (the shared engine's mirror, sim/exact/car_record.h), its parameter block Gran Turismo 3's with each tire record's
 // three kind bytes after it (Gran Turismo 4's +0x1D8 .. +0x1DA). Its step's routines are each either the engine's
 // (Gran Turismo 3's, equal at every call: tools/gt4diff's Prologue taps), Gran Turismo 4's (rules_*.h) on the record's
-// Gran Turismo 4 part made from Prologue's (prologue_extra), or Prologue's own (below). Addresses are SCPS-15055 v1.01's.
+// Gran Turismo 4 part made from Prologue's (CarPart, car_part), or Prologue's own (below). Addresses are SCPS-15055 v1.01's.
 
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/convert_prologue.h"
@@ -93,8 +93,7 @@ struct Tables {
     // pressed) and brake move toward the pad's value by at most a step a frame (0x504AA8 / 0x504AAC the throttle's up and
     // down, 0x504AB0 / 0x504AB4 the brake's), except on a steering wheel (controller kinds 4 and 6).
     bool pedal_ramps = false;
-    F throttle_up, throttle_down, brake_up, brake_down;
-    Controls controls; // (its pedal steps are the four above)
+    Controls controls; // (its pedal steps: throttle_up .. brake_down)
     // The attitude's (0x3765F8): the static block's +0xD9 (the tires' pitch moment at the tire's radius; 0: at its width, as
     // Gran Turismo 3's) and +0xE0 (the heave's mode: 2 the wheels' loads along their grounds' normals onto the ground's up
     // axis, 1 the body's up axis onto it, 0 the body forces along the body's up axis; 0 means 1 for the in-line layout), the
@@ -205,8 +204,7 @@ void hybrid_start(const ex::Car& c, CarPart& x);
 // tires) and "high" (the sports tires) the compounds of the stock tires of the cars labeled at 0x505298 and 0x50529C; any other
 // its own. False when it changes nothing.
 bool fit_grip_tires(db::SpecDb& db, const Program& program, const std::string& type, Equipment& eq);
-// 0x3CD4C0: the lowest gear whose up-shift speed less 500 rpm (2,000 in first) reaches a speed; 0x3C9108: a moving start at
-// `v` m/s (the throttle open for a driver whose stretch is a straight: c.ai.mode 0).
+// 0x3CD4C0: the lowest gear whose up-shift speed less 500 rpm (2,000 in first) reaches a speed.
 int gear_for_speed(const ex::Car& c, F v);
 // (0x375340 and 0x3BAFE0 are Gran Turismo 4's 0x369640 and 0x3522B0, its wheel record's layout aside: rules::bump_wave and
 // rules::low_speed_hold)
@@ -218,7 +216,7 @@ void ai_steer_pct(ex::Car& c);
 // Phase 12, 0x3B9280 (= Gran Turismo 4's 0x350308 in its layout): the pad's hit feedback cleared but after a hit of kind 2.
 void clear_hit(ex::Car& c);
 // 0x3C9108: the car moving at v (m/s) along its heading (Gran Turismo 4's 0x363868 without its top speed's cap, Prologue's gear,
-// over the wheel layout; start_prologue.cpp).
+// over the wheel layout; start_prologue.cpp), the throttle open for a driver whose stretch is a straight (c.ai.mode 0).
 void moving_start(ex::Car& c, const CarPart& x, F v);
 // 0x3C8E10: the car at rest at its start (Gran Turismo 4's 0x363560 in Prologue's record: the layout's wheels, the mean slip
 // angle 0).
@@ -314,9 +312,6 @@ void steer_follow(ex::Car& c, const SteerFollow& k, int r, int m, F target, F me
 // extension (F +0x49C), no wheel positions (+0x16A4) kept.
 void pad_steering(ex::Car& c, const ex::PadFrame& f, u8 course_kind, const rules::WheelLayout& l, const Controls& k);
 
-// 0x3DEDE0's pad path (prefilter, then 0x3DED50 with 0x3DE270): the engine's (0x1E4D38's pad path: the HUD bytes, the
-// throttle and brakes) with Prologue's steering (pad_steering; none for a special car of kind 4, P +0x32) and eased pedals
-// (Tables::pedal_ramps).
 // The input phase's frame (0x3DEDE0): the steering wheel's position kept (+0x16A4, the last one +0x16A6) and the steering
 // prefiltered by its change (Controls::prefilter_*), within +-4096.
 ex::PadFrame prefilter(ex::Car& c, const ex::PadFrame& f, const Controls& k, u8 special_row = 0);
@@ -325,8 +320,12 @@ ex::PadFrame prefilter(ex::Car& c, const ex::PadFrame& f, const Controls& k, u8 
 // them (Tables::pedal_ramps; not a steering wheel's, kinds 4 and 6), the wheels' curves for both kinds (the throttle's not for
 // the hybrid), a special car of kind 8 (P +0x32) without a clutch.
 void pad_pedals(ex::Car& c, const ex::PadFrame& f, const Tables& t);
+// 0x3DEDE0's pad path (prefilter, then 0x3DED50 with 0x3DE270): the engine's (0x1E4D38's pad path: the HUD bytes, the
+// throttle and brakes) with Prologue's steering (pad_steering; none for a special car of kind 4, P +0x32) and eased pedals
+// (Tables::pedal_ramps).
 void driver_input_pad(ex::Car& c, const ex::PadConstants& k, const ex::PadFrame& f, u8 course_kind, const rules::WheelLayout& l,
-                      const Tables& t, u8 special_row = 0); // What phase 5 (0x3DEDE0) does of the controller's frame for a car its driver drives: the steering's prefilter and, for a pad's
+                      const Tables& t, u8 special_row = 0);
+// What phase 5 (0x3DEDE0) does of the controller's frame for a car its driver drives: the steering's prefilter and, for a pad's
 // car, the display's values of it.
 void pad_watched(ex::Car& c, const ex::PadFrame& f, const Tables& t, u8 special_row);
 // (`special_row`: P +0x33, a kind 6 wheel's prefilter row)
@@ -335,14 +334,14 @@ void pad_watched(ex::Car& c, const ex::PadFrame& f, const Tables& t, u8 special_
 // force's lever the tire's radius or, with the static block's +0xD9 0, its width).
 void pitch_terms(const ex::Car& c, const rules::WheelLayout& l, const Tables& t, F& moment, F& lift);
 // 0x376330: the hold while the car's hold counter (F +0x53A) runs: the body 0.3 m over the ground (rising out of it over the
-// counter's first 30 steps of 300, down to it over the last 30), at rest in pitch and roll, unless it is above that; in the
+// counter's first 30 steps of 300, on it for the last 30), at rest in pitch and roll, unless it is above that; in the
 // middle turned toward `box_heading` (the conductor's pit box's, 0x3B6350) at dt x 0x3F060A90; its axes. False with no hold.
 bool start_hold(ex::Car& c, F box_heading);
 // 0x3765F8 (phase 19): the start's hold (start_hold), else the pitch and roll from the
 // body forces and dampers by the wheel layout (the in-line layout's lean), Gran Turismo 4's axes (0x377310) and the heave:
 // Gran Turismo 4's (0x36B0C8) but every damper counted, the sums times the inverse sprung mass, each wheel's whole load
 // (no preload taken off) projected onto the ground's up axis and no speed part's lift. `in_line_lean` is the record's
-// F +0x3AC (the in-line layout's lean term, ❓ not kept: 0).
+// F +0x3AC (the in-line layout's lean term, the suspension's: CarPart::in_line_lean).
 void attitude(ex::Car& c, const rules::WheelLayout& l, const Tables& t, F in_line_lean = F());
 
 // 0x375A38 (Gran Turismo 4's 0x36A080): each wheel's place along its travel: the hub's rest point below it (0x3753C8:
