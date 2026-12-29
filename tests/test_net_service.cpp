@@ -209,9 +209,7 @@ TEST(net_service_section) {
 // with it the stop runs as its owner's (held, in its box) and the prediction's car as its owner last sent it is on the owner's
 // tires and fuel, bit for bit. GT4R_NET_TABLE=1: every delay with and without loss, both ways.
 TEST(net_race_pit_stop_service) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    World w(*disc, "tsukuba");
+    World w = tsukuba();
     struct Case {
         Link link;
         bool hardest;

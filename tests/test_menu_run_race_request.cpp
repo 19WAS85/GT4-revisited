@@ -28,6 +28,15 @@ bool ask_for_a_run(Flow& f) {
     return f.rt->race_request().has_value();
 }
 
+// The menus on the first Gran Turismo 4 disc with a run asked for (ask_for_a_run; skipped without the disc).
+Flow at_a_run() {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    Flow f(*disc);
+    CHECK(ask_for_a_run(f));
+    return f;
+}
+
 // The result as RaceScreen makes it: the place from the game's request, the driver's record from the book the race was
 // given, up by `gain`.
 menu::RaceResult bspec_run(const std::array<u16, 3 * 64>& book, const std::string& car, int place, u16 gain) {
@@ -50,10 +59,7 @@ menu::RaceResult bspec_run(const std::array<u16, 3 * 64>& book, const std::strin
 
 // The garage car's parts and settings reach the race (RaceScreen: race_equipment of the game's request's place).
 TEST(disc_race_request_garage_equipment) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    Flow f(*disc);
-    CHECK(ask_for_a_run(f));
+    Flow f = at_a_run();
     menu::GameState& g = f.rt->game();
     CHECK(g.riding_car >= 0 && g.garage[size_t(std::max(0, g.riding_car))].record.has_value());
     if (g.riding_car < 0 || !g.garage[size_t(g.riding_car)].record) return;
@@ -72,10 +78,7 @@ TEST(disc_race_request_garage_equipment) {
 // The car's odometer and the engine's distance move by the run; the garage list's odometer (the one the car came with,
 // +0x14) stays (0x434FD0 refreshes only +0x08).
 TEST(disc_race_request_odometer_moves) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    Flow f(*disc);
-    CHECK(ask_for_a_run(f));
+    Flow f = at_a_run();
     menu::GameState& g = f.rt->game();
     CHECK(g.riding_car >= 0 && g.garage[size_t(g.riding_car)].record);
     if (g.riding_car < 0 || !g.garage[size_t(g.riding_car)].record) return;
@@ -99,10 +102,7 @@ TEST(disc_race_request_odometer_moves) {
 
 // A B-spec race starts from the saved book and adds to it; the sequence's next run starts from the book as it then is.
 TEST(disc_race_request_bspec_book_kept) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    Flow f(*disc);
-    CHECK(ask_for_a_run(f));
+    Flow f = at_a_run();
     menu::GameState& g = f.rt->game();
     CHECK(g.race.bspec_book == g.bspec_book);
     f.rt->race_finished(bspec_run(g.race.bspec_book, "ka_01", 1, 5)); // second: the change as it is
@@ -116,10 +116,7 @@ TEST(disc_race_request_bspec_book_kept) {
 // A run that started from another book (an empty one) is not written back, so its doubled change cannot go below zero
 // and wrap; nor is a record below the book it says it started from.
 TEST(disc_race_request_bspec_book_not_spoiled) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    Flow f(*disc);
-    CHECK(ask_for_a_run(f));
+    Flow f = at_a_run();
     menu::GameState& g = f.rt->game();
     const std::array<u16, 3 * 64> saved = g.bspec_book;
     f.rt->race_finished(bspec_run({}, "ka_01", 0, 10)); // won, from an empty book
@@ -178,10 +175,7 @@ TEST(disc_race_request_car_by_sequence) {
 // The meters and the B-spec book by the kind of run: an Arcade time trial counts no meters (0x112620 does not call
 // 0x10FA58); practice and the machine test write no B-spec record back (0x468AF0 is not called by 0x1181C8, 0x115A90).
 TEST(disc_race_request_course_runs) {
-    Disc* disc = gt4_disc();
-    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
-    Flow f(*disc);
-    CHECK(ask_for_a_run(f));
+    Flow f = at_a_run();
     menu::GameState& g = f.rt->game();
     const s64 a0 = g.aspec_distance, b0 = g.bspec_distance;
     menu::RaceResult r;

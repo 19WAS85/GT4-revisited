@@ -14,11 +14,19 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 using namespace gt4r;
 
 namespace {
 bool paved(float m) { return m == 0 || m == 1 || (m >= 7 && m <= 12); }
 bool same_surface(int m, int start) { return paved(float(start)) ? paved(float(m)) : m == start; }
+// The material under the first of the road's start places that has ground beneath it (none: no place has).
+std::optional<int> start_surface(const sim::RoadGround& ground, const course::Runway& road) {
+    sim::GroundHit hit;
+    for (const auto& p : road.grid)
+        if (ground.at_place(p.pos, hit)) return hit.material;
+    return std::nullopt;
+}
 }
 
 TEST(start_grid_layout_all_courses_disc) {
@@ -39,12 +47,9 @@ TEST(start_grid_layout_all_courses_disc) {
         const std::optional<course::Runway> road = course::course_road(file, data);
         if (!road || road->grid.empty()) continue;
         sim::RoadGround ground(*road);
-        sim::GroundHit start_hit;
-        int start_material = 0;
-        bool have_start = false;
-        for (const auto& p : road->grid)
-            if (ground.at_place(p.pos, start_hit)) { start_material = start_hit.material; have_start = true; break; }
-        if (!have_start) continue;
+        const std::optional<int> start = start_surface(ground, *road);
+        if (!start) continue;
+        const int start_material = *start;
         const sim::StartGridResult grid = sim::build_start_grid(
             {&ground, &*road, start_material, cs.way, 32, 1.05f, 4.80f});
         CHECK(grid.places.size() >= road->grid.size() && grid.places.size() <= 32);
@@ -91,12 +96,10 @@ TEST(start_grid_capacity_limited_course_disc) {
     CHECK(road.has_value());
     if (!road) return;
     sim::RoadGround ground(*road);
-    sim::GroundHit start_hit;
-    int material = 0;
-    bool have = false;
-    for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
-    CHECK(have);
-    if (!have) return;
+    const std::optional<int> start = start_surface(ground, *road);
+    CHECK(start);
+    if (!start) return;
+    const int material = *start;
     const sim::StartGridResult grid = sim::build_start_grid(
         {&ground, &*road, material, 0, 32, sim::kGridCapacityCarHalfWidth, sim::kGridCapacityCarLength});
     CHECK(grid.places.size() >= road->grid.size());
@@ -119,12 +122,10 @@ TEST(start_grid_extension_heading_disc) {
         CHECK(road.has_value());
         if (!road) continue;
         sim::RoadGround ground(*road);
-        sim::GroundHit start_hit;
-        int material = 0;
-        bool have = false;
-        for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
-        CHECK(have);
-        if (!have) continue;
+        const std::optional<int> start = start_surface(ground, *road);
+        CHECK(start);
+        if (!start) continue;
+        const int material = *start;
         const sim::StartGridResult grid = sim::build_start_grid({&ground, &*road, material, 0, 32, 1.05f, 4.80f});
         CHECK(grid.places.size() == 32);
         const bool straight = std::string(name) == "suzuka" || std::string(name) == "fisco_slalom";
@@ -166,12 +167,10 @@ TEST(start_grid_extension_heading_pit_entry_disc) {
         CHECK(road.has_value());
         if (!road) continue;
         sim::RoadGround ground(*road);
-        sim::GroundHit start_hit;
-        int material = 0;
-        bool have = false;
-        for (const auto& p : road->grid) if (ground.at_place(p.pos, start_hit)) { material = start_hit.material; have = true; break; }
-        CHECK(have);
-        if (!have) continue;
+        const std::optional<int> start = start_surface(ground, *road);
+        CHECK(start);
+        if (!start) continue;
+        const int material = *start;
         const sim::StartGridResult grid = sim::build_start_grid({&ground, &*road, material, 0, 32, 1.05f, 4.80f});
         CHECK(grid.places.size() == 32);
         if (grid.places.size() != 32) continue;
@@ -233,17 +232,10 @@ TEST(start_grid_capacity_uses_car_size_disc) {
     CHECK(road.has_value());
     if (!road) return;
     sim::RoadGround ground(*road);
-    sim::GroundHit hit;
-    int material = 0;
-    bool have = false;
-    for (const auto& p : road->grid)
-        if (ground.at_place(p.pos, hit)) {
-            material = hit.material;
-            have = true;
-            break;
-        }
-    CHECK(have);
-    if (!have) return;
+    const std::optional<int> start = start_surface(ground, *road);
+    CHECK(start);
+    if (!start) return;
+    const int material = *start;
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
     sim::Equipment tank;

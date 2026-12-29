@@ -19,6 +19,32 @@
 
 using script::Value;
 
+namespace {
+
+// A runtime reading no files, and the one page of its project, Top (its children `children`, the layout's text), opened.
+struct TopPage {
+    menu::Runtime rt{[](const std::string&) -> std::optional<Bytes> { return std::nullopt; }};
+    std::shared_ptr<menu::LiveWidget> top;
+    explicit TopPage(const std::string& children)
+        : top(rt.start_layout(menu::parse_layout("Project {\n\tname string {\"TestProject\"}\n\tchildren [1] {\n\t\tRootWindow {\n\t\t\tname string {\"Top\"}\n" +
+                                                  children + "\n\t\t}\n\t}\n}"))
+                  ->child("Top")) {
+        rt.open_page(top, true);
+    }
+};
+
+// The list `list` of the page `top` made of `count` rows of its template Row, and focused.
+void list_rows(menu::Runtime& rt, const std::shared_ptr<menu::LiveWidget>& top, const std::shared_ptr<menu::LiveWidget>& list, int count) {
+    script::Vm& vm = rt.vm();
+    const Value lv = menu::widget_value(list);
+    const Value t[2] = {rt.context(), menu::widget_value(top->child("Row"))}, n[1] = {Value::integer(count)};
+    vm.call(vm.attribute(lv, "setItemTemplate"), t);
+    vm.call(vm.attribute(lv, "setItemCount"), n);
+    rt.set_focus(*top, list);
+}
+
+} // namespace
+
 // A frame's parts are the layout's frame_width x frame_height, 16 x 16 when it gives none (0x2999C0, 0x298288), whatever its
 // pictures' sizes.
 TEST(menu_frame_parts) {
@@ -98,27 +124,13 @@ TEST(menu_clip_in_whole_lines) {
 
 // A list box's chosen row has the cursor's bit, not the focus (0x2B3518: the focused widget is the list).
 TEST(menu_list_row_states) {
-    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
-    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-	name string {"TestProject"}
-	children [1] {
-		RootWindow {
-			name string {"Top"}
-			children [2] {
+    TopPage page(R"(children [2] {
 				ListBox { name string {"List"} can_focus digit {1} geometry rectangle {100 100 200 100} direction digit {1} }
 				Composite { name string {"Row"} geometry rectangle {0 0 200 20} }
-			}
-		}
-	}
-})")))->child("Top");
-    rt.open_page(top, true);
+			})");
+    auto& [rt, top] = page;
     const std::shared_ptr<menu::LiveWidget> list = top->child("List");
-    script::Vm& vm = rt.vm();
-    const Value lv = menu::widget_value(list);
-    const Value t[2] = {rt.context(), menu::widget_value(top->child("Row"))}, n[1] = {Value::integer(3)};
-    vm.call(vm.attribute(lv, "setItemTemplate"), t);
-    vm.call(vm.attribute(lv, "setItemCount"), n);
-    rt.set_focus(*top, list);
+    list_rows(rt, top, list, 3);
     rt.update();
     rt.settle();
     rt.update();
@@ -211,20 +223,11 @@ TEST(disc_menu_arcade_best_score) {
 // A child appended beside one of its name gets a free one: the name's digits dropped, the first free number (0x25ADF8), so
 // each row of a list built from one template is found by its own name.
 TEST(menu_unique_child_names) {
-    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
-    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-	name string {"TestProject"}
-	children [1] {
-		RootWindow {
-			name string {"Top"}
-			children [2] {
+    TopPage page(R"(children [2] {
 				Composite { name string {"Box"} geometry rectangle {0 0 200 200} }
 				Composite { name string {"Row7"} geometry rectangle {0 0 200 20} }
-			}
-		}
-	}
-})")))->child("Top");
-    rt.open_page(top, true);
+			})");
+    auto& [rt, top] = page;
     script::Vm& vm = rt.vm();
     const std::shared_ptr<menu::LiveWidget> box = top->child("Box"), row = top->child("Row7");
     for (int i = 0; i < 3; ++i) {
@@ -243,31 +246,17 @@ TEST(menu_unique_child_names) {
 // the chosen one.
 TEST(menu_scroll_box_arrows) {
     for (const int count : {3, 9}) {
-        menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
-        const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-	name string {"TestProject"}
-	children [1] {
-		RootWindow {
-			name string {"Top"}
-			children [2] {
+        TopPage page(R"(children [2] {
 				ScrollBox { name string {"Scroll"} geometry rectangle {100 100 200 100} children [3] {
 					ListBox { name string {"List"} can_focus digit {1} geometry rectangle {0 0 200 100} direction digit {1} }
 					Composite { name string {"inc_arrow"} geometry rectangle {0 90 20 10} }
 					Composite { name string {"dec_arrow"} geometry rectangle {0 0 20 10} }
 				} }
 				Composite { name string {"Row"} geometry rectangle {0 0 200 20} }
-			}
-		}
-	}
-})")))->child("Top");
-        rt.open_page(top, true);
+			})");
+        auto& [rt, top] = page;
         const std::shared_ptr<menu::LiveWidget> box = top->child("Scroll"), list = box->child("List");
-        script::Vm& vm = rt.vm();
-        const Value lv = menu::widget_value(list);
-        const Value t[2] = {rt.context(), menu::widget_value(top->child("Row"))}, n[1] = {Value::integer(count)};
-        vm.call(vm.attribute(lv, "setItemTemplate"), t);
-        vm.call(vm.attribute(lv, "setItemCount"), n);
-        rt.set_focus(*top, list);
+        list_rows(rt, top, list, count);
         for (int i = 0; i < 40; ++i) rt.update();
         auto lit = [&](const char* name) { return (box->child(name)->state & menu::kActive) != 0; };
         CHECK(lit("inc_arrow") == (count == 9) && !lit("dec_arrow"));
@@ -328,17 +317,8 @@ TEST(menu_replay_file_sections) {
 
 // The keyboard page's text: letters go where the caret is, the arrow keys move it, backspace takes the letter before it.
 TEST(menu_input_text_caret) {
-    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
-    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-	name string {"TestProject"}
-	children [1] {
-		RootWindow {
-			name string {"Top"}
-			children [1] { InputTextFace { name string {"input"} geometry rectangle {0 0 200 40} max_input_length digit {6} } }
-		}
-	}
-})")))->child("Top");
-    rt.open_page(top, true);
+    TopPage page(R"(children [1] { InputTextFace { name string {"input"} geometry rectangle {0 0 200 40} max_input_length digit {6} } })");
+    auto& [rt, top] = page;
     const std::shared_ptr<menu::LiveWidget> input = top->child("input");
     script::Vm& vm = rt.vm();
     auto call = [&](const char* method, const char* text = nullptr) {
@@ -373,20 +353,11 @@ TEST(menu_prologue_face_alpha) {
 // A car face's setColorIndex is the paint it shows, and assigning car_code resets paint to 0;
 // a colored face's own alpha is its color's until a script sets it.
 TEST(menu_face_paint_and_alpha) {
-    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
-    const std::shared_ptr<menu::LiveWidget> top = rt.start_layout(menu::parse_layout(std::string_view(R"(Project {
-	name string {"TestProject"}
-	children [1] {
-		RootWindow {
-			name string {"Top"}
-			children [2] {
+    TopPage page(R"(children [2] {
 				CarFace { name string {"car"} }
 				ColorFace { name string {"veil"} color [1] { RGBA {0 0 0 51} } }
-			}
-		}
-	}
-})")))->child("Top");
-    rt.open_page(top, true);
+			})");
+    auto& [rt, top] = page;
     script::Vm& vm = rt.vm();
     const Value car = menu::widget_value(top->child("car"));
     const Value two[1] = {Value::integer(2)}, some[1] = {Value::number(0.5f)};

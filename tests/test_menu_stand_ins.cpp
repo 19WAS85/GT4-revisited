@@ -15,17 +15,6 @@
 
 namespace {
 
-// A widget of that name on the page shown.
-bool has_widget(Flow& f, const std::string& name) {
-    std::function<bool(const menu::LiveWidget&)> look = [&](const menu::LiveWidget& w) {
-        if (w.name == name) return true;
-        for (const auto& c : w.children)
-            if (look(*c)) return true;
-        return false;
-    };
-    return f.rt->current_page() && look(*f.rt->current_page());
-}
-
 // Back to Gran Turismo mode's map (cancel until it shows).
 bool to_map(Flow& f) {
     for (int i = 0; i < 12 && !(f.page() == "TopRoot" && f.rt->open_pages().size() == 1); ++i) f.press({menu::Key::Cancel});
@@ -97,7 +86,7 @@ Inventory run_flows(Disc& disc) {
         // (the online public test's title comes up on Online, its network pages: Arcade is below it)
         if (test::online_test(disc) && f.focus() == "Online") f.press({menu::Key::Down});
         CHECK(f.page() == "TopRoot" && f.focus() == "Arcade");
-        CHECK(has_widget(f, "Save")); // (the title's Save Game: the app's saves page without a console's card, runtime.cpp)
+        CHECK(f.widget("Save") != nullptr); // (the title's Save Game: the app's saves page without a console's card, runtime.cpp)
         for (int i = 0; i < 24 && !f.rt->race_request(); ++i) {
             const bool refused = f.page() == "ConfirmDialog"; // (a car the course does not take: the next one)
             f.press({menu::Key::Accept});

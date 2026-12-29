@@ -64,6 +64,14 @@ struct Pair {
         ok = ok && pump({&a, &b}, [this] { return b.lobby.active() && a.lobby.count() == 2 && b.lobby.count() == 2 && a.lobby.heard(1) && b.lobby.heard(0); });
         if (!error.empty()) std::printf("  %s\n", error.c_str());
     }
+    // Pumped until each lobby has taken the race it was given.
+    bool races(std::optional<net::OnlineRace>& ra, std::optional<net::OnlineRace>& rb) {
+        return pump({&a, &b}, [&] {
+            if (!ra) ra = a.lobby.take_race();
+            if (!rb) rb = b.lobby.take_race();
+            return ra && rb;
+        });
+    }
 };
 
 net::CarChoice some_choice(const char* label = "nsx_r_02") {
@@ -362,11 +370,7 @@ TEST(net_lobby_liveries) {
     CHECK(pump({&p.a, &p.b}, [&] { return a.member(1).sequence == 8 && a.member(1).sync == a.round(); }));
     a.want_race("tsukuba");
     std::optional<net::OnlineRace> ra, rb;
-    CHECK(pump({&p.a, &p.b}, [&] {
-        if (!ra) ra = a.take_race();
-        if (!rb) rb = b.take_race();
-        return ra && rb;
-    }));
+    CHECK(p.races(ra, rb));
     CHECK(ra && rb && ra->cars.size() == 2 && rb->cars.size() == 2);
     if (!ra || !rb || ra->cars.size() != 2 || rb->cars.size() != 2) return;
     CHECK(ra->cars[0].label == "nsx_r_02" && ra->cars[0].paint == 2 && rb->cars[0].paint == 17);
@@ -392,11 +396,7 @@ TEST(net_lobby_required_course) {
     CHECK(!a.waiting_for().empty() && p.a.session.in_lobby() && !a.take_race());
     p.b.session.confirm_course(st.course_mod->hash);
     std::optional<net::OnlineRace> ra, rb;
-    CHECK(pump({&p.a, &p.b}, [&] {
-        if (!ra) ra = a.take_race();
-        if (!rb) rb = b.take_race();
-        return ra && rb;
-    }));
+    CHECK(p.races(ra, rb));
     CHECK(ra && rb && ra->course == st.course && rb->course == st.course);
     // Publishing GT4's rules at Load preserves the host's HUD policy.
     CHECK(p.a.session.settings().hud_overlays == st.hud_overlays);
@@ -450,11 +450,7 @@ TEST(net_lobby_conditions) {
     CHECK(b.car_problem(1) == "over the power limit" && b.car_problem(0).empty());
     b.change([](net::Member& m) { m.choice = some_choice("gto_90"), m.choice->paint = 5; });
     std::optional<net::OnlineRace> ra, rb;
-    CHECK(pump({&p.a, &p.b}, [&] {
-        if (!ra) ra = a.take_race();
-        if (!rb) rb = b.take_race();
-        return ra && rb;
-    }));
+    CHECK(p.races(ra, rb));
     if (!ra || !rb) return;
     CHECK(ra->course == "r_suzuka" && rb->course == "r_suzuka" && ra->rules.laps == 7 && rb->rules.laps == 7 && rb->rules.tire_wear && rb->rules.boost == 1);
     CHECK(ra->cars.size() == 2 && rb->cars.size() == 2 && ra->ours == 0 && rb->ours == 1);
@@ -574,11 +570,7 @@ TEST(net_lobby_cpu_cars) {
     missing = false;
     a.want_race("tsukuba");
     std::optional<net::OnlineRace> ra, rb;
-    CHECK(pump({&p.a, &p.b}, [&] {
-        if (!ra) ra = a.take_race();
-        if (!rb) rb = b.take_race();
-        return ra && rb;
-    }));
+    CHECK(p.races(ra, rb));
     if (!ra || !rb) return;
     CHECK(ra->host && !rb->host && ra->cars.size() == 4 && rb->cars.size() == 4);
     if (ra->cars.size() != 4 || rb->cars.size() != 4) return;

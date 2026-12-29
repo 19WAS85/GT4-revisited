@@ -320,30 +320,12 @@ bool script_clean(menu::Runtime& rt) {
 
 // The game's menus on the disc with the mods' cars of `list` (the file layer's mods/.cars).
 std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::shared_ptr<const std::string> list) {
-    menu::Runtime::Config config;
-    config.language = "US";
-    config.list = [&d](const std::string& folder) {
-        std::vector<std::string> out;
-        for (const gt3r::Volume::Entry& e : d.volume().entries()) {
-            if (e.path.compare(0, folder.size(), folder) != 0) continue;
-            const size_t slash = e.path.find('/', folder.size());
-            std::string name = e.path.substr(folder.size(), slash == std::string::npos ? slash : slash + 1 - folder.size());
-            if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
-        }
-        return out;
-    };
-    config.program = [&d] { return d.read_program(); };
-    // The disc's zone, product and language (as the app's menus: EU_carlist on the European disc).
-    config.region = d.info().region, config.product = d.info().product;
-    if (const std::vector<std::string> langs = menu::project_languages(config.list, "boot"); !langs.empty() && std::find(langs.begin(), langs.end(), config.language) == langs.end())
-        config.language = std::find(langs.begin(), langs.end(), d.info().language) != langs.end() ? d.info().language : langs[0];
-    return std::make_unique<menu::Runtime>(
-        [&d, list](const std::string& path) -> std::optional<Bytes> {
-            if (path == "mods/.cars") return Bytes(list->begin(), list->end());
-            const gt3r::Volume::Entry* e = d.volume().find(path);
-            return e ? std::optional<Bytes>(d.volume().read(*e)) : std::nullopt;
-        },
-        config);
+    Flow f(d, "US", {}, false, {}, {}, [&d, list](const std::string& path) -> std::optional<Bytes> {
+        if (path == "mods/.cars") return Bytes(list->begin(), list->end());
+        const gt3r::Volume::Entry* e = d.volume().find(path);
+        return e ? std::optional<Bytes>(d.volume().read(*e)) : std::nullopt;
+    });
+    return std::move(f.rt);
 }
 std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::string list) { return menus_with(d, std::make_shared<const std::string>(std::move(list))); }
 
@@ -362,16 +344,8 @@ TEST(mod_car_at_its_dealer) {
     auto focus = [&] { return rt->focused() ? rt->focused()->name : std::string(); };
     menu::GameState& game = rt->game();
     game.card.has_game_data = true, game.username = "Player", game.money = 500000;
-    rt->boot();
-    rt->start_project(rt->first_project());
-    rt->settle();
-    if (page() == "MovieRoot") press({menu::Key::Start});
-    CHECK(rt->finished() && rt->advance());
-    rt->settle();
-    CHECK(test::title_item(*rt, "GTmode"));
-    press({menu::Key::Accept});
-    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
-    rt->settle();
+    saved_game_to_title(*rt);
+    title_to_gt_mode(*rt);
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));
     press({menu::Key::Accept});
     CHECK(page() == "NationRoot" && focus() == "alfaromeo");
@@ -453,16 +427,8 @@ TEST(mod_car_added_later) {
     };
     menu::GameState& game = rt->game();
     game.card.has_game_data = true, game.username = "Player", game.money = 500000;
-    rt->boot();
-    rt->start_project(rt->first_project());
-    rt->settle();
-    if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
-    CHECK(rt->finished() && rt->advance());
-    rt->settle();
-    CHECK(test::title_item(*rt, "GTmode"));
-    press({menu::Key::Accept});
-    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
-    rt->settle();
+    saved_game_to_title(*rt);
+    title_to_gt_mode(*rt);
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));
     press({menu::Key::Accept});
     const std::vector<script::Value>* items = rt->vm().lookup("GTmodeProject::NewCarData::alfaromeo_carlist").items();
@@ -483,20 +449,9 @@ TEST(mod_car_dealer_pages) {
     if (!disc) SKIP("no Gran Turismo 4 disc");
     auto menus_list = std::make_shared<std::string>();
     std::unique_ptr<menu::Runtime> rt = menus_with(*disc, menus_list);
-    auto press = [&](std::initializer_list<menu::Key> keys) {
-        for (menu::Key k : keys) rt->key(k), rt->settle();
-    };
     rt->game().card.has_game_data = true, rt->game().username = "Player";
-    rt->boot();
-    rt->start_project(rt->first_project());
-    rt->settle();
-    if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
-    CHECK(rt->finished() && rt->advance());
-    rt->settle();
-    CHECK(test::title_item(*rt, "GTmode"));
-    press({menu::Key::Accept});
-    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
-    rt->settle();
+    saved_game_to_title(*rt);
+    title_to_gt_mode(*rt);
     const auto items = [&](const char* module, const char* maker) {
         return rt->vm().lookup(std::string("GTmodeProject::") + module + "::" + maker + "_carlist").items();
     };
@@ -542,20 +497,9 @@ TEST(mod_car_tuner_dealer) {
     if (!disc) SKIP("no Gran Turismo 4 disc");
     auto menus_list = std::make_shared<std::string>();
     std::unique_ptr<menu::Runtime> rt = menus_with(*disc, menus_list);
-    auto press = [&](std::initializer_list<menu::Key> keys) {
-        for (menu::Key k : keys) rt->key(k), rt->settle();
-    };
     rt->game().card.has_game_data = true, rt->game().username = "Player";
-    rt->boot();
-    rt->start_project(rt->first_project());
-    rt->settle();
-    if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
-    CHECK(rt->finished() && rt->advance());
-    rt->settle();
-    CHECK(test::title_item(*rt, "GTmode"));
-    press({menu::Key::Accept});
-    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
-    rt->settle();
+    saved_game_to_title(*rt);
+    title_to_gt_mode(*rt);
     menu::Database& d = menu::natives_of(*rt)->db();
     const auto list_of = [&](const char* module, const std::string& key) {
         return rt->vm().lookup(std::string("GTmodeProject::") + module + "::" + key + "_carlist").items();
@@ -1100,16 +1044,8 @@ TEST(mod_car_removed_later) {
     };
     menu::GameState& game = rt->game();
     game.card.has_game_data = true, game.username = "Player", game.money = 500000;
-    rt->boot();
-    rt->start_project(rt->first_project());
-    rt->settle();
-    if (rt->current_page() && rt->current_page()->name == "MovieRoot") press({menu::Key::Start});
-    CHECK(rt->finished() && rt->advance());
-    rt->settle();
-    CHECK(test::title_item(*rt, "GTmode"));
-    press({menu::Key::Accept});
-    CHECK(rt->finished() && rt->wanted_project() == "gtmode" && rt->advance());
-    rt->settle();
+    saved_game_to_title(*rt);
+    title_to_gt_mode(*rt);
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerItaly"));
     press({menu::Key::Accept});
     const auto carlist = [&] { return rt->vm().lookup("GTmodeProject::NewCarData::alfaromeo_carlist").items(); };
