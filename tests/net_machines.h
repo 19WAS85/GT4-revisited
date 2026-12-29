@@ -119,6 +119,7 @@ struct Race {
     Link link;
     double now_ms = 0;
     u32 seed = 0x1234567;
+    u32 lost = 0;
     float rnd() {
         seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
         return float(seed & 0xFFFFFF) / float(0x1000000);
@@ -154,7 +155,10 @@ struct Race {
     void send(size_t from, const Bytes& state, const gt4r::net::Hit* hit, int to = -1) {
         for (size_t m = 0; m < machines.size(); ++m) {
             if (m == from || (to >= 0 && size_t(to) != m)) continue;
-            if (!hit && rnd() < link.loss) continue;
+            if (!hit && rnd() < link.loss) {
+                ++lost;
+                continue;
+            }
             const double at = now_ms + link.delay_ms + rnd() * link.jitter_ms;
             machines[m]->inbox.push_back({at, from, hit ? Bytes{} : state, hit ? *hit : gt4r::net::Hit{}, {}});
         }
