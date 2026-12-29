@@ -43,7 +43,7 @@ bool stock_equipment(db::SpecDb& db, const std::string& car_label, Equipment& eq
 }
 
 bool parts_equipment(db::SpecDb& db, const db::CarParts& car_parts, Equipment& eq) {
-    eq = Equipment();
+    eq = Equipment(); // (its ballast and the ballast's place 0, as 0x445220 leaves them)
     eq.set_part(Equipment::Car, db::part_id(u32(PartTable::GenericCar), car_parts.car_id));
     for (const auto& [slot, table] : kPartSlots) eq.set_part(slot, car_parts.part(table));
     // The car's row of the paint table and its first paint.
@@ -106,8 +106,6 @@ bool parts_equipment(db::SpecDb& db, const db::CarParts& car_parts, Equipment& e
     }
     // 0x4451A0
     if (const ByteSpan r = row(Equipment::Tcsc); r.size() >= 0xA) eq.set_b(Equipment::TcscIndex, u8(clamp(1, r[9], r[6])));
-    // 0x445220
-    eq.set_b(Equipment::Ballast, 0), eq.set_b(Equipment::BallastPlace, 0);
     return true;
 }
 

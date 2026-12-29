@@ -70,18 +70,6 @@ u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o +
 
 // ---- helpers shared by the game natives' files
 
-script::Value fixed_for(const std::string& format, float value) {
-    for (size_t at = format.find('%'); at != std::string::npos; at = format.find('%', at + 1)) {
-        size_t j = at + 1;
-        while (j < format.size() && std::strchr("-+ 0123456789.", format[j])) ++j;
-        if (j >= format.size() || format[j] != 't') continue;
-        const size_t dot = format.find('.', at);
-        const int places = dot < j ? std::atoi(format.c_str() + dot + 1) : 0;
-        return script::Value::integer(s32(std::lround(double(value) * std::pow(10.0, places))));
-    }
-    return script::Value::number(value);
-}
-
 script::Value format_with(Vm& vm, const Value& format, std::vector<Value> args) { return vm.call(vm.attribute(format, "format"), args); }
 
 std::shared_ptr<script::Module> make_class(script::Module& into, const std::string& name) {
@@ -272,14 +260,6 @@ int Database::race_unit(const std::string& label) {
         return unit < 768 ? unit : -1;
     }
     return -1;
-}
-
-std::string Database::race_unit_label(int unit) {
-    const db::Table* t = db ? db->table("RACE") : nullptr;
-    const db::Labels* l = labels_of(kRaceTable);
-    if (!t || !l || unit < 0 || size_t(unit) >= t->ids().size()) return {};
-    const std::string* s = l->label(t->ids()[size_t(unit)]);
-    return s ? *s : std::string();
 }
 
 const sim::Showroom* Database::showroom() {

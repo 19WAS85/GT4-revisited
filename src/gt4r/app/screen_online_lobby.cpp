@@ -342,7 +342,6 @@ private:
         publish_room_settings();
         announce();
         push_cpu();
-        if (page_ == Page::Cars) car_pages_.refresh();
     }
     std::string shown_course() const override { return net::lobby().host_member().course; }
     int shown_laps() const override { return net::lobby().host_member().rules.laps; }
@@ -447,19 +446,19 @@ private:
                 page_sound(app_, "ok");
                 break;
             }
-            if (!host || !h) break;
+            if (!host) break;
             cpu_grid_.set_limit(cpu_limit());
             if (cpu_grid_.limit() == 0) break;
             cpu_grid_.set_count(std::clamp(cpu_grid_.shown() + (h > 0 ? 1 : -1), 0, cpu_grid_.limit()));
             push_cpu();
             break;
         case kWear:
-            if (!host || (!h && !cross)) break;
+            if (!host) break;
             rules_.tire_wear = !rules_.tire_wear;
             settings_changed();
             break;
         case kBoost:
-            if (!host || (!h && !cross)) break;
+            if (!host) break;
             rules_.boost = cross ? (rules_.boost + 1) % 3 : std::clamp(rules_.boost + (h > 0 ? 1 : -1), 0, 2);
             settings_changed();
             break;
@@ -479,11 +478,10 @@ private:
                 page_sound(app_, "ok");
                 break;
             }
-            if (!h) break;
             take_car(((car_sel_ + h) % cars_.count() + cars_.count()) % cars_.count(), 0);
             break;
         case kColor: {
-            if ((!h && !cross) || ready || garage_selected() || !cars_.count()) break; // (a garage car keeps its own paint)
+            if (ready || garage_selected() || !cars_.count()) break; // (a garage car keeps its own paint)
             const int n = int(our_paints().size());
             if (n < 2) break;
             paint_ = (paint_ + (h > 0 ? 1 : -1) + n) % n;
@@ -491,7 +489,7 @@ private:
             break;
         }
         case kTires: {
-            if (!cars_.count() || ready || (!h && !cross)) break;
+            if (!cars_.count() || ready) break;
             const std::vector<int> ok = cars_.tires(car_sel_, rules_now().tires);
             if (ok.empty()) {
                 status("The host allows none of this car's tires", true);
@@ -515,7 +513,6 @@ private:
             page_sound(app_, "ok");
             break;
         case kGearbox:
-            if (!h && !cross) break;
             automatic_ = !automatic_;
             announce();
             break;
@@ -527,7 +524,6 @@ private:
             break;
         case kAsm:
         case kTcs: // our own car's, Ready or not
-            if (!h && !cross) break;
             (id == kAsm ? asm_on_ : tcs_on_) ^= true;
             announce();
             break;
@@ -669,7 +665,7 @@ private:
                         back_to_lobby(kAssists);
                         page_sound(app_, "cancel");
                     }
-                } else if (h || cross) {
+                } else {
                     change_assist(size_t(row), h);
                     announce();
                     remember();
@@ -781,7 +777,7 @@ private:
             if (cross) open_tire_rules();
             return;
         }
-        if (!net::lobby().host() || (!h && !cross)) return;
+        if (!net::lobby().host()) return;
         const int step = h ? (h > 0 ? 1 : -1) : 1; // Cross steps forward
         auto cycle = [&](u8& v, int n) { v = u8((int(v) + step + n + 1) % (n + 1)); };
         net::LobbyLimits& r = limits_;
@@ -859,7 +855,7 @@ private:
         tires_sel_ = 0;
         page_sound(app_, "ok");
     }
-    void tires_action(int row, int h, bool cross) {
+    void tires_action(int row, int, bool cross) {
         if (row == kTBack) {
             if (!cross) return;
             if (tires_return_ == Page::Lobby) back_to_lobby(kAllowedTires);
@@ -868,14 +864,12 @@ private:
             page_sound(app_, "cancel");
             return;
         }
-        if (!net::lobby().host() || (!h && !cross)) return;
+        if (!net::lobby().host()) return;
         if (row == kTAll) {
             if (!cross) return;
             limits_.tires = net::kAllTires;
-        } else if (row >= 0 && row < net::kTireKinds) {
-            limits_.tires ^= u16(1u << row);
         } else {
-            return;
+            limits_.tires ^= u16(1u << row);
         }
         page_sound(app_, "cursor");
         settings_changed();
@@ -1410,11 +1404,9 @@ private:
     void sync_lineup() {
         if (!cars_.count()) return;
         for (int k = 0; k < OpponentGrid::kMaxCars; ++k) cpu_grid_.set_place(k, cpu_grid_.car(k));
-        const int count = cpu_grid_.count();
         int fallback = 0;
         while (fallback + 1 < cars_.count() && !cpu_car_ok(fallback)) ++fallback;
         cpu_grid_.fill(first_lineup_, fallback, 0);
-        cpu_grid_.set_count(count);
     }
     void remember_side(gt3r::IniDocument& cfg) override {
         auto flag = [&](const char* key, bool on) { cfg.set("online", key, on ? "1" : "0"); };

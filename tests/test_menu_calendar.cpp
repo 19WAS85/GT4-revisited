@@ -242,7 +242,8 @@ TEST(disc_car_gets_dirty) {
     Flow f(*disc);
     CHECK(f.gt_mode_with_a_car());
     menu::GameState& g = f.rt->game();
-    if (g.riding_car < 0 || !g.garage[size_t(g.riding_car)].record) return;
+    CHECK(g.riding_car >= 0 && size_t(g.riding_car) < g.garage.size() && g.garage[size_t(g.riding_car)].record);
+    if (g.riding_car < 0 || size_t(g.riding_car) >= g.garage.size() || !g.garage[size_t(g.riding_car)].record) return;
     menu::RaceResult r;
     r.kind = menu::RaceResult::Kind::Course, r.course_kind = 1, r.course = "grandcanyon", r.finished = true;
     r.garage_slot = g.riding_car, r.distance_m = 4200, r.condition = block;
@@ -253,6 +254,7 @@ TEST(disc_car_gets_dirty) {
     script::Vm& vm = f.rt->vm();
     const Value garage = vm.attribute(vm.lookup("game"), "garage");
     const Value car = garage.p ? vm.attribute(garage, "riding_car") : Value{};
+    CHECK(car.p);
     if (car.p) {
         std::printf("  the riding car's dirtiness: %g\n", double(vm.attribute(car, "dirtiness").as_float()));
         CHECK(vm.attribute(car, "dirtiness").as_float() == dirt_canyon);

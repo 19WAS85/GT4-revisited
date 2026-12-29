@@ -54,10 +54,10 @@ F follow_max(u8 shift_class) { return shift_class == 3 ? F::raw(0x4482E651) : F:
 F follow_min(u8 shift_class) { return shift_class == 3 ? F::raw(0xC482E651) : F::raw(0xC42A2B69); }
 F store_size(u8 shift_class) { return shift_class == 3 ? F::raw(0x43FA0000) : F::raw(0x43890000); }
 // 0x368128: the engine's fuel rate at its power, 0 below idle.
-F fuel_rate(const ex::Car& c, u8 shift_class, const HybridTables& t, F omega, F power, F idle) {
+F fuel_rate(const ex::Car& c, u8 shift_class, const HybridTables& t, F power, F idle) {
     if (c.omega < idle) return k0;
     if (power <= k0) return k0;
-    const F r = rpm_of(omega);
+    const F r = rpm_of(c.omega);
     return power * (shift_class == 1 ? bisect(t.fuel_class1, r) : bisect(t.fuel_other, r));
 }
 // 0x3681E0: the power asked for at a speed and throttle.
@@ -266,7 +266,6 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
     c.omega = shaft + (follow - shaft) / F::raw(0x40600000);
     if (idle <= c.omega) engine_on = true;
     F engine_torque_v = k0, engine_power = k0;    // f21, f20
-    omega = c.omega;
     if (engine_on && !engine_stall) {
         F throttle = k1;
         if (!cruise) {
@@ -275,11 +274,10 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
         }
         engine_torque_v = k.torque(throttle);
         if (!cruise && want * engine_torque_v < k0) engine_torque_v = k0;
-        omega = c.omega;
-        engine_power = (engine_torque_v * rpm_of(omega)) * kKw;
+        engine_power = (engine_torque_v * rpm_of(c.omega)) * kKw;
     }
     if (cruise) motor_power = wanted - engine_power;
-    F rate_of_fuel = fuel_rate(c, d, t, omega, engine_power, idle);
+    F rate_of_fuel = fuel_rate(c, d, t, engine_power, idle);
     if (k.fuel_hourly) rate_of_fuel = rate_of_fuel / F::raw(0x45610000);
     *k.fuel = *k.fuel + rate_of_fuel * dt;
     if (k.burnt) k.burnt();

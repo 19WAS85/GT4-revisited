@@ -383,7 +383,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
             for (size_t k = i; k < batches.size() && k <= i + ahead - (beside && *beside ? 1 : 0); ++k)
                 if (!made[k].valid()) made[k] = std::async([&build, &b = batches[k]] { return build(b); });
             store(batches[i], made[i].get());
-            made[i] = {};
         }
         for (Animated& a : models_) {
             if (a.layers.empty()) {
@@ -455,10 +454,6 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
                 }
                 key.radius = std::sqrt(r2) + pad;
             }
-            key.clean_indices.clear();
-            key.clean_primitives.clear();
-            key.primitive_spheres.clear();
-            key.primitive_min_alpha.clear();
             for (const scene::Primitive& p : m.primitives) {
                 scene::Primitive q = p;
                 q.first_index = u32(key.clean_indices.size());

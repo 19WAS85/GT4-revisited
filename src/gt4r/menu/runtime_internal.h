@@ -123,8 +123,6 @@ void faces_follow(LiveWidget& w);    // its faces sized anew after its own size 
 void step_widgets(Runtime& rt, LiveWidget& page);
 // The widget of a page the focus goes to first.
 std::shared_ptr<LiveWidget> first_focus(LiveWidget& page);
-// The widgets of a page that can take the focus now.
-void collect_focusable(const std::shared_ptr<LiveWidget>& w, std::vector<std::shared_ptr<LiveWidget>>& out);
 // The focus search's candidates (the program's collector, 0x26F9E0): each with its rectangle,
 // its navigate source and target on the screen, and its group (1 inside the scroll window's
 // space the focus is in). `clipped`: a direction search, cut to the clips it is under.

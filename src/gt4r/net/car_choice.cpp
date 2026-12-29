@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
 #include <utility>
 
 namespace gt4r::net {
@@ -251,7 +250,6 @@ u64 CarBuilder::digest(const CarChoice& c) const {
 }
 
 std::string CarBuilder::problem(const CarChoice& c) const {
-    std::string why;
     sim::Equipment stock;
     if (!sim::stock_car(db_, program_, c.label, stock)) return "this disc has no car " + c.label;
     if (c.garage) {

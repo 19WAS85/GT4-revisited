@@ -51,7 +51,7 @@ void apply_wing_policy(Bytes& car, const ModCarDef& d) {
 }
 u32 get16(const Bytes& b, size_t o) { return o + 2 <= b.size() ? u32(b[o] | b[o + 1] << 8) : 0; }
 u32 get32(const Bytes& b, size_t o) { return o + 4 <= b.size() ? rd32(ByteSpan(b), o) : 0; }
-float getf(const Bytes& b, size_t o) {
+float getf(ByteSpan b, size_t o) {
     float v = 0;
     if (o + 4 <= b.size()) std::memcpy(&v, b.data() + o, 4);
     return v;
@@ -874,7 +874,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     const u32 height = d.height_mm.value_or(u16(d_height)), wb = d.wheelbase_mm.value_or(u16(d_wb));
     const u32 front = d.front_weight_pct.value_or(u8(d_front));
     // The width: the body's box (VARIATION +0x14), the donor's paint row.
-    float d_box[4] = {0, 0, 0, 0}, d_area = 0;
+    float d_width = 0, d_area = 0;
     u32 body_group = 0;
     if (const Table* cv = db.table("CAR_VARIATION_american"))
         if (const ByteSpan r = cv->row(*body_id); r.size() >= 4) body_group = rd32(r, 0);
@@ -882,12 +882,10 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         size_t first = 0;
         if (v->rows(body_group, first)) {
             const ByteSpan r = v->row_at(first);
-            const Bytes b(r.begin(), r.end());
-            for (int i = 0; i < 4; ++i) d_box[i] = getf(b, 0x10 + 4 * size_t(i));
-            d_area = getf(b, 0x20);
+            d_width = getf(r, 0x14);
+            d_area = getf(r, 0x20);
         }
     }
-    const float d_width = d_box[1];
     const float width = d.width_mm ? float(*d.width_mm) : d_width;
     each(PartTable::Chassis, [&](Clone& c) {
         Bytes& b = c.bytes;

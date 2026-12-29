@@ -173,12 +173,10 @@ void PTaps::leave(u32 ra) {
     const u8* b = reinterpret_cast<const u8*>(&p.before);
     const u8* m = reinterpret_cast<const u8*>(&p.mine);
     bool clean = true;
-    if (const u32 ratio = ee_.r32(p.car + 0xD8 + 0x3A4); ratio != p.before.later.ratio.bits || p.mine.later.ratio.bits != ratio) {
-        if (p.mine.later.ratio.bits != ratio && !taps_[p.tap].at_exit) {
-            clean = false;
-            PFieldStat& fs = st.fields["ratio (F +0x3A4)"];
-            ++fs.off;
-        }
+    if (const u32 ratio = ee_.r32(p.car + 0xD8 + 0x3A4); p.mine.later.ratio.bits != ratio && !taps_[p.tap].at_exit) {
+        clean = false;
+        PFieldStat& fs = st.fields["ratio (F +0x3A4)"];
+        ++fs.off;
     }
     for (const Field& f : fields()) {
         if (std::memcmp(a + f.member, b + f.member, f.size) != 0) ++st.written[f.name];
@@ -417,7 +415,7 @@ void add_prologue_taps(PTaps& taps, const Disc& disc, const std::string& course)
                   sim::prologue::AidRace r;
                   r.speed_cap = {c.ee.r8(rules + 0x42), c.ee.r8(rules + 0x43)}, r.penalty_cap = c.ee.r8(rules + 0x4B);
                   r.penalty = c.ee.r8(c.car_addr + 0xD8 + 0x51E) != 0 || c.ee.r8(c.car_addr + 0xD8 + 0x51F) != 0;
-                  sim::prologue::aids(c.car, part, g, r, c.inputs.aids);
+                  sim::prologue::aids(c.car, part, g, r);
               }});
     taps.add({0x3C4D80, "engine's ground frame, GT4's axes", [=](PTapCall& c) {
                   ex::ground_frame(c.car);

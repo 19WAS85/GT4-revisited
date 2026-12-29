@@ -313,14 +313,12 @@ TEST(disc_menu_text_beginning_widths) {
         const std::string text = "AVATAR Wave, To ya. 100%% %C f00red%Cfff \xC3\xA9t\xC3\xA9 %Bc pad\nA longer second line\vand a third, Tokyo";
         const std::vector<std::pair<size_t, float>> widths = menu::menu_text_widths(text, st);
         CHECK(!widths.empty() && widths.back().first == text.size());
-        size_t steps = 0;
+        CHECK(widths.size() > 60);
         for (const auto& [end, width] : widths) {
             const float alone = menu::layout_menu_text(std::string_view(text).substr(0, end), st, 0, 0).width;
             if (width != alone) std::printf("  at %zu: %.3f, by itself %.3f\n", end, double(width), double(alone));
             CHECK(width == alone);
-            ++steps;
         }
-        CHECK(steps > 60);
         // In the menus a text's last letter takes its own width instead of its step.
         menu::TextStyle ahead = st;
         ahead.last_by_width = true;

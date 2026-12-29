@@ -367,7 +367,7 @@ void bar_close(Runtime& rt, LiveWidget& w, bool cancel) {
 }
 
 // Where the pinch is: the popup while it is open, else the bar; along its width (or height).
-void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps_over) {
+void place_pinch(LiveWidget& w, float shown, float dmin, float steps_over) {
     const W popup = w.child("popup");
     const W pinch = popup ? popup->child("pinch") : w.child("pinch");
     if (!pinch) return;
@@ -379,7 +379,6 @@ void place_pinch(LiveWidget& w, float shown, float dmin, float dmax, float steps
     if (steps_over <= 0) return;
     const float at = room / steps_over * (shown - dmin);
     pinch->set_property(along_x ? "x" : "y", Value::number(at));
-    (void)dmax;
 }
 
 } // namespace
@@ -393,13 +392,13 @@ void arrange_slider(LiveWidget& w) {
         shown += (float(w.index()) - shown) * 0.4f;
         bar_set(w, "bar_shown", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 1);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     } else {
         float shown = bar_num(w, "current_value", 0);
         shown += (bar_num(w, "value", 0) - shown) * 0.2f;
         bar_set(w, "current_value", shown);
         const float dmin = bar_num(w, "display_min", 0), dmax = bar_num(w, "display_max", 100);
-        place_pinch(w, shown, dmin, dmax, dmax - dmin);
+        place_pinch(w, shown, dmin, dmax - dmin);
     }
 }
 
@@ -883,30 +882,6 @@ bool select_box_more(const LiveWidget& box, bool forward) {
     const float item = vertical ? box.item_h : box.item_w, extent = vertical ? g->h : g->w;
     const float total = (item + box.data.number("spacing")) * float(rows.size() - 1) + item * magnify;
     return forward ? extent < box.scroll + total : box.scroll < 0;
-}
-
-void collect_focusable(const W& w, std::vector<W>& out) {
-    if (!w->visible() || w->insensitive()) return;
-    if (is_select_box(*w)) {
-        // The box's chosen row is what has the focus.
-        const std::vector<W> rows = rows_of(*w);
-        if (!rows.empty()) out.push_back(rows[size_t(std::clamp(w->index(), 0, int(rows.size()) - 1))]);
-        return;
-    }
-    if (w->is("ListBox")) {
-        // The list itself has the focus; its rows are its look.
-        if (w->can_focus() && list_count(*w) > 0) out.push_back(w);
-        return;
-    }
-    if (w->is("OptionMenu") || w->is("SliderBar") || w->is("ScaleBar")) {
-        if (w->is("OptionMenu") && popup_open(*w)) {
-            for (const W& item : option_items(*w))
-                if (!item->insensitive()) out.push_back(item);
-        } else if (w->can_focus()) out.push_back(w);
-        return;
-    }
-    if (w->can_focus()) out.push_back(w);
-    for (const auto& c : w->children) collect_focusable(c, out);
 }
 
 bool condition_holds(const LiveWidget& w) {

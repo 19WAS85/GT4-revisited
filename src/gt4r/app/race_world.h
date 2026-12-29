@@ -221,7 +221,6 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
-    size_t played_expected_steps() const { return played_steps_; }
     std::optional<bool> played_end_match() const { return played_end_match_; }
     // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
     // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
@@ -633,8 +632,6 @@ public:
     // the road across every checkpoint: seconds on the long test course); asking waits for it.
     const race::RailLine& line() const;
     float lap_length() const; // the road's lap (m)
-    // The cars that touched a cone or board in the last step (a bit each, the first 32).
-    unsigned gadget_hits() const { return gadget_hits_; }
     // The cones and boards as bodies (where they are now).
     const race::GadgetBodies& gadget_bodies() const { return gadget_bodies_; }
     // The sparks and leaves as a film keeps them (PTCL: none without them), and a film's put back in their place.
@@ -707,7 +704,6 @@ public:
     bool soft_material(u8 material) const { return material < soft_.size() && soft_[material] != 0; }
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
-    bool night() const { return night_; }
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }
@@ -753,9 +749,9 @@ private:
     std::optional<std::array<gt3r::ee::F, 11>> hand_speeds_; // the drivers' (race/driver_state.h), from the program
     void open_pit_scene();
     void step_pit_scene();
-    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`; false without the car.
+    // An icon's car as draw_icons places it (a gap's at kind 0's full scale), added to `items`.
     // `light`: toward the icon's light, in its view.
-    bool icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
+    void icon_items(const Icon& ic, std::vector<gt3r::render::DrawItem>& items, gt3r::render::Vec3& light);
     gt3r::render::DrawOptions icon_options(float opacity, const gt3r::render::Vec3& light);
     bool make_gap_picture(size_t car, int w, int h);
     void release_gap_pictures();
@@ -769,7 +765,6 @@ private:
         float far = 0;
         float focus_car_dist = 0; // the eye's distance from the followed car (m): the optional depth of field's focus
         gt3r::render::Vec3 focus_car_pos{0, 0, 0}; // the followed car's position: the optional shadow maps' center
-        bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
         bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.

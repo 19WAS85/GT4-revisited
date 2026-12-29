@@ -1074,9 +1074,7 @@ TEST(mod_event_series_stem_level) {
     std::snprintf(expected_tail, sizeof expected_tail, "_%07x", db::mod_row_id(raw, "SERIES", 0) & 0x0FFFFFFFu);
     const std::string expected_hard = raw.substr(0, 16) + expected_tail + "_h";
     const std::string got_hard = db::series_stem("rally", "enth_rally", "super_long_rally_event_name_e", "hard");
-    CHECK(got_hard.size() == 26);
     CHECK(got_hard == expected_hard);
-    CHECK(got_hard.ends_with("_h"));
 
     // Long names of one mod: each level its own hashed base, stable from build to build.
     CHECK(db::series_stem("rally", "enth_rally", "11_edge_facil", "easy") == "rh_x_enth_rally__41a1b0b_e");
@@ -1299,11 +1297,11 @@ TEST(disc_mod_event_many_opponents) {
         f.car = "civic_sir2_92", f.finished = true, f.time_ms = 60000 + u32(i) * 100;
         res.order.push_back(f);
     }
-    const u32 counted = m.f->rt->game().rank_counts[6];
+    const std::array<u32, 7> counted = m.f->rt->game().rank_counts;
     CHECK(m.f->rt->race_finished(res) == 0);
     CHECK(menu::quick_work(m.f->rt->game()).rows.size() == 32);
     CHECK(menu::quick_work(m.f->rt->game()).get("playerGridNumber") == 6);
-    CHECK(m.f->rt->game().rank_counts[6] == counted);
+    CHECK(m.f->rt->game().rank_counts == counted);
     CHECK(m.f->clean());
 
     // A championship whose races each ask for six opponents warns, and its first race stays at six cars.
