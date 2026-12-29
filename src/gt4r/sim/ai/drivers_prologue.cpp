@@ -45,7 +45,6 @@ DriverTables driver_tables(const Program& p) {
     for (u32 s = 0; s < 3; ++s)
         for (u32 k = 0; k < 0x20; ++k) t.builtin[s][k] = p.b(0x5065B0 + 0x20 * s + k);
     t.steer_mode = p.b(0x5066B8 + 2);
-    t.own_saturation = p.b(PrologueProgram::kStatic + 0xDB);
     t.bonus_angle = p.b(PrologueProgram::kStatic + 0xDC), t.bonus_speed = p.b(PrologueProgram::kStatic + 0xDD);
     return t;
 }

@@ -826,6 +826,7 @@ TEST(sound_menu_music_on_disc) {
         if (gt4) CHECK(menu.music_number() == first + 1);
         // Another group takes over; a fade out ends it.
         CHECK(menu.keep_music(other) && menu.music_group() != (gt4 ? "map" : "gtmenu01"));
+        const int fading = menu.music_number(), other_pieces = int(menu.library().music_pieces(menu.library().music_group(other)).size());
         s.advance_seconds(2.0);
         menu.fade_out_music(0.5f);
         s.advance_seconds(0.4);
@@ -836,6 +837,7 @@ TEST(sound_menu_music_on_disc) {
         CHECK(s.driver().voices() == 0);
         // The group comes back at the piece after the one that was fading (a group of one: the same).
         CHECK(menu.keep_music(other));
+        if (gt4 && other_pieces > 0) CHECK(menu.music_number() == (fading + 1) % other_pieces);
         menu.unload();
         CHECK(menu.music_group().empty());
 

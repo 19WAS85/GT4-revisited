@@ -41,7 +41,7 @@ void install_demonstration(GameNatives& n, Object& game) {
             return Value{};
         }
         d->count = arg_int(a, 0), d->replay_time = arg_int(a, 1), d->repeat = d->left = arg_int(a, 2);
-        d->skip_time = 3, d->index = 0, d->skip_at = 0, d->card_at = 0, d->card_seed = timer_draw(*np);
+        d->skip_time = 3, d->index = 0, d->card_at = 0, d->card_seed = timer_draw(*np);
         d->movie_left = s->option_int("demo_movie_interval", 3) - 1;
         return Value{};
     });

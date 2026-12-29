@@ -52,7 +52,7 @@ rules::PadFrame frame_at(Ee& ee, u32 at) {
     ee.read_bytes(at, b, 0x20);
     return rules::PadFrame::from_bytes(b);
 }
-// Two places in the program's code nothing of a race runs, for GT4R_INPUT_VARY's race object virtuals that answer 1.
+// A place in the program's code nothing of a race runs, for GT4R_INPUT_VARY's two race object virtuals that answer 1.
 constexpr u32 kStubOne = 0x100008;
 constexpr u32 kRaceGain = 0x290; // the race object's virtuals the prefilter asks (the mean's the online public test's +0x328)
 u32 race_average() { return running_release() == sim::Release::OnlineTest ? 0x328 : 0x318; }
@@ -154,9 +154,9 @@ void check_tables(TapCall& t) {
 
 // The variations (GT4R_INPUT_VARY=<n>): made-up frames and settings written before each phase call (its steps' windows
 // by the step count n of the car's calls), put back after the phase. 1 digital axes (kind 0) with the back and third
-// axes, shifts; 2 a kind 2 stick; 3 the pedal styles 0 .. 6 in turn with the back and third axes analog; 4 a kind 4 wheel
-// with the wheel types -1 .. 5, made-up pedal curves (kinds 1 .. 3) and the slip aid; 5 a kind 6 wheel with P + 0x10D3
-// 0 / 1, the prefilter's orders 1 / 2, a loose course kind; 6 the settings' switches: the analog slew, the lock's
+// axes, shifts; 2 a kind 2 stick; 3 the pedal styles 0 .. 7 in turn with the back and third axes analog; 4 a kind 4 wheel
+// with the wheel types -1 .. 5, made-up pedal curves (kinds 0 .. 4) and the slip aid; 5 a kind 6 wheel with P + 0x10D3
+// 0 / 1, the prefilter's orders 0 .. 2, a loose course kind; 6 the settings' switches: the analog slew, the lock's
 // extensions 1 / 2, the active steering (on 1 / 2, modes 0 .. 2), the surfaces marked loose; 7 the nitrous; 8 the pit
 // answers and B-spec commands; 9 the two-wheeler's row; 10 categories 4 and 6 with the clutch shifting; 11 the gearbox
 // kinds 4, 3 and 1 over the phase; 12 slow driving and reversing (the one-speed creep, the stepless creep); 13 the race

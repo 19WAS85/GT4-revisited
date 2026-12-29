@@ -8,10 +8,13 @@
 
 #include "gt4r/formats/replay/demonstration.h"
 #include "gt4r/app/app.h"
+#include "gt4r/app/race_parts.h"
 #include "base/ee_float.h"
+#include "game/data/event_rules.h"
 #include "gt4r/race/glow_filter.h"
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/course_scene.h"
+#include "gt4r/race/covered_picture.h"
 #include "gt4r/race/dive_camera.h"
 #include "gt4r/race/gadget_bodies.h"
 #include "gt4r/race/race_log.h"
@@ -21,11 +24,14 @@
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/race/spec_ii_switches.h"
+#include "gt4r/race/fuel_usage.h"
+#include "gt4r/race/tire_wear.h"
 #include "gt4r/net/car_service.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
+#include "gt4r/sim/start_grid.h"
 #include "gt4r/sim/step_rate.h"
 #include "gt4r/sim/suspend_snapshot.h"
 
@@ -76,6 +82,7 @@ struct WorldEntry {
 };
 
 struct WorldSetup {
+    gt3r::rules::Options behavior; // offline event settings, also captured in a WorldRecord
     std::string course;              // a course file's name ("tsukuba")
     std::vector<WorldEntry> entries; // the first is the player's
     bool smoke = true;
@@ -87,6 +94,8 @@ struct WorldSetup {
     // event leaves 0 is 20 (a single race's and the free run's: 0x353570).
     bool event_grips = false;
     std::vector<u8> event_row; // the event's RACE row: the race's tire wear (sim::rules::event_wear_bytes); empty: no wear
+    TireWearSetting tire_wear = TireWearSetting::Default; // forced wear rate (tire_wear.h); Default: the row's own rule
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // forced fuel usage rate (fuel_usage.h); Default: the row's own rule
     // The race's conductor (as far as its start goes) and its road section (CFG +0x21; -1 none): a license test's, a pace car
     // test's and a mission's cars start by the event's row (race/start_rule.h RowStart).
     race::Conductor conductor = race::Conductor::Other;
@@ -131,9 +140,12 @@ class RaceWorld {
 public:
     // The B-spec driver's book and the course's marks the next run's driver starts from (a run again in the same sequence).
     void set_bspec_book(const std::array<u16, 3 * 64>& book, const std::array<u8, 8>& marks);
-    // Throws FormatError (no such course, a car without a race model).
-    RaceWorld(App& app, const WorldSetup& setup);
+    // Throws FormatError (no such course, a car without a race model). `kept`: another world's (take_parts), used where this one
+    // would load the same, else let go before it loads its own.
+    RaceWorld(App& app, const WorldSetup& setup, RaceParts kept = {});
     ~RaceWorld();
+    // The course and the cars, for the next world. This one is only to be destroyed after, and before they are used.
+    RaceParts take_parts();
 
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
@@ -212,7 +224,6 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
-    size_t played_expected_steps() const { return played_steps_; }
     std::optional<bool> played_end_match() const { return played_end_match_; }
     // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
     // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
@@ -465,6 +476,7 @@ public:
     // The same with the cameras of a split screen's views, each about the car of its number.
     void present(std::span<const race::CarState> cars, std::span<const audio::SoundListener> cameras, bool live);
     void clear_effects();
+    void step_mod_effects(const sim::Session* simulation);
     // How far the cars given to `render` are from the last step (0) to this one (1): the sparks and leaves with them.
     void set_effects_blend(float t) { effects_blend_ = t; }
     // The race's sound stopped (a menu).
@@ -482,8 +494,12 @@ public:
     // One frame: `cars` as seen from `pose`; `focus`: the car the view is about (its surroundings
     // make the cars' reflection picture); `hidden`: a car whose body is not drawn (the in-car
     // view's own), -1 for none. `half`: one of the two views of a split screen (0 and 1: the several-view draw
-    // 0x33FD88: the course's own lists and flags for it, its far plane half as far), -1 the race's one view.
-    void render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half = -1);
+    // 0x33FD88: the course's own lists and flags for it, its far plane half as far), -1 the race's one view. `covered`: a display
+    // covers the whole picture (race/covered_picture.h); `needed`: the next frame may freeze it for a dissolve.
+    void render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half = -1,
+                bool covered = false, bool needed = false);
+    // Whether the last render drew its picture (not `covered`).
+    bool picture_drawn() const { return covered_.drawn(); }
     // The rear-view mirror in `rect`: from `pose` (the in-car view) looking back, mirrored; the course
     // by its mirror lists and sky, the cars but `hidden`, the mirror's own fog, 120 m deep (a split screen's half 60);
     // `zoom`: its lens against the view's (0x341E50: 1.3, a stacked half's 2); `lines`: its height in the original's 640 x 448
@@ -619,8 +635,6 @@ public:
     // the road across every checkpoint: seconds on the long test course); asking waits for it.
     const race::RailLine& line() const;
     float lap_length() const; // the road's lap (m)
-    // The cars that touched a cone or board in the last step (a bit each, the first 32).
-    unsigned gadget_hits() const { return gadget_hits_; }
     // The cones and boards as bodies (where they are now).
     const race::GadgetBodies& gadget_bodies() const { return gadget_bodies_; }
     // The sparks and leaves as a film keeps them (PTCL: none without them), and a film's put back in their place.
@@ -693,7 +707,6 @@ public:
     bool soft_material(u8 material) const { return material < soft_.size() && soft_[material] != 0; }
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
-    bool night() const { return night_; }
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }
@@ -718,11 +731,15 @@ public:
     // The player's gearbox changed while the race runs (an online race's menu).
     void set_gearbox(bool automatic, size_t player = 0);
     // Keep the options with the next run's recording. Only a change of rules needs a new simulation.
-    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options) {
+    bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options,
+                         TireWearSetting tire_wear = TireWearSetting::Default,
+                         FuelUsageSetting fuel_usage = FuelUsageSetting::Default) {
         setup_.options = options;
-        if (setup_.laps == laps && setup_.event_row == event_row) return false;
+        if (setup_.laps == laps && setup_.event_row == event_row && setup_.tire_wear == tire_wear && setup_.fuel_usage == fuel_usage) return false;
         setup_.laps = laps;
         setup_.event_row = event_row;
+        setup_.tire_wear = tire_wear;
+        setup_.fuel_usage = fuel_usage;
         return true;
     }
     // A car's parts and settings from the next restart on (Arcade's Quick Tune on the player's car: sim/quick_tune.h).
@@ -754,10 +771,11 @@ private:
         bool has_focus_car_pos = false;
         size_t wet_at = 0; // where the road's reflection goes among the items (after the scenery, before the cars)
         bool wet = false;
+        bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.
         int hidden = -1;
         bool split = false;
     };
-    Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines);
+    Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines, bool drawn = true);
     void draw_view(Ui& ui, gt3r::render::View3D& view3d, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose,
                    const gt3r::render::Mat4& proj, const gt3r::render::Frustum& frustum, const Scene& scene);
     // Ours, a video export's render: the wet road's reflection items tilted as a rough road would, by the lens's gloss point
@@ -773,6 +791,7 @@ private:
 
     App& app_;
     WorldSetup setup_;
+    RaceParts::Source source_; // what the course and the cars were made from
     std::unique_ptr<race::CourseScene> course_;
     std::vector<race::CarVisual*> car_visuals_;
     std::vector<std::string> names_, short_names_;
@@ -781,6 +800,8 @@ private:
     race::Simulation* sim_ = nullptr;
     std::unique_ptr<race::RailSimulation> rail_; // the stand-in, when the simulation is not running
     std::unique_ptr<sim::Session> session_;
+    std::shared_ptr<const course::Runway> session_road_; // the course's road, and the grid extended on it: every restart's
+    sim::KeptStartGrid start_grid_;
     std::vector<sim::Entry> entries_;
     std::unique_ptr<sim::ai::Field> field_; // the computer drivers, on the game's simulation
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops
@@ -882,6 +903,8 @@ private:
     Uint64 cinema_prev_ns_ = 0;
     float cinema_ema_dt_ = 1.0f / 60.0f;
     std::optional<Lens> lens_;
+    race::CoveredPicture covered_;
+    std::array<int, 3> view_size_{}; // the last picture's pixels and 3D resolution
     int export_width_ = 0, export_height_ = 0;
     std::unique_ptr<Impl> impl_;
 };

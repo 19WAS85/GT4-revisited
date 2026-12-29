@@ -104,7 +104,7 @@ std::string series_entry(const menu::GameState::Series& series, size_t index, co
     return std::string(raw) + " " + codes.label(e.code) + " paint " + std::to_string(e.paint) + " points " + std::to_string(e.points);
 }
 
-// Two saved games field by field (each difference a line), then the bytes of the two game data payloads no field above names.
+// Two saved games field by field (each difference a line), then the ranges of the two game data payloads' bytes that differ.
 int save_diff(Disc& disc, const std::string& folder_a, const std::string& folder_b) {
     db::SpecDb db = open_db(disc);
     const save::Codes codes = save::database_codes(db);
