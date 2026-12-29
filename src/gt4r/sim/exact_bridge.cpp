@@ -47,7 +47,7 @@ ex::ProgramData core_program(const Program& program) {
         d.poke(T::Static, 0x5C + row, program.b(g + 0x7C + s));         // bump scaled by speed
         d.poke(T::Static, 0x6C + row, program.b(g + 0x94 + s));         // bump mode
     }
-    // The slip ratio's bytes (+0x84 .. +0x8B) stay the core's: they belong to its slip ratio rule, and
+    // The slip ratio's bytes (+0x84 .. +0x8B) stay 0: they belong to the core's slip ratio rule, and
     // Gran Turismo 4's bytes there to its own (0x3513F8).
     for (u32 i = 0x7C; i < ex::ProgramData::size(T::Static); ++i)
         if (i < 0x84 || i > 0x8B) d.poke(T::Static, i, program.b(g + 0x30 + i));
@@ -125,7 +125,7 @@ void core_spec(const Spec& s, ex::Spec& to) {
     h(0x2A, u32(weight + s.b(0x05)));
     b(0x2C, s.b(0x22)), b(0x2D, s.b(0x23));
     // The inertia bytes: the yaw's; the pitch's and roll's times 2 pi, which the core's converter
-    // has in its levers and Gran Turismo 4's has not (gt4_levers puts the exact values in afterwards).
+    // has in its levers and Gran Turismo 4's has not (gt4_params puts the exact values in afterwards).
     b(0x2E, s.b(0x24)), b(0x31, s.b(0x27));
     b(0x2F, cap(u32(std::lround(double(s.b(0x25)) * 6.283185307))));
     b(0x30, cap(u32(std::lround(double(s.b(0x26)) * 6.283185307))));

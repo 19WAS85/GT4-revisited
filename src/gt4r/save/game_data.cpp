@@ -124,7 +124,7 @@ void fresh_playlist(Bytes& b, size_t rows) {
 
 void put_record(Bytes& b, size_t o, const CarRecord& r) { std::memcpy(b.data() + o, r.bytes.data(), CarRecord::kSize); }
 
-// A sorted list of codes, the rest -1 (0x42E968).
+// A list of codes (sorted when asked), the rest -1 (0x42E968).
 void put_codes(Bytes& b, size_t o, size_t n, std::vector<u64> codes, bool sorted) {
     if (sorted) std::sort(codes.begin(), codes.end());
     for (size_t i = 0; i < n; ++i) put64(b, o + 8 * i, i < codes.size() ? codes[i] : ~u64(0));

@@ -1274,7 +1274,8 @@ void Session::publish(size_t i) {
         const F at[3] = {c.pos.x, c.pos.z, -c.pos.y};
         const F d = ground_->course_distance(at, c.road_seg, &along), was = cars_[i].f3e4;
         cars_[i].f3e4 = d;
-        // (0x358608: the distance's change a step x 60, across the line by a lap, from the distances as they stand: 0 where no gate holds)
+        // (0x358608: the distance's change a step x steps a second, across the line by a lap, from the distances as they stand:
+        // 0 where no gate holds)
         if ((x.has_v || steps_ > 0) && road_->length > 0 && i < gx_.size()) {
             const F lap(road_->length), hz = rate_.a_second();
             if (was <= d) gx_[i].near.course_rate = (was + lap * kHalf < d ? d - (was + lap) : d - was) * hz;

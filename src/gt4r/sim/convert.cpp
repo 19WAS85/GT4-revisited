@@ -860,7 +860,7 @@ F motor_power(const Program& program, const ParamBlock& p) {
     return p.b(kD + 0x13) == 4 ? F::raw(0x41598A02) : kZero;
 }
 
-// 0x3F86E8: P +0xFE0, a figure of the car's power, grip and aerodynamics (0.01 .. 1).
+// 0x3F86E8: P +0xFE0, a figure of the car's power, grip and aerodynamics (at most 1; a negative one 0.01).
 F pace_figure(const Program& program, const ParamBlock& p, const EnginePeak& e) {
     const F power = e.ps + motor_power(program, p);
     F down = p.f(0x106C) + p.f(0x1070);
@@ -1178,7 +1178,7 @@ void convert(Spec s, const Program& program, const rules::Tables& race, const Co
     }
     suspension(s, program, p, 0x308, 0x58, s.b(0x8C));
     suspension(s, program, p, 0x360, 0x70, s.b(0x8D));
-    // The ride heights, each axle's own (u16 mm, or the byte), the speed-switched part of kind 7 dropped when they differ by
+    // The ride heights, each axle's own (s16 mm, or the byte where it is 0), the speed-switched part of kind 7 dropped when they differ by
     // more than 3 cm; the center of gravity's height, the weight, the roll center and the load transfers.
     for (u32 a = 0; a < 2; ++a) {
         const s16 mm = s.sh(0x9A + 2 * a);

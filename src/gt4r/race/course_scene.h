@@ -87,7 +87,7 @@ struct SoftwareOccluder {
     // Applies a 1-pixel 5-tap cross conservative min-erosion (keeping interior seams watertight while
     // eroding all exterior silhouettes inward by 1 full cell) and builds coarse tile minimums.
     void build_tiles();
-    // True only when the entire AABB (expanded by 0.15 m) is strictly behind solid occluders
+    // True when the AABB (expanded by 0.15 m) is wholly off screen, or at or behind solid occluders
     // across every pixel it covers. Never culls boxes crossing or behind the near plane.
     bool aabb_occluded(const render::Mat4& view_proj, const float mn[3], const float mx[3]) const;
 
@@ -198,7 +198,7 @@ public:
         if (occluder_job_.valid()) occluder_job_.wait();
         return occluder_;
     }
-    // The sections other parts of the race view read (copies of the file's bytes; empty: none).
+    // The sections other parts of the race view read (views of the scene's own copy of the file, kept while it is; empty: none).
     ByteSpan section(int slot) const;
     // Mean colors of the sky's upper half and of the scenery: what a car's paint reflects where no
     // reflection picture is drawn.

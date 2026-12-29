@@ -324,7 +324,7 @@ private:
         for (const std::string& f : failed) LOG_WARN("Event creator: %s", f.c_str());
     }
 
-    // The menus, for what the course data says (its field) and the game's championship points.
+    // The menus, for the game's championship points.
     menu::Runtime* menus() {
         if (!menus_) try {
                 gt3r::Vfs* vfs = app_.vfs();

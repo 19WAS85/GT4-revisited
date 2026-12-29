@@ -998,7 +998,7 @@ int gear_for_speed(const ex::Car& c, const DriveExtra& x, F v) {
 void gear_step(ex::Car& c, DriveExtra& x, const WheelLayout& l, const TireExtra& tires, const DriveTables& t) {
     const DrivelineBlock& d = x.d;
     if (d.kind == 3 || d.kind == 1 || c.p.special == 2) {
-        // 0x351EB0 (a one-speed box after 0x3694D0, not ported; a stepless box of kind 1; a special car of kind 2):
+        // 0x351EB0 (a one-speed box after 0x3694D0, rules_step.cpp; a stepless box of kind 1; a special car of kind 2):
         // forward or reverse alone.
         int g = -1;
         if (c.hold != 0) {

@@ -751,7 +751,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             break;
         }
         if (recorded) unit_result(w, 1, result);
-        { // Prologue's license (prologue_natives.cpp): the medal, points and time into its record.
+        { // Prologue's license (prologue_license.cpp): the medal, points and time into its record.
             const Value lic = vm().attribute(vm().lookup("game"), "license");
             const Value rec = lic.p ? vm().attribute(lic, "recordResult") : Value{};
             if (rec.kind == script::Kind::Function) {

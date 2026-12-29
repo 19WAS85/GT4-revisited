@@ -213,7 +213,7 @@ void choose_paints(db::SpecDb& db, std::vector<Equipment>& grid, const std::func
             mine[k].weight = mine[k].weight * (one / against);
             total = total + mine[k].weight;
         }
-        // 0x40A5A0: in rising weight (the equal kept in order), then each its share.
+        // 0x40A5A0: in rising weight (by swaps, which do not always keep equal weights in order), then each its share.
         for (size_t i = 1; i < mine.size(); ++i) {
             Candidate x = mine[i];
             for (size_t j = 0; j < i; ++j)

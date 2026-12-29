@@ -1,6 +1,6 @@
 // Gran Turismo 4's program tables as values; see program_tables.h. Each table area is a struct with named fields packed back
 // into its bytes in field order (program_tables_values.inc, the field comments give each one's offset, its address in
-// SCUS-97328 v1.01 and what reads it; a field named other_* is one GT4R does not read).
+// SCUS-97328 v1.01 and what reads it; a field named other_* has no name of its own: its comment says whether it is read).
 
 #include "gt4r/sim/program_tables.h"
 

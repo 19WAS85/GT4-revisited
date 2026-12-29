@@ -30,7 +30,7 @@ public:
     // A program image loaded at `load_address`, its own bytes served (the interpreter's memory: known() when it holds
     // SCUS-97328 v1.01's code).
     static Program from_image(Bytes image, u32 load_address);
-    // A disc's program: Gran Turismo 4's tables served (ours), or Prologue's image.
+    // A disc's program: Gran Turismo 4's tables served (ours), or Prologue's (ours) over its image.
     static Program from_core(std::shared_ptr<const gt3r::CoreImage> core);
 
     // Gran Turismo 4's tables are served (any Gran Turismo 4 program; an image of v1.01's code).
@@ -63,8 +63,9 @@ public:
     // The image as loaded at base() (kept for a build that is not known too: program_prologue.h).
     ByteSpan image() const { return core_ ? ByteSpan(core_->program) : ByteSpan{}; }
     u32 base() const { return base_; }
-    // The byte at a program address: ours of the table holding it (0 outside every table; a read inside the image is
-    // logged once), or the image's (0 outside it).
+    // The byte at a program address: ours of the table holding it (0 outside every table; the first 8 such reads inside
+    // the image logged); Prologue's: its tables', else the image's (a read outside them logged once in each 256 bytes,
+    // at most 64); else the image's (0 outside it).
     u8 b(u32 addr) const;
     u16 h(u32 addr) const { return u16(b(addr) | (b(addr + 1) << 8)); }
     u32 w(u32 addr) const { return u32(h(addr)) | (u32(h(addr + 2)) << 16); }

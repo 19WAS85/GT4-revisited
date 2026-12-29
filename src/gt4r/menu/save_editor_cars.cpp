@@ -18,8 +18,8 @@ using script::Value;
 
 namespace {
 
-// The parts types the pages list, in the settings page's order, with the page's keys of their names (0 the tuning shop's
-// permanent work).
+// The parts types the pages list, in the settings page's order, with the page's keys of their names (`permanent`: the
+// tuning shop's permanent work).
 struct TypeRow {
     int type;
     const char* key;

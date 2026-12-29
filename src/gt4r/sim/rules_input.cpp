@@ -147,7 +147,7 @@ PadTables pad_tables(const Program& program, u8 course_road) {
     const u32 K = kPadSettings;
     auto b = [&](u32 o) { return program.b(K + o); };
     auto w = [&](u32 a) { return F::raw(program.w(a)); };
-    // 0x620270 ..: 100 / (60 b), at most 1
+    // 0x620270 ..: 100 / (b x the steps a second), at most 1
     for (u32 k = 0; k < 6; ++k) {
         const F r = kHundred / (f_of(b(0x14 + k)) * StepRate::current().a_second());
         t.ramp[k] = kOne < r ? kOne : r;

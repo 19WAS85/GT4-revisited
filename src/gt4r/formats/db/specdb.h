@@ -98,7 +98,7 @@ class ModCars;
 class ModMakers;
 class ModWheels;
 class ModEvents;
-// A mod car's or maker's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
+// A mod event's, car's, maker's or wheel's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
 struct ModPicture {
     std::string disc, png;
 };
@@ -151,7 +151,7 @@ public:
     std::vector<CourseEntry> courses();
     // The mods' courses (docs/PLAYING.md "Mod courses"): each enabled mod's courses/<label>.ini, the files the reader lists
     // (gt3r::Vfs::kModCarsList). A course the set takes is a COURSE label numbered by its label (mod_row_id), with its base course's
-    // row (a recipe's `base` by its label, else the disc's first row) with its own surface at +0x10
+    // row (a recipe's `base` by its label, else Tsukuba's, else the disc's first row) with its own surface at +0x10
     // (course::mod_course_surface); its name stands in courses(). Its course file is crs/<label> as the reader has it
     // (a recipe's: course_recipe.h). One whose label the disc has, or whose INI is wrong, is left out with its error.
     // Its [weather] (the shared engine's course_weather.h) is kept here, beside the course file, not in it.
@@ -181,7 +181,8 @@ public:
     // The mods' makers (mod_makers.h) of the files the reader lists, numbered after the program's lists (read once; a mod
     // installed since adds its makers when add_mod_cars() runs).
     const ModMakers& mod_makers();
-    // A mod car's or a mod maker's picture the menus ask for by its path (ModCars::picture, ModMakers::picture).
+    // A mod event's, car's, maker's or wheel's picture the menus ask for by its path (ModEvents::picture, ModCars::picture,
+    // ModMakers::picture, ModWheels::picture).
     std::optional<ModPicture> mod_picture(std::string_view path);
     const ModCars& mod_cars();
     // A warning on a mod car's status (ModCars::warn): what the mods' page shows for it.

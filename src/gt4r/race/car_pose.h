@@ -53,7 +53,8 @@ std::vector<gt3r::render::Mat4> link_frames(const CarState& s, const CarSpec& sp
 
 // A state between two steps' for a frame shown between them (`t` 0 at `a`, 1 at `b`): the body's
 // place and axes, the wheels' places, steering, roll and travel blended (the spin through the turn its rate makes over a
-// step, not back across a whole turn where the angle was taken back within one); the rest is `b`'s.
+// step, not back across a whole turn where the angle was taken back within one), the wheels' ground heights where both give
+// them and the course distance on the same lap too; the rest is `b`'s.
 CarState blend_states(const CarState& a, const CarState& b, float t, float step = 1.0f / 60);
 
 // Where one car's wheel centres were on the race's main view's screen (normalised device coordinates), and the frame
