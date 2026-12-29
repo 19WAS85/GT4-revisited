@@ -27,8 +27,8 @@ public:
     DiscPictures(const DiscPictures&) = delete;
     DiscPictures& operator=(const DiscPictures&) = delete;
     ~DiscPictures();
-    // Fitted into `dst` and centered, or filling it (cropped) with `cover`. False: no such picture.
-    bool draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha = 1, float bright = 1, bool cover = false);
+    // Fitted into `dst` and centered. False: no such picture.
+    bool draw(App& app, const std::string& path, const SDL_FRect& dst, float alpha = 1, float bright = 1);
     void clear(); // (the mods changed)
 
 private:

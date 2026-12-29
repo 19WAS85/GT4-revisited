@@ -5,6 +5,7 @@
 // docs/formats/database.md.
 
 #include "gt4r/base/types.h"
+#include "gt4r/formats/db/mod_course_menu.h"
 #include "formats/course/course_weather.h"
 
 #include <functional>
@@ -98,7 +99,7 @@ class ModCars;
 class ModMakers;
 class ModWheels;
 class ModEvents;
-// A mod car's or maker's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
+// A mod event's, car's, maker's or wheel's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
 struct ModPicture {
     std::string disc, png;
 };
@@ -123,6 +124,8 @@ public:
     // A table, its labels, a pool; null when the set has none by that name.
     const Table* table(const std::string& name);
     const Labels* labels(const std::string& name);
+    // The label of row `id` of a table; empty when it has none.
+    std::string label_of(const std::string& table, u32 id);
     const Strings* strings(const std::string& name);
 
     // Whether the disc (with the mods' files) has a file at `path`.
@@ -151,16 +154,24 @@ public:
     std::vector<CourseEntry> courses();
     // The mods' courses (docs/PLAYING.md "Mod courses"): each enabled mod's courses/<label>.ini, the files the reader lists
     // (gt3r::Vfs::kModCarsList). A course the set takes is a COURSE label numbered by its label (mod_row_id), with its base course's
-    // row (a recipe's `base` by its label, else the disc's first row) with its own surface at +0x10
+    // row (a recipe's `base` by its label, else Tsukuba's, else the disc's first row) with its own surface at +0x10
     // (course::mod_course_surface); its name stands in courses(). Its course file is crs/<label> as the reader has it
     // (a recipe's: course_recipe.h). One whose label the disc has, or whose INI is wrong, is left out with its error.
     // Its [weather] (the shared engine's course_weather.h) is kept here, beside the course file, not in it.
     struct ModCourse {
         std::string label, name, mod, file, error;
         u32 id = 0; // its COURSE row; 0: left out
+        bool no_lap = false; // from one place to another (COURSE +0x12)
+        ModCourseMenu menu;  // its [menu]
         gt3r::course::CourseWeather weather;
     };
     const std::vector<ModCourse>& mod_courses();
+    // A loaded mod course by its label (null: none).
+    const ModCourse* mod_course(const std::string& label);
+    // A mod course's picture by the path the menus ask for (course_picture_of) or its photo for the whole screen; kept once
+    // made. Null for the disc's courses and for a course without that picture.
+    const gt3r::Tex1::Image* mod_course_image(const std::string& path);
+    const gt3r::Tex1::Image* mod_course_screen(const std::string& label);
     // A course's weather: a loaded mod course's [weather], none for the disc's courses.
     gt3r::course::CourseWeather course_weather(const std::string& label);
 
@@ -181,7 +192,8 @@ public:
     // The mods' makers (mod_makers.h) of the files the reader lists, numbered after the program's lists (read once; a mod
     // installed since adds its makers when add_mod_cars() runs).
     const ModMakers& mod_makers();
-    // A mod car's or a mod maker's picture the menus ask for by its path (ModCars::picture, ModMakers::picture).
+    // A mod event's, car's, maker's or wheel's picture the menus ask for by its path (ModEvents::picture, ModCars::picture,
+    // ModMakers::picture, ModWheels::picture).
     std::optional<ModPicture> mod_picture(std::string_view path);
     const ModCars& mod_cars();
     // A warning on a mod car's status (ModCars::warn): what the mods' page shows for it.
@@ -226,6 +238,8 @@ private:
     std::unique_ptr<ModMakers> makers_of_mods_;
     std::unique_ptr<ModWheels> wheels_;
     std::vector<ModCourse> mod_courses_;
+    std::map<std::pair<int, std::string>, std::unique_ptr<gt3r::Tex1::Image>> mod_course_images_;
+    const gt3r::Tex1::Image* mod_course_image(const CoursePicture& what);
     bool courses_ready_ = false; // mod_courses_ worked out: each COURSE table and label list read gets them
     std::vector<std::pair<u32, Bytes>> mod_course_rows_;
     void read_mod_courses(std::string_view list);

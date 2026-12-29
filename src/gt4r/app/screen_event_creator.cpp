@@ -8,7 +8,7 @@
 //
 // Pages: the player's events; an event (title, description, banner, ticket, hall, single races or a championship, its car rules,
 // prizes, opponents and races); a race (course, laps, the drivers' skill, its own opponents or the event's, how many race you,
-// the start, tire wear, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
+// the start, tire wear, fuel usage, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
 // car, its version: as sold, as one of the disc's races fields it, or tuned with parts of your choice; its color and place in
 // the list); the prizes (per place, the champion's bonus, a prize car); a championship's points; the car rules and the list of
 // the cars allowed. Each subpage can undo its own edits.
@@ -52,7 +52,6 @@ using gt3r::data::ModEventRace;
 using gt3r::data::ModEventTune;
 
 constexpr const char* kModId = "my_events";
-constexpr int kMaxGridPlaces = 6; // a championship's points: a place each
 constexpr size_t kMaxPool = 32;
 constexpr int kMaxLaps = 99;
 constexpr u32 kPrizeStep = 500;
@@ -179,7 +178,7 @@ public:
         car_preview_.reset();
         if (campaign_) return;
         if (dirty_ && pages_.size() > 1) persist();
-        flush();
+        if (saved_) app_.rescan_mods(); // (the mods read again, once the creator closes: Gran Turismo mode lists the events)
     }
 
     bool landscape_ui() const override { return true; }
@@ -201,7 +200,7 @@ public:
         }
         if (question_.open()) return question_.update(app);
         if (typing_ != Typing::None) return edit_text(app);
-        take_files(app);
+        take_files();
         if (!campaign_ && pages_.size() > 1 && dirty_) persist();
         PageState& p = pages_.back();
         build(p);
@@ -302,22 +301,18 @@ private:
                             }
                             break;
                         }
-        // What the disc's races pay at most (the limit for an event's prizes), and whether any race has tire wear.
+        // What the disc's races pay at most (the limit for an event's prizes).
         for (const std::string& label : rows.labels())
             if (std::optional<db::RaceEvent> e = rows.event(label)) {
                 for (size_t k = 0; k < 6; ++k) max_prize_ = std::max<u32>(max_prize_, u32(e->prize[k]) * 100);
                 max_bonus_ = std::max<u32>(max_bonus_, u32(std::max<s16>(e->prize_x2c, 0)) * 100);
-                if (e->bytes.size() > 0x4F && e->bytes[0x4F]) wear_ = true;
             }
         if (!max_prize_) max_prize_ = 100000;
         if (!max_bonus_) max_bonus_ = 100000;
-        // The first race of each hall: a new event's opponents.
-        for (int h = 0; h < 3; ++h) {
-            const char* code = h == 0 ? "am_sunday_0001" : h == 1 ? "pr_clubman_0001" : "ex_gtallstar_1001";
-            if (std::optional<db::RaceEvent> e = rows.event(code))
-                for (const db::Opponent& o : rows.pool(*e))
-                    if (!o.enemy.empty() && cars_->find(o.car)) hall_field_[h].push_back({o.enemy, o.paint < 0 ? 0xFFFFFFFFu : u32(o.paint)});
-        }
+        // The Beginner hall's first race: a new event's opponents.
+        if (std::optional<db::RaceEvent> e = rows.event("am_sunday_0001"))
+            for (const db::Opponent& o : rows.pool(*e))
+                if (!o.enemy.empty() && cars_->find(o.car)) new_field_.push_back({o.enemy, o.paint < 0 ? 0xFFFFFFFFu : u32(o.paint)});
         if (const db::Table* t = app.db()->table("ALLOW_ENTRY")) list_room_ = t->row_size() / 8;
     }
 
@@ -328,7 +323,7 @@ private:
         for (const std::string& f : failed) LOG_WARN("Event creator: %s", f.c_str());
     }
 
-    // The menus, for what the course data says (its field) and the game's championship points.
+    // The menus, for the game's championship points.
     menu::Runtime* menus() {
         if (!menus_) try {
                 gt3r::Vfs* vfs = app_.vfs();
@@ -609,12 +604,29 @@ private:
         }
         r.choice("Start", {"Track default", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
-        if (wear_)
-            r.choice("Tire wear", {"Hall default", "Off", "On"}, size_t(std::clamp(race.wear, -1, 1) + 1),
-                     [&race, this](size_t i) { race.wear = int(i) - 1, dirty_ = true; });
-        if (race.cars != 0) {
+        {
+            // (choosing a tire wear scale clears the race's tire_wear key)
+            const auto choice = [&](const char* label, const auto& choices, int& scale, auto name, auto of, bool wear) {
+                std::vector<std::string> labels;
+                size_t at = 0;
+                for (size_t i = 0; i < std::size(choices); ++i) {
+                    labels.push_back(name(choices[i]));
+                    if (of(choices[i]) == scale) at = i;
+                }
+                r.choice(label, labels, at, [this, &race, &scale, &choices, of, wear](size_t i) {
+                    scale = of(choices[i]), dirty_ = true;
+                    if (wear) race.wear = -1;
+                });
+            };
+            choice("Tire wear", kTireWearChoices, race.tire_wear_scale, tire_wear_label, tire_wear_scale_of, true);
+            choice("Fuel usage", kFuelUsageChoices, race.fuel_usage_scale, fuel_usage_label, fuel_usage_scale_of, false);
+        }
+        if (const int opponents = racing_you(race); opponents > 0) {
             r.choice("Grid order", {"Game default", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
-            r.choice("Player start position", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
+            std::vector<std::string> places{"Last", "1st (pole)"};
+            for (int n = 2; n <= opponents; ++n) places.push_back(ordinal(n));
+            r.choice("Player start position", places, race.place > 0 && race.place <= opponents ? size_t(race.place) : 0,
+                     [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
         }
         r.heading("");
         put_back_row(r);
@@ -765,13 +777,12 @@ private:
         return name;
     }
 
-    PageRow& sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
+    void sum_row(PageRows& r, std::string label, u32& v, u32 cap) {
         PageRow& row = r.action(std::move(label), money(v), "Enter an amount", [this, &v, cap] { type_sum(&v, cap); });
         row.kind = PageRow::Kind::Choice;
         row.change = [this, &v, cap](int d) {
             v = u32(std::clamp<s64>(s64(v) + d * s64(kPrizeStep), 0, cap)), dirty_ = true;
         };
-        return row;
     }
 
     void build_prizes(PageRows& r) {
@@ -779,7 +790,7 @@ private:
         for (size_t k = 0; k < 6; ++k) sum_row(r, ordinal(int(k) + 1) + " place", ed_.prizes[k], max_prize_);
         if (ed_.championship) {
             sum_row(r, "Champion's bonus", ed_.bonus, max_bonus_);
-            r.action("Points", points_summary(), "the points each place scores", [this] { open(Page::Points); });
+            r.action("Points system", points_summary(), "the points each place scores", [this] { open(Page::Points); });
         }
         const std::string won = ed_.championship ? "winning the championship" : ed_.races.size() == 1 ? "winning the race" : "winning every race";
         if (campaign_) r.heading(ed_.championship ? "Win the championship" : ed_.races.size() == 1 ? "Win the race" : "Win every race");
@@ -833,20 +844,27 @@ private:
         put_back_row(r);
     }
 
-    std::string points_summary() {
-        if (ed_.points.empty()) return "Game default";
-        std::string s;
-        for (int v : ed_.points) s += (s.empty() ? "" : ", ") + std::to_string(v);
-        return s;
+    std::string points_summary() const {
+        if (ed_.points.empty()) return "Original";
+        return ed_.points == db::kTopTenPoints ? "Top 10" : "Custom";
     }
     void build_points(PageRows& r) {
-        for (int p = 0; p < kMaxGridPlaces; ++p) {
+        r.action("Original", "10, 6, 4, 3, 2, 1", "Use the game's points on any grid", [this] {
+            ed_.points.clear();
+            dirty_ = true;
+        });
+        r.action("Top 10", "25, 18, 15, 12, 10, 8, 6, 4, 2, 1", "Award points to the first ten places", [this] {
+            ed_.points = db::kTopTenPoints;
+            dirty_ = true;
+        });
+        r.heading("Custom");
+        for (int p = 0; p < ModEventDef::kMaxPoints; ++p) {
             const int v = ed_.points.empty() ? game_points(p) : p < int(ed_.points.size()) ? ed_.points[size_t(p)] : 0;
             PageRow& row = r.info(ordinal(p + 1), count_of(size_t(v), "point", "points"));
             row.kind = PageRow::Kind::Choice;
             row.change = [this, p](int d) {
                 if (ed_.points.empty())
-                    for (int k = 0; k < kMaxGridPlaces; ++k) ed_.points.push_back(game_points(k));
+                    for (int k = 0; k < ModEventDef::kMaxPoints; ++k) ed_.points.push_back(game_points(k));
                 if (int(ed_.points.size()) <= p) ed_.points.resize(size_t(p) + 1, 0);
                 int& e = ed_.points[size_t(p)];
                 e = std::clamp(e + d, 0, ModEventDef::kMaxPointsValue);
@@ -854,8 +872,6 @@ private:
                 dirty_ = true;
             };
         }
-        r.heading("");
-        r.action("Restore default points", "", "score as the game's championships do", [this] { ed_.points.clear(), dirty_ = true; });
         put_back_row(r);
     }
 
@@ -1101,7 +1117,8 @@ private:
                                     : "The prize car is given once, the first time the event is won.",
                  colors::kDim);
         } else if (p.kind == Page::Points) {
-            line("The points each place scores in a round of the championship.", colors::kDim);
+            line(points_summary(), colors::kAccent);
+            line("Choose a preset or adjust individual places. The same points apply in every round.", colors::kDim);
         } else if (p.kind == Page::Rules || p.kind == Page::Allowed) {
             line("The rules Gran Turismo mode checks before you enter: the license, the car's type, drivetrain and engine, and "
                  "the list of the cars allowed.", colors::kDim);
@@ -1159,7 +1176,7 @@ private:
         for (u32& p : ed_.prizes) p = std::min(p, max_prize_);
         ed_.bonus = std::min<u32>(10000, max_bonus_);
         ed_.races.push_back(first_race());
-        ed_.field = hall_field_[0];
+        ed_.field = new_field_;
         if (ed_.field.empty()) ed_.field.push_back({cars_->cars().front().label, 0xFFFFFFFFu});
         id_.clear();
         banner_.open({}), ticket_.open({});
@@ -1175,7 +1192,8 @@ private:
         const auto keep = [this](std::vector<ModEventCar>& v) { std::erase_if(v, [this](const ModEventCar& c) { return !cars_->find(entry_car(c)); }); };
         keep(ed_.field);
         for (ModEventRace& r : ed_.races) keep(r.opponents);
-        std::erase_if(ed_.races, [this](const ModEventRace& r) { return std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == r.course; }); });
+        for (size_t k = ed_.races.size(); k-- > 0;)
+            if (std::none_of(courses_.begin(), courses_.end(), [&](const auto& c) { return c.label == ed_.races[k].course; })) ed_.races.erase(ed_.races.begin() + long(k));
         if (ed_.races.empty()) ed_.races.push_back(first_race());
         dirty_ = false;
         open_now(Page::Event);
@@ -1210,16 +1228,14 @@ private:
         });
         // Single races of more than one race give one car: the prize page shows only the first, and only it is kept.
         if (ed_.prize_cars.size() > ed_.prize_room()) ed_.prize_cars.resize(ed_.prize_room());
+        for (size_t k = 0; k < ed_.races.size(); ++k)
+            if (ed_.race_tire_wear(k) != TireWearSetting::Default) ed_.races[k].wear = -1;
         if (!banner_.save(dir, id_, ed_.picture) || !ticket_.save(dir, id_, ed_.icon)) return void(note_ = "Could not save the picture.");
         const std::string text = db::format_event(ed_);
         if (!gt3r::write_host_file(dir + "/events/" + id_ + ".ini", ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())))
             return void(note_ = "Could not save the event.");
         saved_ = true;
         LOG_INFO("Event creator: saved %s (%s)", ed_.title.c_str(), id_.c_str());
-    }
-    // The mods read again (Gran Turismo mode lists the events), once the creator closes.
-    void flush() {
-        if (std::exchange(saved_, false)) app_.rescan_mods();
     }
     void delete_event() {
         const std::string dir = mod_dir();
@@ -1234,7 +1250,7 @@ private:
     }
 
     // The file windows' answers: a picture chosen, the .zip's place.
-    void take_files(App& app) {
+    void take_files() {
         std::string path, error;
         if (picture_window_.take(path, error)) {
             if (!error.empty()) note_ = error;
@@ -1253,7 +1269,6 @@ private:
             const Bytes zip = db::mod_event_zip(ed_, id_.empty() ? db::mod_event_id(ed_.title) : id_, banner_.bytes(), ticket_.bytes());
             note_ = gt3r::write_host_file(path, zip) ? "Exported: others install it from the Mods page." : "Could not save the .zip.";
         }
-        (void)app;
     }
 
     // ---- Typing --------------------------------------------------------------------------------------------------------
@@ -1303,12 +1318,11 @@ private:
     std::vector<gt3r::PickerCourse> courses_;
     std::map<std::string, std::vector<Version>> versions_;    // per car: the disc's versions of it
     std::map<std::string, std::string> enemy_car_;            // an ENEMY_CARS label's car
-    std::array<std::vector<ModEventCar>, 3> hall_field_;      // each hall's first race's opponents
+    std::vector<ModEventCar> new_field_;                      // the Beginner hall's first race's opponents
     std::map<std::string, bool> fits_;
     std::unique_ptr<menu::Runtime> menus_;
     u32 max_prize_ = 0, max_bonus_ = 0;
     size_t list_room_ = 0;
-    bool wear_ = false;
 
     std::vector<db::EventDefinition> events_;
     std::vector<PageState> pages_;

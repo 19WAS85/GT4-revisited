@@ -28,8 +28,6 @@ using script::Vm;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
 u64 r64(const u8* p) {
     u64 v;
     std::memcpy(&v, p, 8);
@@ -340,12 +338,32 @@ Value int_array(std::initializer_list<s32> v) {
     return Value::array(std::move(out));
 }
 
+// A car's name (CAR_NAME_<language> +0x00, the short one +0x08), "" when the database has none.
+std::string car_name(Database& d, const CarHandle& c, size_t at) {
+    const db::Labels* labels = d.db ? d.db->labels("GENERIC_CAR") : nullptr;
+    const db::Table* names = d.db ? d.db->table("CAR_NAME_" + d.language) : nullptr;
+    const db::Strings* pool = d.db ? d.db->strings(d.language + "_StrDB") : nullptr;
+    const std::optional<u32> id = labels ? labels->id(c.label) : std::nullopt;
+    if (!id || !names || !pool) return std::string();
+    const ByteSpan row = names->row(*id);
+    return row.size() >= at + 4 ? pool->at(r32(row, at)) : std::string();
+}
+
+// A turbine kit on the sheet in use; a supercharger, the car's own or one fitted; getAspiration's number for them.
+bool turbocharged(Database& d, const CarHandle& c) {
+    const ByteSpan row = sheet_row(d, c.record(), 14);
+    return row.size() > 0x09 && row[0x09] != 0;
+}
+bool supercharged(Database& d, const CarHandle& c) {
+    const ByteSpan row = d.car_row(c.label);
+    return (row.size() > 0x17 && row[0x17] != 0) || equipped(d, c.record().active(), 28) == 1;
+}
+int aspiration(Database& d, const CarHandle& c) { return turbocharged(d, c) ? 1 : supercharged(d, c) ? 2 : 0; }
+
 } // namespace
 
-Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
-    auto car = std::make_shared<CarObject>();
-    car->car = c;
-    Database* d = n.database.get();
+void add_car_members(GameNatives& n, CarObject* car) {
+    const std::shared_ptr<CarHandle> c = car->car;
     GameNatives* np = &n;
     GameState* st = &n.state();
     auto db = [np]() -> Database& { return np->db(); };
@@ -369,18 +387,8 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("getCarLabel", [c](Vm&, const Value&, Args) { return text(c->label); });
     car->method("setCarCode", [set_label](Vm&, const Value&, Args a) { return number(set_label(arg_text(a, 0))); });
     car->method("isVacant", [c](Vm&, const Value&, Args) { return number(c->label.empty()); });
-    // name, short_name (CAR_NAME_<language> +0x00, +0x08), short_name_no_year (cut at the
-    // year's backquote).
-    auto name_at = [c, db](size_t at) {
-        Database& dd = db();
-        const db::Labels* labels = dd.db ? dd.db->labels("GENERIC_CAR") : nullptr;
-        const db::Table* names = dd.db ? dd.db->table("CAR_NAME_" + dd.language) : nullptr;
-        const db::Strings* pool = dd.db ? dd.db->strings(dd.language + "_StrDB") : nullptr;
-        const std::optional<u32> id = labels ? labels->id(c->label) : std::nullopt;
-        if (!id || !names || !pool) return std::string();
-        const ByteSpan row = names->row(*id);
-        return row.size() >= at + 4 ? pool->at(r32(row, at)) : std::string();
-    };
+    // name, short_name, short_name_no_year (cut at the year's backquote).
+    auto name_at = [c, db](size_t at) { return car_name(db(), *c, at); };
     car->property("name", [name_at] { return text(name_at(0)); });
     car->property("short_name", [name_at] { return text(name_at(8)); });
     car->property("short_name_no_year", [name_at] {
@@ -455,16 +463,8 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     });
     car->method("getColorIndex", [rec](Vm&, const Value&, Args) { return number(s8(rec().active()[0x18])); });
 
-    // The drivetrain of the car's current sheet (getDTrain / getDTrainType, 0x12C680 / 0x12C818 on the online public test):
-    // its DRIVETRAIN row, +0x0F 1 and +0x10 the kind, as the catalog's (a drivetrain part fitted, Spec II's VCD controller,
-    // makes it that row's); a sheet without one, the catalog's.
-    auto train_name = [c, db, rec]() -> std::string {
-        static const char* const kinds[] = {"FR", "FF", "4WD", "MR", "RR"};
-        int t = db().spec(c->label).drivetrain;
-        if (const u64 code = sheet_part(rec().active(), 10); code != kNoCode && db().db)
-            if (const ByteSpan r = db::part_row(*db().db, db::PartId(code)); r.size() > 0x10) t = r[0x0F] == 1 ? r[0x10] : -1;
-        return t >= 0 && t < 5 ? kinds[t] : "--";
-    };
+    // The drivetrain of the car's current sheet (getDTrain / getDTrainType, 0x12C680 / 0x12C818 on the online public test).
+    auto train_name = [c, db] { return drivetrain_name(db(), *c); };
     // The catalog's figures (the car as sold).
     car->method("getDTrainType", [train_name](Vm&, const Value&, Args) { return text(train_name()); });
     car->method("getDTrain", [train_name](Vm& vm, const Value&, Args a) {
@@ -560,7 +560,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("getGarageIndex", [c](Vm&, const Value&, Args) { return number(c->garage_slot); });
     car->property("rideHistory", [c] { return number(c->ride_history); });
     car->method("dump", [](Vm&, const Value&, Args) { return Value{}; });
-    car->method("copyFrom", [c, np](Vm& vm, const Value&, Args a) {
+    car->method("copyFrom", [c](Vm&, const Value&, Args a) {
         if (a.empty()) return Value{};
         if (const std::shared_ptr<CarObject> o = std::dynamic_pointer_cast<CarObject>(a[0].p)) {
             const CarHandle& from = *o->car;
@@ -569,7 +569,6 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
             c->weight = from.weight, c->power100 = from.power100, c->torque100 = from.torque100, c->day = from.day;
             c->ride_history = from.ride_history, c->garage_slot = from.garage_slot;
         }
-        (void)vm, (void)np;
         return Value{};
     });
 
@@ -593,15 +592,12 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         const ByteSpan row = db().row("ARCADEINFO_NORMAL", c->label);
         return number(row.size() > 0x40 && row[0x40] != 0);
     });
-    auto turbo = [rec, db] {
-        const ByteSpan row = sheet_row(db(), rec(), 14);
-        return row.size() > 0x09 && row[0x09] != 0;
-    };
-    auto charger = [rec, db, flag] { return flag(0x17, 0xFF) || equipped(db(), rec().active(), 28) == 1; };
+    auto turbo = [c, db] { return turbocharged(db(), *c); };
+    auto charger = [c, db] { return supercharged(db(), *c); };
     car->method("isTurbo", [turbo](Vm&, const Value&, Args) { return number(turbo()); });
     car->method("isSuperCharger", [charger](Vm&, const Value&, Args) { return number(charger()); });
     car->method("isNAtune", [turbo, charger](Vm&, const Value&, Args) { return number(!turbo() && !charger()); });
-    car->method("getAspiration", [turbo, charger](Vm&, const Value&, Args) { return number(turbo() ? 1 : charger() ? 2 : 0); });
+    car->method("getAspiration", [c, db](Vm&, const Value&, Args) { return number(aspiration(db(), *c)); });
 
     // ---- Parts
     auto parts = [c, db]() -> CarHandle& {
@@ -697,7 +693,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     // removable type (0x44A250: 13, 18, 19, 20, 22, 23, 27, 28) that has none takes it off the sheet in use (0x446AE0).
     // The parts that cannot be undone (8, 15, 16, 17), the wheel and the wing go on all three sheets, the others on the sheet
     // in use with their settings' defaults from the part's row.
-    auto set_parts = [rec, parts, db, update](Vm&, const Value&, Args a) {
+    auto set_parts = [rec, parts, db](Vm&, const Value&, Args a) {
         const int t = arg_int(a, 0), cat = arg_int(a, 1);
         const PartsType* p = type_of(t);
         if (!p) return Value{};
@@ -922,25 +918,28 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     auto row_of = [rec, db](int type) { return sheet_row(db(), rec(), type); };
     auto get_byte = [rec](u32 at) { return number(rec().active()[at]); };
     auto put_byte = [rec](u32 at, s32 v) { rec().active()[at] = u8(v); };
+    // get<name>Setting(index) and set<name>Setting(index, value) on `count` bytes from `at` (another index: -1, nothing set).
+    auto byte_settings = [&](const std::string& name, u32 at, s32 count) {
+        car->method("get" + name + "Setting", [get_byte, at, count](Vm&, const Value&, Args a) {
+            const s32 i = arg_int(a, 0);
+            return i >= 0 && i < count ? get_byte(at + u32(i)) : number(-1);
+        });
+        car->method("set" + name + "Setting", [put_byte, at, count](Vm&, const Value&, Args a) {
+            if (const s32 i = arg_int(a, 0); i >= 0 && i < count) put_byte(at + u32(i), arg_int(a, 1));
+            return Value{};
+        });
+    };
     car->method("getBrakeControllerRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(2);
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(3), b(4), b(5), b(7), b(8), b(9)});
     });
-    car->method("getBrakeControllerSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 1 ? get_byte(0x130) : arg_int(a, 0) == 0 ? get_byte(0x12F) : number(-1); });
-    car->method("setBrakeControllerSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0 || arg_int(a, 0) == 1) put_byte(arg_int(a, 0) ? 0x130 : 0x12F, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("BrakeController", 0x12F, 2);
     car->method("getDriveTrainRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(10);
         return int_array({s32(r.size() > 0x12 ? r[0x12] : 0), s32(r.size() > 0x13 ? r[0x13] : 0)});
     });
-    car->method("getDriveTrainSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x12E) : number(-1); });
-    car->method("setDriveTrainSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x12E, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("DriveTrain", 0x12E, 1);
     car->method("getRacingModifyRange", [row_of, rec, db](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(7);
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
@@ -952,11 +951,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         }
         return int_array({v[0], v[1], v[2], v[3]});
     });
-    car->method("getRacingModifySetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 1 ? get_byte(0x132) : arg_int(a, 0) == 0 ? get_byte(0x131) : number(-1); });
-    car->method("setRacingModifySetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0 || arg_int(a, 0) == 1) put_byte(arg_int(a, 0) ? 0x132 : 0x131, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("RacingModify", 0x131, 2);
     car->method("getLSDRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(24);
         std::vector<Value> out;
@@ -1010,11 +1005,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(6), b(7), b(8)});
     });
-    car->method("getTCSCSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x156) : number(-1); });
-    car->method("setTCSCSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x156, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("TCSC", 0x156, 1);
     car->method("getASCCRange", [row_of](Vm&, const Value&, Args) {
         const ByteSpan r = row_of(4);
         std::vector<Value> out;
@@ -1041,11 +1032,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         auto b = [&](size_t o) { return s32(o < r.size() ? r[o] : 0); };
         return int_array({b(5), b(6), b(7)});
     });
-    car->method("getNOSSetting", [get_byte](Vm&, const Value&, Args a) { return arg_int(a, 0) == 0 ? get_byte(0x167) : number(-1); });
-    car->method("setNOSSetting", [put_byte](Vm&, const Value&, Args a) {
-        if (arg_int(a, 0) == 0) put_byte(0x167, arg_int(a, 1));
-        return Value{};
-    });
+    byte_settings("NOS", 0x167, 1);
     // Gears: 0 reverse, 1 .. 7 the gears, 8 the final drive (x 1000, u16), 9 the slider (u8),
     // 10 the final drive the slider's set was made with.
     auto gear_at = [](s32 i) -> u32 { return i == 0 ? 0x110 : i >= 1 && i <= 7 ? 0x110 + 2 * u32(i) : i == 8 ? 0x128 : i == 9 ? 0x12A : i == 10 ? 0x12C : 0; };
@@ -1173,9 +1160,28 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("getRevLimit", engine_speed(0xBD));
     car->method("getShiftLimit", engine_speed(0xBE));
     car->method("getRedLine", engine_speed(0x110));
+}
 
-    (void)d;
-    return object_value(car);
+// The sheet's DRIVETRAIN row, +0x0F 1 and +0x10 the kind, as the catalog's (a drivetrain part fitted, Spec II's VCD controller,
+// makes it that row's); a sheet without one, the catalog's.
+std::string drivetrain_name(Database& d, const CarHandle& c) {
+    static const char* const kinds[] = {"FR", "FF", "4WD", "MR", "RR"};
+    int t = d.spec(c.label).drivetrain;
+    if (const u64 code = sheet_part(c.record().active(), 10); code != kNoCode && d.db)
+        if (const ByteSpan r = db::part_row(*d.db, db::PartId(code)); r.size() > 0x10) t = r[0x0F] == 1 ? r[0x10] : -1;
+    return t >= 0 && t < 5 ? kinds[t] : "--";
+}
+
+Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) { return object_value(std::make_shared<CarObject>(n, std::move(c))); }
+
+std::shared_ptr<script::Reference> CarObject::member(Vm& vm, const Value& self, const std::string& name) {
+    if (natives) add_car_members(*natives, this), natives = nullptr; // (all of them, or made again)
+    return Object::member(vm, self, name);
+}
+
+void CarObject::clear() {
+    natives = nullptr; // (an object let go of has no members)
+    Object::clear();
 }
 
 int parts_owned_from(int type, bool japan) {
@@ -1214,11 +1220,11 @@ void install_car_class(GameNatives& n, script::Module& menu) {
             return Value::number(float(v));
         };
     };
-    auto member = [](const char* m) {
-        return [m](Vm& vm, const Value& car) {
-            Value v = vm.attribute(car, m);
-            if (v.p && v.p->callable()) v = vm.call(v, {});
-            return v;
+    // (The keys read the handle: a sort of the garage does not make every car's members.)
+    auto car_key = [np, handle](auto key) {
+        return [np, handle, key](Vm&, const Value& car) {
+            const CarHandle* c = handle(car);
+            return c ? key(np->db(), *c) : Value{};
         };
     };
     const std::vector<Order> orders = {
@@ -1230,17 +1236,17 @@ void install_car_class(GameNatives& n, script::Module& menu) {
          }},
         {"sortByDate", [handle](Vm&, const Value& car) { const CarHandle* c = handle(car); return Value::number(c ? float(c->day) : 0); }},
         {"sortByRideHistory", [handle](Vm&, const Value& car) { const CarHandle* c = handle(car); return Value::number(c ? float(c->ride_history) : 0); }},
-        {"sortByAspiration", member("getAspiration")},
-        {"sortByName", [member](Vm& vm, const Value& car) {
-             std::string s = member("short_name")(vm, car).to_string();
+        {"sortByAspiration", car_key([](Database& d, const CarHandle& c) { return number(aspiration(d, c)); })},
+        {"sortByName", car_key([](Database& d, const CarHandle& c) {
+             std::string s = car_name(d, c, 8);
              for (char& ch : s) ch = char(std::tolower(u8(ch)));
              return text(s);
-         }},
+         })},
         {"sortByPrice", row_key(0x08, 4, false)},
         {"sortByYear", row_key(0x0C, 2, true)},
         {"sortByCountry", row_key(0x0E, 1, false)},
         {"sortByTuner", row_key(0x10, 1, false)},
-        {"sortByDriveTrain", member("getDTrainType")},
+        {"sortByDriveTrain", car_key([](Database& d, const CarHandle& c) { return text(drivetrain_name(d, c)); })},
         {"sortByColor", [np, handle](Vm&, const Value& car) {
              // 0x43DDB0: whites, greys to black, then the hues from 120 degrees before red.
              const CarHandle* c = handle(car);

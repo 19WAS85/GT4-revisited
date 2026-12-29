@@ -36,7 +36,9 @@ on:
 # (master's push runs, tags, the nightly, manual runs) are never cancelled: a release's tag reads its
 # commit's push run (job `checked`).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A merged PR's closed event uses the base branch ref. Keep the same group
+  # as its open runs, even across a workflow update. Other events stay unique.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.number && format('refs/pull/{0}/merge', github.event.number) || github.run_id }}
   cancel-in-progress: true
 
 # Desktop: build the app, gt4tool and the unit tests on macOS, Linux and Windows and run the
@@ -49,7 +51,9 @@ concurrency:
 # the workspace, kept by actions/cache per job and platform. Master's push runs save it; every run restores master's
 # newest, so a pull request recompiles only what it changed. The release packages and the nightly build from scratch,
 # without it.
-# Desktop, Android and iOS run on pull requests and master. The unsigned iOS build is advisory.
+# Linux, Windows and Android run on pull requests and master. macOS and the unsigned iOS build run on master and on
+# a private repository's pull requests: a public repository's pull requests skip them (GitHub's hosted Mac runners
+# are few), and its macOS build is the one master's push run makes. The iOS build is advisory.
 # The tag waits for Linux, Windows and Android on the same commit. A pending macOS
 # test can finish separately once this tag's Mac package succeeds. Only a confirmed
 # GitHub capacity failure can defer the package itself (tools/release/release_gate.py).
@@ -61,7 +65,7 @@ concurrency:
 # Secrets: only the release APKs' signing key (jobs
 # package-android and package-quest: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD; docs/BUILDING.md "Making a
 # release"). The engine is the engine/gt3r submodule, fetched from its public repository, so the
-# submodule commit must be pushed there. SDL 3.4.12, zlib and libchdr are fetched by CMake
+# submodule commit must be pushed there. SDL, zlib and libchdr are fetched by CMake
 # (engine/gt3r/cmake/Dependencies.cmake). Shaders are the engine's committed ones, so no shader
 # tools are needed.
 #
@@ -93,8 +97,8 @@ concurrency:
 # .../releases/latest, so released games are never told about a nightly.
 
 jobs:
-  # Whether the checks (desktop, android, ios) have anything to build: a pull request that changes only documentation
-  # (Markdown files anywhere, anything under docs/) doesn't; every other run does.
+  # Match PR paths to the targets each platform actually builds. A push or dispatch still runs
+  # the full set it requested. In particular a tag can rely on all checks from its commit's push.
   changes:
     if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-linux"]') || 'ubuntu-24.04' }}
@@ -102,34 +106,53 @@ jobs:
       contents: read
       pull-requests: read # the pull request's files
     outputs:
-      code: ${{ steps.files.outputs.code }}
+      desktop: ${{ steps.files.outputs.desktop }}
+      android: ${{ steps.files.outputs.android }}
+      ios: ${{ steps.files.outputs.ios }}
     steps:
       - name: Files changed
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          FILE_COUNT: ${{ github.event.pull_request.changed_files }}
         run: |
-          code=true
+          desktop=true
+          android=true
+          ios=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # (both names of a renamed file; any trouble reading the list: build)
-            if files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'); then
-              echo "$files"
-              if [ -n "$files" ] && ! echo "$files" | grep -Ev '^docs/|\.md$' > /dev/null; then
-                code=false
-                echo "::notice::only documentation changed: no builds"
+            # One line per file, including both paths on a rename. An empty, failed or
+            # truncated list must never narrow the checks.
+            if scopes=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '
+              .[] | [.filename, (.previous_filename // empty)] | map(
+                if test("^docs/|[.]md$") then "docs"
+                elif test("^tests/|^tools/(gt4tool|gt4diff)/") then "desktop"
+                elif startswith("android/") then "android"
+                else "all" end
+              ) | join(" ")
+            ') && [ -n "$scopes" ] && [ -n "$FILE_COUNT" ] && [ "$(wc -l <<< "$scopes")" -eq "$FILE_COUNT" ]; then
+              if [[ "$scopes" != *all* ]]; then
+                ios=false
+                if [[ "$scopes" != *desktop* ]]; then desktop=false; fi
+                if [[ "$scopes" != *android* ]]; then android=false; fi
+                echo "::notice::Build selection for this PR is desktop=$desktop android=$android ios=$ios"
               fi
             fi
           fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "desktop=$desktop"
+            echo "android=$android"
+            echo "ios=$ios"
+          } >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
+        # (a public repository's pull requests: no macOS row; master's push runs build it)
+        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || github.event_name == 'pull_request' && !github.event.repository.private && '["ubuntu-24.04", "windows-2022"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
     runs-on: ${{ github.event.repository.private && fromJSON(format('["self-hosted", "{0}"]', matrix.os == 'macos-15' && 'gt3r-macos' || matrix.os == 'windows-2022' && 'gt3r-windows' || 'gt3r-linux')) || matrix.os }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -203,7 +226,7 @@ jobs:
   # with HTTP 429).
   android:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.android == 'true'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-android"]') || 'ubuntu-24.04' }}
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
@@ -291,7 +314,7 @@ jobs:
   # generator, as the players do.
   ios:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.ios == 'true' && !(github.event_name == 'pull_request' && !github.event.repository.private)
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "gt3r-macos"]') || 'macos-15' }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache

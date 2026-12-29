@@ -17,15 +17,19 @@
 #include "gt4r/save/prologue_data.h"
 #include "gt4r/save/save_edit.h"
 
+#include "base/ee_float.h"
 #include "formats/ps2/memcard.h"
 
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <tuple>
 
 using namespace gt4r;
 
 namespace {
+
+u32 word(ByteSpan b, size_t o) { return u32(b[o]) | u32(b[o + 1]) << 8 | u32(b[o + 2]) << 16 | u32(b[o + 3]) << 24; }
 
 // Made-up codes: a label "car7" is row 7 of table 0, "course3" row 3 of table 0x22.
 save::Codes made_up_codes() {
@@ -146,6 +150,83 @@ TEST(save_codec_pieces) {
     CHECK(!save::decode_slot(slot, 0xABCD1234, 8)); // another slot's shuffle
 }
 
+// The shuffles' draws, worked out in whole numbers, against the program's float steps: random draws of every size and the
+// draws at each side of a whole number, where the EE's multiplier now and then gives one less, for a garage slot's counts and
+// larger ones, on both products.
+TEST(save_shuffle_draws) {
+    namespace ee = gt3r::ee;
+    const auto to_float = [](u32 v) {
+        if (v < 0x80000000u) return ee::from_int(s32(v));
+        const u32 half = ee::from_int(s32(v >> 1 | (v & 1)));
+        return ee::add(half, half);
+    };
+    int wrong = 0, one_less = 0;
+    const auto check = [&](u32 draw, u32 n) {
+        const u32 f = ee::mul(to_float(draw), 0x2F800000u), count = to_float(n);
+        const u32 console = u32(ee::to_int(ee::mul(f, count)));
+        const u32 exact = u32(ee::to_double(f) * ee::to_double(count)); // (48 bits: exact, then cut)
+        wrong += save::draw_below(draw, n) != console;
+        wrong += save::draw_below(draw, n, save::Product::Exact) != exact;
+        one_less += console != exact;
+    };
+    u32 r = 1;
+    const auto random = [&r] { return r ^= r << 13, r ^= r >> 17, r ^= r << 5; };
+    const auto check_count = [&](u32 n, int rounds) {
+        for (u32 draw : {0u, 1u, 255u, 256u, 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu}) check(draw, n);
+        for (int i = 0; i < rounds; ++i) {
+            const u32 draw = random();
+            check(draw, n), check(draw >> (random() % 32), n);
+            const u64 whole = ((u64(random() % n) << 32) + n - 1) / n; // the first draw that gives this number
+            for (int d : {-256, -1, 0, 1, 255, 256, 512}) check(u32(whole + u64(s64(d))), n);
+        }
+    };
+    for (u32 n = 1; n <= 0x540 * 8; ++n) check_count(n, 20);
+    for (u32 n : {0x7FFFFFu, 0x800000u, 0x800001u, 0xFFFFFFu, 0x1000001u, 0x7FFFFFFFu}) check_count(n, 1000);
+    for (int i = 0; i < 2000; ++i) check_count(1 + (random() & 0x7FFFFFFF) % (1u << (1 + random() % 30)), 20);
+    CHECK(wrong == 0);
+    CHECK(one_less > 100); // (the draws the whole numbers alone would get wrong are among them)
+}
+
+// The bytes of every slot of a full garage, both releases' coding (the CRC-32 of the slots as the program's float steps
+// make them), one in 20 read back and then refused with a bit changed; a draw of 0 on either product.
+TEST(save_garage_slot_bytes) {
+    for (const auto& [coding, size, check] : {std::tuple{save::Coding::Retail, 0x4B8, 0x0F11000Bu}, std::tuple{save::Coding::OnlineTest, 0x500, 0x969D0CCFu}}) {
+        const u32 key = 0xE9E064EB;
+        Bytes all;
+        int unread = 0, taken = 0;
+        for (u32 i = 0; i < 1000; ++i) {
+            Bytes record(size_t(size), 0);
+            for (size_t k = 0; k < record.size(); ++k) record[k] = u8(k * 13 + i * 7 + 1);
+            Bytes slot = save::encode_slot(record, key, i, 0x751C9383 + i, coding);
+            all.insert(all.end(), slot.begin(), slot.end());
+            if (i % 20) continue;
+            const std::optional<Bytes> back = save::decode_slot(slot, key, i);
+            unread += !back || std::memcmp(back->data(), record.data(), record.size()) != 0;
+            // (One bit of the record or its CRC; the slot's last 0x38 bytes are not checked, and a bit's place is the shuffle's.)
+            save::unshuffle_bits(slot.data(), slot.size(), key + i);
+            slot[4 + i % 0x4B0] ^= u8(1 << (i / 20 % 8));
+            save::shuffle_bits(slot.data(), slot.size(), key + i);
+            taken += save::decode_slot(slot, key, i).has_value();
+        }
+        CHECK(save::crc32(all) == check);
+        CHECK(unread == 0 && taken == 0);
+    }
+    // The shuffle seeded 924340 draws a 0 (for bit 6522): bit 0 on either product.
+    for (save::Product how : {save::Product::Console, save::Product::Exact}) {
+        save::Mt19937 mt(924340);
+        u32 draw = 1;
+        for (u32 i = 0x500 * 8 - 1; i >= 6522; --i) draw = mt.next();
+        CHECK(draw == 0);
+        CHECK(save::draw_below(draw, 6523, how) == 0);
+        Bytes record(0x4B8, 0x5A);
+        Bytes slot = save::encode_slot(record, 924340 - 7, 7, 0x1234);
+        save::unshuffle_bits(slot.data(), slot.size(), 924340);
+        save::shuffle_bits(slot.data(), slot.size(), 924340, how);
+        const std::optional<Bytes> back = save::decode_slot(slot, 924340 - 7, 7);
+        CHECK(back && std::memcmp(back->data(), record.data(), record.size()) == 0);
+    }
+}
+
 // The game data: a new game's payload is valid; a game written and read back is the same game.
 TEST(save_game_data_round_trip) {
     const save::Codes codes = made_up_codes();
@@ -217,6 +298,43 @@ TEST(save_game_data_round_trip) {
     CHECK(!save::valid_game(bad) && !save::read_game(bad, t, codes));
 }
 
+// The mods' courses' records are beside the save's folder: read back into the same game only, and gone with the save.
+TEST(save_mod_course_records) {
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-mod-courses").string();
+    std::filesystem::remove_all(dir);
+    save::GameSave card(dir, made_up_codes());
+    menu::GameState s = a_game();
+    const u64 course = 0x4000000040001234ull;
+    const int unit = s.course_unit(course, true);
+    CHECK(unit == int(menu::kCourseUnits));
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    const auto records = [&] {
+        size_t n = 0;
+        for (const auto& e : std::filesystem::directory_iterator(dir)) n += e.path().extension() == ".modcourses";
+        return n;
+    };
+    CHECK(records() == 0); // (a unit without a record is not kept)
+    s.course_record[size_t(unit) * menu::kCourseUnit + 0x20] ^= 0x5A;
+    CHECK(card.save(s) == save::Result::Ok && records() == 1);
+    CHECK(std::filesystem::file_size(card.folder() + "BASCUS-97328GAMEDATA") == 0x3A0C0); // (the game's own file as it was)
+    menu::GameState t;
+    CHECK(save::GameSave(dir, made_up_codes()).load(t) == save::Result::Ok);
+    CHECK(t.course_record == s.course_record && t.course_unit(course, false) == unit);
+    // The records of another game (another garage key) are not this one's.
+    std::filesystem::path file;
+    for (const auto& e : std::filesystem::directory_iterator(dir))
+        if (e.path().extension() == ".modcourses") file = e.path();
+    std::string text;
+    { std::ifstream in(file); text.assign(std::istreambuf_iterator<char>(in), {}); }
+    const size_t key = text.find("key ") + 4;
+    text[key] = text[key] == '0' ? '1' : '0';
+    { std::ofstream(file) << text; }
+    menu::GameState u;
+    CHECK(save::GameSave(dir, made_up_codes()).load(u) == save::Result::Ok && u.course_unit(course, false) == -1);
+    CHECK(card.remove() == save::Result::Ok && records() == 0);
+    std::filesystem::remove_all(dir);
+}
+
 // A card's folder: a new save, saved over, loaded into another game; the garage's cars come
 // back from their slots and the credits from the garage file's header. An older game data file of
 // the same game is loaded as the program loads it, taking the garage file's serial and credits;
@@ -238,6 +356,22 @@ TEST(save_card_folder) {
     CHECK(other.load(t) == save::Result::Ok);
     CHECK(t.money == 5'000 && t.username == "Driver" && t.garage_count() == 2 && t.garage[1].record && t.garage[1].record->odometer() == 777);
     CHECK(t.garage[0].record && t.garage[0].record->odometer() == 123'456 && t.garage_serial == 2 && t.garage_key == s.garage_key);
+    // A slot with a changed byte (places 0 and 1 hold records): that car comes as its entry describes it, the other whole.
+    {
+        const auto flip = [&] { // (closed again each time: Windows does not let the game read a file open for writing)
+            std::fstream garage(card.folder() + "garage", std::ios::in | std::ios::out | std::ios::binary);
+            const std::streamoff at = 0x40 + 0x500 + 0x100;
+            const int held = (garage.seekg(at), garage.get());
+            garage.seekp(at), garage.put(char(held ^ 0xFF));
+            return bool(garage.flush());
+        };
+        CHECK(flip());
+        menu::GameState damaged;
+        CHECK(save::GameSave(dir, made_up_codes()).load(damaged) == save::Result::Ok);
+        CHECK(damaged.garage_count() == 2 && damaged.garage[0].record && !damaged.garage[1].record && !(damaged.garage[1].kept_flags & 2));
+        CHECK(!card.read_garage_record(1, s.garage_key) && card.read_garage_record(0, s.garage_key));
+        CHECK(flip());
+    }
     // Saved again from the loaded game: still one save.
     t.money = 6'000;
     CHECK(other.save(t) == save::Result::Ok);
@@ -372,7 +506,6 @@ TEST(save_japan_layout) {
     s.major_menu_project = "gtmode";
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     constexpr size_t kOption = 0x38928;
     CHECK(jp.size() == 0x3A0A0 && word(jp, 4) == u32(-s32(0x3A0A0 - 0x10)) && word(jp, kOption + 8) == 0x11D8 && word(us, kOption + 8) == 0x11C0);
     CHECK(s32(word(jp, kOption + 0x1180)) == -2 && s32(word(jp, kOption + 0x118C)) == -5 && word(jp, kOption + 0x1190) == 1 && word(jp, kOption + 0x11A0) == 7);
@@ -391,7 +524,6 @@ TEST(save_japan_layout) {
     menu::GameState t;
     CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     CHECK(t.username == "Driver" && t.major_menu_project == "gtmode" && menu::settings_of(t).race_picture == (std::array<int, 4>{-2, 1, 4, -5}));
-    CHECK(save::GameSave(dir, codes, {}, "BISCPS-17001").load(t) == save::Result::Ok);
     std::filesystem::remove_all(dir);
 }
 
@@ -414,7 +546,6 @@ TEST(save_japan_language_for_unit) {
     const Bytes us = save::write_game(s, codes);
     const Bytes jp = save::to_layout(us, save::Layout::Japan);
     constexpr size_t kOption = 0x38928;
-    auto word = [](const Bytes& p, size_t at) { return u32(p[at]) | u32(p[at + 1]) << 8 | u32(p[at + 2]) << 16 | u32(p[at + 3]) << 24; };
     CHECK(word(jp, kOption + 0x10) == 2 && us[kOption + 0x13] == 2);
     const std::optional<Bytes> back = save::from_layout(jp, save::Layout::Japan);
     CHECK(back && *back == us);
@@ -485,6 +616,84 @@ TEST(save_japan_earlier_format) {
     CHECK(card.save(t) == save::Result::Ok); // (written over now, as any save of the release)
     CHECK(save::GameSave(dir.string(), codes, {}, "BISCPS-17001").load(t) == save::Result::Ok && t.money == 54'321);
     std::filesystem::remove_all(dir);
+}
+
+// A championship with more than six entrants: the stock game data keeps the first six; the sidecar keeps
+// the rest (code, paint, points) and they come back on load. A mismatched label is ignored.
+TEST(save_card_keeps_championship_entrants_past_six) {
+    const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-extras").string();
+    std::filesystem::remove_all(dir);
+    const save::Codes codes = made_up_codes();
+    save::GameSave card(dir, codes);
+    menu::GameState s = a_game();
+    s.series = {"am_x_m_many_0200", 1, 2, {}};
+    for (int k = 0; k < 8; ++k) {
+        menu::GameState::Series::Entrant e;
+        e.code = u64(100 + k), e.paint = k, e.points = 30 - 2 * k;
+        if (k == 7) e.livery = "team/red";
+        s.series.entrants.push_back(e);
+    }
+    s.suspend_series(true);
+    CHECK(card.save_new(s, "Game Data") == save::Result::Ok);
+    // The stock game data alone still holds six.
+    menu::GameState stock;
+    CHECK(save::read_game(save::write_game(s, codes), stock, codes) && stock.series.entrants.size() == 6);
+    const std::string sidecar = dir + "/BASCUS-97328GAMEDATA.modevents";
+    std::ifstream in(sidecar);
+    const std::string text((std::istreambuf_iterator<char>(in)), {});
+    CHECK(text.find("@entrants am_x_m_many_0200") != std::string::npos);
+    CHECK(text.find("@entrant 6 ") != std::string::npos && text.find("@entrant 7 ") != std::string::npos);
+    // Entries outside the extended grid must leave the saved field intact.
+    std::ofstream(sidecar, std::ios::app) << "@entrant 0 1234 1 1\n@entrant 32 1234 1 1\n";
+    menu::GameState loaded;
+    CHECK(save::GameSave(dir, codes).load(loaded) == save::Result::Ok);
+    CHECK(loaded.suspended && loaded.series.label == "am_x_m_many_0200" && loaded.series.entrants.size() == 8);
+    if (loaded.series.entrants.size() == 8)
+        for (int k = 0; k < 8; ++k) {
+            const auto& e = loaded.series.entrants[size_t(k)];
+            CHECK(e.code == u64(100 + k) && e.paint == k && e.points == 30 - 2 * k);
+        }
+    if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].livery == "team/red");
+    // A sidecar naming another championship is ignored: the stock six stay.
+    std::string other = text;
+    const size_t at = other.find("am_x_m_many_0200");
+    if (at != std::string::npos) other.replace(at, 15, "am_x_m_other_0200");
+    std::ofstream out(sidecar, std::ios::binary | std::ios::trunc);
+    out << other;
+    out.close();
+    menu::GameState ignored;
+    CHECK(save::GameSave(dir, codes).load(ignored) == save::Result::Ok && ignored.series.entrants.size() == 6);
+    std::filesystem::remove_all(dir);
+}
+
+// The campaign companion carries the same extra entrants.
+TEST(save_campaign_keeps_championship_entrants_past_six) {
+    const auto root = (std::filesystem::temp_directory_path() / "gt4r_campaign_save_extras").string();
+    host::remove_all(root);
+    auto catalog = std::make_shared<campaign::Catalog>();
+    auto& d = catalog->disc;
+    d.key = "SCUS-97328", d.product = "BASCUS-97328";
+    campaign::Libraries books(root, d);
+    auto library = books.library("club");
+    auto codes = made_up_codes();
+    auto c = std::make_shared<campaign::Resolved>();
+    c->catalog = catalog, c->manifest.id = "club", c->manifest.name = "Career club", c->fingerprint = "123";
+    codes.campaign = c;
+    auto s = a_game();
+    s.series = {"am_x_m_many_0200", 1, 2, {}};
+    for (int k = 0; k < 8; ++k) {
+        menu::GameState::Series::Entrant e;
+        e.code = u64(100 + k), e.paint = k, e.points = 30 - 2 * k;
+        s.series.entrants.push_back(e);
+    }
+    s.suspend_series(true);
+    const std::string path = library.new_card();
+    auto game = library.open(path, codes);
+    CHECK(game.save_new(s, "Game Data") == save::Result::Ok);
+    menu::GameState loaded;
+    CHECK(library.open(path, codes).load(loaded) == save::Result::Ok && loaded.series.entrants.size() == 8);
+    if (loaded.series.entrants.size() == 8) CHECK(loaded.series.entrants[7].code == 107 && loaded.series.entrants[7].points == 16);
+    std::filesystem::remove_all(root);
 }
 
 TEST(campaign_save_generation_identity_and_recovery) {

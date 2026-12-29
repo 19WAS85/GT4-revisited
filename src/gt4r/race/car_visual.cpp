@@ -417,12 +417,6 @@ Bytes with_texture_set(ByteSpan set, ByteSpan tex1, int& index) {
     return out;
 }
 
-Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3& back, const render::Vec3& origin) {
-    Mat4 m;
-    m.m = {right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, back.x, back.y, back.z, 0, origin.x, origin.y, origin.z, 1};
-    return m;
-}
-
 } // namespace
 
 // A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
@@ -814,7 +808,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     const int spoiler = opt.wing.empty() ? 0 : 1;
     if (!opt.wing.empty()) {
         const ModCarBody* const mb = opt.mod_body.get();
-        const gt3r::BodyFit* const pf = mb ? (mb->fit ? &*mb->fit : (mb->donor_fit ? &*mb->donor_fit : nullptr)) : nullptr;
+        const gt3r::BodyFit* const pf = mb ? mb->point_fit() : nullptr;
         bool have_wing_mount = false;
         if (mb && mb->glb && mb->wing) {
             const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mb->lower;
@@ -937,9 +931,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             mv.parts.push_back(std::move(part));
         }
     }
-    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
+    const auto body_levels = [&](int brake, int turned, const std::map<u16, float>& weights = {}) {
         mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
-        base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
         base.turned = turned;
@@ -972,13 +965,12 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         } catch (const std::exception& e) {
             LOG_WARN("Car %s: its body of its own (%s): %s; the model's is drawn", name.c_str(), mod->glb_path.c_str(), e.what());
         }
-    body_shown_.fill(false);
     // A mod .glb body uses shader lamp_emission rather than a second baked mesh for brake lamps,
     // so uploading only body_[0] avoids duplicating its geometry and textures in GPU memory.
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
         // With turned parts: the body without them, and each part alone.
         const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
-        scene::Model m = own ? std::move(*own) : body_levels(brake, -1, turned);
+        scene::Model m = own ? std::move(*own) : body_levels(brake, turned);
         if (!own && mod && mod->fit) gt3r::fit_body(m, *mod->fit);
         if (moving_ && !moving_->weights.empty()) {
             std::vector<scene::Model> ends;
@@ -986,7 +978,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 for (auto& pose : poses) ends.push_back(std::move(pose.model));
             } else {
                 for (u16 w : moving_->weights) {
-                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    ends.push_back(body_levels(brake, turned, {{w, 1.0f}}));
                     if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
                 }
             }
@@ -994,7 +986,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
         if (moving_)
             for (Moving::Part& part : moving_->parts) {
-                scene::Model pm = body_levels(brake, -1, int(part.cell));
+                scene::Model pm = body_levels(brake, int(part.cell));
                 if (mod && mod->fit) gt3r::fit_body(pm, *mod->fit);
                 to_gpu(part.gpu[size_t(brake)], std::move(pm));
             }
@@ -1081,7 +1073,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 // the thin wires and stays.
                 struct CandTri {
                     render::Vec3 v[3];
-                    float h_perp;
                 };
                 std::vector<CandTri> cands;
                 cands.reserve(8192);
@@ -1126,7 +1117,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                                 body_min_z = std::min({body_min_z, a.z, b.z, c.z});
                                 body_max_z = std::max({body_max_z, a.z, b.z, c.z});
                             }
-                            cands.push_back({{a, b, c}, h_perp});
+                            cands.push_back({{a, b, c}});
                         }
                     }
                 }
@@ -1167,12 +1158,10 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     }
                     struct CompBox {
                         float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
-                        uint32_t tris = 0;
                     };
                     std::unordered_map<uint32_t, CompBox> boxes;
                     for (uint32_t i = 0; i < cands.size(); ++i) {
                         CompBox& b = boxes[find_r(i)];
-                        ++b.tris;
                         for (int j = 0; j < 3; ++j) {
                             const render::Vec3& p = cands[i].v[j];
                             b.minx = std::min(b.minx, p.x), b.maxx = std::max(b.maxx, p.x);
@@ -1384,7 +1373,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 if (any) to_gpu(to, std::move(m));
             };
             // The still wheel's face: the primitives whose picture the turning face set changes (the game smears the
-            // picture slot 2 binds, 0x453BB0). A fitted rim has none.
+            // picture slot 2 binds, 0x453BB0). A fitted rim's face is found by its pictures instead (below).
             std::array<scene::Model, kWheelLevels> unfaced, face;
             bool faced = false;
             if (fitted_rim) {
@@ -1583,15 +1572,15 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
     // The shadows: model 1, the body's shape, which the race throws flat along the light, and
     // model 2, the shadow under the car (flat, at y = 0). Black shapes whose vertex alpha is
-    // their strength.
+    // their strength. (A mod car's are its body car's, at its own dimensions, under a body of its own too.)
+    const gt3r::BodyFit* const point_fit = mod ? mod->point_fit() : nullptr;
     mdls::Converted shadows(body, body_scene(false, 1), &shared);
     for (u32 k = 0; k < 3 && body_models > k + 1; ++k) {
         gt3r::gtm1::Options o;
         o.node = int(k + 1);
         shadow_src_[k] = shadows.build(o, name + "/shadow");
-        if (mod && mod->fit) gt3r::fit_body(shadow_src_[k], *mod->fit);
     }
-    const gt3r::BodyFit* const point_fit = mod ? (mod->fit ? &*mod->fit : (mod->donor_fit ? &*mod->donor_fit : nullptr)) : nullptr;
+    if (mod) mod->fit_shadows(shadow_src_);
     mounts_ = read_camera_mounts(file);
     if (point_fit)
         for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
@@ -1625,7 +1614,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
-        exhausts_.clear();
         for (const ModCarBody::ExhaustSpec& es : mod->exhausts) {
             ExhaustEnd e;
             e.pos = {-es.pos[0], es.pos[1] - ground, -es.pos[2]};
@@ -1842,8 +1830,7 @@ void CarVisual::restart_motion(Motion& m) const {
 // put them without the turn; taken back into the frame the turn is made in (its matrix there), turned, and put back.
 std::vector<render::Mat4> CarVisual::part_matrices(const mdls::ScriptState& st, const MotionInput& in) const {
     std::vector<render::Mat4> out;
-    if (!moving_) return out;
-    const auto f = [&](u32 cell) { return cell < st.registers.size() ? st.register_f(cell) : 0.0f; };
+    const auto f = [&](u32 cell) { return st.register_f(cell); };
     for (const Moving::Part& part : moving_->parts) {
         const u32 c = part.cell;
         std::array<float, 16> r{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

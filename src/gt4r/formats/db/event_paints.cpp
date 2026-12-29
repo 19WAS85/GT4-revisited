@@ -74,24 +74,12 @@ int EventDefinition::pick(u32 color) const {
 }
 
 std::optional<EventDefinition> parse_event(std::string_view text, const std::string& id, std::string* error, std::vector<std::string>* warnings) {
-    auto base = gt3r::data::parse_mod_event(text, id, error, warnings);
+    // Read GT Mode's longer championships with the same per-round validation as ordinary events.
+    auto base = gt3r::data::parse_mod_event(text, id, error, warnings, 99);
     if (!base) return std::nullopt;
     EventDefinition d(std::move(*base));
     auto ini = gt3r::IniDocument::parse(text);
     ini.drop_value_comments();
-    // The shared creator limits new events to ten rounds. GT Mode's disc
-    // championships can be longer, so read the remaining rows the same way.
-    while (d.races.size() >= size_t(d.kMaxRaces) && d.races.size() < 99) {
-        const auto* next = ini.find("race" + std::to_string(d.races.size() + 1));
-        if (!next) break;
-        gt3r::IniDocument single;
-        single.get_or_add("race1").entries = next->entries;
-        auto extra = gt3r::data::parse_mod_event(single.serialize(), id, error, warnings);
-        if (!extra) return std::nullopt;
-        d.limits.time_limits.resize(d.races.size(), 0);
-        d.limits.time_limits.push_back(extra->limits.time_limit(0));
-        d.races.push_back(std::move(extra->races.front()));
-    }
     std::string bad;
     std::set<std::string> seen;
     each_lineup(d, [&](const std::string& section, auto& entries) {

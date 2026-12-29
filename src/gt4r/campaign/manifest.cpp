@@ -128,6 +128,10 @@ bool Event::overrides(const std::string& section, const std::string& key) const 
     return changes.get(section, key).has_value();
 }
 
+bool Event::sets(const std::string& section, const std::string& key) const {
+    return overrides(section, key) || defaults.get(section, key).has_value();
+}
+
 std::string Event::title(const Catalog& catalog) const {
     if (!def.title.empty()) return def.title;
     if (const auto* e = catalog.event(original)) return e->title;

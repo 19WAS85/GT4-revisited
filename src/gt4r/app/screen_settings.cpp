@@ -25,6 +25,7 @@
 #include "race/custom_cameras.h"
 
 #include "app/frame_rate_choices.h"
+#include "app/overlay_settings.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -642,7 +643,6 @@ private:
         rows_.choice("Show track on pause", {"Off", "On ({L1} / {R1} to skip)"}, app.show_song(), [keep](size_t i) { keep("show_song", i ? "on" : "off"); });
     }
 
-    // The player's songs, each checked (on the list) or not.
     // The performance benchmark's results (app/device_test.cpp): what it measured and what each Automatic setting is now.
     static constexpr const char* kBenchRow = "Performance benchmark";
     void open_bench_results() { bench_results_ = true, page_ = kDisplay, sections_.focused = false, rows_.selected = 0, rows_.scroll.first = 0; }
@@ -1208,8 +1208,13 @@ private:
         return size_t(std::count_if(campaigns_.begin(), campaigns_.end(), [&](const auto& c) { return c.mod == mod; }));
     }
 
+    bool standalone_overlay(const gt3r::ModInfo& m) const {
+        // GT Mode discovers campaigns separately from the shared mod catalog.
+        return gt3r::overlay::standalone(m) && campaign_count(m.id) == 0;
+    }
+
     std::string contents(const gt3r::ModInfo& m) const {
-        std::string out;
+        std::string out = m.overlay ? gt3r::overlay::menu_labels(*m.overlay).section : "";
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "manufacturer", "manufacturers"));
@@ -1263,14 +1268,28 @@ private:
         for (const settings::ModPlace& place : places(app))
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
-                    PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
+                    const std::string name = m.version.empty() ? m.name : m.name + "  " + m.version;
+                    auto open = [this, id = m.id] {
+                        mod_ = id;
+                        message_.clear();
+                        list_row_ = rows_.selected;
+                        list_first_ = rows_.scroll.first;
+                        rows_.selected = rows_.scroll.first = 0;
+                    };
+                    const auto* ext = app.overlays.find(m.id);
+                    const bool single = ext && standalone_overlay(m);
+                    PageRow& r = single
+                        ? rows_.action(name, !ext->error.empty() ? "Error" : ext->active ? "On" : "Off", "settings", open)
+                        : rows_.choice(name, {"Disabled", "Enabled"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
+                    if (!single) {
+                        r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
+                        if (!m.for_disc) r.change = nullptr;
+                        r.press = open;
+                        r.press_hint = "open";
+                    }
                     const int index = int(rows_.rows.size()) - 1;
                     if (m.id == focus_mod_) rows_.selected = index, rows_.reveal();
                     if (m.for_disc && rows_.selected == index) selected_mod_ = m.id;
-                    r.value = (m.for_disc ? r.value : "Incompatible disc") + "   " + contents(m);
-                    r.enabled = true;
-                    if (!m.for_disc) r.change = nullptr;
-                    r.press = [this, id = m.id] { mod_ = id, message_.clear(), list_row_ = rows_.selected, list_first_ = rows_.scroll.first, rows_.selected = 0, rows_.scroll.first = 0; }, r.press_hint = "open";
                     r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "Remove mod";
                 }
     }
@@ -1304,18 +1323,21 @@ private:
         page_title_ = m->name;
         rows_.heading(m->version.empty() ? m->name : m->name + "  " + m->version);
         const std::string id = m->id;
+        const bool single = standalone_overlay(*m);
         if (m->for_disc) {
             selected_mod_ = id;
             std::string summary = "Priority " + std::to_string(m->priority);
             if (!m->settings.empty()) summary += "   " + count_text(m->settings.size(), "custom setting", "custom settings");
             else if (!m->shader_params.empty()) summary += "   " + count_text(m->shader_params.size(), "shader parameter", "shader parameters");
             rows_.action("Mod settings", summary, "open", [this, a, id] { configure_mod(*a, id); });
-            rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
+            if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [a, id](size_t i) { a->set_mod_enabled(id, i == 1); });
         } else {
             std::string discs;
             for (const std::string& d : m->discs) discs += (discs.empty() ? "" : ", ") + d;
             rows_.info("Compatible discs", discs);
         }
+        if (const auto* ext = app.overlays.find(id); ext && !ext->error.empty())
+            for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
         const std::vector<settings::ModPlace> all = places(app);
         size_t at = 0;
         for (size_t i = 0; i < all.size(); ++i)

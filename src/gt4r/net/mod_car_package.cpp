@@ -25,9 +25,7 @@ bool fail(std::string* error, const std::string& m) {
 
 std::string lower_ext(const std::string& p) {
     const size_t dot = p.rfind('.');
-    std::string e = dot == std::string::npos ? std::string() : p.substr(dot + 1);
-    for (char& c : e) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return e;
+    return dot == std::string::npos ? std::string() : gt3r::to_lower(std::string_view(p).substr(dot + 1));
 }
 
 // The files of a car file a package carries, as written (paths from the mod's folder): its pictures and its bodies of its own.
@@ -169,7 +167,8 @@ std::string package_donor(const gt3r::game::ModPackage& p) {
     return d ? d->donor : std::string();
 }
 
-bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error) {
+bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std::string& expected_label, std::string* error,
+                      std::string* name) {
     if (p.label != expected_label) return fail(error, "the package is " + p.label + "'s, not " + expected_label + "'s");
     const std::optional<db::ModCarDef> d = definition(p, error);
     if (!d) return false;
@@ -248,6 +247,7 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
         held.insert(f.path);
     }
     if (held != named) return fail(error, "files it names are missing");
+    if (name) *name = d->name;
     return true;
 }
 

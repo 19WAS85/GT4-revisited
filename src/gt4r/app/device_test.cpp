@@ -71,11 +71,6 @@ void App::device_test_scene() {
 }
 
 void App::device_test_setup() {
-    if (!gpu_) {
-        LOG_WARN("Device test: no 3D renderer");
-        quit_ = true;
-        return;
-    }
     // The game's window size: the picture's cost depends on it (computers; a phone's test fills the screen as the game). The
     // copy's window, shown, covers the game's.
     if (device_test_w_ > 0 && device_test_h_ > 0 && !gt3r::platform::is_mobile()) {

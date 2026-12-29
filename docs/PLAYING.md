@@ -123,9 +123,11 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
    of Gran Turismo mode's event lists (a championship's races one at a time), mod events' single races, the license tests
    (the test, or a free run on its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
-   then the car (by maker or every car by name) and its color, the gearbox, the event's opponents or none (you race alone, with
-   the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
-   pages before and after it, and Exit there comes back to Quick race. The event's entry rules are not asked for, and every
+   then the car (by maker or every car by name) and its color, the gearbox, **Tire wear** (`Default`, `1x`, `2x` or
+   `4x`), **Fuel usage** (`Default`, `1x`, `2x` or `4x`), the event's opponents or none (you race alone, with the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
+   pages before and after it, and Exit there comes back to Quick race. `Default` keeps the race's own rule (including a mod event's
+   `tire_wear_scale` and `fuel_usage_scale`); a numeric choice forces wear or fuel use on for eligible races and scales its rate.
+   Dirt, snow and courses without pits stay without wear or fuel use under every choice. The event's entry rules are not asked for, and every
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
@@ -135,7 +137,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    results. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
-   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
+   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. The custom race has its own
+   **Tire wear** and **Fuel usage** choices (`Default`, `1x`, `2x` or `4x`); saved races keep them. *Save as...* keeps a race under a
    name. Confirm before replacing a setup with the same name. Saved races follow *Custom race*.
    Choose **…** on a saved race or press Square to review the deletion before removing it.
 
@@ -611,6 +614,26 @@ the textures of the 3D models, the menus' pictures and the race display's pictur
 race display picture drawn larger than the original takes the original's place on screen. Mods' cars, events and liveries are
 below.
 
+**Race display mods** start off. Install the ZIP, open the mod in *Settings → Mods* and turn on
+the feature you want. For *TV Timing* and radar, choose *Show during races*. *Engine Curve Peaks*
+uses *Show on Engine Curve* on the car database’s Power tab and in the enlarged graph in car settings. A pack with other content also has a *Status* switch.
+You can use its cars or events while leaving the optional feature off.
+
+*Race Director* asks you to *Allow camera changes* during offline B-Spec and replays.
+Use the game’s camera controls to take over. *Sense of Speed* and *Car Framing* use the same switch to change a view’s
+lens and eye slightly in offline races and replays: the driving views widen with speed, and trackside replay shots open
+just enough to keep the whole car in view. *Race Report* offers *Save race results* after
+offline races. Each finish replaces the previous report. Split screen keeps the original display.
+
+*Collision Sparks* adds short bursts on hard impacts and a trail when bodywork scrapes a wall or another car.
+Copy [the example folder](../engine/gt3r/examples/mods/collision_sparks) into `mods`, then turn on *Allow particle effects*
+in *Settings → Mods → Collision Sparks*. Adjust *Spark intensity* there. It works in offline GT4 races and replays
+with a running simulation. Turning it off leaves the original underbody sparks in place.
+
+These features run code from the mod. Only turn them on if you trust the author. If the code or
+the requested permissions change, review the mod again. Its settings and errors are on its own page.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/5cb1aa2849ba3a0aa9a39f16e506f3ac19759d9c/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
+
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
 textures of the car's body in that paint (*Save the game's textures* writes them under `car/lod/<model>/paintNN` and
@@ -652,7 +675,8 @@ why one is not in the game, and what of its file this game does otherwise.
 
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
-  game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  default is 10, 6, 4, 3, 2, 1 for any grid size. A list can score up to 32 places. Unlisted places score zero)
+  and `base` (a race of the disc whose rules fill what the file leaves out. Without
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
@@ -702,28 +726,43 @@ why one is not in the game, and what of its file this game does otherwise.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws: `0` races
-  you alone, 0 to 31 for a single race, or omitted for five opponents; a championship's races draw at most five, as the game's
-  save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
-  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
-  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  you alone, 0 to 31 for a single race or a championship, or omitted for five opponents; the stock save keeps a kept
+  championship's first six entrants and the rest are kept beside the save), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear_scale` (`default`, `1x`,
+  `2x` or `4x`: a numeric choice forces wear on and scales its rate, overriding `tire_wear`; absent or `default` keeps
+  the race's rule), `fuel_usage_scale` (`default`, `1x`, `2x` or `4x`: a numeric choice forces fuel use on and scales
+  its rate; absent or `default` keeps the race's rule), `tire_wear` (`league`, `off` or `on`: `off` zeroes the race's wear curve and `on` gives it the standard
+  curve; wear runs only on courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
-  (`1`: the player on pole).
+  (the player's starting position, from 1 on pole to `last`).
+
+**Offline event rules** are optional sections of a mod race. The [shared event guide](https://github.com/matt-pulsipher/GT3-revisited/blob/4d2288229d228d539aa1384660e283628f443861/docs/EVENT_RULES.md)
+covers required pit service, changing the displayed driver and AI profile, the refuel rate, ballast,
+time penalties and corner-by-corner driving settings. Install *Two Stints (GT4)* and select *Two Stints*
+in Beginner Events for a short example. Other events keep their usual settings.
 
 In Original GT Mode, add-on events leave completion and hall unlocks unchanged. Their results and
-prize claims are kept beside the save in `<save>.modevents`. Campaigns choose their own events and
+prize claims are kept beside the save in `<save>.modevents`. A kept championship with more than six
+entrants saves the rest of its field, and its opponents' liveries, beside the save too. Campaigns choose their own events and
 which ones count toward completion.
 
 **The Event creator** (on the home screen) makes these events without writing a file. Its events are a mod of their own,
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
-race's room for opponents (none, or up to 31 for a single race and five for a championship). An event's page has its title, description, banner and ticket (any PNG,
+race's room for opponents (none, or up to 31 for a single race or a championship). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
-power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, championship points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
-the start, tire wear (on discs with a race that has it), the grid and your place on it. The editor saves changes as you work.
+the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow and courses without pits stay without
+wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
+For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
+**Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
+Under **Custom**, adjust individual places through 32nd. Every round uses the same table.
+Choosing Original removes the `points` list from the event file. Top 10 and Custom save the list in `[event]`.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
 
@@ -871,13 +910,16 @@ Without `.all` the values apply only to stock parts. Set the default and ensure 
 minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
 type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
-The car is made of the donor's rows of the game's own database (docs/formats/database.md "Mod cars"), so it races,
-is sold, tuned, saved and replayed as the game's own cars are; it is drawn with its body car's model stretched to its
-length, wheelbase, width and height (the wheel arches over its wheels), or with a body of its own in that model's place
-(the body car's wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them, shadow, driver and
-camera places; glTF's meters, +Y up, the car facing +Z, the origin on the ground at the wheelbase's middle; materials
-by name as GT3 Revisited reads them, the paint ones in the [paints] color chosen), and with its body car's pictures or
-the mod's.
+The car uses the donor's database rows (docs/formats/database.md "Mod cars") for racing, sales, tuning, saves and replays.
+The body model fits the car's length, wheelbase, width and height, with the wheel arches over the wheels. A custom glTF
+body uses meters, +Y up, the car facing +Z and the origin on the ground midway between the axles. Materials are matched
+by name as in GT3 Revisited, with paint materials using the chosen `[paints]` color.
+
+The body car supplies the wheels unless `[model] wheel` chooses a rim, lamp glows unless `[lamps]` places them,
+driver and camera positions, and pictures unless the mod supplies its own. Its cast and contact shadows fit the new
+dimensions even for a custom body. The headlight projection moves with the nose and keeps its reach.
+The dealer offers every color in `[paints]`. With borrowed paints, the dealer hides the last color only if the body
+car does.
 
 A mod car can choose its default rim with `[model] wheel = <label>`: a wheel from the disc or an enabled wheel pack.
 The menus and races use it when no other wheel is fitted; a wheel selected in GT Auto or for a race entry takes
@@ -1096,6 +1138,25 @@ darkness = 0.35             ; 0..1: the share of light taken from the picture (a
 The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
 of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
 
+A mod course stands in Arcade's course lists and on Gran Turismo mode's course pages beside the disc's, with the same
+buttons there. What the menus show of it is in `[menu]`, all of it optional:
+
+```ini
+[menu]
+category = world            ; world | original | city | dirt: the list it stands in (else dirt on dirt and snow, original on tarmac)
+short_name = A Course       ; on Arcade's narrow buttons (else its name)
+description = A course.     ; the line on Gran Turismo mode's page (description.ES, .FR, .DE, .IT, .JP...: in that language)
+photo = images/course.png   ; a PNG of the mod's folder: the page's photo and Arcade's background (else piece/crs_pict's photo)
+map = images/map.png        ; the course's outline (else drawn from its drivers' line)
+logo = images/logo.png      ; its logo (else files/piece/crs_logo/<label>.img, else its outline)
+length = 4011               ; meters (else its drivers' line's)
+height = 33                 ; meters between its lowest and its highest place
+week = 12                   ; opened after that many weeks of Gran Turismo mode, with the map's notice (else open from the start)
+```
+
+A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
+A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
+
 ## Your music
 
 Put MP3, FLAC, WAV or Ogg Vorbis files in `music/` in the data folder. Subfolders work too.
@@ -1142,6 +1203,10 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    address with its port. If the host has several addresses, choose the one to share.
    The grid lists each driver's car, paint, ready state and connection. Below it, the pictures open *Course* and
    *Change car* when available. On touch, switch between *Race rules* and *Your car* and drag a list to scroll.
+   The host sets *Race display mods* before guests ready up. *Off* (the default) keeps them off for everyone.
+   *Player only* allows local instruments and timing. *Full* adds opponent data for radar and timing towers. Each player
+   still turns on their own mods. Everyone sees the rule and it stays fixed through the race.
+   Camera cuts, results export and offline event rules remain disabled in online races.
    The host sets the course, laps, connection limit for contact, tire wear and boost. Open *Course* to preview
    disc and installed mod courses. L2 or F opens *Find*. Accept the search to filter the list, then press Cross or
    *Use course* to apply the highlighted layout. Triangle or *Back* leaves the race unchanged.
@@ -1418,8 +1483,9 @@ menus. Leave it out to check real-time playback, including menu movies.
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
-  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
-  the top of `src/gt4r/app/screen_quick_race.cpp`).
+  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
+  `fuel_usage=default|1x|2x|4x`; a custom race
+  `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`; the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another
   driver), leave the display to sleep, and read no key, mouse, touch, pen or controller but the script's (no controller is

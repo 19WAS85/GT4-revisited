@@ -114,10 +114,15 @@ struct Event {
     std::vector<Round> rounds;
     db::EventDefinition def; // local or external, or only the fields used by the disc overlay
     gt3r::IniDocument changes; // presence distinguishes inherited values from zero and clears
+    // The campaign's race settings this placement takes ([races] in progression.ini) by race section and key, and the
+    // values they replaced ("" none), so a child campaign starts again from the source.
+    gt3r::IniDocument defaults, replaced;
     std::string assets;
     bool from_disc() const { return !original.empty(); }
     bool uses_original_codes() const { return from_disc() && item == original; }
     bool overrides(const std::string& section, const std::string& key) const;
+    // A placement's own change, or a campaign race setting this event takes.
+    bool sets(const std::string& section, const std::string& key) const;
     bool inherits_prize(const Award& award) const;
     std::string title(const Catalog& catalog) const;
 };
@@ -155,7 +160,18 @@ struct Reward {
 struct MilestoneCounts {
     size_t active = 0, changed = 0, custom = 0;
 };
+// The race settings for every event of the campaign ([races] in progression.ini). A round's own value in its placement
+// comes first; a round that races alone keeps no opponents, and Endurance and timed races keep their length.
+struct RaceDefaults {
+    int cars = -1;      // opponents (at most 31); -1 each event's own
+    int place = 0;      // the player's starting place, 1 pole; 0 each event's own
+    int laps = 1;       // the laps multiplier, 1 to 8
+    int tire_wear = 0;  // tire wear scale: 0 each event's own, 1, 2 or 4
+    int fuel_usage = 0; // fuel usage scale: 0 each event's own, 1, 2 or 4
+    bool any() const { return cars >= 0 || place > 0 || laps > 1 || tire_wear || fuel_usage; }
+};
 struct Rules {
+    RaceDefaults races;
     bool disc = false, used = true, ending = false, disc_garage = true, transfer = false;
     std::optional<s64> credits;
     std::map<std::string, Gate> halls, licenses, missions;
