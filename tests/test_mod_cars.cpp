@@ -199,6 +199,64 @@ TEST(mod_car_file) {
     CHECK(db::mod_row_id("a", "CHASSIS", 0) >= 0x40000000u && db::mod_row_id("a", "CHASSIS", 0) <= 0x7FFFFFFFu);
 }
 
+TEST(mod_car_yaw_inertia_settings) {
+    const std::string base = "[car]\nlabel = test_yaw\nname = x\ndonor = y\n[body]\n";
+    std::string error;
+    for (const char* bad : {"unknown", "0", "-100", "1850", "25600", "nan", "1800kg"})
+        CHECK(!db::parse_mod_car(base + "yaw_inertia = " + bad, &error) && error.find("yaw_inertia") != std::string::npos);
+    for (const int value : {100, 1800, 25500}) {
+        const auto d = db::parse_mod_car(base + "yaw_inertia = " + std::to_string(value), &error);
+        CHECK(d && d->yaw_inertia_override(24, 500, 3000, 1500) == value / 100);
+    }
+
+    // A light custom donor can have any byte, even below the fitted minimum.
+    auto d = db::parse_mod_car(base + "yaw_inertia = Estimated\nweight_kg = 500\nlength_mm = 3000\nwidth_mm = 1500\n", &error);
+    CHECK(d);
+    if (!d) return;
+    CHECK(!d->yaw_inertia_override(12, 500, 3000, 1500));
+    CHECK(!d->yaw_inertia_override(24, 500, 3000, 1500));
+    d->weight_kg = 600;
+    CHECK(d->yaw_inertia_override(24, 500, 3000, 1500) == 24); // both estimates at the floor
+    CHECK(d->yaw_inertia_override(12, 500, 3000, 1500) == 18);
+
+    const auto legacy = db::parse_mod_car(base + "width_mm = 2000\n", &error);
+    CHECK(legacy && legacy->yaw_inertia_override(24, 500, 3000, 1500) == 28);
+    CHECK(legacy && legacy->yaw_inertia_override(12, 500, 3000, 1500) == 14); // no floor
+}
+
+TEST(mod_car_yaw_inertia) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto file = [](const char* label, const char* donor, const char* body) {
+        return write_car((std::string(label) + ".ini").c_str(), (std::string("[car]\nlabel = ") + label + "\nname = x\ndonor = " + donor + "\n" + body).c_str());
+    };
+    std::string list = file("yaw_same", "impreza_wrx_sti_00", "");
+    list += file("yaw_light", "impreza_wrx_sti_00", "[body]\nyaw_inertia = estimated\nweight_kg = 500\nlength_mm = 3000\nwidth_mm = 1500\n");
+    list += file("yaw_default", "_500_f_65", "[body]\nweight_kg = 700\n");
+    list += file("yaw_legacy", "_500_f_65", "[body]\nweight_kg = 700\nyaw_inertia = legacy\n");
+    list += file("yaw_heavier", "_500_f_65", "[body]\nweight_kg = 700\nyaw_inertia = estimated\n");
+    list += file("yaw_large", "_500_f_65", "[body]\nyaw_inertia = estimated\nweight_kg = 1800\nlength_mm = 5000\nwidth_mm = 1850\n");
+    list += file("yaw_donor", "_500_f_65", "[body]\nweight_kg = 1800\nyaw_inertia = donor\n");
+    list += file("yaw_fixed", "_500_f_65", "[body]\nyaw_inertia = 1200\n");
+    list += file("yaw_written", "_500_f_65", "[body]\nweight_kg = 1800\nyaw_inertia = 2400\n[raw.CHASSIS]\n0x1D = 12\n");
+    db::SpecDb sdb = open_db(*disc, list);
+    auto yaw = [&](const char* label) -> int {
+        const std::optional<db::CarParts> car = db::car_parts(sdb, label);
+        const std::optional<db::Chassis> ch = car ? db::Chassis::read(db::part_row(sdb, car->part(db::PartTable::Chassis))) : std::nullopt;
+        return ch ? ch->yaw_inertia : -1;
+    };
+    CHECK(yaw("_500_f_65") == 18);
+    CHECK(yaw("yaw_same") == yaw("impreza_wrx_sti_00"));
+    CHECK(yaw("yaw_light") == 19); // the Impreza is slightly above the fit, even after scaling to a light car
+    CHECK(yaw("yaw_default") == 24);
+    CHECK(yaw("yaw_legacy") == yaw("yaw_default"));
+    CHECK(yaw("yaw_donor") == yaw("_500_f_65"));
+    CHECK(yaw("yaw_fixed") == 12);
+    CHECK(yaw("yaw_heavier") == 18);
+    CHECK(yaw("yaw_large") == 37);
+    CHECK(yaw("yaw_written") == 12);
+}
+
 TEST(mod_car_optional_sections) {
     const std::string car = "[car]\nlabel = coupe\nname = Coupe\ndonor = nsx_r_02\n";
     std::vector<std::string> warnings;

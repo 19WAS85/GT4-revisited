@@ -63,6 +63,11 @@ struct ModCarDef {
     std::optional<u8> front_weight_pct;
     std::optional<float> cd, frontal_area_m2;
     bool scale_suspension = true, scale_brakes = true;
+    enum class YawInertia { Legacy, Estimated, Donor, Fixed };
+    YawInertia yaw_inertia = YawInertia::Legacy;
+    u8 fixed_yaw_inertia = 0; // CHASSIS +0x1D, in hundreds of kg m²
+    // No override leaves the cloned chassis byte untouched.
+    std::optional<u8> yaw_inertia_override(u8 donor_byte, u16 donor_weight, u16 donor_length, float donor_width) const;
 
     // [powertrain]
     bool electric = false;

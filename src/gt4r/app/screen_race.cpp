@@ -118,6 +118,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/net/cpu_skill.h"
+#include "gt4r/net/lobby.h"
 #include "gt4r/net/net_race.h"
 #include "gt4r/net/online_race.h"
 #include "race/controls.h"
@@ -6183,6 +6184,14 @@ public:
         if (race_) finish_export(app_, true); // (a screen gone mid-export: what was written is kept; sound, pacing back)
         feedback_.stop(app_.input(), 0);
         report();
+        // Keep only classified finishers. An abandoned race must not replace the last result.
+        if (online_ && race_ && net::lobby().host()) {
+            const std::vector<net::NetRace::Standing> standing = online_->standings();
+            std::vector<u8> ids;
+            for (size_t car : race_->flow().order())
+                if (car < standing.size() && standing[car].finished) ids.push_back(standing[car].id);
+            if (!ids.empty()) net::lobby().note_result(std::move(ids));
+        }
     }
 
     bool landscape_ui() const override { return !race_; }

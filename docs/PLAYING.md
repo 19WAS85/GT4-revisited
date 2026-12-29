@@ -647,6 +647,7 @@ engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 driver_side = left           ; optional (own GLB): left | right, the driver's side (below); [model] driver wins
 [body]
+yaw_inertia = legacy         ; legacy (default), estimated, donor or a value in kg·m²
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
 front_track_mm = 1500        ;   rear_track_mm, ride_height_mm, cd, frontal_area_m2;
                              ;   scale_suspension, scale_brakes = yes | no (springs and brakes for the new weight)
@@ -701,6 +702,19 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+Yaw inertia controls how strongly the car resists turning about its vertical axis. In `[body]`, choose one of these
+settings for a car built from a donor.
+
+- Omit `yaw_inertia` or use `legacy` to keep existing handling. The donor's inertia scales with mass and size.
+- Use `estimated` to scale it using a curve fitted to the European disc's cars. This helps when resizing a light
+  car. The estimate has a minimum of 1,800 kg·m².
+- Use `donor` to keep the original inertia even after changing weight, length or width.
+- Set a value such as `yaw_inertia = 2400` for an exact inertia in kg·m². GT4 stores multiples of 100 from 100 to 25,500.
+
+Both scaling modes keep the original byte when weight, length and width are unchanged. A `[raw.CHASSIS]` write
+to `0x1D` takes precedence on that row. For online races, older builds ignore the new key. The lobby rejects a
+car if the players build different physics from it.
 
 **Factory equipment and upgrades** are optional. Put these sections in the car file. This car comes with a racing
 muffler and Sports S2 tires. Its shop sells two mufflers, the three Sports tire grades and a stage 2 turbo kit
@@ -1158,8 +1172,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    address* takes the host's address. Lobbies found on the local network are listed below the relay server: Cross joins one.
 2. The header shows the session code or direct address and who is waiting. Select copies the code or the host's
    address with its port. If the host has several addresses, choose the one to share.
-   The grid lists each driver's car, paint, ready state and connection. Below it, the pictures open *Course* and
-   *Change car* when available. On touch, switch between *Race rules* and *Your car* and drag a list to scroll.
+   The list shows drivers in starting order. Your position is gold. Select a driver to see car details and connection
+   information. Select the circuit picture to change the course as host, or your car picture to choose another car
+   before you ready up. Open *Race rules* below the list for laps, race settings and car restrictions.
    The host sets *Race display mods* before guests ready up. *Off* (the default) keeps them off for everyone.
    *Player only* allows local instruments and timing. *Full* adds opponent data for radar and timing towers. Each player
    still turns on their own mods. Everyone sees the rule and it stays fixed through the race.
@@ -1175,17 +1190,33 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    tire kinds. The host changes them; everyone sees them and how many of their own cars are allowed.
 4. *CPU cars* adds cars the computer drives: players and CPU cars together fill up to six places, fewer on a course that
    holds fewer. Each has its car, color and skill (Beginner, Professional or Extreme, as the game's own events), and the
-   players start at the place you choose. Left and Right on the row add or remove one. The host's game runs them.
-5. Press Square or open *Change car*. The current car stays visible above the makers and garage.
+   host runs them. The players' starting place here applies to *Join order*.
+   Select *Starting grid* at the top of the list to open the grid editor. Everyone can look. Only the host can change it.
+
+   - **Join order** is the default. Players line up in the order they joined.
+   - **Manual** lets the host move any driver, including a CPU car. On a controller or keyboard, use Left and Right
+     to choose Manual, then Down to reach the drivers. Confirm a driver, choose a position with Up and Down, then
+     confirm again. Back cancels a pending move. Left and Right on a driver move them one place. With a mouse or
+     touchscreen, drag anywhere on a row with a six-dot handle or select a driver and then a destination.
+     The highlighted position shows where the driver will land. Release outside the list to cancel a drag.
+     New arrivals go to the back.
+   - **Random** draws a grid for each race and redraws if the lineup changes.
+   - **Results** puts the last race's winner first. **Reverse** puts the last finisher first. Both use join order
+     until the room has a result. Drivers without a finish go behind the finishers.
+
+   The host's mode is remembered. Each new room starts with fresh positions and results. If a player has an older
+   build without grid support, the lobby shows the fallback and everyone uses join order.
+
+5. Press Square or select your car picture. The current car stays visible above the makers and garage.
    Open a maker to browse its models. Left and Right change paint. Start lists the finishes. If there is just
    one model, its available finishes appear in the list. Triangle or *Back* returns to makers, where you can
    cancel. Cross or *Use car* confirms the selection and returns straight to the lobby.
-   In the lobby, choose tires, *Car setup*, transmission and aids. Your online setup leaves your garage car unchanged. Tires and settings are kept for each car. A car the
+   Open *Car setup* below the list for paint, tires, tuning, transmission and aids. Your online setup leaves your garage car unchanged. Tires and settings are kept for each car. A car the
    rules do not allow is marked with the reason, and you cannot ready up with it. On a dirt or snow course every car races on
    dirt or snow tires. On [Spec II](#gran-turismo-4-spec-ii), *Driving assists* lets you adjust the two ASM
    settings separately and choose how each assist follows your save.
 6. Start focuses *Ready* or *Start race*. Cross confirms. Each guest readies up, and the host's *Start race* begins once everyone is ready and every car races on every copy (a car
-   another copy's disc builds differently is named). *Remove player* is available to the host. When a player races a mod car you do not
+   another copy's disc builds differently is named). The host can select a guest, choose *Remove player* and confirm. When a player races a mod car you do not
    have, the game asks before it downloads it. Choose *Skip* to see the donor car. When mods are
    allowed, a single prompt lists any missing rims and their total size. Choose *Skip* to see stock
    wheels. A livery you do not have is offered according to Settings' *Other players' liveries*.
@@ -1214,6 +1245,7 @@ port = 47634             ; the local network's (the next three are tried too)
 name = Player1           ; what the others see
 course = tsukuba         ; the host's
 laps = 2
+grid_order = 0           ; 0 join order, 1 manual, 2 random, 3 results, 4 reverse
 ghost_ms = 150           ; contact up to this round trip; 0: always
 tire_wear = 0
 boost = 0                ; 0 none, 1 weak, 2 strong
