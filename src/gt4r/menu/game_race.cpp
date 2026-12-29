@@ -246,7 +246,7 @@ void unit_score(u32& w, int score) {
 std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std::vector<s32>& ps) {
     const size_t n = std::min(kg.size(), ps.size());
     std::vector<s32> ratio(n, 0);
-    for (size_t i = 0; i < n; ++i) ratio[i] = ps[i] > 0 ? kg[i] / ps[i] : 0;
+    for (size_t i = 1; i < n; ++i) ratio[i] = ps[i] > 0 ? kg[i] / ps[i] : 0;
     std::vector<int> rank(n, 0), places(n, int(n) - 1);
     for (size_t i = 1; i < n; ++i)
         for (size_t j = i + 1; j < n; ++j) {
@@ -260,7 +260,6 @@ std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std:
         if (at >= n) at = n - 1;
         places[k] = int(at), taken[at] = true;
     }
-    if (n) places[0] = int(n) - 1;
     return places;
 }
 
@@ -635,7 +634,6 @@ s64 Runtime::race_finished(const RaceResult& r) {
             }
             q.car = r.order[i].car, q.paint = r.order[i].paint;
             q.time_ms = r.order[i].finished ? r.order[i].time_ms : QuickWork::kNoTime;
-            if (r.order[i].entry == 0) work.set("playerGridNumber", s32(i));
         }
         work.set("numberOfEntries", s32(r.order.size()));
     };

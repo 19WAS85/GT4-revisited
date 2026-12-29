@@ -326,7 +326,6 @@ bool RoadGround::distance_along(const Vec3& p, float& v, int* hint) const {
         if (a < 0 || b >= 0) return;
         const course::Runway::Checkpoint &c = r.checkpoints[size_t(i)], &d = r.checkpoints[size_t(j)];
         const float t = a / (a - b);
-        // The nearest pair: by the distance from the middle line, a level apart counting ten times.
         const float off = std::fabs(side_i + (side_j - side_i) * t); // (the checkpoints' heights are not the road's)
         if (off >= best) return;
         float vj = d.v;

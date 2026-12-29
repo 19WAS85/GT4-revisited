@@ -39,7 +39,6 @@ struct Pad {
 
 struct Race {
     u32 cond = 0, info = 0, course = 0, container = 0;
-    std::vector<u32> entries;
     int cars = 0;
     u32 car(int i) const { return cond + kCar0 + kCarSize * u32(i); }
     u32 params(int i) const { return cond + kParams0 + kParamsSize * u32(i); }

@@ -309,8 +309,6 @@ ChartsResult run_charts(Disc& disc, bool print) {
                 std::printf("    gear %d: %u-%u %.7g-%.7g / ours %u-%u %.7g-%.7g\n", i, ee.r16(gears + 4 + 2 * u32(i)), ee.r16(gears + 0x18 + 2 * u32(i)),
                             double(ee.rf(gears + 0x2C + 4 * u32(i))), double(ee.rf(gears + 0x54 + 4 * u32(i))), g.low_rpm[size_t(i)], g.high_rpm[size_t(i)],
                             double(gt3r::ee::to_host(g.low_speed[size_t(i)].bits)), double(gt3r::ee::to_host(g.high_speed[size_t(i)].bits)));
-        if (!eok && result.first_engine.empty()) result.first_engine = c.label;
-        if (!gok && result.first_gears.empty()) result.first_gears = c.label;
         if (print && (!eok || !gok) && shown++ < 10)
             std::printf("  %-26s engine %s (%.6g / %.6g PS, %d pts / %zu), gears %s (%d / %d; top %u / %u rpm %.6g / %.6g)\n", c.label.c_str(), eok ? "ok" : "differs",
                         double(ee.rf(out)), double(gt3r::ee::to_host(e.ps.bits)), int(ee.r16(out + 0xE)), e.rpm.size(), gok ? "ok" : "differ", s32(ee.r32(gears)), g.gears,

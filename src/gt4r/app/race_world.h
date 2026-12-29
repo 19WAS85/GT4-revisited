@@ -8,6 +8,7 @@
 
 #include "gt4r/formats/replay/demonstration.h"
 #include "gt4r/app/app.h"
+#include "gt4r/app/race_parts.h"
 #include "base/ee_float.h"
 #include "game/data/event_rules.h"
 #include "gt4r/race/glow_filter.h"
@@ -30,6 +31,7 @@
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/phases_prologue.h"
+#include "gt4r/sim/start_grid.h"
 #include "gt4r/sim/step_rate.h"
 #include "gt4r/sim/suspend_snapshot.h"
 
@@ -137,9 +139,12 @@ class RaceWorld {
 public:
     // The B-spec driver's book and the course's marks the next run's driver starts from (a run again in the same sequence).
     void set_bspec_book(const std::array<u16, 3 * 64>& book, const std::array<u8, 8>& marks);
-    // Throws FormatError (no such course, a car without a race model).
-    RaceWorld(App& app, const WorldSetup& setup);
+    // Throws FormatError (no such course, a car without a race model). `kept`: another world's (take_parts), used where this one
+    // would load the same, else let go before it loads its own.
+    RaceWorld(App& app, const WorldSetup& setup, RaceParts kept = {});
     ~RaceWorld();
+    // The course and the cars, for the next world. This one is only to be destroyed after, and before they are used.
+    RaceParts take_parts();
 
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
@@ -216,7 +221,6 @@ public:
     void play_to_end();
     bool playing() const { return playing_; }
     size_t played_steps() const { return played_; }
-    size_t played_expected_steps() const { return played_steps_; }
     std::optional<bool> played_end_match() const { return played_end_match_; }
     // A record playing back, as it is now (a replay's keyframe): everything its steps change (the simulation, the computer
     // drivers and their pit stops, the place in the log, the course's animations and bodies, the pit and license scenes), put
@@ -628,8 +632,6 @@ public:
     // the road across every checkpoint: seconds on the long test course); asking waits for it.
     const race::RailLine& line() const;
     float lap_length() const; // the road's lap (m)
-    // The cars that touched a cone or board in the last step (a bit each, the first 32).
-    unsigned gadget_hits() const { return gadget_hits_; }
     // The cones and boards as bodies (where they are now).
     const race::GadgetBodies& gadget_bodies() const { return gadget_bodies_; }
     // The sparks and leaves as a film keeps them (PTCL: none without them), and a film's put back in their place.
@@ -702,7 +704,6 @@ public:
     bool soft_material(u8 material) const { return material < soft_.size() && soft_[material] != 0; }
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
-    bool night() const { return night_; }
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }
@@ -787,6 +788,7 @@ private:
 
     App& app_;
     WorldSetup setup_;
+    RaceParts::Source source_; // what the course and the cars were made from
     std::unique_ptr<race::CourseScene> course_;
     std::vector<race::CarVisual*> car_visuals_;
     std::vector<std::string> names_, short_names_;
@@ -795,6 +797,8 @@ private:
     race::Simulation* sim_ = nullptr;
     std::unique_ptr<race::RailSimulation> rail_; // the stand-in, when the simulation is not running
     std::unique_ptr<sim::Session> session_;
+    std::shared_ptr<const course::Runway> session_road_; // the course's road, and the grid extended on it: every restart's
+    sim::KeptStartGrid start_grid_;
     std::vector<sim::Entry> entries_;
     std::unique_ptr<sim::ai::Field> field_; // the computer drivers, on the game's simulation
     std::unique_ptr<sim::ai::PitStops> pits_; // their pit stops

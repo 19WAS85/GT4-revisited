@@ -972,7 +972,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         } catch (const std::exception& e) {
             LOG_WARN("Car %s: its body of its own (%s): %s; the model's is drawn", name.c_str(), mod->glb_path.c_str(), e.what());
         }
-    body_shown_.fill(false);
     // A mod .glb body uses shader lamp_emission rather than a second baked mesh for brake lamps,
     // so uploading only body_[0] avoids duplicating its geometry and textures in GPU memory.
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
@@ -1081,7 +1080,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 // the thin wires and stays.
                 struct CandTri {
                     render::Vec3 v[3];
-                    float h_perp;
                 };
                 std::vector<CandTri> cands;
                 cands.reserve(8192);
@@ -1126,7 +1124,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                                 body_min_z = std::min({body_min_z, a.z, b.z, c.z});
                                 body_max_z = std::max({body_max_z, a.z, b.z, c.z});
                             }
-                            cands.push_back({{a, b, c}, h_perp});
+                            cands.push_back({{a, b, c}});
                         }
                     }
                 }
@@ -1167,12 +1165,10 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     }
                     struct CompBox {
                         float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
-                        uint32_t tris = 0;
                     };
                     std::unordered_map<uint32_t, CompBox> boxes;
                     for (uint32_t i = 0; i < cands.size(); ++i) {
                         CompBox& b = boxes[find_r(i)];
-                        ++b.tris;
                         for (int j = 0; j < 3; ++j) {
                             const render::Vec3& p = cands[i].v[j];
                             b.minx = std::min(b.minx, p.x), b.maxx = std::max(b.maxx, p.x);

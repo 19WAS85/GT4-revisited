@@ -324,7 +324,7 @@ TEST(disc_car_light) {
         const course::Runway road = course::Runway::parse(section);
         const gt3r::race::SunParams env = gt3r::race::SunParams::from_env0(c.section(file, course::kSlotEnv));
         CHECK(road.lamps.empty() != lamps);
-        // Somewhere on the road: the middle of its first large triangle.
+        // Points on the road: the middles of every 37th triangle, up to 50.
         int seen = 0;
         for (size_t t = 0; t < road.triangles.size() && seen < 50; t += 37) {
             const auto& v = road.triangles[t].v;

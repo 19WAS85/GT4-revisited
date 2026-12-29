@@ -110,7 +110,6 @@ struct StrobePlayer::Impl {
     int key_code = 0;
     float clock = 0;
     bool smooth = false;
-    StrobePlayer* self = nullptr;
 
     // ---- the stage
 
@@ -376,8 +375,7 @@ struct StrobePlayer::Impl {
         return a.to_number() == b.to_number();
     }
     static bool strict_equal(const Value& a, const Value& b) {
-        const auto ka = a.kind == Value::Bool ? Value::Number : a.kind, kb = b.kind == Value::Bool ? Value::Number : b.kind;
-        if (a.kind != b.kind && !(ka == kb && a.kind != Value::Bool && b.kind != Value::Bool)) return false;
+        if (a.kind != b.kind) return false;
         return loose_equal(a, b);
     }
 
@@ -836,7 +834,6 @@ struct StrobePlayer::Impl {
 StrobePlayer::StrobePlayer(std::shared_ptr<const StrobeMovie> movie, Host host) : impl_(std::make_unique<Impl>()) {
     impl_->movie = std::move(movie);
     impl_->host = std::move(host);
-    impl_->self = this;
     restart();
 }
 

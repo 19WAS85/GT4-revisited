@@ -123,6 +123,7 @@ void bench_tier(const char* name, u32 ticks) {
             err = e.what();
         }
         const double write_ms = ms_since(tw);
+        CHECK(wrote);
         if (!wrote) {
             std::printf("  BENCH %-6s %-6s raw=%.2f MiB sweep=%.1f ms WRITE FAILED: %s\n", name, c.label,
                         double(log.size()) / (1024.0 * 1024.0), sweep_ms, err.c_str());
