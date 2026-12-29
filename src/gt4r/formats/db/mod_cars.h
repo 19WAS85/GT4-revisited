@@ -133,6 +133,7 @@ struct ModCarDef {
     // every race; driver_seat, steering_wheel: where (glTF frame: m, origin on the ground, front +z; else as in that car).
     std::string cockpit;
     std::optional<std::array<float, 3>> driver_seat, steering_wheel;
+    std::optional<float> steering_wheel_radius, steering_wheel_tilt; // m; degrees from upright (0) to flat (90)
     gt3r::race::ModLamps lamps; // [lamps]: a body of its own's lamp glows (the engine's race/car_lamp_list.h)
     // [material.<name>]: a body of its own's lighting and reflections per material by name (the engine's formats/model/gltf.h)
     std::vector<gt3r::GlbMaterialSettings> materials;

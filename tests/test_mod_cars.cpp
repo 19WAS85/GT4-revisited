@@ -1713,3 +1713,17 @@ TEST(mod_car_axles) {
     }
     for (const auto& [name, rgba] : pictures) std::filesystem::remove(dir / "models" / (std::string(name) + ".png"));
 }
+
+// [model] steering_wheel: its place, and its radius and tilt when written.
+TEST(mod_car_steering_wheel) {
+    const std::string base = "[car]\nlabel = ok\nname = x\ndonor = y\n[model]\nfile = a.glb\ncockpit = z\n";
+    std::string error;
+    std::vector<std::string> warnings;
+    const auto place = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4\n", &error, &warnings);
+    const std::array<float, 3> at = {-0.3f, 0.6f, -0.4f};
+    CHECK(place && warnings.empty() && place->steering_wheel == at && !place->steering_wheel_radius && !place->steering_wheel_tilt);
+    const auto all = db::parse_mod_car(base + "steering_wheel = -0.3 0.6 -0.4 0.12 11.5\n", &error);
+    CHECK(all && all->steering_wheel_radius == 0.12f && all->steering_wheel_tilt == 11.5f);
+    for (const char* bad : {"steering_wheel = 0 1\n", "steering_wheel = 0 1 0 2\n", "steering_wheel = 0 1 0 0.15 120\n", "steering_wheel = 0 1 0 0.15 10 1\n", "driver_seat = 0 1 0 0.15\n"})
+        CHECK(!db::parse_mod_car(base + bad, &error));
+}

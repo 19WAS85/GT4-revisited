@@ -503,14 +503,26 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     } else return fail("[model] driver must be left, right, yes or no. Found '" + v + "'.");
                 } else if (key == "cockpit") d.cockpit = v;
                 else if (key == "driver_seat" || key == "steering_wheel") {
+                    // (the wheel's radius and tilt too, when written)
                     const std::vector<std::string> ws = words(v);
-                    std::array<float, 3> f{};
-                    for (size_t i = 0; i < 3; ++i) {
-                        const auto n = ws.size() == 3 ? number(ws[i]) : std::nullopt;
-                        if (!n || !(std::fabs(*n) <= 10)) return fail("[model] " + key + ": expected 'x y z', meters");
+                    const bool wheel = key == "steering_wheel";
+                    const auto wrong = [&] {
+                        return fail("[model] " + key + (wheel ? ": expected 'x y z [radius [tilt]]', meters and degrees (radius 0.05 to 0.5, tilt 0 to 90)" : ": expected 'x y z', meters"));
+                    };
+                    if (ws.size() < 3 || ws.size() > (wheel ? 5u : 3u)) return wrong();
+                    std::array<float, 5> f{};
+                    for (size_t i = 0; i < ws.size(); ++i) {
+                        const auto n = number(ws[i]);
+                        const bool ok = n && (i < 3 ? std::fabs(*n) <= 10 : i == 3 ? *n >= 0.05 && *n <= 0.5 : *n >= 0 && *n <= 90);
+                        if (!ok) return wrong();
                         f[i] = float(*n);
                     }
-                    (key == "driver_seat" ? d.driver_seat : d.steering_wheel) = f;
+                    (wheel ? d.steering_wheel : d.driver_seat) = std::array<float, 3>{f[0], f[1], f[2]};
+                    if (wheel) {
+                        d.steering_wheel_radius.reset(), d.steering_wheel_tilt.reset();
+                        if (ws.size() > 3) d.steering_wheel_radius = f[3];
+                        if (ws.size() > 4) d.steering_wheel_tilt = f[4];
+                    }
                 } else known = false;
             } else if (sn.rfind("material.", 0) == 0) {
                 // [material.<name>]: the settings of the body's materials whose names contain <name>

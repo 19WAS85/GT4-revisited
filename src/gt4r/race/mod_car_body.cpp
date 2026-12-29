@@ -54,6 +54,11 @@ std::string ModCarBody::key() const {
         if (p) std::snprintf(t, sizeof t, "|%.4g %.4g %.4g", double((*p)[0]), double((*p)[1]), double((*p)[2])), k += t;
         else k += "|-";
     }
+    for (const auto& p : {steering_wheel_radius, steering_wheel_tilt}) {
+        char t[32];
+        if (p) std::snprintf(t, sizeof t, "|%.4g", double(*p)), k += t;
+        else k += "|-";
+    }
     for (size_t l = 0; l < 3; ++l) {
         char t[48];
         if (lamps.scale[l]) std::snprintf(t, sizeof t, "|s%zu %.4g %.4g", l, double((*lamps.scale[l])[0]), double((*lamps.scale[l])[1])), k += t;
@@ -161,7 +166,10 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
                 for (const db::CarEntry& e : db.cars())
                     if (e.label == d->cockpit) out.cockpit = e.model;
                 if (out.cockpit.empty()) LOG_WARN("Mod car %s: [model] cockpit: no car '%s'", label.c_str(), d->cockpit.c_str());
-                else out.driver_seat = d->driver_seat, out.steering_wheel = d->steering_wheel;
+                else {
+                    out.driver_seat = d->driver_seat, out.steering_wheel = d->steering_wheel;
+                    out.steering_wheel_radius = d->steering_wheel_radius, out.steering_wheel_tilt = d->steering_wheel_tilt;
+                }
             }
             out.lamps = d->lamps;
             for (const db::ModCarDef::ExhaustSpec& e : d->exhausts) out.exhausts.push_back({e.pos, e.dir});

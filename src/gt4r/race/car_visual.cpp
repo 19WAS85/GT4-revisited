@@ -1676,6 +1676,11 @@ void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::strin
             const auto place = [&](const std::array<float, 3>& p) { return posture::V3{posture::f(-p[0]), posture::f(p[1] - ground), posture::f(-p[2])}; };
             if (mb->driver_seat) posture::move_seats(cockpits_, place(*mb->driver_seat));
             if (mb->steering_wheel) cockpits_[0].wheel = place(*mb->steering_wheel);
+            if (mb->steering_wheel_radius) cockpits_[0].wheel_radius = posture::f(*mb->steering_wheel_radius);
+            if (mb->steering_wheel_tilt) { // (its axis, toward the driver)
+                const float a = *mb->steering_wheel_tilt * 3.14159265f / 180.0f;
+                cockpits_[0].column = posture::V3{posture::f(0), posture::f(std::sin(a)), posture::f(std::cos(a))};
+            }
         }
         driver_models_ = std::make_unique<DriverModels>(*ctx_, set, name, opt.frame_alpha, t_unuploaded ? &unuploaded_ : nullptr);
         moving_driver_ = cls != posture::FigureClass::Board;
