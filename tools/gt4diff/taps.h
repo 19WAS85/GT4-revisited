@@ -122,11 +122,6 @@ public:
     // call it compares where that call is left.
     void after(u32 address, std::function<void(Ee&)> fn);
     const std::vector<TapStat>& stats() const { return stats_; }
-    const TapStat* stat(const std::string& name) const {
-        for (const TapStat& s : stats_)
-            if (s.name == name) return &s;
-        return nullptr;
-    }
     void print() const;
 
 private:
