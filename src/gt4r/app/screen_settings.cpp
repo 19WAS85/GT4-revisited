@@ -1440,11 +1440,15 @@ private:
     }
 
     void reorder(App& app, const std::vector<settings::ModPlace>& all, size_t at, int direction) {
-        for (const settings::ModPlace& p : settings::move_mod(all, at, direction)) {
-            const std::string path = app.mods_dir() + "/" + p.id + "/mod.ini";
-            const std::optional<Bytes> was = gt3r::read_host_file(path);
-            const std::string text = settings::with_priority(was ? std::string_view(reinterpret_cast<const char*>(was->data()), was->size()) : std::string_view(), p.priority);
-            if (!gt3r::write_host_file(path, gt3r::ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()))) return say("It could not be written: " + path, true);
+        try {
+            // Keep the same reset baseline as edits made in Mod settings.
+            for (const settings::ModPlace& p : settings::move_mod(all, at, direction)) {
+                auto edit = gt3r::read_mod_settings(app.mods_dir(), p.id);
+                edit.fields.front().value = std::to_string(p.priority);
+                gt3r::save_mod_settings(app.mods_dir(), p.id, edit, std::atomic<bool>{false});
+            }
+        } catch (const std::exception& e) {
+            say(e.what(), true);
         }
         app.rescan_mods();
     }
