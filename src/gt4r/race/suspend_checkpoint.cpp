@@ -99,6 +99,11 @@ xs::Context make_context(const WriteMetadata& meta, u64 checkpoint_tick, u64 rac
 
 Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 checkpoint_tick, ByteSpan record,
                        const WriteMetadata& meta, int compression_level, xs::Compression compression) {
+    return write_checkpoint(snapshot_state, checkpoint_tick, Bytes(record.begin(), record.end()), meta, compression_level, compression);
+}
+
+Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 checkpoint_tick, Bytes record,
+                       const WriteMetadata& meta, int compression_level, xs::Compression compression) {
     need(!record.empty(), "canonical record empty");
     need(meta.step_count == checkpoint_tick, "step count and snapshot tick disagree");
     need(meta.creation_reason >= 1 && meta.creation_reason <= 3, "creation reason out of range");
@@ -119,7 +124,7 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
     }
     need((feature_flags & ~sim::suspend::kKnownFeatureFlags) == 0, "unknown snapshot feature flag");
     const u64 race_hash = sim::suspend::snapshot_hash(snapshot_state);
-    const Bytes gsnp = sim::suspend::encode_snapshot(snapshot_state, checkpoint_tick, race_hash, feature_flags);
+    Bytes gsnp = sim::suspend::encode_snapshot(snapshot_state, checkpoint_tick, race_hash, feature_flags);
     const xs::Context context = make_context(meta, checkpoint_tick, race_hash, u32(snapshot_state.cars.size()), steps_per_second);
 
     std::vector<xs::WriteChunk> chunks;
@@ -136,8 +141,8 @@ Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 che
     put(xs::tag("GCTX"), xs::encode_context(context), false);
     // GRCP before GSNP: the canonical prefix first, so a reader streaming the container meets the race's causes before
     // its state. Both compress: a long run's log is large and repetitive, the snapshot dense but not random.
-    put(xs::tag("GRCP"), Bytes(record.begin(), record.end()), true);
-    put(xs::tag("GSNP"), gsnp, true);
+    put(xs::tag("GRCP"), std::move(record), true);
+    put(xs::tag("GSNP"), std::move(gsnp), true);
     {
         // GRTX: the display line and the run's id, length-prefixed UTF-8.
         xs::Writer w;
