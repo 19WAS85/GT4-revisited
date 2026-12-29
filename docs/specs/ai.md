@@ -630,7 +630,9 @@ Its drivers are v1.01's, their data moved, but for these (`Tables::online_test`;
 - **The road under a line's point** (0x395760's lift there): sought from 2 m above, v1.01's 5 m.
 - **A place along a line** (0x2DE718): the span's fraction as v1.01's, then corrected once (0x2DE5F0): the course's distance
   at that place (0x3955E8 at (x, height, −y), the road under it), the wanted distance less it within half a lap, over the
-  span, added, clamped to [0, 1]; the place again at that fraction.
+  span, added, clamped to [0, 1]; the place again at that fraction. During a driver's decision the aim,
+  sideways offset and heading can ask for the same road distance. The driver reuses that distance only
+  when all three coordinates match bit for bit on the same road. Each call still computes its own correction.
 - **An arc's speed** (0x2DA3D0) and **the braking** (0x2D6BA0): each axle's share x its grip, P +0xFD0 / +0xFD4.
 - **The targets** (0x2D7560): with no look ahead the line's place at the car's own distance only (v1.01's steps on a meter
   at a time to 5 m). With the course set's byte 0x1E on (the block +0xC0, set at 0x2D9A90 beside +0xC1 from byte 0x2A) the

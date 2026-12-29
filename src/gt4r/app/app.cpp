@@ -963,11 +963,13 @@ SDL_AppResult App::iterate() {
     apply_screen_changes();
     if (screens_.empty()) quit_ = true;
 
+    follow_window();
     const auto elapsed = draw_clock_.advance(now, wall_ms / 1000.0, rates_);
     if (!elapsed) {
         gt3r::global_profiler().end_frame();
         return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
     }
+    race_left_out_ = unseen_pictures_.left_out(unseen_, now);
     wall_ms = *elapsed * 1000.0;
     if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
     fps_last_ = now;
@@ -1076,8 +1078,13 @@ SDL_AppResult App::iterate() {
             SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
             gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
         }
-        if (!run_.windowless) SDL_RenderPresent(renderer_);
-        else if (gpu_) free_unpresented_memory(*gpu_);
+        // (A picture without its race is not presented: the window keeps the last whole one.)
+        const bool raceless = race_left_out_ && !screens_.empty() && screens_.back()->leaves_scene_out();
+        if (!run_.windowless) {
+            if (!raceless) SDL_RenderPresent(renderer_);
+        } else if (gpu_) {
+            free_unpresented_memory(*gpu_);
+        }
         if (gpu_) gpu_->frame_presented(!race_logging_ || (trace_race && gpu_->timing_frames() && race_diagnostics_.sample(now)));
     }
     gt3r::global_profiler().end_frame();
@@ -1105,6 +1112,7 @@ SDL_AppResult App::iterate() {
     // resolution does. One of them at a time judges the frames.
     // (Neither while a video export runs, its frames as slow as its renders make them (set_unpaced): the video has its own size,
     // its renders every car's nearest model; both carry on afterwards from where they were.)
+    if (!screens_.empty() && screens_.back()->leaves_scene_out()) unjudged_frames_ = 2; // (this frame and the next, whose time runs from it)
     const bool judged = !unpaced_ && !benchmark_ && unjudged_frames_ == 0;
     if (!unpaced_ && !benchmark_ && unjudged_frames_ > 0) --unjudged_frames_;
     const size_t detail_was = detail_.budget();
@@ -1194,6 +1202,9 @@ SDL_AppResult App::event(const SDL_Event& e) {
         thermal_resumed_ = true;
         apply_frame_limit();
     }
+    if (e.type == SDL_EVENT_WINDOW_MINIMIZED || e.type == SDL_EVENT_WINDOW_HIDDEN) window_back_ = false;
+    if (e.type == SDL_EVENT_WINDOW_RESTORED || e.type == SDL_EVENT_WINDOW_SHOWN || e.type == SDL_EVENT_WINDOW_MAXIMIZED || e.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+        window_back_ = true;
     if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED && race_logging_) thermal_start();
     if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)

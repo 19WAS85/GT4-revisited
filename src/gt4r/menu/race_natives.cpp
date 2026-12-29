@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <utility>
 
 namespace gt4r::menu {
 
@@ -85,7 +86,6 @@ std::string quick_time_text(s32 ms) {
 // (written "--") when the car's row hides its figures (GENERIC_CAR +0x12 bit 3, 0x4489A0).
 struct RowFigures {
     int power = 0, weight = 0;
-    bool known = false;
 };
 RowFigures row_figures(Runtime& rt, const std::string& label) {
     RowFigures f;
@@ -94,7 +94,6 @@ RowFigures row_figures(Runtime& rt, const std::string& label) {
             Database& d = n->db();
             if (const std::optional<sim::ShowroomFigures> fig = d.stock_showroom(label)) {
                 f.power = gt3r::ee::to_int(fig->power), f.weight = fig->weight;
-                f.known = true;
                 const ByteSpan car = d.car_row(label);
                 if (car.size() > 0x12 && (car[0x12] & 8)) f.power = 0;
             }
@@ -161,11 +160,7 @@ s32 QuickWork::get(const std::string& name) const {
     return it == ints.end() ? 0 : it->second;
 }
 
-std::string QuickWork::take_command() {
-    std::string c = command;
-    command = "COMMAND_NOTHING";
-    return c;
-}
+std::string QuickWork::take_command() { return std::exchange(command, "COMMAND_NOTHING"); }
 
 QuickWork& quick_work(GameState& game) {
     if (!game.quick_work) game.quick_work = std::make_shared<QuickWork>();
@@ -191,6 +186,8 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         // Every script object reads and writes the one quick work of the game.
         auto o = std::make_shared<Object>("MQuickWork");
         auto work = [r]() -> QuickWork& { return quick_work(r->game()); };
+        // The integer attributes' writer: the value as an integer, as it is.
+        auto set_int = [work](const std::string& n) { return [work, n](const Value& v) { work().set(n, script::value_int(v)); }; };
         for (const auto& [name, v] : QuickWork().ints) {
             const std::string n = name;
             const bool times = n == "goldTime" || n == "silverTime" || n == "bronzeTime";
@@ -205,21 +202,17 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             // The scripts index their page's grid rows with the entry count and the player's place: no more than the page has
             // (QuickWork::page_rows).
             if (n == "numberOfEntries") {
-                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, [work, n](const Value& v) {
-                    work().set(n, script::value_int(v));
-                });
+                o->property(n, [work] { return number(std::min(work().get("numberOfEntries"), work().page_rows)); }, set_int(n));
                 continue;
             }
             if (n == "playerGridNumber") {
                 o->property(n, [work] {
                     const s32 p = work().get("playerGridNumber");
                     return number(p >= 0 && p < work().page_rows ? p : -1);
-                }, [work, n](const Value& v) { work().set(n, script::value_int(v)); });
+                }, set_int(n));
                 continue;
             }
-            o->property(n, [work, n] { return number(work().get(n)); }, [work, n](const Value& v) {
-                work().set(n, script::value_int(v));
-            });
+            o->property(n, [work, n] { return number(work().get(n)); }, set_int(n));
         }
         // selectedCommand: a command's name (an unknown one is COMMAND_NOTHING).
         o->property("selectedCommand", [work] { return text(work().command); }, [work](const Value& v) {
@@ -248,10 +241,9 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 const QuickRow& q = w.rows[size_t(k)];
                 return text(r->vm().attribute(make_car_object(*r, q.car, q.paint), "short_name_no_year").to_string());
             });
-        o->property("licenseCarName", [r, work]() {
+        o->property("licenseCarName", [work]() {
             const QuickWork& w = work();
             return text(w.rows.empty() ? std::string() : w.rows[0].car);
-            (void)r;
         });
         // getColorChipInfo(i): the paint's four chip words (0x445B28).
         o->method("getColorChipInfo", [r, row](Vm& vm, const Value&, Args a) {
@@ -273,7 +265,6 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
             }
             return Value::array(std::vector<Value>(4, number(0)));
         });
-        // The catalog's power (PS) and weight of a row's car when the sequence gave none.
         // The power (PS, whole) and weight of a row's car as the race builds it, when the sequence
         // gave none.
         o->method("getPower", [r, row](Vm&, const Value&, Args a) {

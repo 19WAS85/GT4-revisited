@@ -441,9 +441,14 @@ lens and eye slightly in offline races and replays: the driving views widen with
 just enough to keep the whole car in view. *Race Report* offers *Save race results* after
 offline races. Each finish replaces the previous report. Split screen keeps the original display.
 
+*Collision Sparks* adds short bursts on hard impacts and a trail when bodywork scrapes a wall or another car.
+Copy [the example folder](../engine/gt3r/examples/mods/collision_sparks) into `mods`, then turn on *Allow particle effects*
+in *Settings → Mods → Collision Sparks*. Adjust *Spark intensity* there. It works in offline GT4 races and replays
+with a running simulation. Turning it off leaves the original underbody sparks in place.
+
 These features run code from the mod. Only turn them on if you trust the author. If the code or
 the requested permissions change, review the mod again. Its settings and errors are on its own page.
-The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/1384cb4310d51e33f1c55dbcebedfa61cabdaf65/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks and cameras.
+The [shared guide](https://github.com/matt-pulsipher/GT3-revisited/blob/5cb1aa2849ba3a0aa9a39f16e506f3ac19759d9c/docs/OVERLAYS.md) includes the API and examples for radar, lap delta, Engine Curve peaks, cameras and particle effects.
 
 **Liveries** are folders `liveries/<name>/` in a mod: a `livery.ini` (`[livery]` with `name`, `author`, `model` the car's
 label, a mod car's too, `paint` the car's paint it goes over, 0 for its first) and pictures named as a texture pack's, by the
@@ -938,6 +943,25 @@ darkness = 0.35             ; 0..1: the share of light taken from the picture (a
 
 The flashes come at the same moments in a race, its replay and its photos. Settings > Display > *Weather effects* shows all
 of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a thunderstorm on Tsukuba).
+
+A mod course stands in Arcade's course lists and on Gran Turismo mode's course pages beside the disc's, with the same
+buttons there. What the menus show of it is in `[menu]`, all of it optional:
+
+```ini
+[menu]
+category = world            ; world | original | city | dirt: the list it stands in (else dirt on dirt and snow, original on tarmac)
+short_name = A Course       ; on Arcade's narrow buttons (else its name)
+description = A course.     ; the line on Gran Turismo mode's page (description.ES, .FR, .DE, .IT, .JP...: in that language)
+photo = images/course.png   ; a PNG of the mod's folder: the page's photo and Arcade's background (else piece/crs_pict's photo)
+map = images/map.png        ; the course's outline (else drawn from its drivers' line)
+logo = images/logo.png      ; its logo (else files/piece/crs_logo/<label>.img, else its outline)
+length = 4011               ; meters (else its drivers' line's)
+height = 33                 ; meters between its lowest and its highest place
+week = 12                   ; opened after that many weeks of Gran Turismo mode, with the map's notice (else open from the start)
+```
+
+A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
+A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
 
 ## Your music
 

@@ -14,6 +14,7 @@
 #include "gt4r/app/benchmark.h"
 #include "gt4r/app/performance_hint.h"
 #include "gt4r/app/touch_top.h"
+#include "gt4r/app/unseen_window.h"
 #include "gt4r/video/video_recorder.h"
 #include "gt4r/audio/app_sound.h"
 #include "gt4r/audio/your_music.h"
@@ -116,6 +117,8 @@ public:
     virtual bool back_is_start() const { return false; }
     // Dynamic resolution keeps its scale while this screen is on top (the menus).
     virtual bool holds_dynamic_resolution() const { return false; }
+    // The last frame left the screen's 3D scene out, covered by its 2D: the frame's time says nothing about the scene's.
+    virtual bool leaves_scene_out() const { return false; }
 };
 
 class App {
@@ -301,6 +304,9 @@ public:
     }
     // The on-screen controls themselves (the free photo mode's Photo layout: its gestures, its camera menu's rows).
     gt3r::TouchControls& touch_controls() { return touch_.controls(); }
+    // The player has the window minimized or hidden, and this picture is not one of the few drawn then (unseen_window.h): a race
+    // steps it and leaves it out.
+    bool leaves_race_out() const { return race_left_out_; }
     bool scripted() const { return scripted_; } // opens nothing on the screen, reads no real input (settings/run_mode.h)
     bool recording() const { return recorder_ != nullptr; } // --record: a video of the run (video/video_recorder.h)
     // A replay's video export (screen_race.cpp): the frames as fast as they draw, without vsync or the frame limit, until
@@ -376,9 +382,7 @@ public:
         bool handbrake = false;
         float sticks[4] = {}; // lx, ly, rx, ry ("lx=0.5")
         u16 held = 0;         // buttons held ("l1=1")
-        bool any() const { return steer != 0 || gas > 0 || brake > 0 || reverse > 0 || handbrake; }
     };
-    const ScriptedDrive& scripted_drive() const { return drive_; }
 
     // A script of --keys tokens (comma or line separated, '#' starts a comment): what a run does.
     static std::vector<std::string> parse_key_script(std::string_view text);
@@ -449,8 +453,13 @@ private:
 #if defined(SDL_PLATFORM_IOS)
     gt3r::render::FrameDeadline display_link_;
 #endif
-    int unjudged_frames_ = 0; // frames after a video export the car detail and the dynamic resolution do not judge
+    int unjudged_frames_ = 0; // frames after a video export or without their scene the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
+    bool window_back_ = true; // no event has put the window away since the last that showed it
+    bool unseen_ = false;     // gt4r::unseen
+    UnseenPictures unseen_pictures_;
+    bool race_left_out_ = false; // leaves_race_out()
+    void follow_window();
     std::string display_logged_; // (log_display's last)
     PerformanceHint performance_hint_;
     gt3r::render::DynamicScale dynamic_;

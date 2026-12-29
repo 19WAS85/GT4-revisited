@@ -12,6 +12,7 @@
 #include "gt4r/save/prologue_data.h"
 
 #include "formats/ps2/memcard.h"
+#include "base/file.h"
 #include "game/gt_save.h"
 #include "vfs/vfs.h"
 
@@ -26,12 +27,7 @@ using script::Value;
 
 namespace {
 
-fs::path fresh(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / name;
-    fs::remove_all(dir);
-    fs::create_directories(dir);
-    return dir;
-}
+using test::fresh;
 
 void put(const fs::path& path, ByteSpan b) {
     fs::create_directories(path.parent_path());
@@ -187,17 +183,12 @@ namespace {
 struct StatusFlow : Flow {
     std::vector<std::string> dialogs; // the dialogs' messages seen
     StatusFlow(Disc& d, const fs::path& dir, const std::string& gt3r, std::shared_ptr<const campaign::Resolved> career = {},
-               const fs::path& earlier = {}) : Flow(d, "US", dir.string(), false) {
+               const fs::path& earlier = {}, bool console_card = false) : Flow(d, "US", dir.string(), false) {
         menu::Runtime::Config config = rt->config();
-        config.gt3r_dir = gt3r;
+        config.gt3r_dir = gt3r, config.console_card = console_card;
         config.campaign = std::move(career);
         config.earlier_save_dir = earlier.string();
-        rt = std::make_unique<menu::Runtime>(
-            [&d](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = d.volume().find(path);
-                return e ? std::optional<Bytes>(d.volume().read(*e)) : std::nullopt;
-            },
-            config);
+        rt = std::make_unique<menu::Runtime>(test::reader(d), config);
     }
     std::string message() {
         if (page() != "ConfirmDialog") return {};
@@ -303,6 +294,12 @@ TEST(disc_earlier_gt3_transfer_on_the_status_page) {
     put(gt3r / "saves" / "Done.sav", gt3r_save(946'020, all(0), "Done"));
     put(gt3r / "saves" / "Started.sav", gt3r_save(2'650, {2, 1, 2}, "Started"));
     put(gt3r / "saves" / "current.txt", std::string("Started.sav\n"));
+    const auto read_saves = [&] {
+        std::vector<std::optional<Bytes>> v;
+        for (const char* name : {"Done.sav", "Started.sav", "current.txt"}) v.push_back(::gt3r::read_host_file((gt3r / "saves" / name).string()));
+        return v;
+    };
+    const std::vector<std::optional<Bytes>> saves = read_saves();
     StatusFlow f(*disc, dir, gt3r.string());
     CHECK(f.to_map() && f.to_status());
     menu::set_transfer_chooser(*f.rt, true);
@@ -348,8 +345,8 @@ TEST(disc_earlier_gt3_transfer_on_the_status_page) {
     f.answer_all();
     CHECK(!menu::take_transfer_choice(*f.rt) && f.dialogs.size() == 2 && f.rt->game().money == money + 100'000 && f.clean());
     for (const std::string& d : f.dialogs) std::printf("  again: %s\n", d.c_str());
-    // Nothing read from GT3 Revisited's folder was written.
-    CHECK(std::filesystem::file_size(gt3r / "saves" / "current.txt") == 12);
+    // The files read from GT3 Revisited's folder as they were.
+    CHECK(saves[0] && saves[1] && saves[2] && read_saves() == saves);
     fs::remove_all(dir), fs::remove_all(gt3r);
 }
 
@@ -361,18 +358,7 @@ TEST(disc_earlier_gt3_transfer_from_a_console_card) {
     if (disc->info().region != "us") SKIP("the US program's transfer (licenses and credits both from Gran Turismo 3's US save)");
     const fs::path dir = fresh("gt4r-test-transfer-card");
     put(dir / "memorycard" / "BASCUS-97102GAMEDATA" / "BASCUS-97102GAMEDATA", gt3_file(42'000, all(2, 8)));
-    StatusFlow f(*disc, dir, "");
-    {
-        menu::Runtime::Config config = f.rt->config();
-        config.console_card = true;
-        Disc& d = *disc;
-        f.rt = std::make_unique<menu::Runtime>(
-            [&d](const std::string& path) -> std::optional<Bytes> {
-                const gt3r::Volume::Entry* e = d.volume().find(path);
-                return e ? std::optional<Bytes>(d.volume().read(*e)) : std::nullopt;
-            },
-            config);
-    }
+    StatusFlow f(*disc, dir, "", {}, {}, true);
     CHECK(f.gt_mode_with_a_car() && f.to_status());
     const s64 money = f.rt->game().money;
     f.press({menu::Key::Start});

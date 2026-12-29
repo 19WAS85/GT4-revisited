@@ -2,6 +2,7 @@
 // motions on the courses of GT4R_DISC.
 
 #include "test_framework.h"
+#include "race_field.h"
 #include "event_paint_fixture.h"
 #include "gt4r/app/world_record.h"
 
@@ -32,31 +33,6 @@
 #include <limits>
 
 using namespace gt4r;
-
-namespace {
-
-constexpr float kLap = 1000;
-
-// Cars moving along a lap at fixed speeds (metres a step), starting `behind` metres before the line.
-struct Field {
-    std::vector<race::CarState> cars;
-    std::vector<float> speed, at;
-    Field(std::vector<float> speeds, float behind) : speed(std::move(speeds)) {
-        cars.resize(speed.size());
-        at.assign(speed.size(), -behind);
-        for (size_t i = 0; i < cars.size(); ++i) publish(i);
-    }
-    void publish(size_t i) {
-        const float d = at[i];
-        cars[i].course_v = std::fmod(std::fmod(d, kLap) + kLap, kLap);
-        cars[i].lap = int(std::floor(d / kLap));
-    }
-    void step() {
-        for (size_t i = 0; i < cars.size(); ++i) at[i] += speed[i], publish(i);
-    }
-};
-
-} // namespace
 
 TEST(race_offline_classification) {
     Field f({3.1f, 3.f, 2.9f}, 5);
@@ -1046,6 +1022,68 @@ TEST(race_replay_file) {
         too_old = true;
     }
     CHECK(too_old);
+}
+
+// A replay's first bytes (ReplayFile::decode_start) say what the whole file does: for every way a file tells its game, and for cut
+// and changed files, where they never say what the whole file denies.
+TEST(race_replay_file_start) {
+    u32 seed = 1;
+    const auto random = [&seed] { return seed = seed * 1664525 + 1013904223, seed >> 8; };
+    const auto says = [](const race::ReplayFile& a, const race::ReplayFile& b) {
+        return a.course == b.course && a.sequence == b.sequence && a.race == b.race && a.laps == b.laps && a.game == b.game && a.title == b.title && a.mode == b.mode &&
+               a.submode == b.submode && a.time_ms == b.time_ms && a.bspec == b.bspec && a.of_prologue() == b.of_prologue() && a.cars.size() == b.cars.size() &&
+               std::equal(a.cars.begin(), a.cars.end(), b.cars.begin(), [](const auto& x, const auto& y) { return x.label == y.label && x.paint == y.paint; });
+    };
+    // 0 the start says what the whole file does, 1 it leaves it to the whole file, 2 both refuse it, 3 only the whole file refuses it (damaged further on), 4 they differ.
+    const auto compare = [&says](const Bytes& file) {
+        std::optional<race::ReplayFile> start, whole;
+        bool refused = false;
+        try {
+            start = race::ReplayFile::decode_start(ByteSpan(file).first(std::min(file.size(), race::ReplayFile::kStartBytes)), file.size());
+        } catch (const std::exception&) {
+            refused = true;
+        }
+        try {
+            whole = race::ReplayFile::decode(file);
+        } catch (const std::exception&) {
+        }
+        if (refused) return whole ? 4 : 2;
+        if (!start) return 1;
+        return !whole ? 3 : says(*start, *whole) ? 0 : 4;
+    };
+    int seen[5] = {};
+    for (const char* game : {"", race::ReplayFile::kGt4, race::ReplayFile::kPrologue})
+        for (const char* title : {"", "A lap"})
+            for (const char* mode : {"", "ARCADE_TIME_TRIAL"})
+                for (const int sections : {0, 1, 2, 3}) { // (1: the race's record, 2: the program's recording)
+                    race::ReplayFile f;
+                    f.course = "tsukuba", f.sequence = "single_race", f.race = "am_sunday_0002", f.laps = 5, f.game = game, f.title = title, f.mode = mode;
+                    for (u32 i = 0; i < 6; ++i) f.cars.push_back({"nsx_r_0" + std::to_string(i), i});
+                    if (sections) for (int i = 0; i < 64 * 64; ++i) f.picture.push_back(random());
+                    Bytes record(60000);
+                    for (u8& b : record) b = u8(random() % 24);
+                    if (sections & 1) f.other.emplace_back(race::ReplayFile::kWorldRecord, record);
+                    if (sections & 2) f.other.emplace_back(race::ReplayFile::kRecording, record);
+                    const Bytes file = f.encode();
+                    // Only the file that may be Prologue's for want of a recording needs more than its first bytes.
+                    const bool unsaid = !*game && !*title && *mode && sections;
+                    CHECK(compare(file) == (unsaid ? 1 : 0));
+                    for (int i = 0; i < 60; ++i) {
+                        const Bytes cut(file.begin(), file.begin() + std::ptrdiff_t(random() % file.size()));
+                        CHECK(compare(cut) == 2);
+                        Bytes changed = file;
+                        changed[random() % (i % 2 ? changed.size() : std::min<size_t>(changed.size(), 700))] ^= u8(1 + random() % 255);
+                        ++seen[compare(changed)];
+                    }
+                }
+    std::printf("  changed files: %d the same, %d left to the whole file, %d refused, %d damaged further on, %d different\n", seen[0], seen[1], seen[2], seen[3], seen[4]);
+    CHECK(seen[4] == 0 && seen[0] && seen[1] && seen[2] && seen[3]);
+    // A file of the states' layout, one that is no replay, an empty one.
+    Bytes other = race::ReplayFile{}.encode();
+    other[7] = '1';
+    CHECK(compare(other) == 2);
+    other[0] = 'X';
+    CHECK(compare(other) == 2 && compare({}) == 2);
 }
 
 // A race's log (race/race_log.h): the steps' inputs, only the changed ones written, read back bit for bit with their pad

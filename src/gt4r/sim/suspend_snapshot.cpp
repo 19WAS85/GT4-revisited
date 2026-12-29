@@ -945,7 +945,6 @@ std::array<Bytes, 8> encode_sections(const RaceSnapshot& s) {
 
 Bytes encode_snapshot(const RaceSnapshot& state, u64 checkpoint_tick, u64 race_hash, u32 feature_flags) {
     const std::array<Bytes, 8> payloads = encode_sections(state);
-    for (size_t k : {size_t(0), size_t(1), size_t(2), size_t(3), size_t(6), size_t(7)}) need(!payloads[k].empty(), "empty mandatory snapshot section");
     xs::Writer out;
     out.bytes(ByteSpan(reinterpret_cast<const u8*>("GT4ESNAP"), 8));
     out.u32v(1), out.u32v(8), out.u64v(checkpoint_tick), out.u64v(race_hash), out.u32v(u32(state.cars.size())), out.u32v(feature_flags);
@@ -1063,8 +1062,6 @@ template <class T> const T& at_or(const std::vector<T>& v, size_t i, const T& em
 template <class T> void sized(const std::vector<T>& v, size_t n, const char* what) {
     need(v.size() == n, what);
 }
-
-gt3r::ee::F bits_to_f(u32 b) { return gt3r::ee::F::raw(b); }
 
 } // namespace
 
@@ -1244,7 +1241,7 @@ struct PitsAccess {
         for (size_t i = 0; i < in.cars.size(); ++i) {
             const PitCarSnapshot& c = in.cars[i];
             p.cars_[i] = c.car;
-            p.last_d_[i] = bits_to_f(c.last_d_bits);
+            p.last_d_[i] = F::raw(c.last_d_bits);
             p.last_lap_[i] = c.last_lap, p.stops_[i] = c.stops, p.lap_state_[i] = c.lap_state;
             p.records_[i] = c.records;
             p.default_choice_[i] = c.default_choice != 0;
@@ -1300,18 +1297,6 @@ struct FlowAccess {
 
 void capture_session(const sim::Session& session, SessionGlobalState& global, std::vector<CarSnapshot>& cars) {
     SessionAccess::capture(session, global, cars);
-}
-SessionGlobalState capture_session_global(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> ignored;
-    SessionAccess::capture(session, g, ignored);
-    return g;
-}
-std::vector<CarSnapshot> capture_session_cars(const sim::Session& session) {
-    SessionGlobalState g;
-    std::vector<CarSnapshot> cars;
-    SessionAccess::capture(session, g, cars);
-    return cars;
 }
 FieldSnapshot capture_field(const sim::ai::Field& field) { return FieldAccess::capture(field); } // (sim/ai/drivers.cpp)
 PitSnapshot capture_pits(const sim::ai::PitStops& pits) { return PitsAccess::capture(pits); }

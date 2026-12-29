@@ -42,7 +42,6 @@
 #include <functional>
 #include <map>
 #include <unordered_map>
-#include <set>
 
 namespace gt4r {
 
@@ -253,7 +252,6 @@ public:
     }
 
 private:
-    static bool same(const Rgba& a, const Rgba& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
     SDL_FRect to_screen(const Rect& r) const { return {ox_ + r.x * scale_, oy_ + r.y * scale_, r.w * scale_, r.h * scale_}; }
     // A point of the page through the widgets' transforms, on the screen.
     SDL_FPoint to_screen(float x, float y) const {
@@ -292,9 +290,8 @@ private:
     }
 
     // By what the picture holds (image_key): a picture freed with its project leaves its
-    // address to the next. `path`: its name (not needed for the key).
-    SDL_Texture* texture(const gt3r::Tex1::Image* image, const std::string& path = {}) {
-        (void)path;
+    // address to the next.
+    SDL_Texture* texture(const gt3r::Tex1::Image* image) {
         if (!image || !image->width || !image->height) return nullptr;
         Cached& c = textures_[image_key(*image)];
         c.used = menu_frame;
@@ -319,7 +316,7 @@ private:
     void image(const std::string& path, Rect at, const std::vector<Rgba>& colors, float opacity, bool add, const SDL_FPoint* uv = nullptr,
                bool from_disk = false, const gt3r::Tex1::Image* held = nullptr, float base_w = -1.0f, bool widen = true) {
         const gt3r::Tex1::Image* img = held ? held : path.empty() ? nullptr : from_disk ? disk_image(path) : pack_image(path);
-        SDL_Texture* t = texture(img, path);
+        SDL_Texture* t = texture(img);
         if (!t) return;
         SDL_SetTextureColorMod(t, 255, 255, 255);
         SDL_SetTextureAlphaMod(t, 255);
@@ -358,6 +355,8 @@ private:
     // A picture of the page's packs; a mod car's stands in by its body car's, a mod maker's is its own (mod_car_pictures.h).
     const gt3r::Tex1::Image* pack_image(const std::string& path) {
         const gt3r::Tex1::Image* img = project_->image(page_, path);
+        if (!img && app_->db())
+            if (const gt3r::Tex1::Image* course = app_->db()->mod_course_image(path)) return course;
         if (img || (path.find("piece/car_") == std::string::npos && path.find("piece/tune") == std::string::npos &&
                     path.find("piece/wheel_mini/") == std::string::npos && path.find("gtauto/logo/") == std::string::npos &&
                     path.find("gtmode/event/ticket/") == std::string::npos))
@@ -405,9 +404,11 @@ private:
     }
     // A picture face's `from_disk` picture: a Tex1 file of the disc (`piece/nation_bg/japan.img`).
     const gt3r::Tex1::Image* disk_image(const std::string& path) {
-        std::unique_ptr<gt3r::Tex1::Image>& slot = disk_images_[path];
-        if (slot || !vfs_ || tried_.count(path)) return slot.get();
-        tried_.insert(path);
+        if (app_ && app_->db())
+            if (const gt3r::Tex1::Image* course = app_->db()->mod_course_image(path)) return course;
+        const auto [at, fresh] = disk_images_.try_emplace(path);
+        std::unique_ptr<gt3r::Tex1::Image>& slot = at->second;
+        if (!fresh || !vfs_) return slot.get();
         std::string name = path;
         while (!name.empty() && name[0] == '/') name.erase(0, 1);
         try {
@@ -806,19 +807,18 @@ private:
             const size_t end = std::min(s.find_first_of(" \n", at), s.size());
             std::string word = s.substr(at, end - at);
             float w = word.empty() ? 0.0f : width_of(word, st);
-            while (!line.empty() && cur + w >= width) {
+            if (!line.empty() && cur + w >= width) {
                 size_t hyphen = std::string::npos;
                 if (w > 0 && word.size() < 64) {
                     const int letters = int((width - cur) / (w / float(word.size())));
                     for (int k = 0; k < letters && size_t(k) + 1 < word.size(); ++k)
                         if (word[size_t(k)] == '-') hyphen = size_t(k);
                 }
-                if (hyphen == std::string::npos) {
-                    flush("\v");
-                    break;
+                if (hyphen == std::string::npos) flush("\v");
+                else {
+                    line += " " + word.substr(0, hyphen + 1), flush("\x0e");
+                    word.erase(0, hyphen + 1), w = width_of(word, st);
                 }
-                line += " " + word.substr(0, hyphen + 1), flush("\x0e");
-                word.erase(0, hyphen + 1), w = width_of(word, st);
             }
             if (!word.empty()) line = line.empty() ? word : line + " " + word;
             cur += w + space;
@@ -885,14 +885,13 @@ private:
         // adjustScale(): drawn narrower when it would pass the face's width; abbreviate(): cut
         // there and ended in dots.
         if (at.w > 0) {
-            const float width = width_of(s, st); // the widest line's
             if (const int adjust = int(w.number("adjust_scale")); adjust != 0) {
-                // (0x2455C0: each axis by itself, where the text passes the face.)
+                // (0x2455C0: each axis by itself, where the text passes the face; the width is the widest line's.)
                 menu::TextStyle plain = st;
                 plain.align = gt3r::text::HAlign::Left, plain.valign = gt3r::text::VAlign::Top;
-                const float height = menu::layout_menu_text(s, plain, 0, 0).height;
-                if ((adjust & 1) && width > at.w) st.scale_x *= at.w / width;
-                if ((adjust & 2) && height > at.h && at.h > 0) st.scale_y *= at.h / height;
+                const menu::TextLayout size = menu::layout_menu_text(s, plain, 0, 0);
+                if ((adjust & 1) && size.width > at.w) st.scale_x *= at.w / size.width;
+                if ((adjust & 2) && size.height > at.h && at.h > 0) st.scale_y *= at.h / size.height;
             } else if (w.number("abbreviate") != 0 && s.find('\n') == std::string::npos) s = abbreviated(std::move(s), st, at.w);
         }
         if ((w.number("multiline") != 0 || w.type == "TextBoxFace") && w.number("packing") == 0 && at.w > 0) s = wrapped(s, st, at.w, w);
@@ -1193,7 +1192,6 @@ private:
     std::map<const LiveWidget*, Clock> clocks_;
     std::map<std::string, std::unique_ptr<gt3r::Tex1::Image>> disk_images_;
     std::unordered_map<const gt3r::Tex1::Image*, menu::PicturePlace> disk_places_; // of the texture packs' among them
-    std::set<std::string> tried_;
     std::string page_;
 };
 

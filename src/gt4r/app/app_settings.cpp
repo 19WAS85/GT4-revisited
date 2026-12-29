@@ -196,9 +196,10 @@ void App::apply_frame_limit() {
     if (unpaced_ || run_.windowless || device_testing()) return;
     const double hz = refresh_rate();
     const bool fixed = benchmark_ || recorder_ || !shot_path_.empty() || !sweep_.empty();
-    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
+    auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
     detail_.set_refresh(float(hz), float(rates.draw));
     if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rates.draw));
+    if (unseen_) rates = gt4r::unseen_rates(rates, hz);
     if (rates == rates_) return;
     rates_ = rates;
     draw_clock_ = {};
@@ -208,6 +209,22 @@ void App::apply_frame_limit() {
     if (rates.update > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rates.update).c_str());
     else SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
 #endif
+}
+
+// Asked before every picture, so that nothing but the window's own state decides, and the first one back has its scene.
+void App::follow_window() {
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
+    UnseenRun run;
+    run.minimized = flags & SDL_WINDOW_MINIMIZED, run.hidden = flags & SDL_WINDOW_HIDDEN;
+    run.shown_again = window_back_, run.focused = flags & SDL_WINDOW_INPUT_FOCUS;
+    run.mobile = gt3r::platform::is_mobile();
+    run.windowless = run_.windowless, run.driven = run_.driven, run.recording = recorder_ != nullptr;
+    run.unpaced = unpaced_, run.device_test = device_testing();
+#if GT3R_XR
+    run.headset = xr_ != nullptr;
+#endif
+    run.loading = shader_wait_.active() || (gpu_ && !gpu_->warm_progress().ready());
+    if (const bool now = gt4r::unseen(run); now != unseen_) unseen_ = now, apply_frame_limit();
 }
 
 void App::set_unpaced(bool on) {

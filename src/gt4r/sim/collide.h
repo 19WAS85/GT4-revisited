@@ -143,7 +143,7 @@ struct Hit {
     int car = 0;
     s32 kind = 0, part = 0;
     F strength;
-    // Two cars (ours, for online races): the other's index, the point and the impulse this car took (N s), in the record's frame.
+    // The other car (-1 for a wall), the point and impulse this car took (N s) in the record's horizontal frame (x, -z).
     int other = -1;
     F x, y, jx, jy;
 };

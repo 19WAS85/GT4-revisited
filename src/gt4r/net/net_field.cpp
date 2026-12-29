@@ -49,7 +49,6 @@ void NetField::before_step(s64 clock) {
             race_->pose(i, *s);
             race_->set_shown(i, c.remote.shown(clock + kClockPerStep));
         }
-        race_->set_ghost(i, c.ghost);
     }
 }
 

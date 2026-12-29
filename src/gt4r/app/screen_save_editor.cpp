@@ -497,7 +497,7 @@ private:
             if (r.change) field.change = [this, f = r.change](int d) { f(d); touch(); };
             if (r.choose) {
                 field.options = r.options;
-                field.current = size_t(std::max(r.current, 0));
+                field.current = size_t(r.current);
                 field.choose = [this, f = r.choose](size_t n) { f(int(n)); touch(); };
                 field.options_on_tap = true;
                 if (!field.press) field.press = [this, f = r.change] { f(1); touch(); };
@@ -520,14 +520,13 @@ private:
         return rows_.back();
     }
     Row& choice(std::string label, const std::vector<std::string>& options, int now, std::function<void(int)> set, std::string hint = {}) {
-        Row r{Row::Kind::Choice, std::move(label), now >= 0 && now < int(options.size()) ? options[size_t(now)] : std::string("-"), std::move(hint)};
+        Row r{Row::Kind::Choice, std::move(label), options[size_t(now)], std::move(hint)};
         const int n = int(options.size());
         r.options = options;
         r.current = now;
         r.choose = [this, set, now](int i) { if (i != now) set(i), changed(); };
         r.change = [this, now, n, set = std::move(set)](int d) {
-            if (!n) return;
-            const int to = now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n;
+            const int to = (now + d + n) % n;
             if (to != now) set(to), changed();
         };
         rows_.push_back(std::move(r));
