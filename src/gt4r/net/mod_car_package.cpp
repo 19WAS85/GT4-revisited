@@ -1,6 +1,8 @@
 #include "gt4r/net/mod_car_package.h"
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/audio/car_sound.h"
+#include "race/custom_paints.h"
 
 #include "base/config.h"
 #include "formats/model/gltf.h"
@@ -37,6 +39,29 @@ std::vector<std::string> named_files(const db::ModCarDef& d) {
     return out;
 }
 
+// Sound banks are optional. Older packages and mods with a missing bank
+// still supply the car, and the disc supplies the corresponding sound.
+std::set<std::string> sound_files(const db::ModCarDef& d) {
+    std::set<std::string> files;
+    for (const auto* bank : {&d.engine_bank, &d.exhaust_banks[0], &d.exhaust_banks[1], &d.exhaust_banks[2], &d.exhaust_banks[3]})
+        if (lower_ext(*bank) == "engn" && gt3r::game::safe_package_path(*bank)) files.insert(*bank);
+    for (const auto& path : d.effects)
+        if (audio::recording_name(path) && gt3r::game::safe_package_path(path)) files.insert(path);
+    return files;
+}
+
+bool valid_sound(const gt3r::game::ModPackage::File& f, std::string* error) {
+    try {
+        if (audio::recording_name(f.path)) {
+            if (audio::decode_recording(f.path, std::make_shared<const Bytes>(f.data), 44100).size() < 56)
+                return fail(error, f.path + ": recording too short");
+        } else audio::parse_engine_bank(f.data);
+        return true;
+    } catch (const FormatError& e) {
+        return fail(error, f.path + ": " + e.what());
+    }
+}
+
 // A car file's tire pictures, both axles' and each axle's own, still and turning.
 std::array<const std::string*, 6> tire_files(const db::ModCarDef& d) {
     return {&d.tire, &d.tire_blur, &d.tire_front, &d.tire_rear, &d.tire_blur_front, &d.tire_blur_rear};
@@ -63,6 +88,10 @@ bool package_file(const std::string& path, size_t size, const std::string& label
         if (size > (64u << 10)) return fail(error, "definition too large");
     } else if (ext == "png") {
         if (size > (4u << 20)) return fail(error, path + " is larger than 4 MB");
+    } else if (ext == "engn") {
+        if (size > audio::kBankBytes) return fail(error, path + " is larger than 16 MB");
+    } else if (audio::recording_name(path)) {
+        if (size > audio::kRecordingBytes) return fail(error, path + " is larger than 8 MB");
     } else if (ext != "glb") return fail(error, "file type not allowed: " + path);
     return true;
 }
@@ -111,8 +140,27 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
     p.label = label;
     const std::string car = "cars/" + label + ".ini";
     if (!p.add_file(car, d->file, error) || !package_file(car, p.files.back().data.size(), label, error)) return std::nullopt;
+    // The receiver has its own mod.ini. Copy just this car's swatches into
+    // its definition, never the rest of the pack's manifest.
+    if (!d->chips.empty()) {
+        const auto original = definition(p, error);
+        if (!original) return std::nullopt;
+        std::string extra;
+        for (const auto& paint : d->paints) {
+            const auto it = d->chips.find(gt3r::to_lower(paint.first));
+            if (it == d->chips.end() || original->chips.contains(it->first)) continue;
+            if (extra.empty()) extra = "\n[chips]\n";
+            extra += paint.first + " = ";
+            for (size_t i = 0; i < 4 && it->second[i]; ++i)
+                extra += (i ? ", " : "") + gt3r::race::rgb_text(it->second[i]);
+            extra += "\n";
+        }
+        auto& ini = p.files.front().data;
+        if (!package_file(car, ini.size() + extra.size(), label, error)) return std::nullopt;
+        ini.insert(ini.end(), extra.begin(), extra.end());
+    }
     for (const std::string& f : named_files(*d)) {
-        if (!gt3r::game::safe_package_path(f)) {
+        if (!gt3r::game::safe_package_path(f) || lower_ext(f) == "engn" || audio::recording_name(f)) {
             fail(error, "the file '" + f + "' is not one a package can hold");
             return std::nullopt;
         }
@@ -127,12 +175,18 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
             }
         }
     }
+    std::set<std::string> included;
+    for (const auto& path : sound_files(*d)) {
+        if (!included.insert(gt3r::to_lower(path)).second) continue;
+        if (!p.add_file(path, root + path, error) || !package_file(path, p.files.back().data.size(), label, error) ||
+            !valid_sound(p.files.back(), error)) return std::nullopt;
+    }
     return gt3r::game::serialize_mod_package(std::move(p));
 }
 
 std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* error) {
-    // GT3PKG1. GT4's six body keys, three dealer pictures, six tire pictures (both axles' and each axle's own, still and
-    // turning) and car file can exceed the shared engine reader's limit. The wire format and byte limits are the same.
+    // GT3PKG1. Preserve the ordinary file count limit, with up to five
+    // additional ENGN banks and five effect recordings. The wire format and total byte limit stay the same.
     constexpr size_t kMaxFiles = 1 + 6 + 3 + 6;
     auto bad = [&](const std::string& why) -> std::optional<gt3r::game::ModPackage> {
         fail(error, "package: " + why);
@@ -144,7 +198,8 @@ std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* 
     gt3r::game::ModPackage p;
     p.label = r.str();
     const size_t count = r.u8_();
-    if (!r.ok() || !count || count > kMaxFiles) return bad("bad file count");
+    size_t banks = 0, recordings = 0;
+    if (!r.ok() || !count || count > kMaxFiles + 5 + audio::kEffectNames.size()) return bad("bad file count");
     std::set<std::string> paths;
     bool car = false;
     for (size_t i = 0; i < count; ++i) {
@@ -154,6 +209,9 @@ std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* 
         if (!package_file(path, size, p.label, error)) return std::nullopt;
         if (!paths.insert(gt3r::to_lower(path)).second) return bad("duplicate path '" + path + "'");
         if (lower_ext(path) == "ini") car = true;
+        if (lower_ext(path) == "engn") ++banks;
+        if (audio::recording_name(path)) ++recordings;
+        if (banks > 5 || recordings > audio::kEffectNames.size() || i + 1 - banks - recordings > kMaxFiles) return bad("bad file count");
         const ByteSpan data = r.bytes(size);
         p.files.push_back({path, Bytes(data.begin(), data.end())});
     }
@@ -179,6 +237,8 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
     if (!cars || !cars->id(d->donor) || db.mod_cars().def(d->donor)) return fail(error, "its donor " + d->donor + " is not a car of this disc");
     if (!d->engine_fits_donor.empty() && (!cars->id(d->engine_fits_donor) || db.mod_cars().def(d->engine_fits_donor)))
         return fail(error, "its engine_fits_donor " + d->engine_fits_donor + " is not a car of this disc");
+    if (!d->parts.donor.empty() && (!cars->id(d->parts.donor) || db.mod_cars().def(d->parts.donor)))
+        return fail(error, "its parts donor " + d->parts.donor + " is not a car of this disc");
     auto near_car = [](const std::array<float, 3>& p) { return std::all_of(p.begin(), p.end(), [](float v) { return std::fabs(v) <= 10; }); };
     // Values a car can have (a file is written by hand; these bound what the race is given).
     const std::pair<bool, const char*> ranges[] = {
@@ -214,10 +274,16 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
         if (!gt3r::game::safe_package_path(f)) return fail(error, "it names the file '" + f + "'");
         named.insert(f);
     }
+    const auto sounds = sound_files(*d);
     std::set<std::string> held;
     for (const gt3r::game::ModPackage::File& f : p.files) {
         const std::string e = lower_ext(f.path);
         if (e == "ini") continue;
+        if (e == "engn" || audio::recording_name(f.path)) {
+            if (!sounds.contains(f.path)) return fail(error, "unlisted sound " + f.path);
+            if (!package_file(f.path, f.data.size(), p.label, error) || !valid_sound(f, error)) return false;
+            continue;
+        }
         if (!named.count(f.path)) return fail(error, "it holds the file '" + f.path + "' it does not name");
         if (e == "png") {
             const std::optional<std::pair<u32, u32>> size = gt3r::png_size(f.data);

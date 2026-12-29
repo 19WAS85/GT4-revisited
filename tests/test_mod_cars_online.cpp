@@ -3,6 +3,7 @@
 // same car (the same digest).
 
 #include "test_framework.h"
+#include "gt4r/audio/render.h"
 
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_wheels.h"
@@ -218,7 +219,14 @@ TEST(mod_car_package) {
     fs::remove_all(root);
     const fs::path mod = root / "owner" / "mods" / "fast";
     write(mod / "cars" / "gt4r_net_coupe_26.ini", "[car]\nlabel = gt4r_net_coupe_26\nname = Net Coupe\ndonor = nsx_r_02\nprice = 50000\n[body]\nweight_kg = 1150\n[powertrain]\npower_kw = 240\n[dealer]\nthumb = images/thumb.png\n"
-          "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\n");
+          "[model]\ntire = images/tire.png\ntire_blur = images/turning.png\ndriver = no\n"
+          "[sounds]\nengine = sounds/custom.engn\nexhaust_3 = sounds/custom.engn\nturbo = sounds/a.wav\ngear_whine = sounds/a.wav\n[parts]\nstock = muf_racing\n[parts.prices]\nmuf_racing = 1234\n");
+    fs::create_directories(mod / "sounds");
+    Bytes bank(0x50, 0);
+    std::memcpy(bank.data(), "ENGN", 4);
+    bank[0x10] = 16, bank[0x14] = 0x40, bank[0x18] = 1, bank[0x1c] = 0x30, bank[0x31] = 4;
+    CHECK(gt3r::write_host_file((mod / "sounds/custom.engn").string(), bank));
+    CHECK(gt3r::write_host_file((mod / "sounds/a.wav").string(), audio::wav_file(std::vector<s16>(1000, 1500))));
     const Bytes thumb = picture(102, 54);
     fs::create_directories(mod / "images");
     gt3r::write_host_file((mod / "images" / "thumb.png").string(), thumb);
@@ -228,15 +236,29 @@ TEST(mod_car_package) {
     std::unique_ptr<db::SpecDb> owner = open_db(*disc, list), other = open_db(*disc, "");
     CHECK(owner->mod_cars().def("gt4r_net_coupe_26"));
 
-    // The package: the car file, its thumbnail and both tire pictures.
+    // The package: the car file, its thumbnail, both tire pictures and each shared sound once.
     std::string why;
     const std::optional<Bytes> blob = net::build_package(*owner, "gt4r_net_coupe_26", &why);
     CHECK(blob);
     if (!blob) return std::printf("  %s\n", why.c_str()), void();
     const std::optional<gt3r::game::ModPackage> p = net::parse_package(*blob, &why);
-    CHECK(p && p->files.size() == 4 && net::package_donor(*p) == "nsx_r_02");
+    CHECK(p && p->files.size() == 6 && net::package_donor(*p) == "nsx_r_02");
     CHECK(p && net::validate_package(*p, *other, "gt4r_net_coupe_26", &why));
     if (!p) return;
+    auto damaged = *p;
+    auto& clip = damaged.files.at(4);
+    CHECK(clip.path == "sounds/a.wav");
+    clip.path = "sounds/extra.wav";
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    clip.path = "sounds/a.wav";
+    clip.data.clear();
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    damaged = *p;
+    CHECK(damaged.files.back().path == "sounds/custom.engn");
+    damaged.files.back().data.clear();
+    CHECK(!net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
+    damaged.files.pop_back();
+    CHECK(net::validate_package(damaged, *other, "gt4r_net_coupe_26", &why));
     for (const char* path : {"images/tire.png", "images/turning.png"}) {
         auto bad = *p;
         std::erase_if(bad.files, [&](const auto& f) { return f.path == path; });
@@ -389,8 +411,11 @@ TEST(mod_car_package) {
         net::CarBuilder cars(*again, program, read);
         CHECK(cars.problem(*seen.choice).empty());
         CHECK(cars.digest(*seen.choice) == choice.digest);
+        const auto* downloaded = again->mod_cars().def(choice.label);
+        CHECK(downloaded && downloaded->engine_bank == "sounds/custom.engn" && downloaded->effects[0] == "sounds/a.wav" && downloaded->skipped_settings.empty());
         const auto sent = race::mod_car_body(*owner, choice.label, false, 0, 0);
         const auto got = race::mod_car_body(*again, choice.label, false, 0, 0);
+        CHECK(sent && got && !sent->show_driver && !got->show_driver);
         const auto sent_tire = sent ? sent->tire_pictures() : decltype(sent->tire_pictures()){};
         const auto got_tire = got ? got->tire_pictures() : decltype(got->tire_pictures()){};
         for (size_t i = 0; i < 2; ++i)

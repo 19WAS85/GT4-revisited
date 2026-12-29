@@ -1,6 +1,10 @@
 #include "gt4r/formats/db/mod_cars.h"
 
 #include "gt4r/formats/db/car_export.h"
+#include "gt4r/formats/db/mod_equipment.h"
+#include "gt4r/formats/db/shop_parts.h"
+#include "gt4r/audio/car_sound.h"
+#include "race/custom_paints.h"
 #include "gt4r/formats/db/car_parts.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/script/adc.h"
@@ -194,6 +198,18 @@ std::optional<ModCarDef::TireSize> parse_tire_size(std::string_view s) {
     return ModCarDef::TireSize{u8(wi / 5), u8(ai / 5), u8(di)};
 }
 
+std::optional<ModCarDef::Chip> parse_chip(std::string_view text) {
+    ModCarDef::Chip chip{};
+    size_t n = 0;
+    // Strip comments from each field separately. A space before the next #RRGGBB is legal.
+    for (auto field : gt3r::split(text.substr(0, text.find(';')), ',')) {
+        const auto rgb = gt3r::race::parse_rgb(value_text(trim(field)));
+        if (!rgb || n == chip.size()) return std::nullopt;
+        chip[n++] = 0x01000000u | *rgb;
+    }
+    return n ? std::optional(chip) : std::nullopt;
+}
+
 std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error, std::vector<std::string>* warnings) {
     auto fail = [&](const std::string& m) -> std::optional<ModCarDef> {
         if (error) *error = m;
@@ -204,8 +220,20 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
     };
     const IniDocument ini = IniDocument::parse(text);
     ModCarDef d;
+    // Report each feature once, even when a file lists dozens of parts or sound files.
+    const auto skip = [&](const char* reason) {
+        auto& skipped = d.skipped_settings;
+        if (std::find(skipped.begin(), skipped.end(), reason) == skipped.end()) {
+            skipped.emplace_back(reason);
+            warn(reason);
+        }
+    };
     for (const IniDocument::Section& sec : ini.sections()) {
         const std::string sn = to_lower(sec.name);
+        if (sn == "exhaust_smoke" && !sec.entries.empty()) {
+            skip("Incompatible exhaust smoke format.");
+            continue;
+        }
         std::string raw_table;
         int raw_row = -1; // -1: stock only, -2: all cloned rows, >= 0: n-th cloned row
         if (sn.rfind("raw.", 0) == 0) {
@@ -255,7 +283,31 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 d.pokes.push_back({raw_table, size_t(*o), t, *n, raw_row});
                 continue;
             }
-            if (sn == "car") {
+            if (sn == "parts" || sn == "parts.prices") {
+                std::vector<std::string> issues;
+                known = read_part_option(d.parts, sn == "parts.prices", key, v, issues);
+                for (const auto& issue : issues) warn(issue);
+                if (!issues.empty()) skip("Incompatible parts format.");
+            } else if (sn == "sounds") {
+                std::string path = v;
+                std::replace(path.begin(), path.end(), '\\', '/');
+                if (path.empty()) continue;
+                if (path.starts_with('/') || path.find("..") != std::string::npos || path.find(':') != std::string::npos ||
+                    path.find('\0') != std::string::npos) skip("Incompatible sound format.");
+                else if (key == "engine") d.engine_bank = path;
+                else if (key == "exhaust") d.exhaust_banks[0] = path;
+                else if (key.size() == 9 && key.starts_with("exhaust_") && key.back() >= '0' && key.back() <= '3')
+                    d.exhaust_banks[size_t(key.back() - '0')] = path;
+                else {
+                    const auto it = std::find(audio::kEffectNames.begin(), audio::kEffectNames.end(), key);
+                    if (it != audio::kEffectNames.end() && audio::recording_name(path))
+                        d.effects[size_t(it - audio::kEffectNames.begin())] = path;
+                    else skip("Incompatible sound format.");
+                }
+            } else if (sn == "chips") {
+                if (auto chip = parse_chip(val_raw)) d.chips[key] = *chip;
+                else warn("[chips] invalid colors for " + key_raw);
+            } else if (sn == "car") {
                 if (key == "label") d.label = v;
                 else if (key == "name") d.name = v;
                 else if (key == "maker") d.maker = v;
@@ -432,9 +484,15 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     if (c.yaw && !(std::fabs(*c.yaw) <= 180)) return fail("[model] " + key + ": yaw: -180 to 180 degrees");
                     d.cameras[size_t(place - std::begin(kModCarCameras))] = c;
                 } else if (key == "driver") {
-                    const std::string side = to_lower(v);
-                    if (side != "left" && side != "right") return fail("[model] driver is left or right, not '" + v + "'");
-                    d.model_driver_left = side == "left";
+                    const std::string how = to_lower(v);
+                    if (how == "left" || how == "right") {
+                        d.show_driver = true;
+                        d.model_driver_left = how == "left";
+                    } else if (how == "yes" || how == "on" || how == "true" || how == "1" ||
+                               how == "no" || how == "off" || how == "false" || how == "0") {
+                        d.show_driver = yes(how);
+                        d.model_driver_left.reset();
+                    } else return fail("[model] driver must be left, right, yes or no. Found '" + v + "'.");
                 } else known = false;
             } else if (sn.rfind("material.", 0) == 0) {
                 // [material.<name>]: the settings of the body's materials whose names contain <name>
@@ -473,7 +531,9 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 else if (key == "picture") d.picture = v;
                 else if (key == "thumb") d.thumb = v;
                 else if (key == "logo") d.logo = v;
-                else if (key == "picture_paint") {
+                else if (key == "kit" || key == "kit_of") {
+                    if (!v.empty() && (key == "kit" || to_lower(v) != "none")) skip("Incompatible body kit format.");
+                } else if (key == "picture_paint") {
                 } else known = false;
             } else if (sn == "opponent") {
                 if (key == "races")
@@ -487,7 +547,7 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
             if (!known) warn("[" + sec.name + "] unknown key '" + key_raw + "'");
         }
     }
-    if (d.driver_left() && d.model_file.empty() && d.model_menu.empty() && d.model_race.empty() && d.model_time[0].empty() &&
+    if (d.show_driver && d.driver_left() && d.model_file.empty() && d.model_menu.empty() && d.model_race.empty() && d.model_time[0].empty() &&
         d.model_time[1].empty() && d.model_time[2].empty())
         warn(std::string(d.model_driver_left ? "[model] driver" : "[car] driver_side") +
              ": only a body of the mod's own ([model]) moves the driver; the body car's seat is kept");
@@ -686,34 +746,12 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
                     "and a curve of your own come closest)");
 
     // The rows the car names: its sets and the parts that fit it.
-    struct Set {
-        u32 from;
-        std::string label;
-    };
-    std::vector<Set> sets;
+    std::vector<FactorySet> sets;
     const u32 car_set = rd32(donor_row, 0);
-    sets.push_back({car_set, db.label_of("DEFAULT_PARTS", car_set)});
+    sets.push_back({car_set, db.label_of("DEFAULT_PARTS", car_set), {}});
     for (const char* p : kSetPrefixes)
-        if (const std::optional<u32> s = id_of("DEFAULT_PARTS", p + d.donor); s && *s != car_set) sets.push_back({*s, p + d.donor});
-    struct Fit {
-        u64 code;
-        u8 rest[8];
-    };
-    std::vector<Fit> fits;
-    // A car's parts that fit it (its file: the count, then 16 bytes each), those `keep` takes.
-    auto add_fits = [&](u64 car, auto keep) {
-        const std::optional<Bytes> f = db.car_file(car);
-        if (!f || f->size() < 8) return;
-        u64 n = 0;
-        std::memcpy(&n, f->data(), 8);
-        for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= f->size(); ++i) {
-            Fit e{};
-            std::memcpy(&e.code, f->data() + 8 + i * 16, 8);
-            std::memcpy(e.rest, f->data() + 16 + i * 16, 8);
-            if (keep(e)) fits.push_back(e);
-        }
-    };
-    add_fits(u64(*donor_id), [](const Fit&) { return true; });
+        if (const std::optional<u32> s = id_of("DEFAULT_PARTS", p + d.donor); s && *s != car_set) sets.push_back({*s, p + d.donor, {}});
+    auto fits = car_fits(db, *donor_id);
     if (!d.engine_fits_donor.empty()) {
         const std::optional<u32> ef_id = id_of("GENERIC_CAR", d.engine_fits_donor);
         if (!ef_id) return fail("[car] engine_fits_donor '" + d.engine_fits_donor + "' is not a car of this disc");
@@ -722,10 +760,18 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         };
         // The upgrades alone (+8 the category, 0 the part as sold): the car keeps its donor's stock parts, so fitting stock again
         // brings back what it was sold with.
-        auto borrowed = [&](const Fit& e) { return is_aspiration_table(u32(e.code >> 32)) && e.rest[0] != 0; };
-        fits.erase(std::remove_if(fits.begin(), fits.end(), borrowed), fits.end());
-        add_fits(u64(*ef_id), borrowed);
+        auto borrowed = [&](const CarFit& e) { return is_aspiration_table(u32(e.code >> 32)) && e.rest[0] != 0; };
+        std::erase_if(fits, borrowed);
+        for (const auto& fit : car_fits(db, *ef_id))
+            if (borrowed(fit)) fits.push_back(fit);
     }
+
+    const size_t original_fits = fits.size();
+    borrow_upgrades(db, d.parts, fits, st);
+    std::optional<Chassis> borrowed_chassis;
+    if (fits.size() > original_fits)
+        if (const auto car = car_parts(db, d.parts.donor))
+            borrowed_chassis = Chassis::read(part_row(db, car->part(PartTable::Chassis)));
 
     // Clone them where the file changes their table.
     struct Clone {
@@ -733,6 +779,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         u32 id;
         Bytes bytes;
         bool stock = false; // named by one of the car's sets
+        bool borrowed = false;
     };
     std::vector<Clone> clones;
     std::map<std::pair<u32, u32>, size_t> remap; // donor's {table, row} -> clones
@@ -744,7 +791,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (p.row != -1) poked_all.insert(table);
     }
     std::map<u32, u32> counts;
-    auto clone = [&](u32 table, u32 row, bool stock) -> std::optional<u32> {
+    auto clone = [&](u32 table, u32 row, bool stock, int price_category = -1) -> std::optional<u32> {
         if (const auto it = remap.find({table, row}); it != remap.end()) {
             clones[it->second].stock = clones[it->second].stock || stock;
             return clones[it->second].id;
@@ -752,7 +799,9 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         const std::string name = part_table_name(table);
         const ByteSpan r = disc_row(name, row);
         if (r.empty()) return std::nullopt;
-        const u32 n = counts[table]++;
+        // Price-only clones have stable codes by category. Repricing an earlier
+        // stage later must not turn a saved Racing muffler into a Sports one.
+        const u32 n = price_category < 0 ? counts[table]++ : 0x10000u + u32(price_category);
         const u32 id = new_id(d.label, name, n);
         out.labels_[name].emplace_back(relabel(db.label_of(name, row), d, name, n), id);
         remap[{table, row}] = clones.size();
@@ -766,8 +815,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         if (std::find(std::begin(kCloned), std::end(kCloned), table) == std::end(kCloned)) return false;
         return stock || every_row(table);
     };
-    std::vector<Bytes> set_rows;
-    for (const Set& s : sets) {
+    for (auto& s : sets) {
         const ByteSpan r = disc_row("DEFAULT_PARTS", s.from);
         if (r.size() < 26 * 8) return fail("the donor's parts are not read");
         Bytes b(r.begin(), r.end());
@@ -776,14 +824,37 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             if (row == 0xFFFFFFFFu || !wanted(t, true)) continue;
             if (const std::optional<u32> id = clone(t, row, true)) put32(b, 8 * k, *id);
         }
-        set_rows.push_back(std::move(b));
+        s.row = std::move(b);
     }
-    for (Fit& f : fits) {
+    for (size_t i = 0; i < fits.size(); ++i) {
+        auto& f = fits[i];
         const u32 t = u32(f.code >> 32), row = u32(f.code);
-        if (!wanted(t, false) && !remap.count({t, row})) continue; // (the stock part in the shop's list is the car's own)
-        if (const std::optional<u32> id = clone(t, row, false)) f.code = (u64(t) << 32) | *id;
+        const auto price = d.parts.prices.find(f.key());
+        const bool reprice = t != u32(PartTable::RearTire) && price != d.parts.prices.end();
+        const bool ordinary = wanted(t, false) || remap.contains({t, row});
+        if (!reprice && !ordinary) continue;
+        if (const auto id = clone(t, row, false, ordinary ? -1 : int(f.rest[0]))) {
+            f.code = (u64(t) << 32) | *id;
+            auto& copy = clones[remap.at({t, row})];
+            if (i >= original_fits) copy.borrowed = true;
+            if (reprice) {
+                const auto& column = kTypes[t];
+                Bytes& bytes = copy.bytes;
+                if (column.price_bytes == 4) put32(bytes, size_t(column.price_at), price->second);
+                else put16(bytes, size_t(column.price_at), price->second);
+            }
+        }
     }
+    // Resolve after cloning so fitted and purchasable parts reference the same rows.
+    apply_equipment(d.parts, fits, sets, st);
+    if (!d.engine_fits_donor.empty() || !d.parts.donor.empty())
+        std::stable_sort(fits.begin(), fits.end(), [](const CarFit& a, const CarFit& b) { return a.type() < b.type(); });
     auto stock_of = [&](PartTable t) -> Bytes* {
+        if (t == PartTable::FrontTire || t == PartTable::RearTire) {
+            const u32 id = get32(sets.front().row, 8 * (u32(t) - 1));
+            for (auto& c : clones)
+                if (c.table == u32(t) && c.id == id) return &c.bytes;
+        }
         const ByteSpan r = disc_row("DEFAULT_PARTS", car_set);
         for (size_t k = 0; k + 8 <= r.size(); k += 8)
             if (rd32(r, k + 4) == u32(t))
@@ -929,22 +1000,26 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
     }
 
     // ---- the suspension and brakes, for the new weight ----
-    if (d_weight && (weight != d_weight || front != d_front || d.ride_height_mm)) {
-        const double rf = double(weight) * front / std::max(1.0, double(d_weight) * d_front);
-        const double rr = double(weight) * (100 - front) / std::max(1.0, double(d_weight) * (100 - d_front));
+    if (d_weight && (weight != d_weight || front != d_front || d.ride_height_mm || borrowed_chassis)) {
         std::optional<int> ride;
         if (Bytes* su = stock_of(PartTable::Suspension); su && d.ride_height_mm) ride = int(*d.ride_height_mm) - int(get16(*su, 0x04));
         each(PartTable::Suspension, [&](Clone& c) {
             Bytes& b = c.bytes;
+            const u32 base = c.borrowed && borrowed_chassis ? borrowed_chassis->weight_kg : d_weight;
+            const u32 share = c.borrowed && borrowed_chassis ? borrowed_chassis->front_weight_pct : d_front;
+            const double rf = double(weight) * front / std::max(1.0, double(base) * share);
+            const double rr = double(weight) * (100 - front) / std::max(1.0, double(base) * (100 - share));
             if (d.scale_suspension) // the spring rates' least, greatest and default (0.1 kgf/mm), front then rear
                 for (size_t o = 0; o < 3; ++o) put8(b, 0x34 + o, clamp8(get8(b, 0x34 + o) * rf)), put8(b, 0x37 + o, clamp8(get8(b, 0x37 + o) * rr));
             if (ride) // the ride heights' least, greatest and default, front then rear (mm)
                 for (size_t o = 0; o < 6; ++o) put16(b, 2 * o, clamp16(int(get16(b, 2 * o)) + *ride));
         });
     }
-    if (d.scale_brakes && d_weight && weight != d_weight)
+    if (d.scale_brakes && d_weight && (weight != d_weight || borrowed_chassis))
         each(PartTable::Brake, [&](Clone& c) {
-            for (size_t o : {3, 4, 5}) put8(c.bytes, o, clamp8(get8(c.bytes, o) * double(weight) / d_weight));
+            const u32 base = c.borrowed && borrowed_chassis ? borrowed_chassis->weight_kg : d_weight;
+            if (base)
+                for (size_t o : {3, 4, 5}) put8(c.bytes, o, clamp8(get8(c.bytes, o) * double(weight) / base));
         });
 
     // ---- the engine (ENGINE: the curve +0x1E u16 x 24 in 0.01 kgf m at +0x55 u8 x 24 in 100 rpm, +0x54 its points) ----
@@ -1078,7 +1153,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         const u32 id = new_id(d.label, "DEFAULT_PARTS", u32(i));
         set_ids.push_back(id);
         out.labels_["DEFAULT_PARTS"].emplace_back(relabel(sets[i].label, d, "DEFAULT_PARTS", u32(i)), id);
-        out.rows_["DEFAULT_PARTS"].emplace_back(id, std::move(set_rows[i]));
+        out.rows_["DEFAULT_PARTS"].emplace_back(id, std::move(sets[i].row));
     }
     auto set_of = [&](u32 donor_set) -> u32 {
         for (size_t i = 0; i < sets.size(); ++i)
@@ -1168,7 +1243,11 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         }
     }
     ModCars::PaintGroup pg;
-    for (const auto& [name, rgb] : d.paints) pg.rgb.push_back(rgb);
+    for (const auto& [name, rgb] : d.paints) {
+        const auto chip = d.chips.find(to_lower(name));
+        if (chip != d.chips.end()) pg.chips.push_back(chip->second);
+        else pg.chips.push_back({0x01000000u | u32(rgb[0]) | u32(rgb[1]) << 8 | u32(rgb[2]) << 16});
+    }
     pg.names = std::move(paint_names);
     pg.from = body_group, pg.to = group;
     const float scale_len = d_len ? float(len) / float(d_len) : 1;
@@ -1478,6 +1557,9 @@ ModCars ModCars::build_list(SpecDb& db, std::string_view list, const std::map<in
     std::vector<ModCarDef> defs;
     std::vector<ModCarStatus> bad;
     std::map<std::string, std::vector<std::string>> warnings; // by file
+    std::map<std::string, std::map<std::string, std::optional<ModCarDef::Chip>>> manifests;
+    std::map<std::string, bool> valid_banks;
+    std::map<std::string, std::string> recording_errors;
     size_t at = 0;
     while (at < list.size()) {
         size_t end = list.find('\n', at);
@@ -1503,6 +1585,51 @@ ModCars ModCars::build_list(SpecDb& db, std::string_view list, const std::map<in
             continue;
         }
         d->mod = mod, d->file = file;
+        if (!d->paints.empty()) {
+            const std::string path = d->folder() + "mod.ini";
+            auto [it, fresh] = manifests.try_emplace(path);
+            if (fresh)
+                if (const auto manifest = IniDocument::load(path))
+                    for (const auto& sec : manifest->sections())
+                        if (to_lower(sec.name) == "chips")
+                            for (const auto& [name, value] : sec.entries) it->second[to_lower(name)] = parse_chip(value);
+            for (const auto& paint : d->paints) {
+                const auto name = to_lower(paint.first);
+                const auto chip = it->second.find(name);
+                if (chip == it->second.end() || d->chips.contains(name)) continue;
+                if (chip->second) d->chips.emplace(name, *chip->second);
+                else warnings[file].push_back("[chips] invalid colors for " + paint.first);
+            }
+        }
+        const auto sound_error = [&](std::string& path, const std::string& reason) {
+            warnings[file].push_back("[sounds] " + path + ": " + reason);
+            path.clear();
+            auto& skipped = d->skipped_settings;
+            if (std::find(skipped.begin(), skipped.end(), "Incompatible sound format.") == skipped.end())
+                skipped.emplace_back("Incompatible sound format.");
+        };
+        for (auto& recording : d->effects) {
+            if (recording.empty()) continue;
+            const auto path = d->file_path(recording);
+            auto [it, fresh] = recording_errors.try_emplace(path);
+            if (fresh) {
+                try {
+                    if (audio::read_recording(path, 44100).size() < 56) it->second = "Recording too short";
+                } catch (const std::exception& e) {
+                    it->second = e.what();
+                }
+            }
+            if (!it->second.empty()) sound_error(recording, it->second);
+        }
+        const auto check_bank = [&](std::string& bank) {
+            if (bank.empty()) return;
+            const auto path = d->file_path(bank);
+            auto [it, fresh] = valid_banks.try_emplace(path, false);
+            if (fresh) it->second = bool(audio::read_mod_bank(path));
+            if (!it->second) sound_error(bank, "Missing or invalid bank");
+        };
+        check_bank(d->engine_bank);
+        for (auto& bank : d->exhaust_banks) check_bank(bank);
         if (before && before->def(d->label)) {
             st.label = d->label, st.name = d->name, st.donor = d->donor;
             st.error = "a car of that label is in the game already (the menus read the mods' cars again when they start)";
@@ -1619,6 +1746,10 @@ ModCars ModCars::build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::
         if (b.add(d, st)) {
             out.owned_[d.label] = b.car_part();
             out.defs_[d.label] = d;
+            auto& skipped = out.defs_[d.label].skipped_settings;
+            if (std::any_of(st.warnings.begin(), st.warnings.end(), [](const auto& msg) { return msg.starts_with("[parts]"); }) &&
+                std::find(skipped.begin(), skipped.end(), "Incompatible parts format.") == skipped.end())
+                skipped.emplace_back("Incompatible parts format.");
             if (!d.records.empty() && !db.labels("GENERIC_CAR")->id(d.donor)) out.defs_[d.label].imported = true;
         } else {
             b.undo_car();
@@ -1656,19 +1787,18 @@ void ModCars::extend(const std::string& table, Table& t) const {
             size_t first = 0;
             const size_t n = t.rows(g.from, first);
             // [paints]: a row each (the body car's first as the pattern: +0x04 the paint's number + 1, +0x0C its name, +0x24 its
-            // color, one color), else the body car's rows.
+            // swatch), else the body car's rows.
             const auto names = g.names.find(table);
-            const size_t count = !g.rgb.empty() && n ? g.rgb.size() : n;
+            const size_t count = !g.chips.empty() && n ? g.chips.size() : n;
             for (size_t i = 0; i < count; ++i) {
-                const ByteSpan r = t.row_at(first + (g.rgb.empty() ? i : 0));
+                const ByteSpan r = t.row_at(first + (g.chips.empty() ? i : 0));
                 Bytes b(r.begin(), r.end());
                 for (int k = 0; k < 4; ++k) putf(b, 0x10 + 4 * size_t(k), std::round(getf(b, 0x10 + 4 * size_t(k)) * g.scale_box[k]));
                 if (g.frontal_area) putf(b, 0x20, *g.frontal_area);
-                if (!g.rgb.empty()) {
+                if (!g.chips.empty()) {
                     put32(b, 0x04, u32(i + 1));
                     if (names != g.names.end() && i < names->second.size()) put32(b, 0x0C, names->second[i]);
-                    for (size_t k = 0x24; k < 0x34 && k < b.size(); ++k) b[k] = 0;
-                    put8(b, 0x24, g.rgb[i][0]), put8(b, 0x25, g.rgb[i][1]), put8(b, 0x26, g.rgb[i][2]), put8(b, 0x27, 1);
+                    for (size_t k = 0; k < 4; ++k) put32(b, 0x24 + k * 4, g.chips[i][k]);
                 }
                 add.emplace_back(g.to, std::move(b));
             }

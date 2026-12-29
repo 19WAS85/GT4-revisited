@@ -192,6 +192,24 @@ Bytes computed_pat(ByteSpan pat, const ComputedColour& c) {
     return out;
 }
 
+std::optional<std::array<u32, 4>> livery_chip(const gt3r::race::CustomPaint& paint) {
+    if (paint.file.empty()) return std::nullopt;
+    // The shared livery reader retains the source path. Cache per scan, including
+    // absent chips, so drawing a menu never reopens a file on each frame.
+    thread_local std::weak_ptr<const gt3r::race::CustomPaints> owner;
+    thread_local std::map<std::string, std::optional<db::ModCarDef::Chip>> chips;
+    const auto current = gt3r::race::custom_paints();
+    if (owner.lock() != current) {
+        owner = current;
+        chips.clear();
+    }
+    auto [at, fresh] = chips.try_emplace(paint.file);
+    if (fresh)
+        if (const auto ini = gt3r::IniDocument::load(paint.file))
+            if (const auto value = ini->get("livery", "chip")) at->second = db::parse_chip(*value);
+    return at->second;
+}
+
 std::vector<const gt3r::race::CustomPaint*> listed_liveries(db::SpecDb& db, const std::string& label) {
     std::vector<const gt3r::race::CustomPaint*> out;
     const std::shared_ptr<const gt3r::race::CustomPaints> all = gt3r::race::custom_paints();

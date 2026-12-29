@@ -1631,7 +1631,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     spark_points_ = read_spark_points(file);
     if (point_fit)
         for (render::Vec3& p : spark_points_) p = fit_point(*point_fit, p);
-    build_driver(file, opt, name);
+    if (!mod || mod->show_driver) build_driver(file, opt, name);
     // The lamps (info +0x18, +0x20, +0x28; car_lamps.h), a stretched body's moved as it is, a body of its own's
     // where its [lamps] puts them (each list written in place of the model's: car_lamp_list.h), in the body's frame
     // (own_body's drop). A lamp of the stock spoiler is out with a wing fitted.

@@ -1,6 +1,7 @@
 #include "gt4r/formats/db/mod_events.h"
 
 #include "gt4r/formats/db/mod_cars.h"
+#include "gt4r/formats/db/shop_parts.h"
 #include "gt4r/campaign/campaign.h"
 #include "gt4r/formats/db/mod_makers.h"
 #include "gt4r/race/start_rule.h"
@@ -41,33 +42,6 @@ int gt4_drivetrain(int file) {
 }
 int gt4_license(int file) { return std::clamp(file, 0, 5); } // the file's R (6): the S license, the highest there is
 
-// A tune's parts (the tune shops' items of GT3 Revisited's files, "sus_semi_racing", "nat_2", "tir_soft") as parts types and
-// categories of this game (a part's code is its type << 32 | its row; a type's categories count from 1 in the tune shop's
-// order, the tires' from 0: Comfort N1 .. N3, Sports S1 .. S3, Racing R1 .. R5, dirt, snow). Its tires are front and rear.
-struct TunePart {
-    const char* item;
-    int type, category;
-};
-constexpr TunePart kTuneParts[] = {
-    {"bkt_racing", 1, 1}, {"bbl_on", 2, 1}, {"sus_sports", 3, 1}, {"sus_semi_racing", 3, 2}, {"sus_racing", 3, 3},
-    {"sms_on", 4, 1}, {"tcs_on", 5, 1}, {"wtr_1", 8, 1}, {"wtr_2", 8, 2}, {"wtr_3", 8, 3}, {"tms_close", 11, 1},
-    {"tms_super_close", 11, 2}, {"tms_variable", 11, 3}, {"nat_1", 13, 1}, {"nat_2", 13, 2}, {"nat_3", 13, 3},
-    {"tbk_1", 14, 1}, {"tbk_2", 14, 2}, {"tbk_3", 14, 3}, {"tbk_4", 14, 4}, {"ptp_on", 15, 1}, {"egb_on", 16, 1},
-    {"dsp_on", 17, 1}, {"cpu_on", 18, 1}, {"icl_sports", 19, 1}, {"icl_racing_big", 19, 2}, {"muf_sports", 20, 1},
-    {"muf_semi_racing", 20, 2}, {"muf_racing", 20, 3}, {"clt_high", 21, 1}, {"clt_twin", 21, 2}, {"clt_triple", 21, 3},
-    {"fly_light", 22, 1}, {"fly_cr_mo", 22, 2}, {"fly_light_cr_mo", 22, 3}, {"prp_on", 23, 1}, {"lsd_1", 24, 1},
-    {"lsd_15", 24, 2}, {"lsd_2", 24, 3}, {"lsd_variable", 24, 4},
-    // Tires: GT3 Revisited's names, then this game's grades.
-    {"tir_sports", 25, 4}, {"tir_super_hard", 25, 6}, {"tir_hard", 25, 7}, {"tir_medium_hard", 25, 7}, {"tir_medium", 25, 8},
-    {"tir_medium_soft", 25, 8}, {"tir_soft", 25, 9}, {"tir_super_soft", 25, 10}, {"tir_dirt", 25, 11}, {"tir_n1", 25, 0},
-    {"tir_n2", 25, 1}, {"tir_n3", 25, 2}, {"tir_s1", 25, 3}, {"tir_s2", 25, 4}, {"tir_s3", 25, 5}, {"tir_r1", 25, 6},
-    {"tir_r2", 25, 7}, {"tir_r3", 25, 8}, {"tir_r4", 25, 9}, {"tir_r5", 25, 10}, {"tir_snow", 25, 12},
-};
-const TunePart* tune_part(const std::string& item) {
-    for (const TunePart& k : kTuneParts)
-        if (item == k.item) return &k;
-    return nullptr;
-}
 // The part of `type` and `category` a car's CARS file lists (u64 count, then {u64 code = type << 32 | row, u8 category} each).
 std::optional<u32> fitting_part(const std::optional<Bytes>& fits, int type, int category) {
     if (!fits || fits->size() < 8) return std::nullopt;

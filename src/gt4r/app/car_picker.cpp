@@ -8,7 +8,7 @@
 #include "app/ui_font.h"
 #include "base/config.h"
 #include "base/log.h"
-#include "race/custom_paints.h"
+#include "gt4r/race/car_liveries.h"
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/save_editor.h"
 
@@ -133,7 +133,9 @@ const std::vector<CarCatalog::Paint>& CarCatalog::paints(const std::string& labe
         if (first == impl_->paint_count[label] && first >= int(paints_[i].size()))
             for (const gt3r::race::CustomPaint& l : liveries->of(key)) {
                 if (!l.listed()) break; // (installed ones come first)
-                paints_[i].push_back({can_show(l.name) ? l.name : "Livery", {u8(l.rgb), u8(l.rgb >> 8), u8(l.rgb >> 16)}, first++, true});
+                const auto chip = race::livery_chip(l);
+                const u32 rgb = chip ? (*chip)[0] : l.rgb;
+                paints_[i].push_back({can_show(l.name) ? l.name : "Livery", {u8(rgb), u8(rgb >> 8), u8(rgb >> 16)}, first++, true});
             }
     }
     return paints_[i];
