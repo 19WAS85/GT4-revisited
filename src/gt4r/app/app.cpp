@@ -585,7 +585,7 @@ std::string App::open_disc(const std::string& path) {
     campaigns_.reset(), playing_campaign_.reset();
     achievements.close_disc();
     disc_ = std::move(disc);
-    achievements.open_disc(disc_->file_systems().front()->sectors(), race::gt4_achievements(disc_->info()));
+    load_achievements_ = true;
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     if (!own_games_folder(disc_->info()).empty()) host::make_dirs(games_dir());
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
@@ -870,6 +870,12 @@ SDL_AppResult App::iterate() {
         config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
+    // A career can be restored by a screen destructor, including during
+    // shutdown or a disc change. Only open a new set on a live app update.
+    if (load_achievements_ && disc_ && !playing_campaign_) {
+        load_achievements_ = false;
+        achievements.open_disc(disc_->file_systems().front()->sectors(), race::gt4_achievements(disc_->info()));
+    }
     achievements.idle(dt);
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
     // A Skip press belongs to the wait through the end of this frame.
@@ -1020,7 +1026,7 @@ SDL_AppResult App::iterate() {
     back_button_ = {}; // (the page draws it again: page_header)
     if (held) shader_wait_.render(*ui_);
     else if (!screens_.empty()) screens_.back()->render(*this, *ui_);
-    gt3r::ra::draw_notifications(achievements, *ui_);
+    if (!playing_campaign_) gt3r::ra::draw_notifications(achievements, *ui_);
     draw_parting();
     updates().dialog_render(*ui_); // (centered on whatever width the screen below laid out)
     if (touch_ui_) {

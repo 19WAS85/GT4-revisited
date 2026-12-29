@@ -405,7 +405,7 @@ void Creator::overview(PageRows& r) {
         open(Page::Check, "Campaign check");
     }).bad = !c.playable();
     if (focused(r)) preview_ = {Page::Check};
-    button(r, "Test campaign", "Temporary save", "Start a new GT Mode game", [this] { test(); });
+    button(r, "Test campaign", "Temporary save", "Start with RetroAchievements off", [this] { test(); });
     if (focused(r)) preview_ = {Page::Overview, "test"};
     button(r, "Export ZIP", c.manifest.id + ".zip", "Choose where to save the ZIP", [this] { share(); });
     if (focused(r)) preview_ = {Page::Overview, "export"};

@@ -163,7 +163,7 @@ void AchievementEntry::set_timing(const RaceFlow& flow, size_t index) {
 bool gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) {
     // Some conditions accept any win. Like GT Mode completion, exclude
     // races added by the player, even when they clone a disc event.
-    if (db.mod_events().series_of(r.event)) return false;
+    if (db.campaign() || db.mod_events().series_of(r.event)) return false;
     if (const auto* labels = db.labels("RACE"))
         for (const auto& name : db::race_labels(r.event, region))
             if (const auto id = labels->id(name)) {
