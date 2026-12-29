@@ -38,6 +38,8 @@ namespace suspend {
 struct SessionAccess; // (sim/suspend_snapshot.cpp: the suspend checkpoint's capture and install)
 }
 
+class KeptStartGrid; // (sim/start_grid.h)
+
 // A car of the session.
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)
@@ -80,6 +82,7 @@ struct Entry {
     gt3r::s8 control = 0; // F + 0x466 at the set-up: 0 the player's pad, 1 B-spec, 2 the computer
     // The race uses fuel (its rule block's byte +0x4C): the tank filled at the start (the car's tank less the program's byte
     // 0x620E24), burnt by the engine's output, its weight in the mass. Off: no tank (the races seen).
+    int event_ballast = 0; // race-only kilograms, never written to the garage equipment
     bool fuel = false;
 };
 
@@ -103,7 +106,9 @@ public:
     struct Options {
         int hold_steps = kHoldSteps; // the constructor's countdown (0: the caller's own hold, from the set-up's state)
         std::array<u8, 0x80> rules{}; // the race's rule block (race::event_rule_block: the proximity rule and the computer cars' axle grips)
+        KeptStartGrid* start_grid = nullptr; // the race's extended grid, kept for its next session on the same road
         bool skip_module = false; // gt4r_diff runs the disc program before Spec II's module changes the tables
+        float fuel_scale = 1.0f; // the fuel usage factor (rules::scale_fuel_usage; 1: the car's own rate)
     };
 
     // `course`: the course's row; without it the kind is guessed (dirt when the first start place is on a loose surface).
@@ -256,6 +261,7 @@ public:
     void load_prologue_part(size_t i, const prologue::CarPart& x) { prologue_cars_[i] = x; }
     // Prologue's collision step (collide_prologue.h; null on Gran Turismo 4's disc).
     const prologue::Collision* prologue_collision() const { return prologue_collide_.get(); }
+    std::span<const collide::Body> bodies() const { return bodies_; }
     collide::Body& body(size_t i) { return bodies_[i]; }
     const collide::Body& body(size_t i) const { return bodies_[i]; }
     const rules::WheelLayout& wheel_layout(size_t i) const { return layouts_[i]; }
@@ -267,8 +273,9 @@ public:
 
     // The race's wear rules (the conductor + 4, 0x367C90) from its rule block (0x80 bytes: the tread wear's curve at +0x2C ..
     // +0x34) and whether the second wear may run (a single race on a paved course whose row allows it). Set before the start
-    // (new tires take them); all off by default, as in every race seen.
-    void set_wear_rules(const u8* rule_block, bool second_on, const Program& program);
+    // (new tires take them); all off by default, as in every race seen. `wear_scale` divides the tread wear's thresholds
+    // (rules::scale_wear_thresholds).
+    void set_wear_rules(const u8* rule_block, bool second_on, const Program& program, float wear_scale = 1.0f);
     // Prologue's conductor's pit rule (prologue::PitRule: its virtual 43, whether a car may go to the pits, 1 a single race's and
     // a machine test's, 0 a lesson's (license, training) and a free run's; its virtual 39, the mode, 3 a lesson's). The step's
     // wear flags (0x3BBD80) and the ground's pit-lane mark (0x3754D8, F +0x535 bit 4) read it. A single race's by default.
@@ -313,8 +320,6 @@ public:
     void set_random_state(u32 state) { random_state_ = state; }
     // Prologue's (the VU0's R), likewise.
     void set_vu0_random(u32 r) { rng_.r = r; }
-    // A car's shift byte (car +0x83; 128: none): its gearbox's shift speeds times it / 128 while a B-spec driver drives it
-    // (control source 1, 0x3F1E30). Holds until set again.
     // The car's rating, the parameter block's +0xFE0 (0x3F86E8: 0.01 .. 1), which the B-spec skill classes cars by.
     float rating(size_t i) const { return gx_[i].drive.rating.host(); }
     // 0x36BF68: the gear the gearbox picks for a speed (m/s) on car i (the race display's suggested gear): 0 backwards, 1 for a
@@ -353,6 +358,8 @@ public:
         auto& input = gx_[car].input;
         input.pace_brake = brake, input.pace_corner = corner, input.overtake = u8(overtake);
     }
+    // A car's shift byte (car +0x83; 128: none): its gearbox's shift speeds times it / 128 while a B-spec driver drives it
+    // (control source 1, 0x3F1E30). Holds until set again.
     void set_shift_factor(size_t i, u8 factor) {
         if (i < gx_.size()) gx_[i].drive.shift_factor = factor;
     }

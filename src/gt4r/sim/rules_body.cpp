@@ -214,13 +214,11 @@ BumpTables bump_tables(const Program& program, u8 course_kind) {
 
 void road_bumps(ex::Car& c, const WheelLayout& l, const BumpTables& t, const std::array<u8, 4>& surface, const std::array<u8, 4>& material) {
     const int n = count(l);
-    int on = 0, soft = 0;
+    int soft = 0;
     for (int w = 0; w < n; ++w) {
         if (c.g[size_t(w)].miss) continue;
-        ++on;
         if (t.soft[material[size_t(w)] & 31]) ++soft;
     }
-    (void)on;
     const bool all_soft = n == soft;
     for (int w = 0; w < n; ++w) {
         ex::Wheel& wh = c.w[size_t(w)];
@@ -374,7 +372,6 @@ void suspension(ex::Car& c, BodyExtra& x, const ChassisExtra& ch, const WheelLay
     // The anti-roll bars, per wheel group (0x36A048).
     std::array<F, 4> bar{};
     for (int k = 0; k < l.groups && k < 4; ++k) {
-        bar[size_t(k)] = k0;
         const u8 first = l.group_first[size_t(k)];
         const u8 other = l.partner[size_t(first)];
         if (other == 0x7F) continue;

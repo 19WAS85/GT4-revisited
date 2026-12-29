@@ -20,8 +20,6 @@ namespace rules = sim::rules;
 using sim::layout::Block;
 
 constexpr u32 kPhase = 0x3F4638, kPhaseEnd = 0x3F4B20;
-constexpr u32 kCount = 0x10000 - 0x760; // conductor +: the car count
-constexpr u32 kCourse = 0x10000 - 0x3428; // conductor +: the course object
 
 F f(Ee& ee, int r) { return F::raw(ee.fpr[r]); }
 
@@ -31,12 +29,6 @@ sim::Record record(Ee& ee, u32 car) {
     r.car.behaviour = rules::behaviour();
     load(r, read_image(ee, car));
     return r;
-}
-
-// The course's lap length (0x34C230: the course object's road (+0x04, then +0xDC), its +0x14).
-F lap_length(Ee& ee, u32 cond) {
-    const u32 course = ee.r32(cond + cond_off(kCourse));
-    return F::raw(ee.r32(ee.r32(ee.r32(course + 4) + 0xDC) + 0x14));
 }
 
 rules::NearPairs read_pairs(Ee& ee, u32 cond) {
@@ -54,7 +46,7 @@ rules::NearPairs read_pairs(Ee& ee, u32 cond) {
 void phase(TapCall& t) {
     Ee& ee = t.ee;
     const u32 cond = u32(ee.a(0));
-    const int n = int(ee.r32(cond + cond_off(kCount)));
+    const int n = int(ee.r32(cond + cond_off(kCondCars)));
     std::vector<sim::Record> recs(size_t(n > 0 ? n : 0));
     std::vector<rules::NearCar> cars;
     for (int k = 0; k < n; ++k) {
@@ -87,7 +79,6 @@ void phase(TapCall& t) {
 }
 
 // The routines' cars.
-u32 car_a0(Ee& e) { return u32(e.a(0)); }
 u32 car_a1(Ee& e) { return u32(e.a(1)); }
 u32 driver_car(Ee& e) { return u32(e.a(0)) - sim::layout::kDriver; }
 // (conductor, car index) routines: the car the index names.
@@ -173,6 +164,11 @@ void add_branch_counts(Taps& taps) {
 }
 
 } // namespace
+
+gt3r::ee::F lap_length(Ee& ee, u32 cond) {
+    const u32 course = ee.r32(cond + cond_off(kCondCourse));
+    return gt3r::ee::F::raw(ee.r32(ee.r32(ee.r32(course + 4) + 0xDC) + 0x14));
+}
 
 void add_taps_near(Taps& taps) {
     if (std::getenv("GT4R_NEAR_BRANCHES")) add_branch_counts(taps);

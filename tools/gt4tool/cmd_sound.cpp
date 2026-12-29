@@ -387,19 +387,31 @@ int race_tables(Disc& disc) {
     return 0;
 }
 
-int pass_wav(Disc& disc, const Args& a) {
-    gt3r::Vfs vfs(&disc.volume());
+// A car's sounds on an offline mixer with the race's mix.
+struct OfflineCar {
+    gt3r::Vfs vfs;
     audio::OfflineSound s;
-    auto library = std::make_shared<audio::SoundLibrary>(vfs);
-    auto mix = std::make_shared<audio::RaceMix>();
-    mix->tables = audio::RaceSoundTables::from_core(disc.read_program());
-    mix->master = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Race) * 115.0f / 128.0f;
-    audio::CarSound car(vfs, s.mixer(), &s.driver(), library);
-    car.set_mix(mix);
-    if (!car.load(a[1])) {
-        std::fprintf(stderr, "error: the car's engine sounds do not load\n");
-        return 1;
+    std::shared_ptr<audio::SoundLibrary> library;
+    audio::CarSound car;
+    explicit OfflineCar(Disc& disc) : vfs(&disc.volume()), library(std::make_shared<audio::SoundLibrary>(vfs)), car(vfs, s.mixer(), &s.driver(), library) {
+        auto mix = std::make_shared<audio::RaceMix>();
+        mix->tables = audio::RaceSoundTables::from_core(disc.read_program());
+        mix->master = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Race) * 115.0f / 128.0f;
+        car.set_mix(mix);
     }
+    // The car's sounds (an error printed when its engine sounds do not load).
+    bool load(const std::string& label) {
+        if (car.load(label)) return true;
+        std::fprintf(stderr, "error: the car's engine sounds do not load\n");
+        return false;
+    }
+};
+
+int pass_wav(Disc& disc, const Args& a) {
+    OfflineCar offline(disc);
+    if (!offline.load(a[1])) return 1;
+    audio::OfflineSound& s = offline.s;
+    audio::CarSound& car = offline.car;
     const float speed = (a.size() > 3 ? float(std::atof(a[3].c_str())) : 150.0f) / 3.6f;
     const int steps = 5 * audio::SoundDriver::kUpdateRate;
     s.advance(steps, [&](int i) {
@@ -423,18 +435,10 @@ int pass_wav(Disc& disc, const Args& a) {
 }
 
 int drive_wav(Disc& disc, const Args& a) {
-    gt3r::Vfs vfs(&disc.volume());
-    audio::OfflineSound s;
-    auto library = std::make_shared<audio::SoundLibrary>(vfs);
-    auto mix = std::make_shared<audio::RaceMix>();
-    mix->tables = audio::RaceSoundTables::from_core(disc.read_program());
-    mix->master = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Race) * 115.0f / 128.0f;
-    audio::CarSound car(vfs, s.mixer(), &s.driver(), library);
-    car.set_mix(mix);
-    if (!car.load(a[1])) {
-        std::fprintf(stderr, "error: the car's engine sounds do not load\n");
-        return 1;
-    }
+    OfflineCar offline(disc);
+    if (!offline.load(a[1])) return 1;
+    audio::OfflineSound& s = offline.s;
+    audio::CarSound& car = offline.car;
     float rpm0 = 0, rpm1 = 0;
     std::vector<std::array<float, 5>> track; // seconds, rpm, throttle, clutch, speed
     if (a[3][0] == '@') {
@@ -591,7 +595,6 @@ int stream_wav(Disc& disc, const Args& a) {
         audio::with_output_level(mixer);
         const size_t body = std::min<size_t>(h.body_offset, data.size()), size = std::min<size_t>(h.body_size, data.size() - body);
         const size_t blocks = size / (size_t(h.interleave) * h.channels);
-        std::vector<gt3r::VoiceId> voices;
         for (u32 c = 0; c < h.channels && c < 2; ++c) {
             auto mono = std::make_shared<Bytes>();
             for (size_t k = 0; k < blocks; ++k) {
@@ -606,7 +609,7 @@ int stream_wav(Disc& disc, const Args& a) {
             const s16 v = s16(std::clamp(int(level * 16383.0f), 0, 0x3FFF));
             p.vol_l = c == 0 || h.channels == 1 ? v : 0, p.vol_r = c == 1 || h.channels == 1 ? v : 0;
             p.adsr1 = 0x000F, p.adsr2 = 0x0000;
-            voices.push_back(mixer.key_on(p));
+            mixer.key_on(p);
         }
         const size_t frames = size_t(double(want) / h.sample_rate * gt3r::VoiceMixer::kRate);
         std::vector<s16> out(2 * frames);

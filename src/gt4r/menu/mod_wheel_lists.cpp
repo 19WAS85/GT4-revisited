@@ -143,8 +143,7 @@ void add_mod_wheels_to_lists(GameNatives& n, const std::shared_ptr<Module>& into
         if (!w.for_sale) continue;
         std::string name = w.label;
         for (char& c : name) c = char(std::toupper(u8(c)));
-        constexpr std::string_view kStock = "_stock";
-        if (w.label.size() > kStock.size() && w.label.compare(w.label.size() - kStock.size(), kStock.size(), kStock) == 0 && w.disc_rim + "_stock" == w.label)
+        if (!w.disc_rim.empty() && w.disc_rim + "_stock" == w.label)
             if (const auto car = car_of_model.find(w.disc_rim); car != car_of_model.end()) name = car->second;
         if (d.rt) d.rt->add_text("WheelName", w.label, name);
         std::string maker;

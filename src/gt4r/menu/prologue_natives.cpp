@@ -79,7 +79,7 @@ std::optional<SwitchColors> prologue_switch_colors(const RuntimeConfig& config) 
     try {
         const std::shared_ptr<const gt3r::CoreImage> image = config.image();
         const gt3r::CoreImage& core = *image;
-        const sim::PrologueProgram build = sim::PrologueProgram::locate(core.program, core.load_address);
+        const sim::PrologueProgram build = *sim::PrologueProgram::of(image);
         if (!build.recognized()) return std::nullopt;
         const std::map<u32, std::array<float, 4>> made =
             colors_made(core.program, core.load_address, build.build() == sim::PrologueProgram::Build::Scaj20066 ? kColorsScaj20066 : kColors);

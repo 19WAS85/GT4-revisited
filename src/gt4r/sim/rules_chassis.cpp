@@ -1,4 +1,5 @@
-// Gran Turismo 4's own routines of the race step: the ground contact, suspension, attitude and the body's motion (rules_chassis.h).
+// Gran Turismo 4's own routines of the race step: the aerodynamics, the body's forward and sideways motion, the wheels' hold
+// near standstill, the stop and the airborne tests (rules_chassis.h).
 
 #include "gt4r/sim/rules_chassis.h"
 

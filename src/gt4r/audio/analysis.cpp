@@ -277,7 +277,7 @@ std::vector<double> pitch_track(const Signal& s, double lo, double hi, double ho
             out.push_back(0);
             continue;
         }
-        // Candidates 1/96 octave apart; the value at a harmonic is the interpolated log power.
+        // Candidates 1/96 octave apart, scored by the log power at each harmonic.
         auto at = [&](double f) {
             const double x = f / bin_hz;
             const size_t k = size_t(x);

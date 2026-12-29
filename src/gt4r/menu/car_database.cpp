@@ -24,11 +24,7 @@ using script::Value;
 
 namespace {
 
-u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
-u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
-
 std::string string_of(const Value& v) { return v.kind == Kind::String ? v.as_string() : std::string(); }
-s32 int_of(const Value& v) { return v.kind == Kind::Int ? v.i : v.is_number() ? s32(v.as_float()) : 0; }
 
 std::string one_line(std::string s) {
     for (char& c : s)
@@ -107,7 +103,6 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
     // The database and the program alone first: Prologue's whole page, and what tells the games apart.
     own_ = std::make_unique<Database>();
     Database& d = *own_;
-    d.tried = true;
     // The names in the menus' language when the app's font draws it, else the American ones (the Japanese discs have both).
     d.language = db::names_language(config.language);
     if (d.language == "japanese" || d.language == "korean" || d.language == "big5" || d.language == "chinese") d.language = "american";
@@ -119,15 +114,12 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
         };
         d.db = open(d.language);
         if (d.db->language() == "japanese") d.db = open("american"); // (a language without names of its own)
-        d.language = d.db->language();
     } catch (const std::exception& e) {
         error_ = std::string("This disc has no car database: ") + e.what();
         return;
     }
     d.cars = d.db->cars();
-    for (size_t i = 0; i < d.cars.size(); ++i) d.by_label[d.cars[i].label] = i;
     for (const db::CarEntry& c : d.cars) names_[c.label] = c.name;
-    d.courses = d.db->courses();
     try {
         if (const std::shared_ptr<const gt3r::CoreImage> image = config.image()) {
             d.names = ProgramTables::of(image);
@@ -144,10 +136,8 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
         // Gran Turismo mode's scripts and text on a new game (nothing of it is kept).
         config.data_dir.clear();
         editor_ = std::make_unique<SaveEditor>(read, config);
-        GameState fresh;
-        fresh.option_defaults(config.region);
-        fresh.money = 0;
-        editor_->start(fresh);
+        state.money = 0;
+        editor_->start(state);
         state = editor_->state();
         own_.reset();
     }
@@ -176,7 +166,6 @@ const CarDatabase::Car* CarDatabase::car(const std::string& label) const {
 bool CarDatabase::drawable(const std::string& s) { return drawable_text(s); }
 
 void CarDatabase::read_cars() {
-    cars_.clear();
     std::map<size_t, int> tuner; // car -> its tuner's number
     Database& d = db();
     if (!d.db) return;
@@ -210,7 +199,7 @@ void CarDatabase::read_cars() {
         cars_.push_back(std::move(c));
     }
     // A tuner without a name the app can draw (the Japanese discs' are in kana): the words its cars' names begin with, all of
-    // them (the database's names are "<maker> <model>"); a tuner of one car: its name less the short name (CAR_NAME's second).
+    // them (the database's names are "<maker> <model>"); a tuner of one car: the first word of its name (else its key, or --).
     std::map<int, std::vector<size_t>> by_tuner;
     for (const auto& [i, t] : tuner) by_tuner[t].push_back(i);
     for (const auto& [t, list] : by_tuner) {
@@ -502,7 +491,6 @@ std::vector<CarDatabase::Event> CarDatabase::events(const std::string& label) {
                 std::string key = e.code.size() > 5 ? e.code.substr(0, e.code.size() - 5) : e.code;
                 if (key.size() > 3 && key[2] == '_') key = key.substr(3);
                 else if (key.size() > 5 && key.compare(2, 1, "r") == 0) key = key.substr(5);
-                ev.name.clear();
                 for (std::string_view w : gt3r::split(key, '_')) { // ("ff" -> "FF", "sunday" -> "Sunday")
                     std::string word(w);
                     for (size_t i = 0; i < word.size(); ++i)

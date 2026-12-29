@@ -3,6 +3,7 @@
 // than the page's band scrolling with the chosen row. Layouts made up here.
 
 #include "test_framework.h"
+#include "menu_script.h"
 
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/runtime_internal.h"
@@ -15,10 +16,6 @@ using namespace gt4r;
 using script::Value;
 
 namespace {
-
-menu::FileReader no_files() {
-    return [](const std::string&) -> std::optional<Bytes> { return std::nullopt; };
-}
 
 std::string rows(int n) {
     std::string out;

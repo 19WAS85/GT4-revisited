@@ -14,14 +14,6 @@ using namespace gt4r;
 
 namespace {
 
-menu::FileReader reader(Disc& d) {
-    return [&d](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = d.volume().find(path);
-        if (!e) return std::nullopt;
-        return d.volume().read(*e);
-    };
-}
-
 menu::RuntimeConfig config(Disc& d) {
     menu::RuntimeConfig c;
     c.list = [&d](const std::string& folder) {
@@ -64,7 +56,7 @@ Disc* find_disc(bool prologue, const std::string& region = "us") {
 TEST(disc_car_database_spec_sheet) {
     Disc* disc = find_disc(false);
     if (!disc) SKIP("no Gran Turismo 4 US disc");
-    menu::CarDatabase cdb(reader(*disc), config(*disc));
+    menu::CarDatabase cdb(test::reader(*disc), config(*disc));
     CHECK(cdb.error().empty());
     CHECK(cdb.cars().size() >= 700);
     CHECK(cdb.power_unit() == "HP" && cdb.torque_unit() == "ft.lb");
@@ -105,7 +97,7 @@ TEST(disc_car_database_spec_sheet) {
 TEST(disc_car_database_parts_and_events) {
     Disc* disc = find_disc(false);
     if (!disc) SKIP("no Gran Turismo 4 US disc");
-    menu::CarDatabase cdb(reader(*disc), config(*disc));
+    menu::CarDatabase cdb(test::reader(*disc), config(*disc));
     std::string ka, viper;
     for (const menu::CarDatabase::Car& c : cdb.cars()) {
         if (c.label == "ka_01") ka = c.label;
@@ -149,7 +141,7 @@ TEST(disc_car_database_events_judged_by_the_disc) {
     for (const std::unique_ptr<Disc>& d : test::discs()) {
         if (d->info().game == Game::Prologue) continue;
         ++discs;
-        menu::CarDatabase cdb(reader(*d), config(*d));
+        menu::CarDatabase cdb(test::reader(*d), config(*d));
         std::string fr;
         for (const menu::CarDatabase::Car& c : cdb.cars())
             if (c.drivetrain == "FR" && c.power > 400 && fr.empty()) fr = c.label;
@@ -190,7 +182,7 @@ TEST(disc_car_database_events_judged_by_the_disc) {
 TEST(disc_car_database_prologue) {
     Disc* disc = find_disc(true);
     if (!disc) SKIP("no Prologue disc");
-    menu::CarDatabase cdb(reader(*disc), config(*disc));
+    menu::CarDatabase cdb(test::reader(*disc), config(*disc));
     CHECK(cdb.prologue());
     CHECK(cdb.cars().size() >= 40);
     CHECK(cdb.power_unit() == "PS");
@@ -220,7 +212,7 @@ TEST(disc_car_database_each_release) {
     for (const std::unique_ptr<Disc>& d : test::discs()) {
         if (d->info().game == Game::Prologue) continue;
         ++seen;
-        menu::CarDatabase cdb(reader(*d), config(*d));
+        menu::CarDatabase cdb(test::reader(*d), config(*d));
         CHECK(cdb.error().empty());
         CHECK(cdb.cars().size() >= 700);
         for (const menu::CarDatabase::Car& c : cdb.cars()) {
@@ -229,7 +221,8 @@ TEST(disc_car_database_each_release) {
         }
         // The prices as the release's money text writes them: the Japanese disc's 100 times the database's (the Ford Ka '01's
         // 12,920 on every release).
-        if (const menu::CarDatabase::Car* ka = cdb.car("ka_01")) CHECK(cdb.credits(ka->price) == (d->info().region == "jp" ? "Cr. 1,292,000" : "Cr. 12,920"));
+        const menu::CarDatabase::Car* ka = cdb.car("ka_01");
+        CHECK(ka && cdb.credits(ka->price) == (d->info().region == "jp" ? "Cr. 1,292,000" : "Cr. 12,920"));
         const std::string label = cdb.cars()[size_t(cdb.cars().size() / 2)].label;
         const auto events = cdb.events(label);
         CHECK(events.size() > 100);
@@ -251,7 +244,7 @@ TEST(disc_spec_ii_event_rules) {
     for (const std::unique_ptr<Disc>& d : test::discs())
         if (test::spec_ii(*d)) disc = d.get();
     if (!disc) SKIP("set GT4R_DISC to Gran Turismo 4 Spec II's disc");
-    menu::CarDatabase cdb(reader(*disc), config(*disc));
+    menu::CarDatabase cdb(test::reader(*disc), config(*disc));
     auto judge = [&](const std::string& car, const std::string& code, const std::string& label, bool bad) {
         for (const menu::CarDatabase::Event& e : cdb.events(car)) {
             if (e.code != code + "_0000" && e.code != code + "_0500" && e.code != code + "_0001") continue;
@@ -270,7 +263,7 @@ TEST(disc_spec_ii_event_rules) {
     CHECK(judge("ka_01", "en_trialmt", "Power", false) && judge("ford_gt_05", "en_trialmt", "Power", true));
 
     // Several rules: each shown, the last alone deciding (the Sunday Cup's price rule broken, then a power rule kept).
-    const menu::FileReader disc_files = reader(*disc);
+    const menu::FileReader disc_files = test::reader(*disc);
     menu::CarDatabase two([disc_files](const std::string& path) -> std::optional<Bytes> {
         if (path != "textdata/raw/CustomRegulations/am_sunday") return disc_files(path);
         const std::string t = "Price;Below;30000#Power;Below;2000";

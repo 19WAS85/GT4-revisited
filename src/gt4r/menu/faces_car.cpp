@@ -6,10 +6,6 @@
 
 namespace gt4r::menu {
 
-namespace {
-
-} // namespace
-
 // A list of numbers as the layout writes it (`[3] { digit {0} ... }`) or a script set it.
 int face_floats(const Widget& w, const char* name, float* out, int n) {
     const Property* p = w.find(name);

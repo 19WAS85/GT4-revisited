@@ -62,6 +62,7 @@ public:
         }
         build(app);
         rows_.update(app);
+        if (go_) std::exchange(go_, {})();
         if (app.menu().pressed(PadButton::Triangle)) give({});
         if (given_) app.pop();
     }
@@ -96,15 +97,14 @@ private:
         for (const save::EarlierGame& g : choice_.found) {
             std::string where = g.from + (g.current ? ", being played" : "");
             if (const std::string d = date_text(g.when); !d.empty()) where += "   " + d;
-            rows_.action(g.name + "   " + holds(g, choice_.region), where, "transfer from this game", [this, g] { give(g); });
+            rows_.action(g.name + "   " + holds(g, choice_.region), where, "transfer from this game", [this, g] { go_ = [this, g] { give(g); }; });
         }
         rows_.action("Choose a file", choice_.prologue && choice_.gt3 ? "a GT3 Revisited save, a GT3 or GT4 Prologue PS2 card image or save"
                                       : choice_.prologue             ? "a GT4 Prologue PS2 card image or save"
                                                                      : "a GT3 Revisited save, a PS2 memory card image or save",
                      "choose the file",
-                         [this, ap] { window_.open_file(*ap, kFiles, SDL_arraysize(kFiles)); });
-        rows_.action("Back to the game", "nothing transferred", "back", [this] { give({}); });
-        if (rows_.selected < 0) rows_.selected = 0;
+                         [this, ap] { go_ = [this, ap] { window_.open_file(*ap, kFiles, SDL_arraysize(kFiles)); }; });
+        rows_.action("Back to the game", "nothing transferred", "back", [this] { go_ = [this] { give({}); }; });
     }
 
     void take_file(App&, const std::string& path) {
@@ -121,6 +121,7 @@ private:
     std::function<void(std::optional<save::EarlierGame>)> answer_;
     PageRows rows_;
     FileWindow window_;
+    std::function<void()> go_;
     std::string note_;
     bool bad_ = false, given_ = false;
 };
