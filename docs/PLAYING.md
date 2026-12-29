@@ -848,6 +848,14 @@ Without `.all` the values apply only to stock parts. Set the default and ensure 
 minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
 type and adjustment limits specific to each upgrade unless you intend to replace those too.
 
+`[car] tuners` names the tune shops besides its maker's that take the car (`tuners = Nismo, HKS`, or `none`). Left out, they are
+the donor's if both are of one brand.
+
+`[model] cockpit = <label>` puts the driver of a car of the disc in a body of the mod's own, in every race, whatever the donor and
+the size of the field: an open one (`caterham_7_fb_02`, `cobra_67`, `formula_gran_turismo_04`...). `driver_seat = x y z` moves him,
+with his steering wheel, pedals and lever, to that seat, and `steering_wheel = x y z` puts the wheel his hands hold elsewhere
+(meters from the ground, as `exhaust`). The figure alone is drawn: the wheel itself is the body's.
+
 The car uses the donor's database rows (docs/formats/database.md "Mod cars") for racing, sales, tuning, saves and replays.
 The body model fits the car's length, wheelbase, width and height, with the wheel arches over the wheels. A custom glTF
 body uses meters, +Y up, the car facing +Z and the origin on the ground midway between the axles. Materials are matched

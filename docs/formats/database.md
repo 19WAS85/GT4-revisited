@@ -292,7 +292,8 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   new `DEFAULT_PARTS` sets, `CAR_NAME_<language>` rows (the name in each language's pool), `CAR_VARIATION_<language>` rows
   naming a new paint group, which is the body car's `VARIATION<language>` rows with the box and frontal area scaled, under
   the body car's label (so the car's model files are the body car's), the donor's `ARCADEINFO_NORMAL` row with its dirt and
-  snow `ENEMY_CARS` rows made the car's, the donor's `TUNER_LIST` row, and a `CARS/` file of the donor's parts (its clones
+  snow `ENEMY_CARS` rows made the car's, a `TUNER_LIST` row under the car's own number, as `canTune` reads it (`[car] tuners`,
+  else the donor's when both are of one brand), and a `CARS/` file of the donor's parts (its clones
   in their places).
 - `[paints]` (a body of its own's): the paint group's rows are one per paint, the body car's first row as the pattern, +0x04
   the paint's number + 1, +0x0C its name (each language's pool), +0x24 through +0x33 its four chip words.

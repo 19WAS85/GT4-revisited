@@ -335,6 +335,14 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                     const std::string side = to_lower(v);
                     if (side != "left" && side != "right") return fail("[car] driver_side is left or right, not '" + v + "'");
                     d.car_driver_left = side == "left";
+                } else if (key == "tuners") {
+                    d.tuners.emplace();
+                    for (size_t pos = 0; to_lower(v) != "none" && pos <= v.size();) {
+                        const size_t sep = std::min(v.find(',', pos), v.size());
+                        if (const std::string t(trim(std::string_view(v).substr(pos, sep - pos))); !t.empty()) d.tuners->push_back(t);
+                        pos = sep + 1;
+                    }
+                    if (d.tuners->size() > 9) return fail("[car] tuners: at most 9");
                 } else known = false;
             } else if (sn == "body") {
                 if (key == "weight_kg") set_u16(d.weight_kg);
@@ -493,6 +501,16 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                         d.show_driver = yes(how);
                         d.model_driver_left.reset();
                     } else return fail("[model] driver must be left, right, yes or no. Found '" + v + "'.");
+                } else if (key == "cockpit") d.cockpit = v;
+                else if (key == "driver_seat" || key == "steering_wheel") {
+                    const std::vector<std::string> ws = words(v);
+                    std::array<float, 3> f{};
+                    for (size_t i = 0; i < 3; ++i) {
+                        const auto n = ws.size() == 3 ? number(ws[i]) : std::nullopt;
+                        if (!n || !(std::fabs(*n) <= 10)) return fail("[model] " + key + ": expected 'x y z', meters");
+                        f[i] = float(*n);
+                    }
+                    (key == "driver_seat" ? d.driver_seat : d.steering_wheel) = f;
                 } else known = false;
             } else if (sn.rfind("material.", 0) == 0) {
                 // [material.<name>]: the settings of the body's materials whose names contain <name>
@@ -551,6 +569,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
         d.model_time[1].empty() && d.model_time[2].empty())
         warn(std::string(d.model_driver_left ? "[model] driver" : "[car] driver_side") +
              ": only a body of the mod's own ([model]) moves the driver; the body car's seat is kept");
+    if (d.cockpit.empty() && (d.driver_seat || d.steering_wheel)) warn("[model] driver_seat, steering_wheel: only with [model] cockpit");
+    if (!d.cockpit.empty() && d.model_path(false, 0).empty()) warn("[model] cockpit: only a body of the mod's own ([model]) takes it");
     if (!d.paints.empty() && d.model_file.empty() && d.model_menu.empty() && d.model_race.empty() && d.model_time[0].empty() &&
         d.model_time[1].empty() && d.model_time[2].empty()) {
         warn("[paints]: only a body of the mod's own ([model]) takes them; the body car's paints are kept");
@@ -1206,6 +1226,7 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
             st.warnings.push_back(gt3r::data::not_a_maker_warning(d.maker));
         }
     }
+    const u32 car_brand = get8(car, 0x10);
     out.rows_["GENERIC_CAR"].emplace_back(car_id, std::move(car));
     out.labels_["GENERIC_CAR"].emplace_back(d.label, car_id);
 
@@ -1313,11 +1334,25 @@ bool ModCarBuilder::add(const ModCarDef& d, ModCarStatus& st) {
         }
         if (!joined) st.warnings.push_back("[opponent] races: no race of this disc with a pool of opponents matches");
     }
-    if (const std::optional<u32> t = id_of("TUNER_LIST", d.donor)) {
-        const ByteSpan r = disc_row("TUNER_LIST", *t);
-        const u32 id = new_id(d.label, "TUNER_LIST", 0);
-        out.labels_["TUNER_LIST"].emplace_back(d.label, id);
-        out.rows_["TUNER_LIST"].emplace_back(id, Bytes(r.begin(), r.end()));
+    // (canTune reads the list by the car's own number, as every row of the disc's has it: so the row takes the car's.)
+    if (db.table("TUNER_LIST")) {
+        Bytes list;
+        if (d.tuners) {
+            list.assign(10, 0);
+            size_t n = 0;
+            for (const std::string& name : *d.tuners) {
+                const std::optional<int> tuner = tuner_named(db.tuners(), name);
+                if (tuner) list[n++] = u8(*tuner);
+                else if (!db.tuners().empty()) st.warnings.push_back("[car] tuners: '" + name + "' is not a tuner of this game");
+            }
+        } else if (const std::optional<u32> t = id_of("TUNER_LIST", d.donor); t && car_brand == donor_row[0x10]) {
+            const ByteSpan r = disc_row("TUNER_LIST", *t);
+            list.assign(r.begin(), r.end());
+        }
+        if (!list.empty()) {
+            out.labels_["TUNER_LIST"].emplace_back(d.label, car_id);
+            out.rows_["TUNER_LIST"].emplace_back(car_id, std::move(list));
+        }
     }
     return true;
 }
@@ -1372,6 +1407,7 @@ bool ModCarBuilder::import(const ModCarDef& d, ModCarStatus& st) {
         if (ids.count(key)) continue;
         const std::string p = language_prefix(r.table);
         if (r.table == "GENERIC_CAR" && r.id == rec->car_id) ids[key] = car_id;
+        else if (r.table == "TUNER_LIST") ids[key] = car_id; // (found by the car's number)
         else if (p == "CAR_NAME_" || p == "CAR_VARIATION_") ids[key] = car_id;
         else if (p == "VARIATION") ids[key] = group;
         else if (r.table == "RACE") {
