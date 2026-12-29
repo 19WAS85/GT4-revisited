@@ -193,6 +193,33 @@ TEST(mod_car_file) {
     CHECK(db::mod_row_id("a", "CHASSIS", 0) >= 0x40000000u && db::mod_row_id("a", "CHASSIS", 0) <= 0x7FFFFFFFu);
 }
 
+// The yaw inertia the file does not write: on the line of the disc's cars, the donor's distance from it kept, never under the
+// disc's least (18). A light donor's byte is that least, not a measure of the car.
+TEST(mod_car_yaw_inertia) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto file = [](const char* label, const char* donor, const char* body) {
+        return write_car((std::string(label) + ".ini").c_str(), (std::string("[car]\nlabel = ") + label + "\nname = x\ndonor = " + donor + "\n" + body).c_str());
+    };
+    std::string list = file("yaw_same", "impreza_wrx_sti_00", "");
+    list += file("yaw_light", "impreza_wrx_sti_00", "[body]\nweight_kg = 500\nlength_mm = 3000\nwidth_mm = 1500\n");
+    list += file("yaw_heavier", "_500_f_65", "[body]\nweight_kg = 700\n");
+    list += file("yaw_large", "_500_f_65", "[body]\nweight_kg = 1800\nlength_mm = 5000\nwidth_mm = 1850\n");
+    list += file("yaw_written", "_500_f_65", "[body]\nweight_kg = 1800\n[raw.CHASSIS]\n0x1D = 12\n");
+    db::SpecDb sdb = open_db(*disc, list);
+    auto yaw = [&](const char* label) -> int {
+        const std::optional<db::CarParts> car = db::car_parts(sdb, label);
+        const std::optional<db::Chassis> ch = car ? db::Chassis::read(db::part_row(sdb, car->part(db::PartTable::Chassis))) : std::nullopt;
+        return ch ? ch->yaw_inertia : -1;
+    };
+    CHECK(yaw("_500_f_65") == 18);
+    CHECK(yaw("yaw_same") == yaw("impreza_wrx_sti_00"));
+    CHECK(yaw("yaw_light") == 18);
+    CHECK(yaw("yaw_heavier") == 18);
+    CHECK(yaw("yaw_large") >= 34 && yaw("yaw_large") <= 40); // (as the disc's cars of that weight)
+    CHECK(yaw("yaw_written") == 12);
+}
+
 TEST(mod_car_rows) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("no Gran Turismo 4 disc");
