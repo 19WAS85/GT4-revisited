@@ -550,14 +550,8 @@ TEST(license_full_run_ghost) {
 TEST(license_best_laps_end_as_they_were_driven) {
     Disc* disc = test::last_known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    gt3r::Volume* vol = &disc->volume();
     const sim::Program program = sim::Program::load(*disc);
-    db::SpecDb sdb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
+    auto sdb = sim::ai::open_specdb(*disc);
     int same = 0, held = 0, ran = 0;
     for (const char* label : {"usl0b0001", "usl0b0002", "usl0b0003", "usl0b0004", "usl0b0006", "usl0b0007", "usl0b0008", "usl0b0016", "usl0a0001", "usl0a0008", "usl0a0016", "uslib0001", "uslia0001"}) {
         std::optional<sim::ai::DemoRun> run = sim::ai::DemoRun::load(*disc, program, label);

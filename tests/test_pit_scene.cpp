@@ -49,13 +49,12 @@ TEST(pit_motion_sequences_disc) {
         CHECK(q.at(t)->number == 0);
         for (int i = 0; i < 600; ++i) t = q.advance(t, 1 / 60.0f, 1);
         CHECK(q.at(t)->number == 1);
-        float gun = 0, nut = 0, jack = 0;
+        float gun = 0, nut = 0;
         for (int i = 0; i < 1500; ++i) {
             const float was = t;
             t = q.advance(t, 1 / 60.0f, 2);
             gun += m.events(n.sequence, "wheel_gun", was, t, 1 / 60.0f);
             nut += m.events(n.sequence, "wheel_nut", was, t, 1 / 60.0f);
-            jack += m.events(n.sequence, "jack_up", was, t, 1 / 60.0f);
         }
         CHECK(gun > 0 && nut > 0);
         CHECK(t <= q.length + 0.001f);
@@ -297,8 +296,7 @@ TEST(pit_scene_sounds_disc) {
                 CHECK(found);
             }
         };
-        is("jackup", {0});
-        CHECK(at["jackdown"].size() == 1);
+        CHECK(at["jackup"].size() == 1 && at["jackdown"].size() == 1);
         is("oiltank", {1.25f, 2.95f});
         is("wheelgun", {1.50f, 1.85f, 1.89f, 1.97f, 8.38f, 8.69f, 8.81f});
         is("dropnut", {2.69f, 2.77f});

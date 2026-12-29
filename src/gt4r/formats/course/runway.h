@@ -74,7 +74,7 @@ struct Runway {
     u32 lamps_per_list = 0;
     std::vector<WallVertex> wall_vertices;
     // The walls are chains of `wall_vertices` in order. A chain's first vertex has its length in
-    // the tag's low 16 bits, its last vertex minus (length - 1) there (the link back to the first:
+    // the tag's low 16 bits, its last vertex minus its length there (the link back to the first:
     // the chains are closed); bit 16 marks a few vertices (not yet understood).
     std::vector<s16> wall_indices; // wall vertices by lookup cell (not yet understood)
     // The walls' segments as pairs of wall vertices.
@@ -100,7 +100,6 @@ struct Runway {
     bool height_at(float x, float z, float y_max, float& y, int* triangle = nullptr) const;
     // The light on the road under a point, from its vertices (+0x0E / 255 the sun's, +0x0F bits 0-6 / 127 the sky's, between
     // the triangle's corners; 0x3E5A30): 1 and 1 in the open. False (and 1, 1) without a triangle or on a GTRW road.
-    // (`triangle`: the road triangle under it, -1 none.)
     bool light_at(float x, float z, float y_max, float& sun, float& sky) const;
 
     // Made by parse(): the triangles by square cells of the ground, for a column spanning several clusters

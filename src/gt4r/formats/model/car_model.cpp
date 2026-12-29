@@ -92,7 +92,7 @@ Extent extent(const gt3r::scene::Model& m) {
 }
 
 // Puts a part in place: scaled along x and across it, turned half round about y for the
-// right side, then moved (column-major matrix; mesh.transform is applied after the mesh's own).
+// right side, then moved: its vertices' positions and normals themselves, no mesh matrix.
 void place(gt3r::scene::Model& m, float sx, float sr, bool right, float x, float y, float z) {
     for (gt3r::scene::Mesh& mesh : m.meshes) {
         for (gt3r::scene::Vertex& v : mesh.vertices) {
@@ -125,9 +125,7 @@ gt3r::scene::Model build_car(ByteSpan stored, ByteSpan pat, const Wheels* wheels
     for (int axle = 0; axle < 2; ++axle) {
         const u32 tire_at = c.tire[axle] ? c.tire[axle] : c.tire[0];
         if (!tire_at) continue;
-        mdls::Options to = mo;
-        to.model = 0;
-        const gt3r::scene::Model tire = mdls::build_model(file.subspan(tire_at), to, "tire");
+        const gt3r::scene::Model tire = mdls::build_model(file.subspan(tire_at), mo, "tire");
         const Extent te = extent(tire);
         if (te.radius <= 0 || te.x1 <= te.x0) continue;
         const float radius = wheels->tire_diameter[axle] * 0.5f, width = wheels->tire_width[axle];

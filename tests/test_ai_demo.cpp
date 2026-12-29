@@ -204,17 +204,13 @@ TEST(ai_disc_recordings_written_again) {
 TEST(ai_demo_coffee_break_on_its_recorded_time) {
     Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    if (disc->info().region != "us") SKIP("the US disc's event");
     const sim::Program program = sim::Program::load(*disc);
     const auto run = sim::ai::DemoRun::load(*disc, program, "usl0c0001");
     CHECK(run.has_value());
     if (!run) return;
     db::SpecDb sdb = sim::ai::open_specdb(*disc);
     gt3r::Volume* vol = &disc->volume();
-    const db::RaceEvents events(sdb, [vol](const std::string& p) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* f = vol->find(p);
-        return f ? std::optional<Bytes>(vol->read(*f)) : std::nullopt;
-    });
+    const db::RaceEvents events(sdb, test::reader(*disc));
     const std::optional<db::RaceEvent> event = events.event("usl0c0001");
     CHECK(event.has_value());
     if (!event) return;

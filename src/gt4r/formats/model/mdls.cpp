@@ -460,7 +460,6 @@ bool rewrite_packet(ByteSpan packet, float scale, bool packed_shape, float color
     using Vec = std::array<float, 4>;
     struct Array {
         std::vector<Vec> v;
-        std::vector<bool> set;
         bool any = false;
     };
     Array pos[2], uv[2], env[2], nrm[2];
@@ -482,7 +481,7 @@ bool rewrite_packet(ByteSpan packet, float scale, bool packed_shape, float color
         Array* a = &slot[0];
         if (at >= n && at >= 0x20) a = &slot[1], at -= 0x20;
         if (at + u.count > 0x40) return false;
-        if (a->v.size() < at + u.count) a->v.resize(at + u.count, Vec{0, 0, 0, 0}), a->set.resize(at + u.count, false);
+        if (a->v.size() < at + u.count) a->v.resize(at + u.count, Vec{0, 0, 0, 0});
         std::vector<std::array<u32, 4>> w = ps2::unpack_words(u);
         for (u32 i = 0; i < u.count; ++i) {
             Vec f{0, 0, 0, 0};
@@ -496,7 +495,7 @@ bool rewrite_packet(ByteSpan packet, float scale, bool packed_shape, float color
                 if (mode == 2) r[j] = v;
                 f[j] = float(s32(v)) * k;
             }
-            a->v[at + i] = f, a->set[at + i] = true;
+            a->v[at + i] = f;
         }
         a->any = true;
         return true;
@@ -555,9 +554,9 @@ bool rewrite_packet(ByteSpan packet, float scale, bool packed_shape, float color
     if (skin) {
         pos[0] = {}, nrm[0] = {}, env[0] = {};
         for (const SkinVertex& v : skin->vertices) {
-            pos[0].v.push_back({v.pos[0], v.pos[1], v.pos[2], 1}), pos[0].set.push_back(true);
+            pos[0].v.push_back({v.pos[0], v.pos[1], v.pos[2], 1});
             Array& normals = skin->dest == 0x40 ? env[0] : nrm[0];
-            if (skin->dest) normals.v.push_back({v.normal[0], v.normal[1], v.normal[2], 0}), normals.set.push_back(true), normals.any = true;
+            if (skin->dest) normals.v.push_back({v.normal[0], v.normal[1], v.normal[2], 0}), normals.any = true;
         }
         pos[0].any = !skin->vertices.empty();
         packed = true;
@@ -767,7 +766,6 @@ Bytes to_gtm1(ByteSpan mdls, ConvertStats* stats, const Scene& scene) {
         std::vector<u8> use(h.materials, 0); // bit 0 kind 4, bit 1 another kind
         for (u32 s = 0; s < h.shapes; ++s) {
             const size_t so = chunks[s];
-            if (so + 0x10 > out.size()) continue;
             const u32 kind = rd16(out, so + 8) & 0x1F, count = rd16(out, so + 10);
             for (u32 k = 0; k < count && so + 0x18 + 8 * size_t(k) <= out.size(); ++k) {
                 const u32 mat = rd16(out, so + 0x10 + 8 * size_t(k) + 6) >> 9;

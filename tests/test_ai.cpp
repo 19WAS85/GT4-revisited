@@ -33,24 +33,6 @@ void putf(Bytes& b, size_t at, float v) {
     put32(b, at, u);
 }
 
-db::SpecDb open_db(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return db::SpecDb(
-        [vol](const std::string& path) -> std::optional<Bytes> {
-            const gt3r::Volume::Entry* e = vol->find(path);
-            return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-        },
-        [vol](const std::string& dir) { return vol->list_dir(dir); }, "american");
-}
-
-db::SpecDb::Reader reader(Disc& disc) {
-    gt3r::Volume* vol = &disc.volume();
-    return [vol](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = vol->find(path);
-        return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
-    };
-}
-
 // A made-up driver file: the table of 32 offsets, the lines' section at 0x80, four sets after it.
 Bytes made_up_file(bool floats) {
     Bytes f(0x80, 0);
@@ -229,14 +211,12 @@ TEST(ai_disc_lines_prepared) {
         CHECK(main.size() > 2);
         // The main line runs the lap: its distances rise through it, and each stretch, evaluated, ends on the next point.
         bool rising = true;
-        float worst = 0;
         for (size_t i = 0; i + 1 < main.size(); ++i) {
             if (main[i + 1].dist <= main[i].dist) rising = false;
             float x, y, h;
-            if (cl.evaluate(6, int(i + 1), main[i + 1].dist - 0.01f, x, y, h)) worst = std::max(worst, std::hypot(x - main[i + 1].x, y - main[i + 1].y));
+            CHECK(cl.evaluate(6, int(i + 1), main[i + 1].dist - 0.01f, x, y, h) && std::hypot(x - main[i + 1].x, y - main[i + 1].y) < 0.1f);
         }
         CHECK(rising);
-        CHECK(worst < 0.1f);
         // The points stand on the road (the file's frame is the simulation's turned half round).
         int on = 0;
         for (const auto& p : main) {
@@ -306,8 +286,8 @@ TEST(ai_disc_tsukuba_reference) {
 TEST(ai_disc_events) {
     Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
-    const db::RaceEvents ev(sdb, reader(*disc));
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     const std::vector<std::string> labels = ev.labels();
     CHECK(labels.size() == 709);
     int pools = 0, opponents = 0, unresolved = 0;
@@ -348,8 +328,8 @@ TEST(ai_disc_events) {
 TEST(ai_disc_opponent_equipment) {
     Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
-    db::SpecDb sdb = open_db(*disc);
-    const db::RaceEvents ev(sdb, reader(*disc));
+    db::SpecDb sdb = sim::ai::open_specdb(*disc);
+    const db::RaceEvents ev(sdb, test::reader(*disc));
     const sim::Program program = sim::Program::load(*disc);
     const db::Labels* l = sdb.labels("ENEMY_CARS");
     CHECK(l != nullptr);
@@ -416,10 +396,7 @@ TEST(ai_disc_grid_paints) {
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     db::SpecDb db = sim::ai::open_specdb(*disc);
     const sim::Program program = sim::Program::load(*disc);
-    const db::RaceEvents events(db, [disc](const std::string& path) -> std::optional<Bytes> {
-        const gt3r::Volume::Entry* e = disc->volume().find(path);
-        return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
-    });
+    const db::RaceEvents events(db, test::reader(*disc));
     // Six of one car, every paint the race's to choose: each gets one of the car's paints, and with ten or more to choose
     // from no two share a colour.
     std::vector<sim::ai::GridEntry> grid(6);

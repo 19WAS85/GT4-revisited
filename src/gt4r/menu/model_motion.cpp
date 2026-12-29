@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 
 namespace gt4r::menu {
 
@@ -12,11 +11,7 @@ namespace render = gt3r::render;
 
 namespace {
 
-float f32_at(ByteSpan d, size_t o) {
-    float f;
-    std::memcpy(&f, d.data() + o, 4);
-    return f;
-}
+float f32_at(ByteSpan d, size_t o) { return gt3r::read_le<float>(d, o); }
 
 void need(ByteSpan d, size_t at, size_t n) {
     if (at > d.size() || d.size() - at < n) throw FormatError("Mot1: data out of range");
