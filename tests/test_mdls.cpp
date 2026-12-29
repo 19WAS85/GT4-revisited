@@ -1379,6 +1379,37 @@ TEST(disc_nurburgring_barriers_region_uv) {
     if (!ran) SKIP("needs the US disc");
 }
 
+// On the Sera's nearest race model only the lower windshield reflects over a frame
+// cut out with GREATER 0x20. The decoder finds the cabin behind four triangles.
+// The other five should reflect just as strongly over the background.
+TEST(disc_sera_windshield_reflection) {
+    constexpr float frame_ref = (0x20 + 0.5f) / 128.0f;
+    bool ran = false;
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4 || test::online_test(*disc)) continue;
+        const auto* entry = disc->volume().find("car/lod/toyt0043");
+        CHECK(entry != nullptr);
+        if (!entry) continue;
+        const Bytes file = disc->volume().read(*entry);
+        const auto c = car::CarFile::parse(file);
+        gt3r::gtm1::Options o = car_options();
+        o.node = 0;
+        o.run.lod = 0;
+        o.frame_alpha_reflection = false;
+        const auto body = mdls::build_model(ByteSpan(file).subspan(c.body), o, mdls::Scene{}, "toyt0043");
+        size_t triangles = 0;
+        for (const auto& mesh : body.meshes)
+            for (const auto& p : mesh.primitives) {
+                if (!(p.flags & gt3r::scene::kEnvironmentMap) || p.under_ref != frame_ref) continue;
+                CHECK(p.under_alpha == 1.0f);
+                triangles += p.index_count / 3;
+            }
+        CHECK(triangles == 9);
+        ran = true;
+    }
+    if (!ran) SKIP("needs a retail GT4 disc");
+}
+
 // Mazda RX-8 Concept LM Race Car '01 (mazd0003), weighted reflection (no frame-alpha path): the
 // windshield's lower strip triangles meet the dashboard's reflection at 27 degrees within 1 cm and
 // take none of its alpha, so every windshield reflection triangle keeps the glass texture. Parallel
