@@ -59,6 +59,9 @@ struct Checkpoint {
 // hash. `compression_level` by the caller (manual zstd-3, background zlib-1: docs/formats/suspend.md).
 Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 checkpoint_tick, ByteSpan record,
                        const WriteMetadata& meta, int compression_level, xs::Compression compression);
+// An encoded record passed by value can go straight into GRCP.
+Bytes write_checkpoint(const sim::suspend::RaceSnapshot& snapshot_state, u64 checkpoint_tick, Bytes record,
+                       const WriteMetadata& meta, int compression_level, xs::Compression compression);
 
 // Strictly parses and validates a checkpoint file. Throws FormatError on any corruption or inconsistency. Does not
 // build a race; that is the restore path's (app/race_world.cpp), which verifies the snapshot against the canonical prefix's hash.
