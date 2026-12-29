@@ -945,7 +945,6 @@ std::array<Bytes, 8> encode_sections(const RaceSnapshot& s) {
 
 Bytes encode_snapshot(const RaceSnapshot& state, u64 checkpoint_tick, u64 race_hash, u32 feature_flags) {
     const std::array<Bytes, 8> payloads = encode_sections(state);
-    for (size_t k : {size_t(0), size_t(1), size_t(2), size_t(3), size_t(6), size_t(7)}) need(!payloads[k].empty(), "empty mandatory snapshot section");
     xs::Writer out;
     out.bytes(ByteSpan(reinterpret_cast<const u8*>("GT4ESNAP"), 8));
     out.u32v(1), out.u32v(8), out.u64v(checkpoint_tick), out.u64v(race_hash), out.u32v(u32(state.cars.size())), out.u32v(feature_flags);

@@ -143,7 +143,6 @@ SaveEditor::BSpec SaveEditor::bspec() {
 // What the figures count of a cell: the first two tables up to 1,024, the third up to 256 (game_bspec.cpp). The cell [7][0] of
 // the second and third tables is the courses' sum.
 namespace {
-bool class_cell(int t, int r, int c) { return !(c == 0 && r == 7 && t > 0); }
 int cell_most(int t) { return t == 2 ? 256 : 1024; }
 } // namespace
 
@@ -151,14 +150,13 @@ int SaveEditor::bspec_class_level(int k) const {
     s64 got = 0, most = 0;
     for (int t = 0; t < 3; ++t)
         for (int r = 0; r < 8; ++r) {
-            if (!class_cell(t, r, k) || (k == 0 && r == 7)) continue;
+            if (k == 0 && r == 7) continue;
             got += std::min<int>(state().bspec_book[size_t(t * 64 + r * 8 + k)], cell_most(t)) * (t == 2 ? 4 : 1), most += 1024;
         }
     return most ? int((got * 100 + most / 2) / most) : 0;
 }
 
 void SaveEditor::set_bspec_class_level(int k, int percent) {
-    if (k < 0 || k >= kCarClasses) return;
     bspec::set_class_level(state().bspec_book, k, percent);
 }
 
@@ -474,8 +472,6 @@ void SaveEditor::set_mission(const Mission& m, int p) {
 
 void SaveEditor::read_presents() {
     presents_.clear();
-    const Value data = lookup("GTmodeProject::PresentData");
-    if (data.is_nil()) return;
     const Value conditions = lookup("GTmodeProject::PresentData::condition_carlist");
     const std::vector<Value>* list = conditions.items();
     const size_t n = list ? list->size() : 0;

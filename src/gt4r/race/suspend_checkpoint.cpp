@@ -191,7 +191,6 @@ Checkpoint parse_checkpoint(ByteSpan file) {
     need((out.snapshot.feature_flags & ~sim::suspend::kKnownFeatureFlags) == 0, "unknown snapshot feature flag");
     // The consistency the restore path relies on before it spends a reconstruction.
     need(out.context.snapshot_tick == out.snapshot.checkpoint_tick, "snapshot tick mismatch");
-    need(out.context.checkpoint_tick == out.snapshot.checkpoint_tick, "context tick mismatch");
     need(out.context.checkpoint_hash == out.snapshot.race_hash, "race hash mismatch");
     need(out.context.checkpoint_hash == sim::suspend::snapshot_hash(out.snapshot.state), "snapshot hash mismatch");
     need(out.context.car_count == out.snapshot.car_count, "car count mismatch");

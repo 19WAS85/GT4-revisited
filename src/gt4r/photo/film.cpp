@@ -318,7 +318,6 @@ std::optional<rp::Skeleton> figure_of(ByteSpan payload, const Vec3& at, const Ve
         b.vec = ee(r.vec());
         if (plate(n)) b.left = ee(r.vec()), b.right = ee(r.vec());
     }
-    if (!r.ok()) return std::nullopt;
     return s;
 }
 

@@ -328,7 +328,6 @@ race::ViewPose RacePhotoPause::pose(float aspect, float ahead) const {
 }
 
 void RacePhotoPause::expose(Ui& ui) {
-    if (!exposure_.active()) return;
     const int w = exposure_.width(), h = exposure_.height();
     const float aspect = float(w) / float(h);
     const float t = std::tan(camera_.fov() * 0.5f * kPi / 180.0f);

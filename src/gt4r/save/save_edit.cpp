@@ -252,16 +252,15 @@ bool SaveDocument::decode(std::string* why) {
     prologue_ = is_prologue(product_);
     loaded_ = GameState();
     if (prologue_) {
-        if (!valid_prologue(files_.game) || !read_prologue(files_.game, loaded_)) return set_why(why, "This is not a whole saved game of Gran Turismo 4 Prologue.");
+        if (!read_prologue(files_.game, loaded_)) return set_why(why, "This is not a whole saved game of Gran Turismo 4 Prologue.");
         payload_ = files_.game;
         return true;
     }
     const std::optional<Bytes> file_payload = unscramble(files_.game, 0);
     if (!file_payload) return set_why(why, "The save's checksum is wrong: the file is damaged.");
     const std::optional<Bytes> payload = from_layout(*file_payload, layout_of_product(product_));
-    if (!payload || !valid_game(*payload)) return set_why(why, "This is not a whole saved game of this disc's release.");
     std::vector<int> wanted;
-    if (!read_game(*payload, loaded_, codes_, &wanted)) return set_why(why, "The saved game does not read.");
+    if (!payload || !read_game(*payload, loaded_, codes_, &wanted)) return set_why(why, "This is not a whole saved game of this disc's release.");
     payload_.assign(payload->begin(), payload->begin() + kPayloadSize);
     if (!complete_garage(files_.garage.size(), layout_of_product(product_))) return set_why(why, "The garage file has the wrong size for this game.");
     u8 h[kHeader];
@@ -274,7 +273,6 @@ bool SaveDocument::decode(std::string* why) {
     for (int i : wanted) {
         menu::GarageEntry& e = loaded_.garage[size_t(i)];
         const size_t at = kHeader + size_t(i) * slot_bytes;
-        if (files_.garage.size() < at + slot_bytes) continue;
         if (const std::optional<Bytes> rec = decode_slot(ByteSpan(files_.garage.data() + at, slot_bytes), loaded_.garage_key, u32(i))) {
             e.record = record_of_slot(*rec);
         }

@@ -79,7 +79,7 @@ Runway runway_from_gtrw(ByteSpan section) {
         for (size_t i = 0; i < s.vertices.size(); ++i) {
             Runway::Vertex v;
             v.pos = {s.vertices[i].x, s.vertices[i].y, s.vertices[i].z};
-            const u32 attrs = i < s.vertex_attrs.size() ? s.vertex_attrs[i] : 0xFFFFFFFFu;
+            const u32 attrs = s.vertex_attrs[i];
             const u32 a = attrs & 0xFFFF, b = attrs >> 16;
             v.a = s16(u16(a));
             v.b = u8((a * 255 + 32767) / 65535);
@@ -87,7 +87,6 @@ Runway runway_from_gtrw(ByteSpan section) {
             r.vertices.push_back(v);
         }
         for (const gt3r::course::RoadTriangle& t : s.triangles) {
-            if (t.a >= s.vertices.size() || t.b >= s.vertices.size() || t.c >= s.vertices.size()) throw FormatError("GTRW: triangle vertex out of range");
             Runway::Triangle o;
             o.v = {u16(base + t.a), u16(base + t.b), u16(base + t.c)};
             o.bits = u8(t.material & 0x1F);

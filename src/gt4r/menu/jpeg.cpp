@@ -20,7 +20,6 @@ struct Huffman {
     bool set = false;
 
     void build(ByteSpan d) {
-        if (d.size() < 16) fail("Huffman table cut short");
         size_t n = 0;
         for (int i = 0; i < 16; ++i) n += d[size_t(i)];
         if (d.size() < 16 + n || n > 256) fail("Huffman table cut short");

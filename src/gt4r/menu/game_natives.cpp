@@ -1513,7 +1513,6 @@ std::shared_ptr<GameNatives> natives_of(Runtime& rt) { return g_natives_of(rt).l
 bool warm_while_idle(Runtime& rt) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     if (!n || !n->database) return true;
-    if (!n->database->tried) return false; // (the database is read when a script first asks, never here: look again next frame)
     try {
         return n->database->warm_stock_showroom(1500);
     } catch (const std::exception&) {

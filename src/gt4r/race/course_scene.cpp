@@ -223,12 +223,10 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
             animated->textures = std::make_unique<render::GpuModel>(ctx, holder);
             animated->gpu = std::make_unique<render::GpuModel>(ctx, *animated->textures);
             animated->gpu->keep_geometry();
-            if (!moving.empty()) {
-                animated->is_animated.assign(size_t(moving.back()) + 1, 0);
-                for (u32 n : moving) animated->is_animated[n] = 1;
-                animated->made.assign(animated->is_animated.size(), 0);
-                animated->frame_used.assign(animated->is_animated.size(), 0);
-            }
+            animated->is_animated.assign(size_t(moving.back()) + 1, 0);
+            for (u32 n : moving) animated->is_animated[n] = 1;
+            animated->made.assign(animated->is_animated.size(), 0);
+            animated->frame_used.assign(animated->is_animated.size(), 0);
         }
     }
     if (adjust) adjust(m, label);

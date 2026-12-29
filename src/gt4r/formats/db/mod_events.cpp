@@ -400,10 +400,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             fail("this disc has no base race to copy");
             continue;
         }
-        if (def->races.empty()) {
-            fail("the event has no race");
-            continue;
-        }
         const size_t entries_before[4] = {out.enemy_rows_.size(), out.enemy_labels_.size(), out.parts_rows_.size(), out.parts_labels_.size()};
         const std::map<u32, u32> sold_before = as_sold;
 
@@ -760,7 +756,6 @@ std::string mod_event_id(const std::string& title) {
         if (u < 0x80 && std::isalnum(u)) id += char(std::tolower(u));
         else if (!id.empty() && id.back() != '_') id += '_';
     }
-    while (!id.empty() && id.back() == '_') id.pop_back();
     if (id.size() > 32) id.resize(32);
     while (!id.empty() && id.back() == '_') id.pop_back();
     return id.empty() ? "event" : id;

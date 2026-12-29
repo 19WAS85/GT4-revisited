@@ -410,10 +410,8 @@ AnimatedModels::AnimatedModels(ByteSpan set, float color_scale, const gt3r::gtm1
         float layer_pad = 0.0f;
         for (const Layer& l : a.layers) {
             for (const Key& lk : l.keys) {
-                if (a.keys.empty() || lk.first.vertices.size() != a.keys[0].first.vertices.size()) continue;
                 const auto& base = a.keys[0].first.vertices;
                 for (const scene::Mesh* m : {&lk.first, &lk.second}) {
-                    if (m->vertices.size() != base.size()) continue;
                     float md2 = 0.0f;
                     for (size_t v = 0; v < base.size(); ++v) {
                         const float dx = m->vertices[v].pos[0] - base[v].pos[0];
