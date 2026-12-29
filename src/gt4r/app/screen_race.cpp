@@ -6588,8 +6588,7 @@ public:
             car.driver = body.driver_kind;
             car.front = world.fitted_tire(i, 0);
             car.rear = world.fitted_tire(i, 1);
-            car.laps = flow.car(i).laps_done;
-            car.last_lap = flow.car(i).last_lap_ms;
+            car.set_timing(flow, i);
         }
         if (r.grid) {
             // Publish the configured field before the first driving tick,

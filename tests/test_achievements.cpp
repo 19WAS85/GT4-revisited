@@ -1,9 +1,11 @@
 #include "test_framework.h"
+#include "race_field.h"
 
 #include "achievements/disc_hash.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/race/gt4_achievements.h"
+#include "gt4r/race/race_flow.h"
 #include "gt4r/sim/ai/run.h"
 
 using namespace gt4r;
@@ -101,6 +103,52 @@ TEST(achievements_gt4_live_results) {
         CHECK(read(quick + 0x4a8) == 0);
         CHECK(read(race + 0x60) == 0);
         CHECK(read(race + 0x84) == 0);
+    }
+}
+
+TEST(achievements_gt4_machine_test_time) {
+    DiscInfo d;
+    d.serial = "SCUS_973.28";
+    d.game = Game::GT4;
+    gt3r::ra::Memory m;
+    race::gt4_achievements(d)(m);
+    const auto word = [&](u32 address) {
+        u8 b[4]{};
+        CHECK(m.read(address, b, 4) == 4);
+        return rd32(b, 0);
+    };
+    menu::GameState game;
+    for (int kind : {1, 2, 3}) {
+        // A short goal for each Power & Speed mode. None crosses a lap line.
+        Field field({2.f}, 10);
+        race::FlowSetup setup;
+        setup.start = race::StartType::None;
+        setup.laps = 0;
+        setup.lap_length = kLap;
+        setup.machine_test = kind;
+        setup.goal = 400;
+        race::RaceFlow flow(setup, field.cars);
+        race::AchievementRun run;
+        run.mode = race::gt4_sequence("machinetest");
+        run.count = 1;
+        auto sample = [&] {
+            run.cars[0].set_timing(flow, 0);
+            run.finished = flow.player_finished();
+            race::gt4_race(m, game, run);
+            run.grid = false;
+            const u32 info = word(0x621cb4);
+            const u32 entry = word(word(word(info + 0x60) + 8));
+            CHECK(word(entry + 0x1ac) == 0);
+            return word(entry + 0x11dc);
+        };
+        CHECK(sample() == menu::kNoTime);
+        for (int step = 0; step < 205; ++step) {
+            field.step();
+            flow.step(field.cars);
+            if (step == 203) CHECK(sample() == menu::kNoTime);
+        }
+        CHECK(flow.player_finished() && flow.car(0).last_lap_ms < 0);
+        CHECK(sample() == (kind == 3 ? menu::kNoTime : u32(flow.run_ms(0))));
     }
 }
 

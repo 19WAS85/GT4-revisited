@@ -5,6 +5,7 @@
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/race_natives.h"
+#include "gt4r/race/race_flow.h"
 
 #include <algorithm>
 #include <cmath>
@@ -146,6 +147,15 @@ u32 gt4_sequence(std::string_view s) {
     if (s == "single_race") return 10;
     if (s == "time_trial") return 11;
     return 0;
+}
+
+void AchievementEntry::set_timing(const RaceFlow& flow, size_t index) {
+    const auto& car = flow.car(index);
+    laps = car.laps_done;
+    // The 400 m and 1000 m goals post the run time to the lap display
+    // without crossing a lap line. The top speed test posts a speed instead.
+    const int test = flow.setup().machine_test;
+    last_lap = car.finished && (test == 1 || test == 2) ? car.best_lap_ms : car.last_lap_ms;
 }
 
 void gt4_identify(AchievementRun& r, db::SpecDb& db, const std::string& region) {
