@@ -267,9 +267,9 @@ const ModMakers& SpecDb::mod_makers() {
 
 std::optional<ModPicture> SpecDb::mod_picture(std::string_view path) {
     if (mods_state_ == 1) return std::nullopt; // (the mods being worked out read the disc's pictures: has_file)
-    if (const std::optional<ModPicture> p = mod_events().picture(path)) return p;
-    if (const std::optional<ModCars::Picture> p = mod_cars().picture(path)) return ModPicture{p->disc, p->png};
-    if (const std::optional<ModCars::Picture> p = mod_makers().picture(path)) return ModPicture{p->disc, p->png};
+    if (std::optional<ModPicture> p = mod_events().picture(path)) return p;
+    if (std::optional<ModPicture> p = mod_cars().picture(path)) return p;
+    if (std::optional<ModPicture> p = mod_makers().picture(path)) return p;
     return mod_wheels().picture(path);
 }
 
@@ -513,6 +513,12 @@ const Labels* SpecDb::labels(const std::string& name) {
         it = labels_.emplace(name, std::move(l)).first;
     }
     return it->second ? &*it->second : nullptr;
+}
+
+std::string SpecDb::label_of(const std::string& table, u32 id) {
+    const Labels* l = labels(table);
+    const std::string* s = l ? l->label(id) : nullptr;
+    return s ? *s : std::string();
 }
 
 const Strings* SpecDb::strings(const std::string& name) {

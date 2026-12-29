@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 
 namespace gt4r::db {
 
@@ -191,9 +192,10 @@ std::optional<Image> card_photo(const std::string& label, Size to, const CourseF
 float meters(const gt3r::IniDocument& ini, const char* key, const std::string& file) {
     const std::optional<std::string> v = ini.get("menu", key);
     if (!v || v->empty()) return 0;
-    float f = 0;
-    const auto [end, ec] = std::from_chars(v->data(), v->data() + v->size(), f);
-    if (ec == std::errc() && end == v->data() + v->size() && f >= 0 && f < 1e6f) return f;
+    // (strtod: Android's C++ library has no floating-point from_chars)
+    char* end = nullptr;
+    const double f = std::strtod(v->c_str(), &end);
+    if (end == v->c_str() + v->size() && f >= 0 && f < 1e6) return float(f);
     LOG_WARN("Mod course %s: [menu] %s is a number of meters, not '%s'", file.c_str(), key, v->c_str());
     return 0;
 }

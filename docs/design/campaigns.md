@@ -56,6 +56,23 @@ The editor saves changes as you work, even if the campaign isn't playable yet.
 Moving an event preserves its results. **Duplicate event** gives the copy its own
 results and prizes. Removing an entry leaves the original event available.
 
+### Set race rules for every event
+
+Open **Events**. The **All races** rows at the top apply to every race in the campaign.
+**Event's own** keeps each event's value.
+
+| Row | Choices | What the race gets |
+| --- | --- | --- |
+| **Opponents** | 1–31 | That many opponents. Championships take at most 5. A race you drive alone stays alone. |
+| **Starting place** | Pole, 2nd … 32nd | Your place on the grid. Later championship rounds still line up by the standings. |
+| **Laps** | 2x–8x | The event's laps multiplied, up to 99. Timed races and the Endurance hall keep their length. |
+| **Tire wear** | 1x, 2x, 4x | Tire wear on, at that rate. |
+| **Fuel usage** | 1x, 2x, 4x | Fuel use on, at that rate, in races on courses that count fuel. |
+
+A race's own change in **Edit this event**, or its **Laps**, comes first. Each race page lists
+the **All races** settings it takes. With every row on **Event's own**, the events run exactly
+as their sources do.
+
 ### Set prizes
 
 - Open **Events → Beginner Events → Sunday Cup → Prizes** for the event's payouts
@@ -256,6 +273,35 @@ ends this example at 100% with 15,600 credits and three cars. Five Sunday Cup ra
 pay 600 credits each. The Track Tour pays 2,000 per round and a 5,000-credit bonus.
 Each ticket awards one car.
 
+## Race settings
+
+`progression.ini` can hold a `[races]` section. Its values apply to every round of every
+event in the campaign. A round's own value in its placement, such as `[race:west] cars = 3`,
+comes first. Each key accepts `default` to keep each event's own value, which also drops a
+value inherited through `[progression] source`.
+
+```ini
+[races]
+cars = 15
+place = 1
+laps_scale = 2x
+tire_wear_scale = 2x
+fuel_usage_scale = 2x
+```
+
+| Key | Values | Effect |
+| --- | --- | --- |
+| `cars` | 1–31 | Opponents. A championship takes at most 5. A round with no opponents keeps none. |
+| `place` | 1–32 | Your starting place, `1` pole. Later championship rounds line up by the standings. |
+| `laps_scale` | `1x`–`8x` | Multiplies a lap race's laps, up to 99. Timed races and the `endurance` hall keep theirs. |
+| `tire_wear_scale` | `1x`, `2x`, `4x` | Turns tire wear on at that rate. Replaces a round's `tire_wear = off`. |
+| `fuel_usage_scale` | `1x`, `2x`, `4x` | Turns fuel use on at that rate where the course counts fuel. |
+
+A placement can set the same per-round keys: `cars`, `place`, `laps`, `tire_wear_scale` and
+`fuel_usage_scale`. A round's explicit `laps`, `time_limit` or `tire_wear` keeps the campaign's
+length or wear scale off that round. Events with settings to apply get their own race rows in
+memory, as an edited placement does. Results stay with the ticket and round IDs.
+
 ## Event references
 
 Each `events/*.ini` places one ticket. Removing the file removes the ticket. Referenced
@@ -292,6 +338,11 @@ first, with the ID breaking ties. The template spaces entries ten apart.
   is five in a championship and 31 in a single race. GT Mode uses full courses.
   `prizes` lists up to six places. Write payouts and championship `bonus` in whole hundreds
   of credits. Per-round payouts take precedence over the ticket's defaults.
+- Put [offline rules](../PLAYING.md#mods) on the source event's numbered rounds. For example,
+  `[race2.car2]` with `ballast_kg = 25` adds 25 kg to the first opponent for round two.
+  Rules belong to that round, including after resuming a championship. A listed grid can
+  use `place = 2` to start the player second. Later championship grids follow the standings.
+  Use `game = gt4` in `[event]` for GT4-only definitions.
 - A disc reference keeps the original ticket and banner. New events get a ticket and
   banner with the campaign and event names. Generated art takes no space in the ZIP.
   To replace the banner or ticket, set `picture` or `icon` to a relative PNG path.

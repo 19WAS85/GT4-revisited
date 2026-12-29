@@ -61,7 +61,7 @@ struct ModEventSeries {
     std::map<std::string, std::string> titles, descriptions; // localized by uppercase lang code
     std::string level;               // optional difficulty level: "easy", "normal", "hard", or ""
     std::string league;              // the file's league page ("r/beginner/beginner"), as written
-    std::string item;                // the code the league's list gets: the championship's, else the first race's
+    std::string item;                // the code the league's list gets: the championship's, a single race's, or <series>_0000
     std::string picture, icon;       // host PNG paths (optional): flyer (640x285) and league ticket (296x132)
     std::string flyer_disc;          // stand-in disc flyer for size and fallback: the base race's ("piece/event_flyer/am_sunday.img")
     std::vector<std::string> races;  // the race codes, in order
@@ -74,7 +74,10 @@ struct ModEventSeries {
 struct ModRaceRules {
     int start = -1; // -1 the course's start, 0 a standing start, 1 a rolling start
     int grid = 0;   // 0 the game's grid; 1 the opponents in their pool's order from the front
-    int place = 0;  // 0 the player behind the opponents; 1 on pole
+    int place = 0;  // one-based player position (0 or beyond the field = last)
+    TireWearSetting tire_wear = TireWearSetting::Default; // the file's tire_wear_scale
+    FuelUsageSetting fuel_usage = FuelUsageSetting::Default; // the file's fuel_usage_scale
+    gt3r::rules::Options behavior;
 };
 
 class ModEvents {

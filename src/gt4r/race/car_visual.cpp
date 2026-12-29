@@ -417,12 +417,6 @@ Bytes with_texture_set(ByteSpan set, ByteSpan tex1, int& index) {
     return out;
 }
 
-Mat4 basis(const render::Vec3& right, const render::Vec3& up, const render::Vec3& back, const render::Vec3& origin) {
-    Mat4 m;
-    m.m = {right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, back.x, back.y, back.z, 0, origin.x, origin.y, origin.z, 1};
-    return m;
-}
-
 } // namespace
 
 // A fitted (.glb) rim's face, for the spin blur's smear (LodView::focus): an opaque, alpha-tested or plainly alpha-blended
@@ -937,9 +931,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             mv.parts.push_back(std::move(part));
         }
     }
-    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
+    const auto body_levels = [&](int brake, int turned, const std::map<u16, float>& weights = {}) {
         mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
-        base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
         base.turned = turned;
@@ -972,13 +965,12 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         } catch (const std::exception& e) {
             LOG_WARN("Car %s: its body of its own (%s): %s; the model's is drawn", name.c_str(), mod->glb_path.c_str(), e.what());
         }
-    body_shown_.fill(false);
     // A mod .glb body uses shader lamp_emission rather than a second baked mesh for brake lamps,
     // so uploading only body_[0] avoids duplicating its geometry and textures in GPU memory.
     for (int brake = 0; brake < (own ? 1 : 2); ++brake) {
         // With turned parts: the body without them, and each part alone.
         const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
-        scene::Model m = own ? std::move(*own) : body_levels(brake, -1, turned);
+        scene::Model m = own ? std::move(*own) : body_levels(brake, turned);
         if (!own && mod && mod->fit) gt3r::fit_body(m, *mod->fit);
         if (moving_ && !moving_->weights.empty()) {
             std::vector<scene::Model> ends;
@@ -986,7 +978,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 for (auto& pose : poses) ends.push_back(std::move(pose.model));
             } else {
                 for (u16 w : moving_->weights) {
-                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    ends.push_back(body_levels(brake, turned, {{w, 1.0f}}));
                     if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
                 }
             }
@@ -994,7 +986,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
         if (moving_)
             for (Moving::Part& part : moving_->parts) {
-                scene::Model pm = body_levels(brake, -1, int(part.cell));
+                scene::Model pm = body_levels(brake, int(part.cell));
                 if (mod && mod->fit) gt3r::fit_body(pm, *mod->fit);
                 to_gpu(part.gpu[size_t(brake)], std::move(pm));
             }
@@ -1081,7 +1073,6 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 // the thin wires and stays.
                 struct CandTri {
                     render::Vec3 v[3];
-                    float h_perp;
                 };
                 std::vector<CandTri> cands;
                 cands.reserve(8192);
@@ -1126,7 +1117,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                                 body_min_z = std::min({body_min_z, a.z, b.z, c.z});
                                 body_max_z = std::max({body_max_z, a.z, b.z, c.z});
                             }
-                            cands.push_back({{a, b, c}, h_perp});
+                            cands.push_back({{a, b, c}});
                         }
                     }
                 }
@@ -1167,12 +1158,10 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                     }
                     struct CompBox {
                         float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
-                        uint32_t tris = 0;
                     };
                     std::unordered_map<uint32_t, CompBox> boxes;
                     for (uint32_t i = 0; i < cands.size(); ++i) {
                         CompBox& b = boxes[find_r(i)];
-                        ++b.tris;
                         for (int j = 0; j < 3; ++j) {
                             const render::Vec3& p = cands[i].v[j];
                             b.minx = std::min(b.minx, p.x), b.maxx = std::max(b.maxx, p.x);
@@ -1384,7 +1373,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
                 if (any) to_gpu(to, std::move(m));
             };
             // The still wheel's face: the primitives whose picture the turning face set changes (the game smears the
-            // picture slot 2 binds, 0x453BB0). A fitted rim has none.
+            // picture slot 2 binds, 0x453BB0). A fitted rim's face is found by its pictures instead (below).
             std::array<scene::Model, kWheelLevels> unfaced, face;
             bool faced = false;
             if (fitted_rim) {
@@ -1595,9 +1584,36 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     mounts_ = read_camera_mounts(file);
     if (point_fit)
         for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
+    if (own) {
+        // The mod's own camera places, in its body's frame (own_body's drop).
+        const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
+        const auto put = [&](const db::ModCarCameraPlace& p, const db::ModCarCamera& c) {
+            const int place = opt.spec_ii_places ? p.spec_ii : p.place;
+            if (place < 0) return; // (no such view on this disc)
+            if (mounts_.size() <= size_t(place)) mounts_.resize(size_t(place) + 1);
+            CameraMount& m = mounts_[size_t(place)];
+            const auto zoom = [](float degrees) { return 1.0f / std::tan(degrees * 0.5f * 3.14159265f / 180.0f); };
+            if (m.flags == 0) m.pitch = -p.pitch, m.yaw = p.yaw, m.roll = 0, m.zoom = zoom(p.fov), m.flags = p.flags;
+            if (p.steady_view) m.yaw = m.roll = 0, m.flags = p.flags;
+            m.pos = {-c.pos[0], c.pos[1] - ground, -c.pos[2]};
+            if (c.pitch) m.pitch = -*c.pitch;
+            if (c.fov) m.zoom = zoom(*c.fov);
+            if (c.yaw) m.yaw = *c.yaw;
+        };
+        const auto camera = [&](std::string_view name) -> const std::optional<db::ModCarCamera>& {
+            size_t i = 0;
+            while (name != db::kModCarCameras[i].name) ++i;
+            return mod->cameras[i];
+        };
+        for (size_t i = 0; i < db::kModCarCameraCount; ++i) {
+            const db::ModCarCameraPlace& p = db::kModCarCameras[i];
+            if (mod->cameras[i]) put(p, *mod->cameras[i]);
+            else if (camera("driver") && (p.place == 10 || p.place == 11)) put(p, {camera("driver")->pos, {}, {}, {}}); // (the driver's eye, looking aside)
+        }
+        if (opt.spec_ii_places && camera("interior")) own_interior_eye_ = mounts_[size_t(DriveCamera::kSpecInterior)].pos;
+    }
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
-        exhausts_.clear();
         for (const ModCarBody::ExhaustSpec& es : mod->exhausts) {
             ExhaustEnd e;
             e.pos = {-es.pos[0], es.pos[1] - ground, -es.pos[2]};
@@ -1670,6 +1686,14 @@ void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::strin
 
 bool CarVisual::driver_shows(const CarState& s, const render::Vec3& eye, const LodView* view) const {
     const render::Vec3 at = v3(s.position) - eye;
+    // From a mod body's own interior place a still driver would be in the way: the figure sits where the body car's does.
+    if (own_interior_eye_ && !moving_driver_) {
+        // (measured from the body's origin, where DriveCamera::pose puts the place)
+        const Mat4 body = body_matrix(s);
+        const render::Vec3 e = eye - render::Vec3{body.at(0, 3), body.at(1, 3), body.at(2, 3)};
+        const render::Vec3 d = render::Vec3{render::dot(e, v3(s.right)), render::dot(e, v3(s.up)), -render::dot(e, v3(s.forward))} - *own_interior_eye_;
+        if (render::length(d) < 0.15f) return false;
+    }
     const float depth = std::max(view && view->k > 0 ? render::dot(at, view->forward) : render::length(at), 0.0001f);
     const float k = view && view->k > 0 ? view->k : 721.2f; // (the chase view's)
     return k / depth / 420.0f >= 0.025f;
@@ -1806,8 +1830,7 @@ void CarVisual::restart_motion(Motion& m) const {
 // put them without the turn; taken back into the frame the turn is made in (its matrix there), turned, and put back.
 std::vector<render::Mat4> CarVisual::part_matrices(const mdls::ScriptState& st, const MotionInput& in) const {
     std::vector<render::Mat4> out;
-    if (!moving_) return out;
-    const auto f = [&](u32 cell) { return cell < st.registers.size() ? st.register_f(cell) : 0.0f; };
+    const auto f = [&](u32 cell) { return st.register_f(cell); };
     for (const Moving::Part& part : moving_->parts) {
         const u32 c = part.cell;
         std::array<float, 16> r{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

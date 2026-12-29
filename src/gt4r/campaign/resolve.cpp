@@ -163,6 +163,10 @@ void Resolver::build() {
         if (!found) issue("requires_liveries", "Install livery " + id);
     }
     for (const auto& [id, p] : parents) signature += "/" + id + "@" + p->fingerprint;
+    // The race settings for every event come before the events that take them.
+    path = "progression.ini";
+    const Ini progression = host::exists(m.root + "/" + path) ? read(path).value_or(Ini{}) : Ini{};
+    race_defaults(progression);
     for (const auto& name : files("events")) {
         path = name;
         if (const auto ini = read(path)) event(*ini);
@@ -183,7 +187,7 @@ void Resolver::build() {
         if (const auto ini = read(path)) dealer(*ini);
     }
     path = "progression.ini";
-    rules(host::exists(m.root + "/" + path) ? read(path).value_or(Ini{}) : Ini{});
+    rules(progression);
     std::set<int> weeks;
     for (const auto& name : files("used")) {
         path = name;

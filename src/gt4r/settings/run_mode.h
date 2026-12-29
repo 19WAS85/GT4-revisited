@@ -6,6 +6,7 @@
 
 #include <SDL3/SDL_events.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <functional>
 #include <string>
@@ -18,6 +19,7 @@ struct RunMode {
     bool pictures = false;   // --shot, --sweep: the frames do not go by the clock
     bool windowless = false; // nothing on the screen
     bool scripted = false;   // pictures or windowless: opens nothing on the screen, reads no real input
+    bool driven = false;     // run by a script, or --browse: with a window or without
     bool recording = false;  // --record: a video of the run (pictures: frames a 60th of a second each; no sound device opened)
     // The frames a second a windowless run that goes by the clock is held to, as the display would hold it (--pace: a number,
     // "display" for the display's own rate = -1, "off" = 0).
@@ -54,6 +56,7 @@ struct RunMode {
                 ++i;
         }
         m.windowless = hidden < 0 ? script : hidden == 1;
+        m.driven = script || std::find(args.begin(), args.end(), "--browse") != args.end();
         m.scripted = m.pictures || m.windowless;
         m.pace = m.windowless && !m.pictures ? pace : 0;
         return m;

@@ -84,11 +84,10 @@ u8 fit_chosen_tires(Equipment& eq, PitTires& t, u8 front, u8 rear) {
     return changed;
 }
 
-void change_tire_records(db::SpecDb& db, const Program& program, const Equipment& eq, int course_kind, ParamBlock& p, u32 axles, Spec* spec) {
+void change_tire_records(db::SpecDb& db, const Program& program, const Equipment& eq, int course_kind, ParamBlock& p, u32 axles) {
     Spec s;
     build_spec(db, program, eq, course_kind, s);
     convert_tire_records(s, program, p, axles);
-    if (spec) *spec = s;
 }
 
 } // namespace gt4r::sim

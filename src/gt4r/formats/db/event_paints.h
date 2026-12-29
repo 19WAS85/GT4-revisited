@@ -2,6 +2,8 @@
 
 #include "game/data/mod_event_def.h"
 #include "gt4r/base/types.h"
+#include "gt4r/race/fuel_usage.h"
+#include "gt4r/race/tire_wear.h"
 
 #include <optional>
 #include <string>
@@ -30,6 +32,13 @@ struct EventDefinition : gt3r::data::ModEventDef {
     u32 remember(EventPaint ref);
     int pick(u32 color) const;
     std::vector<EventPaint> liveries;
+    // Each race's [raceN] tire_wear_scale and fuel_usage_scale (Default past the end).
+    TireWearSetting race_tire_wear(size_t race) const {
+        return race < races.size() ? tire_wear_from_scale(races[race].tire_wear_scale) : TireWearSetting::Default;
+    }
+    FuelUsageSetting race_fuel_usage(size_t race) const {
+        return race < races.size() ? fuel_usage_from_scale(races[race].fuel_usage_scale) : FuelUsageSetting::Default;
+    }
 };
 
 std::optional<EventDefinition> parse_event(std::string_view text, const std::string& id, std::string* error = nullptr,

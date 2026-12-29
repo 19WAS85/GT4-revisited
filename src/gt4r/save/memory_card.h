@@ -16,7 +16,7 @@
 namespace gt4r::save {
 
 // Whether a card product ("BISCPS-15055", or without its region's letters) is Gran Turismo 4 Prologue's (Japan SCPS-15055,
-// Europe SCES-52438, Korea SCKA-20022), whose save is its own payload; the Japanese Gran Turismo 4's BISCPS-17001 is not.
+// Asia SCAJ-20066, Europe SCES-52438, Korea SCKA-20022), whose save is its own payload; the Japanese Gran Turismo 4's BISCPS-17001 is not.
 bool is_prologue_product(const std::string& product);
 // Whether a game data file of the Japanese Gran Turismo 4 (BISCPS-17001) is in Prologue's format: builds before the
 // release's own layout (save/game_data.h Layout) wrote it so, with the profile's name and no garage file. It holds
@@ -49,6 +49,10 @@ public:
     Result save(menu::GameState& s);
     // load: the game data into the state, the garage header (money) and the cars' records.
     Result load(menu::GameState& s);
+    // load without decoding the garage file's car slots, for a list of saves: the same result and the same state, but only the
+    // car driven has its record. (A slot that does not decode never refuses a load, so the result does not need them. It does
+    // refuse a campaign's, whose slots are all decoded here too.)
+    Result load_summary(menu::GameState& s);
     // The game data alone (loadInstance): into `into`, without the garage file.
     Result load_instance(menu::GameState& into) const;
     Result remove();
@@ -72,7 +76,8 @@ private:
     Reader disc_;
     u32 stamp_ = 0; // the garage header's stamp last seen (0: none yet)
 
-    Result load_game(menu::GameState& into, bool for_resume);
+    enum class Load { Full, Summary, Resume };
+    Result load_game(menu::GameState& into, Load what);
     std::optional<Bytes> read(const std::string& file) const;
     // The mods' events' records (GameState::mod_race_units): a text file beside the save's folder on the card
     // ("<folder>.modevents"), outside it so the folder stays as the game writes it; with the save's garage key, read back only

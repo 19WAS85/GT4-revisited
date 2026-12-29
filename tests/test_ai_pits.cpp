@@ -15,16 +15,6 @@
 
 using namespace gt4r;
 
-namespace {
-
-Disc* gt4_disc() {
-    for (Disc* d : test::reference_discs())
-        if (d->info().game == Game::GT4 && sim::Program::load(*d).known()) return d;
-    return nullptr;
-}
-
-} // namespace
-
 TEST(ai_pits_pure) {
     // The service of a computer's car: tires (and fuel when counted); a stop's last steps.
     sim::ai::PitCar c;
@@ -84,7 +74,7 @@ TEST(ai_pits_pure) {
 
 // The race display gets v1.01's message codes on every disc, whatever the disc's program stores.
 TEST(ai_disc_pit_messages_for_the_display) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::ai::PitFlow flow(sim::Program::load(*disc));
     for (int code = 0; code <= 12; ++code) {
@@ -97,7 +87,7 @@ TEST(ai_disc_pit_messages_for_the_display) {
 }
 
 TEST(ai_pits_equal_to_the_program) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Car 0 asks for the pits at 20 s (as B-spec's command does): the program's whole stop and ours, call by call.
     setenv("GT4R_AI_PITCHECK", "1", 1);
@@ -115,7 +105,7 @@ TEST(ai_pits_equal_to_the_program) {
 }
 
 TEST(ai_pits_asked_by_the_wear) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // The race's tire wear on with a limit above a new tire's tread: the wear phase asks the cars in, call by call as ours.
     setenv("GT4R_AI_PITCHECK", "1", 1);
@@ -133,7 +123,7 @@ TEST(ai_pits_asked_by_the_wear) {
 }
 
 TEST(ai_pits_on_our_session) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Two cars at Tsukuba, car 0 sent in at 20 s: down the pit lane, the stop line, 12 s standing, back to racing.
     const std::vector<std::string> labels{"s500_63", "ka_01"};
@@ -166,7 +156,7 @@ TEST(ai_pits_on_our_session) {
 }
 
 TEST(ai_pits_bspec_stop_as_the_reference) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // The reference's Family Car Cup stop (26-endurance, fc_pitwindow): the B-spec car asked in, the pit menu's choice waited
     // for 300 steps at the hold's 721, then made for it (both tires, fuel), 721 steps more; out on the pit lane.
@@ -206,7 +196,7 @@ TEST(ai_pits_bspec_stop_as_the_reference) {
 // The pit notice (event 1) is for every car. START (event 6) follows the driver leaving the pits, including
 // a switch from B-spec to A-spec in the pit menu.
 TEST(ai_pits_exit_start) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     const sim::Program program = sim::Program::load(*disc);
     const std::vector<std::string> labels{"ka_01"};
@@ -241,7 +231,7 @@ TEST(ai_pits_exit_start) {
 }
 
 TEST(ai_pits_online_boxes) {
-    Disc* disc = gt4_disc();
+    Disc* disc = test::known_gt4_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Two machines of an online race at Tsukuba: each its own car 0, the other car 1. By their number both own cars would
     // take one box; by their places on the race's grid each machine gives each car the same box, and the two differ.
@@ -259,4 +249,25 @@ TEST(ai_pits_online_boxes) {
     CHECK(by_number.car(0).box == 8 && by_number.car(1).box == 7);
     CHECK(pole.car(0).box == behind.car(1).box && pole.car(1).box == behind.car(0).box);
     CHECK(pole.car(0).box != behind.car(0).box);
+}
+
+// Every car of a field of 32 has one of the line's six boxes; the program's six cars keep theirs.
+TEST(ai_pits_big_field_boxes) {
+    Disc* disc = test::known_gt4_disc();
+    if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+    const std::vector<std::string> labels{"s500_63", "ka_01"};
+    auto session = sim::Session::open(*disc, "tsukuba", labels);
+    std::vector<size_t> computer{0, 1};
+    auto field = sim::ai::Field::open(*disc, "tsukuba", *session, computer);
+    const sim::Program program = sim::Program::load(*disc);
+    sim::ai::PitStops pits(*field, program, 32);
+    std::vector<int> used(9, 0);
+    for (int i = 0; i < 32; ++i) {
+        const int box = pits.car(size_t(i)).box;
+        CHECK(box >= 3 && box <= 8);
+        if (i < 6) CHECK(box == 8 - i);
+        else CHECK(box != 8); // (the player's own)
+        if (box >= 3 && box <= 8) ++used[size_t(box)];
+    }
+    for (int box = 3; box < 8; ++box) CHECK(used[size_t(box)] == 6 || used[size_t(box)] == 7);
 }
