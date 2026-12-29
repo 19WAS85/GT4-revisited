@@ -31,6 +31,8 @@ struct WorldRecord {
     static constexpr u32 kVersionFuelUsage = 3;
     static constexpr u32 kEventVersion = 4; // wear, fuel and offline event rules
     Bytes encode() const;
+    // The same format with the log supplied by the live writer. Only borrowed for this call.
+    Bytes encode_with_log(ByteSpan bytes) const;
     // Throws FormatError.
     static WorldRecord decode(ByteSpan b);
 };

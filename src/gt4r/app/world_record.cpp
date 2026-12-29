@@ -173,7 +173,9 @@ constexpr char kMagic[] = "GT4RWREC";
 
 } // namespace
 
-Bytes WorldRecord::encode() const {
+Bytes WorldRecord::encode() const { return encode_with_log(log); }
+
+Bytes WorldRecord::encode_with_log(ByteSpan bytes) const {
     const u32 version = setup.behavior ? kEventVersion
                         : setup.fuel_usage != FuelUsageSetting::Default ? kVersionFuelUsage
                         : setup.tire_wear != TireWearSetting::Default ? kVersionTireWear
@@ -196,7 +198,6 @@ Bytes WorldRecord::encode() const {
     w.u32v(steps);
     w.u32v(u32(end.size()));
     for (const race::Vec3& v : end) put_vec(w, v);
-    w.u32v(u32(log.size())), w.bytes(log);
     // Version 4 adds the event definition after the step rate. All versions
     // can end with livery references for the initial grid and replacements.
     ByteWriter paints;
@@ -208,8 +209,14 @@ Bytes WorldRecord::encode() const {
     for (size_t i = 0; i < setup.entries.size(); ++i) remember(i, setup.entries[i]);
     for (size_t i = 0; i < overrides.size(); ++i)
         if (overrides[i]) remember(i + 32, *overrides[i]);
-    if (setup.rate.hz != 60 || setup.behavior || !paints.b.empty()) w.u8v(u8(setup.rate.hz));
-    if (setup.behavior) w.str(setup.behavior->source.serialize());
+    const bool rate = setup.rate.hz != 60 || setup.behavior || !paints.b.empty();
+    const std::string behavior = setup.behavior ? setup.behavior->source.serialize() : std::string();
+    w.u32v(u32(bytes.size()));
+    // Room for the log and everything after it, so growing the buffer cannot copy the whole log.
+    w.b.reserve(w.b.size() + bytes.size() + rate + (setup.behavior ? 4 + behavior.size() : 0) + paints.b.size());
+    w.bytes(bytes);
+    if (rate) w.u8v(u8(setup.rate.hz));
+    if (setup.behavior) w.str(behavior);
     if (!paints.b.empty()) w.bytes(paints.b);
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
@@ -218,7 +225,7 @@ Bytes WorldRecord::encode() const {
     const Bytes packed = gt3r::deflate_zlib(w.b);
     out.u32v(u32(packed.size()));
     out.bytes(packed);
-    return out.b;
+    return std::move(out.b);
 }
 
 WorldRecord WorldRecord::decode(ByteSpan b) {
