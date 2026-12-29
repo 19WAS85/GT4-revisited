@@ -1,6 +1,9 @@
 #include "gt4r/menu/faces_graph.h"
 
+#include "base/config.h"
+
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 
 namespace gt4r::menu {
@@ -27,6 +30,20 @@ std::vector<std::pair<GraphPoint, GraphPoint>> graph_segments(const GraphFaceSet
     else
         for (size_t i = 0; i + 1 < n; i += 2) out.push_back({s.points[i], s.points[i + 1]});
     return out;
+}
+
+std::optional<std::pair<int, int>> graph_rpm_range(std::string_view low, std::string_view high) {
+    auto rpm = [](std::string_view label) {
+        label = gt3r::trim(label);
+        if (label.empty()) return -1;
+        const auto end = label.data() + label.size();
+        int n;
+        const auto [p, ec] = std::from_chars(label.data(), end, n);
+        return ec == std::errc{} && p == end ? n : -1;
+    };
+    const int a = rpm(low), b = rpm(high);
+    if (a < 0 || b <= a) return std::nullopt;
+    return std::pair{a, b};
 }
 
 EngineCurve engine_curve(const sim::Spec& s) {

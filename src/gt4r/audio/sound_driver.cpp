@@ -453,8 +453,6 @@ void SoundDriver::music_control(u8 controller, u8 value, int channel) {
             }
     };
     switch (controller) {
-    case sound::kCtlLfoRate: c.lfo_rate = value; break;
-    case sound::kCtlLfoDepth: c.lfo_depth = value; break;
     case sound::kCtlVolume:
         c.volume = value;
         each([&](Voice& v) { v.channel_volume = value; });
@@ -468,7 +466,6 @@ void SoundDriver::music_control(u8 controller, u8 value, int channel) {
         each([&](Voice& v) { v.pan_channel = value; });
         break;
     case sound::kCtlHold:
-        c.hold = value;
         if (!value) each([&](Voice& v) { mixer_.key_off(v.id); });
         break;
     case sound::kCtlReverb: c.reverb = value; break;

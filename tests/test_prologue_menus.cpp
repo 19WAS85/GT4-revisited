@@ -412,8 +412,6 @@ TEST(disc_prologue_license_movie_mask) {
 
 #include <map>
 
-// School Mode from a fresh game through its 46 lessons: each chosen on its board, entered, its race asked for (the event's course
-// and the pool's car), passed, its present shown, and the board again with the next ones open; the record kept through a save.
 // The streams the new-car pages show their cars by: 14 s of cameras, the first one looking at the car.
 TEST(disc_prologue_model_streams) {
     Disc* disc = prologue_menu_disc();
@@ -438,6 +436,8 @@ TEST(disc_prologue_model_streams) {
     }
 }
 
+// School Mode from a fresh game through its 46 lessons: each chosen on its board, entered, its race asked for (the event's course
+// and the pool's car), passed, its present shown, and the board again with the next ones open; the record kept through a save.
 TEST(disc_prologue_school_lessons) {
     Disc* disc = prologue_menu_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 Prologue disc");

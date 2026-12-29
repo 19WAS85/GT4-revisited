@@ -43,13 +43,12 @@ bool stock_equipment(db::SpecDb& db, const std::string& car_label, Equipment& eq
 }
 
 bool parts_equipment(db::SpecDb& db, const db::CarParts& car_parts, Equipment& eq) {
-    const db::CarParts* car = &car_parts;
     eq = Equipment();
-    eq.set_part(Equipment::Car, db::part_id(u32(PartTable::GenericCar), car->car_id));
-    for (const auto& [slot, table] : kPartSlots) eq.set_part(slot, car->part(table));
+    eq.set_part(Equipment::Car, db::part_id(u32(PartTable::GenericCar), car_parts.car_id));
+    for (const auto& [slot, table] : kPartSlots) eq.set_part(slot, car_parts.part(table));
     // The car's row of the paint table and its first paint.
     if (const db::Table* v = db.table("CAR_VARIATION_american"))
-        if (const ByteSpan row = v->row(car->car_id); row.size() >= 8) {
+        if (const ByteSpan row = v->row(car_parts.car_id); row.size() >= 8) {
             db::PartId id;
             std::memcpy(&id, row.data(), 8);
             eq.set_part(Equipment::Variation, id);

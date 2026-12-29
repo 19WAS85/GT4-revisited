@@ -140,7 +140,7 @@ u32 ai_course(Ee& ee, const OrigRace& o) {
 }
 
 // The driver object D of car i (the car's +0x14) as our drivers' probe state.
-sim::ai::Field::Probe probe_of(Ee& ee, const OrigRace& o, int i, float lap) {
+sim::ai::Field::Probe probe_of(Ee& ee, const OrigRace& o, int i) {
     using gt3r::ee::F;
     const u32 D = o.car(i) + 0x14;
     sim::ai::Field::Probe p;
@@ -284,9 +284,9 @@ void check_params(Ee& ee, const OrigRace& o, const sim::ai::Field& field, std::m
 }
 
 // Each driver's own state as its set-up leaves it: who drives, the event's share of its skill and its pace level.
-void check_setup(Ee& ee, const OrigRace& o, const sim::ai::Field& field, float lap, std::map<std::string, Tally>& t) {
+void check_setup(Ee& ee, const OrigRace& o, const sim::ai::Field& field, std::map<std::string, Tally>& t) {
     for (int i = 0; i < o.cars; ++i) {
-        const sim::ai::Field::Probe th = probe_of(ee, o, i, lap), my = field.probe_get(size_t(i));
+        const sim::ai::Field::Probe th = probe_of(ee, o, i), my = field.probe_get(size_t(i));
         char w[32];
         std::snprintf(w, sizeof w, "car %d", i);
         t["set-up who drives"].add(w, gt3r::s8(ee.r8(o.car(i) + car_off(kF + 0x466))), field.control(size_t(i)), 0);
@@ -303,9 +303,9 @@ void check_setup(Ee& ee, const OrigRace& o, const sim::ai::Field& field, float l
 const sim::ai::Cars* pcars_for_checks = nullptr;
 
 // Every point's speed of each driver's line (0x4674F0) against ours, the driver's state as the program's.
-void check_corners(Ee& ee, const OrigRace& o, sim::ai::Field& field, float lap, std::map<std::string, Tally>& t) {
+void check_corners(Ee& ee, const OrigRace& o, sim::ai::Field& field, std::map<std::string, Tally>& t) {
     for (int i = 0; i < o.cars; ++i) {
-        const sim::ai::Field::Probe p = probe_of(ee, o, i, lap);
+        const sim::ai::Field::Probe p = probe_of(ee, o, i);
         field.probe_set(size_t(i), p);
         const auto& pts = field.lines().line(p.line);
         for (int k = 0; k < int(pts.size()); ++k) {
@@ -355,18 +355,17 @@ int next_point(const sim::ai::Field& field, bool no_lap, const sim::ai::Field::P
 
 // The braking routine (0x463EA8) of each driver against ours, from the same state (the program's driver object kept as
 // it was).
-void check_braking(Ee& ee, const OrigRace& o, sim::ai::Field& field, float lap, bool no_lap, std::map<std::string, Tally>& t) {
+void check_braking(Ee& ee, const OrigRace& o, sim::ai::Field& field, bool no_lap, std::map<std::string, Tally>& t) {
     for (int i = 0; i < o.cars; ++i) {
         const u32 D = o.car(i) + 0x14;
         u8 saved[0xF0];
         ee.read_bytes(D, saved, sizeof saved);
-        const sim::ai::Field::Probe p = probe_of(ee, o, i, lap);
+        const sim::ai::Field::Probe p = probe_of(ee, o, i);
         field.probe_set(size_t(i), p);
         const u32 bits = ee.call(pa(0x463EA8), {Arg::ptr(D)}).f0;
         float theirs;
         std::memcpy(&theirs, &bits, 4);
-        (void)theirs;
-        const sim::ai::Field::Probe after = probe_of(ee, o, i, lap);
+        const sim::ai::Field::Probe after = probe_of(ee, o, i);
         const gt3r::ee::F ours = field.probe_braking(size_t(i));
         const sim::ai::Field::Probe mine = field.probe_get(size_t(i));
         ee.write_bytes(D, ByteSpan(saved, sizeof saved));
@@ -455,8 +454,8 @@ void same_driver(Tally& t, const char* w, const sim::ai::Field::Probe& th, const
 // call's entry, compared with what the program leaves at the call's exit.
 class CallChecks {
 public:
-    CallChecks(Ee& ee, const OrigRace& o, sim::ai::Field& field, ProgramCars& cars, float lap, bool no_lap, std::map<std::string, Tally>& t)
-        : ee_(ee), o_(o), field_(field), cars_(cars), lap_(lap), no_lap_(no_lap), t_(t) {}
+    CallChecks(Ee& ee, const OrigRace& o, sim::ai::Field& field, ProgramCars& cars, bool no_lap, std::map<std::string, Tally>& t)
+        : ee_(ee), o_(o), field_(field), cars_(cars), no_lap_(no_lap), t_(t) {}
     void install() {
         ee_.add_probe(pa(0x465078), [this](Ee&) { decision_in(); });
         ee_.add_probe(pa(0x3F4638), [this](Ee&) { proximity_in(); });
@@ -521,7 +520,7 @@ private:
     };
     void load_all() {
         cars_.refresh();
-        for (int j = 0; j < o_.cars; ++j) field_.probe_set(size_t(j), probe_of(ee_, o_, j, lap_));
+        for (int j = 0; j < o_.cars; ++j) field_.probe_set(size_t(j), probe_of(ee_, o_, j));
     }
     void at_return(u32 ra) {
         if (returns_.insert(ra).second) ee_.add_probe(ra, [this](Ee&) { decision_out(), proximity_out(), routine_out(); });
@@ -548,7 +547,7 @@ private:
         if (!routine_.name || routine_.sp != ee_.g32(29)) return;
         char w[32];
         std::snprintf(w, sizeof w, "car %d", routine_.car);
-        same_driver(t_[routine_.name], w, probe_of(ee_, o_, routine_.car, lap_), routine_.ours);
+        same_driver(t_[routine_.name], w, probe_of(ee_, o_, routine_.car), routine_.ours);
         routine_.name = nullptr;
     }
     struct Routine {
@@ -572,7 +571,7 @@ private:
         if (decisions_.empty() || decisions_.back().sp != ee_.g32(29)) return;
         const Pending p = decisions_.back();
         decisions_.pop_back();
-        const sim::ai::Field::Probe th = probe_of(ee_, o_, p.car, lap_);
+        const sim::ai::Field::Probe th = probe_of(ee_, o_, p.car);
         const sim::ai::Field::Probe& my = p.ours;
         char w[64];
         std::snprintf(w, sizeof w, "car %d at %.1f s", p.car, double(ee_.r32(o_.cond + cond_off(0xF89C))) / 3000.0);
@@ -666,7 +665,7 @@ private:
     void proximity_out() {
         if (prox_.empty() || prox_sp_ != ee_.g32(29)) return;
         for (int j = 0; j < o_.cars; ++j) {
-            const sim::ai::Field::Probe th = probe_of(ee_, o_, j, lap_);
+            const sim::ai::Field::Probe th = probe_of(ee_, o_, j);
             const sim::ai::Field::Probe& my = prox_[size_t(j)];
             char w[48];
             std::snprintf(w, sizeof w, "car %d", j);
@@ -688,7 +687,6 @@ private:
     const OrigRace& o_;
     sim::ai::Field& field_;
     ProgramCars& cars_;
-    float lap_;
     bool no_lap_; // (a course without a lap)
     std::map<std::string, Tally>& t_;
     std::vector<Pending> decisions_;
@@ -896,7 +894,7 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
         }
         sim::ai::Field* f = field.get();
         const OrigRace* race = &o;
-        if (checks) check_lines(ee, o, *field, tally), check_params(ee, o, *field, tally), check_setup(ee, o, *field, lap_length, tally), check_math(ee, program, tally);
+        if (checks) check_lines(ee, o, *field, tally), check_params(ee, o, *field, tally), check_setup(ee, o, *field, tally), check_math(ee, program, tally);
         {
             // The band as the conductor holds it (+0x7C .. +0x94) and the race's mode (the configuration's +0x22).
             sim::ai::Field::Band b;
@@ -931,7 +929,7 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
                 if (!skill) throw std::runtime_error("B-spec driver skill unavailable");
                 field->set_bspec_skill(0, skill->corner, skill->brake, skill->alongside);
                 if (checks) {
-                    const auto p = probe_of(ee, o, 0, lap_length);
+                    const auto p = probe_of(ee, o, 0);
                     tally["set-up B-spec skill"].bits("corner", p.corner_mult.bits, skill->corner);
                     tally["set-up B-spec skill"].bits("brake", p.brake_mult.bits, skill->brake);
                     tally["set-up B-spec skill"].bits("alongside", p.alongside_mult.bits, skill->alongside);
@@ -946,7 +944,7 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
             }
         }
         if (checks && !ours) {
-            calls = std::make_unique<CallChecks>(ee, o, *field, *pcars, lap_length, no_lap, tally);
+            calls = std::make_unique<CallChecks>(ee, o, *field, *pcars, no_lap, tally);
             calls->install();
         }
         field->prepared(); // (the program's race is prepared: its switches set)
@@ -1013,12 +1011,12 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
                 if (fin.size() < 2 || int(fin[1] * 60.0) != step || !field) continue;
                 for (int i = 0; i < o.cars; ++i) {
                     if (fin.size() > 2 && i != int(fin[2])) continue;
-                    const sim::ai::Field::Probe from = probe_of(ee, o, i, lap_length);
+                    const sim::ai::Field::Probe from = probe_of(ee, o, i);
                     ee.call(pa(0x343D78), {Arg::ptr(o.car(i)), Arg::integer(s64(fin[0]))});
                     if (checks) field->probe_set(size_t(i), from);
                     field->finish(size_t(i), int(fin[0]));
                     if (!checks) continue;
-                    const sim::ai::Field::Probe th = probe_of(ee, o, i, lap_length), my = field->probe_get(size_t(i));
+                    const sim::ai::Field::Probe th = probe_of(ee, o, i), my = field->probe_get(size_t(i));
                     char w[64];
                     std::snprintf(w, sizeof w, "car %d step %d mode %d", i, step, int(fin[0]));
                     same_driver(tally["end of a run"], w, th, my);
@@ -1062,7 +1060,7 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
                     std::printf("delay t %.2f car %d counter %u hold %u speed %.2f km/h\n", step / 60.0, dc, ee.r32(o.cond + cond_off(0xCBFC) + 4 * u32(dc)),
                                 ee.r8(o.car(dc) + car_off(kF + 0x4BC)), double(ee.rf(o.car(dc) + car_off(kF + kSpeed))) * 3.6);
             }
-            // GT4R_AI_PAD=<car>: that car the pad's (control source 0, a steady part throttle, no steering): its own driver plans
+            // GT4R_AI_PAD=<car>: that car the pad's (control source 0, the pad's inputs as below): its own driver plans
             // and the input phase gives it the suggested gear (0x469E58, checked with GT4R_AI_CHECK).
             if (const char* pe = std::getenv("GT4R_AI_PAD")) {
                 const int pc = std::atoi(pe);
@@ -1110,19 +1108,19 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
                 if (cm.size() < 3 || int(cm[2] * 60.0) != step || bspec_car < 0 || !field) continue;
                 const size_t k = size_t(bspec_car);
                 const u32 D = o.car(bspec_car) + 0x14;
-                if (checks) field->probe_set(k, probe_of(ee, o, bspec_car, lap_length));
+                if (checks) field->probe_set(k, probe_of(ee, o, bspec_car));
                 ee.call(pa(0x3F19E0), {Arg::ptr(o.car(bspec_car)), Arg::integer(0), Arg::integer(s64(cm[0])), Arg::integer(s64(cm[1]))});
                 command(cm[0] == 4 ? int(cm[1]) : -1, cm[0] == 5 ? int(cm[1]) : -1);
                 if (!checks) continue;
                 char w[64];
                 std::snprintf(w, sizeof w, "command %d, %d", int(cm[0]), int(cm[1]));
-                same_driver(tally["B-spec command"], w, probe_of(ee, o, bspec_car, lap_length), field->probe_get(k));
+                same_driver(tally["B-spec command"], w, probe_of(ee, o, bspec_car), field->probe_get(k));
                 const bool tank = ee.rf(o.car(bspec_car) + car_off(0x5D0)) > 0; // (without one the shifts keep their speeds)
                 tally["B-spec command's levels"].add(w, ee.r8(D + 0x6D) * 1000 + ee.r8(D + 0x6F) * 2 + (ee.r8(D + 0x6E) ? 1 : 0),
                                                      field->pace_level(k) * 1000 + (tank ? field->shift_factor(k) : 128) * 2 + (field->overtaking(k) ? 1 : 0), 0);
             }
-            if (checks && !ours && step % 120 == 60) check_corners(ee, o, *field, lap_length, tally);
-            if (checks && !ours && step % 4 == 1) check_braking(ee, o, *field, lap_length, no_lap, tally);
+            if (checks && !ours && step % 120 == 60) check_corners(ee, o, *field, tally);
+            if (checks && !ours && step % 4 == 1) check_braking(ee, o, *field, no_lap, tally);
             if (checks && !ours && step % 60 == 30) check_places(ee, o, *field, tally);
             // GT4R_AI_WHOLESTEP=<from s>: from that time, every step of ours from the program's state compared (whole_step.cpp).
             if (whole && step >= whole_from) whole->before();
@@ -1249,6 +1247,6 @@ AiRunResult run_ai(Disc& disc, bool print, const std::string& course, const std:
 }
 
 // (states.cpp: a driver as the program has it)
-sim::ai::Field::Probe driver_probe(Ee& ee, const OrigRace& o, int i, float lap) { return probe_of(ee, o, i, lap); }
+sim::ai::Field::Probe driver_probe(Ee& ee, const OrigRace& o, int i) { return probe_of(ee, o, i); }
 
 } // namespace gt4r::diff

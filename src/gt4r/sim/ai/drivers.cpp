@@ -35,11 +35,15 @@ enum Zone { kFront, kFrontLeft, kFrontRight, kLeft, kRight, kRearLeft, kRearRigh
 } // namespace
 
 struct Field::Driver {
+    gt3r::rules::Driving profile;
+    u32 soft_materials = 0;
+
     size_t car = 0;
     int control = 2;        // F+0x466: 2 a computer car, 1 the player's car with a computer driver (B-spec)
     int index = 0;          // the car's grid index
     int drive_class = 0;
     Params p;
+    CourseLines::DistanceSample line_sample; // scratch for one decision, independent of the saved driver state
     // The plan (the driver object D, 0x463C00 ..).
     int line = 6, prev_line = 6, next = 0, mode = 0, next_kind = 0; // +0x1C / +0x21 / +0x1D / +0x1E / +0x1F
     F v_cur, v_next;        // +0x24 / +0x28
@@ -259,7 +263,7 @@ void Field::init(const course::AiData& data, const Program& program, std::span<c
             for (u32 k = 0; k < 0x54; ++k) d->lay_raw[k] = program.b(rules::kWheelLayouts + rules::kWheelLayoutSize * row + k);
         }
         setup(*d);
-        // The first line: the main line, or the nearest of the others to the car.
+        // The first line: line 6, or the first present of its fallbacks (CourseLines::resolve).
         d->line = d->prev_line = lines_.resolve(6);
         drivers_[car] = std::move(d);
     }
@@ -790,8 +794,10 @@ F Field::braking(Driver& d) {
     // The braking point (in the program's arithmetic).
     const F v = c.speed, zero;
     F mult = kOne;
+    const bool tune = d.line != CourseLines::kPitLane && d.profile.speed != 100;
+    const F corner = tune ? d.v_next * F(float(d.profile.speed) / 100.f) : d.v_next;
     if (d.mode == 3 || d.mode == 4) d.status = 2;
-    else if (d.next_kind != 0 && d.v_next < v) {
+    else if (d.next_kind != 0 && corner < v) {
         F kb = d.p.brake;
         F m = d.control == 0 ? kOne : d.brake_mult;
         const Tuning& t = tables_.tuning;
@@ -814,7 +820,7 @@ F Field::braking(Driver& d) {
                 if (gt3r::s8(d.lay.fore_aft[size_t(w)]) > 0) sum = sum + c.w[size_t(w)].wear_grip, ++k;
             if (k) mu = (mu * sum) / int_f(k);
         }
-        const F vn = d.v_next;
+        const F vn = corner;
         const F e = q.crest ? zero : d.p.aero_bonus;
         const F qh = (d.p.downforce * v) * v + kOne, ql = (d.p.downforce * vn) * vn + kOne;
         const F hq = ((mu * F::raw(0x411CCCCC)) * ((qh + e) + (ql + e))) * kHalf; // 9.8
@@ -827,14 +833,17 @@ F Field::braking(Driver& d) {
         if (adj < F::raw(0x3DCCCCCC)) adj = F::raw(0x3DCCCCCC);
         dist = dist * adj;
         if (kOne < kb) dist = dist / kb;
+        if (d.profile.braking != 100 && d.line != CourseLines::kPitLane)
+            dist = dist * F(float(d.profile.braking) / 100.f);
         // (not in a run alone: the conductor's virtual 6)
         if (!pace_.solo && (d.control == 1 || d.control == 2)) {
             const Near& z = near_[d.car];
             dist = dist + int_f(z.chain);
             if (d.cooldown == 0 && zero < z.contact) {
-                dist = dist + F::raw(0x41200000);
+                dist = dist + (d.profile.care == 100 ? F::raw(0x41200000) : F(float(d.profile.care) * .1f));
                 // (+8 m when the car followed is itself in contact: its driver object's +0x44)
-                if (z.follow >= 0 && zero < near_[size_t(z.follow)].contact) dist = dist + F::raw(0x41000000);
+                if (z.follow >= 0 && zero < near_[size_t(z.follow)].contact)
+                    dist = dist + (d.profile.care == 100 ? F::raw(0x41000000) : F(float(d.profile.care) * .08f));
             }
         }
         const F dx = F(q.x) - c.pos.x, dy = F(q.y) - c.pos.y;
@@ -901,9 +910,7 @@ static F angle_between(F a, F b) {
 
 F Field::course_s(size_t car) const { return prologue_ || !tables_.known ? F(session_->state(car).course_v) : session_->record(car).f3e4; }
 
-bool Field::place(int line, int hint, F s, F& x, F& y, F& h) const { return lines_.place(line, hint, s, x, y, h); }
-
-F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
+F Field::target(Driver& d, int line, F look, F& ox, F& oy) const {
     const ex::Car& c = session_->record(d.car);
     const F s = course_s(d.car);
     F x = c.pos.x, y = c.pos.y, h = c.pos.z, dx, dy;
@@ -911,12 +918,28 @@ F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
     const int tries = tables_.online_test && look == F() ? 1 : 10;
     const bool along = tables_.online_test && d.p.along_line;
     for (int i = 0; i < tries;) {
-        if (along) lines_.place_along(line, d.next, s, look, x, y, h);
-        else place(line, d.next, s + look, x, y, h);
+        if (along) lines_.place_along(line, d.next, s, look, x, y, h, &d.line_sample);
+        else lines_.place(line, d.next, s + look, x, y, h, &d.line_sample);
         dx = x - c.pos.x, dy = y - c.pos.y;
         if (k::five <= gt3r::ee::sqrt(dx * dx + dy * dy)) break;
         if (i < tries - 1) look = look + k::one;
         ++i;
+    }
+    if ((d.profile.edge || d.profile.kerbs != 100) && line != CourseLines::kPitLane && line != CourseLines::kPitStop) {
+        const F dist = gt3r::ee::sqrt(dx * dx + dy * dy);
+        if (kOne < dist) {
+            const F nx = -dy / dist, ny = dx / dist;
+            const float offset = gt3r::rules::line_offset(d.profile, c.p.body_width.host() * .5f, [&](float side) {
+                using gt3r::rules::Surface;
+                GroundHit hit;
+                const race::Vec3 point{(x + nx * F(side)).host(), h.host(), -(y + ny * F(side)).host()};
+                if (!session_->ground().under(point, hit) || (hit.flags & 1) || (d.soft_materials & (u32(1) << (hit.material & 31))))
+                    return Surface::Outside;
+                const auto m = hit.material;
+                return m == 1 || (m >= 10 && m <= 12) ? Surface::Kerb : Surface::Road;
+            });
+            if (offset != 0) dx = dx + nx * F(offset), dy = dy + ny * F(offset);
+        }
     }
     ox = dx, oy = dy;
     return look;
@@ -925,11 +948,12 @@ F Field::target(const Driver& d, int line, F look, F& ox, F& oy) const {
 F Field::line_heading(const Driver& d, int line, F s) const {
     const ex::Car& c = session_->record(d.car);
     F x0 = c.pos.x, y0 = c.pos.y, h0 = c.pos.z;
-    place(line, d.next, s, x0, y0, h0);
+    auto sample = d.line_sample;
+    lines_.place(line, d.next, s, x0, y0, h0, &sample);
     F x1 = x0, y1 = y0, h1 = h0, dx, dy;
     for (int i = 0; i < 10; ++i) {
         s = s + k::half;
-        place(line, d.next, s, x1, y1, h1);
+        lines_.place(line, d.next, s, x1, y1, h1);
         dx = x1 - x0, dy = y1 - y0;
         if (F::raw(0x3E4CCCCC) <= gt3r::ee::sqrt(dx * dx + dy * dy)) break;
     }
@@ -973,7 +997,7 @@ void Field::pd_steer(Driver& d, F dir, F rd, F r, F amax, F ky) {
     // The line's heading and place at the car's distance (0x4649F0).
     const F s = course_s(d.car);
     F px = c.pos.x, py = c.pos.y, ph = c.pos.z;
-    place(d.line, d.next, s, px, py, ph);
+    lines_.place(d.line, d.next, s, px, py, ph, &d.line_sample);
     const F hd = line_heading(d, d.line, s);
     const F travel = ai::atan2(-c.vel.x, c.vel.y);
     const F a1 = angle_between(hd, travel), a2 = angle_between(hd, c.heading);
@@ -1241,6 +1265,15 @@ void Field::bspec_experience(Driver& d, int table, F v) {
     const size_t half = size_t(d.car_class / 2);
     if (!near) add(0x30 + 2 * half, 0x1000);
     else add(0x30 + 2 * half, 0x1000 / 3), add(0x38 + 2 * half, 0x2000 / 3);
+}
+
+void Field::set_event_profile(size_t car, const gt3r::rules::Driving& profile, const std::array<u32, 32>& soft) {
+    if (car >= drivers_.size() || !drivers_[car]) return;
+    Driver& d = *drivers_[car];
+    d.profile = profile;
+    if ((profile.edge || profile.kerbs != 100) && !d.soft_materials)
+        for (size_t m = 0; m < soft.size(); ++m)
+            if (soft[m]) d.soft_materials |= u32(1) << m;
 }
 
 void Field::set_shadow(size_t car) {
@@ -1543,6 +1576,10 @@ void Field::traffic(Driver& d) {
     if (d.status == 1 || d.status == 2 || d.status == 5) lanes = 0;
     else if ((d.status == 3 || d.status == 4) && (d.line == 1 || d.line == 2) && !tables_.japan) lanes = -1; // (not in SCPS-17001 v1.05's 0x462000)
     F cn = d.cooldown > 0 ? F() : z.contact;
+    if (d.profile.care != 100) {
+        cn = cn * F(float(d.profile.care) / 100.f);
+        if (kOne < cn) cn = kOne;
+    }
     if (k::zero < d.blend) lanes = 0;
     if (d.control == 1 && !d.overtake && lanes == 1) lanes = -1;
     if (lanes > 0 && k::zero < cn) {
@@ -1571,6 +1608,7 @@ void Field::traffic(Driver& d) {
 // ---- the decision (0x465078) -------------------------------------------------------------------------------------
 
 void Field::decide(Driver& d) {
+    d.line_sample = {};
     const ex::Car& c = session_->record(d.car);
     const Near& z = near_[d.car];
     const Tuning& t = tables_.tuning;
@@ -1821,6 +1859,11 @@ void Field::decide(Driver& d) {
         if (brakeflag) d.brake = F::raw(0x3DB851EB);
         d.pit = 0;
         F aim = d.v_cur, next = d.v_next;
+        if (d.profile.speed != 100 && d.line != CourseLines::kPitLane && d.line != CourseLines::kPitStop) {
+            const F factor(float(d.profile.speed) / 100.f);
+            if (!(aim == c.p.top_speed)) aim = aim * factor;
+            if (d.next_kind) next = next * factor;
+        }
         int mode = d.mode;
         if (d.line == CourseLines::kPitStop) aim = next = k::kmh25, mode = 3, d.pit = 1;
         else if (d.line == CourseLines::kPitLane) {
@@ -1997,8 +2040,7 @@ void Field::incidents_after(Driver& d) {
     const ex::Car& c = session_->record(d.car);
     // Walls and cars against the body's ends (the collision step's front and rear flags are not public).
     const float fx = st.forward.x, fz = st.forward.z;
-    const ex::Car& rc = c;
-    const float front = rc.p.body_front.host(), rear = rc.p.body_rear.host(), half = rc.p.body_width.host() * 0.5f;
+    const float front = c.p.body_front.host(), rear = c.p.body_rear.host(), half = c.p.body_width.host() * 0.5f;
     d.hit_front = d.hit_rear = false;
     bool wall = false, car = false;
     const Vec3 cog{c.pos.x.host(), c.pos.z.host(), -c.pos.y.host()};

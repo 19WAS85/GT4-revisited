@@ -159,6 +159,28 @@ void RaceFlow::claim_finish(size_t car, s64 units, s64 best_ms) {
     order_finishers();
 }
 
+void RaceFlow::apply_event(const gt3r::rules::Book& book, std::span<const CarState> cars,
+                           std::span<const Condition> conditions) {
+    if (cars.size() != cars_.size() || cars.size() > book.cars.size() || conditions.size() != cars.size()) return;
+    bool rank = false;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        auto& r = cars_[i];
+        if (!r.steward) r.steward.emplace();
+        auto& s = *r.steward;
+        if (s.finished || started_steps_ < 0) continue;
+        s.stops = conditions[i].services; // the native CountStop action, never a drive-through
+        s.observe(book, int(i), int(clock_ms(clock_)), conditions[i].off, cars[i].contact_kind == 2, false, r.finished);
+        if (r.finished) {
+            r.finish_units += s64(s.seconds(book, int(i))) * 3000;
+            rank = true;
+        }
+    }
+    if (rank) {
+        order_finishers();
+        sort_order(cars);
+    }
+}
+
 void RaceFlow::order_finishers() {
     std::vector<size_t> f;
     for (size_t i = 0; i < cars_.size(); ++i)
@@ -398,6 +420,17 @@ void ResultBoard::put(size_t row, int car) {
     rows_[row].car = car;
     rows_[row].changed = true;
     if (size_t(car) == player_) set_player_row(int(row));
+}
+
+// A later finisher can displace an earlier one who owes time. Rebuild fixed rows in
+// classified order, including the winner's time used to calculate every other gap.
+void ResultBoard::reclassify(const RaceFlow& flow) {
+    begin(flow.car_count(), player_, words_, time_limit_);
+    std::vector<size_t> classified;
+    for (size_t i : flow.order())
+        if (flow.car(i).finished) classified.push_back(i);
+    finished(flow, classified);
+    follow(flow);
 }
 
 void ResultBoard::finished(const RaceFlow& flow, std::span<const size_t> cars) {
