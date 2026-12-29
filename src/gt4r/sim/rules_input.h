@@ -289,8 +289,6 @@ void lean_steer(ex::Car& c, sim::Extra& x, const PadTables& t, const SteerTables
 // 0x3481D8: the clutch request F + 0x514 for an ordinary box (style: the pedal style the controls took; `pedal`: a bound
 // clutch pedal works the car's clutch, clutch_pedal_works).
 void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal);
-// 0x348368: the one-speed box's clutch request (a brake over 0.1 at a standstill opens it).
-void one_speed_clutch(ex::Car& c);
 // 0x348428: the one-speed box's creep (0x368548: the throttle at least 0.3 (1 - v / 4.17 m/s)) and its reverse request.
 void one_speed_creep(ex::Car& c, const PadFrame& f);
 // 0x349418: the pad's controls: the steering (0x348850, or the lean), the throttle and back axis by the pedal style, the

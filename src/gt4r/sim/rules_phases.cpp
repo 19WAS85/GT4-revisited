@@ -181,27 +181,7 @@ void masses(const ex::Car& c, Extra& x) {
     rules::masses(c, x.drive.fuel, x.chassis.mass, x.body.sprung_mass); // (the fuel's state: rules_fuel.h)
 }
 
-void fresh_tires(ex::Car& c, Extra& x, int w, const WearRules& r) {
-    ex::Wheel& wh = c.w[size_t(w)];
-    F& second = x.wear.second[size_t(w)];
-    wh.wear_grip = kOne;
-    wh.wear = k0;
-    wh.wear_level = 0;
-    x.wear.hud[size_t(w)] = 0; // (wheel +0xB0, the tread wear's display)
-    wh.brake_heat = k0;
-    second = k0;
-    if (r.tread_on) {
-        wh.wear = r.tread_neg;
-        if (!r.second_on) wh.wear_level = wh.wear < k0 ? s8(-0x3F) : s8(0);
-        wh.wear_grip = kOne - r.tread_neg_loss;
-    }
-    if (r.second_on) {
-        second = r.second_neg;
-        wh.wear_level = second < k0 ? s8(-0x3F) : s8(0);
-        wh.wear_grip = wh.wear_grip * (kOne - r.second_neg_loss);
-    }
-    if (x.aids.mark_mode == 4) second = k0, wh.wear_grip = kOne, wh.wear = k0, wh.wear_level = 0;
-}
+void fresh_tires(ex::Car& c, Extra& x, int w, const WearRules& r) { new_tire(c, x.wear, w, r); }
 
 void pit_step(ex::Car& c, Extra& x, const WheelLayout& l, const WearRules& r, const PitHooks* hooks) {
     PhaseExtra& p = x.phases;

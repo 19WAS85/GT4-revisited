@@ -670,8 +670,7 @@ void point_response(Body& b, const Walls& walls, std::vector<Hit>* hits) {
     // 0x45E288
     const F nx = -b.uy, ny = b.ux;
     const F lnx = (r[0] * nx) + (r[2] * ny), lny = (r[1] * nx) + (r[3] * ny);
-    const F rwy = (r[0] * e.sy) + (r[1] * nlx), nrwx = (r[2] * e.sy) + (r[3] * nlx);
-    const F k = b.im + (((rwy * nx) + (nrwx * ny)) * ((-((e.sx * lny) - (e.sy * lnx))) * b.ii));
+    const F k = b.im + (((rpy * nx) + (nrx * ny)) * ((-((e.sx * lny) - (e.sy * lnx))) * b.ii));
     F j = kZero;
     if (!(k == kZero)) j = (-(kWallBounce + kOne) * ((vpx * nx) + (vpy * ny))) / k;
     const F jx = j * nx, jy = j * ny;

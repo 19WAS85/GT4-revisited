@@ -100,10 +100,6 @@ struct Tables {
     // amplitude +0x1C + s x 0.001 (0x3A83126E), the wave number 2 pi (0x40C90FDA) / (+0x4C + s x 0.1 (0x3DCCCCCC)), the
     // speed ramp's switch +0x5C + s, the wave's mode +0x6C + s.
     ex::SurfaceBumps bumps{};
-    // The rolling resistance's curve as the race's start makes it (0x504428 with 0x5043E8 / 0x504408): the static block's
-    // +0x0B points, x +0x0C + k (x 2 km/h) x 1 / 3.6 (0x3E8E38E3), y +0x14 + k x 0.001 (0x3A83126E).
-    u8 rolling_n = 0;
-    std::array<F, 8> rolling_x, rolling_y;
     ex::BrakeHeatConsts brake_heat;
     // Four wheel drive system 3's fade and switch (0x504AD8: +2 the switch, +8 / +0x10 the fade's start and floor, % (0x3DFFD0
     // makes the floats between them)) and the stepless gearboxes' rates (0x504930: +0 / +1 kind 1's at full and no throttle,
@@ -124,8 +120,10 @@ struct Tables {
     // start makes them, 0x3B8720 into 0x714904 .. 0x714910).
     std::array<F, 4> sound_scales{};
     u8 wear_slip_cap = 0; // the static block's +0x8E (the tire wear's slip cap, 0x3CB8C8)
-    // The rolling resistance's (0x3BBF18): its curve (0x504428, above) and each surface's factor (0x504438 + 4 s: the static
-    // block's s16 +0x2C + 2 s x 0.01, made by 0x3C5BC0), in Gran Turismo 4's form.
+    // The rolling resistance's (0x3BBF18): its curve as the race's start makes it (0x504428 with 0x5043E8 / 0x504408: the
+    // static block's +0x0B points, x +0x0C + k (x 2 km/h) x 1 / 3.6 (0x3E8E38E3), y +0x14 + k x 0.001 (0x3A83126E)) and each
+    // surface's factor (0x504438 + 4 s: the static block's s16 +0x2C + 2 s x 0.01, made by 0x3C5BC0), in Gran Turismo 4's
+    // form.
     rules::RoadTables road;
     // Gran Turismo 4's drive routines' tables with Prologue's: four wheel drive system 3's fade (0x504AD8), the stepless
     // gearboxes' rates (0x504930), the automatic gearbox's settings, the hybrid's.

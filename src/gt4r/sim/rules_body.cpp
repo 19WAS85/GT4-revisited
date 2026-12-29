@@ -114,6 +114,13 @@ void wheel(ex::Car& c, BodyExtra& x, const BodyGlobals& g, const SuspensionCar& 
     }
 }
 
+// A bump's tilt about one axis: `angle` turned by the atan2 of first - second over `span` when they differ; the lift, half
+// the lower of the two (`first` when equal).
+F tilt(F& angle, F first, F second, F span) {
+    if (second < first || first < second) angle = angle + ex::atan2(behaviour(), first - second, span);
+    return (second < first ? second : first) * kHalf;
+}
+
 } // namespace
 
 void ground_frame(ex::Car& c, const WheelLayout& l) {
@@ -461,18 +468,16 @@ void attitude(ex::Car& c, BodyExtra& x, const ChassisExtra& ch, const TireExtra&
     c.pitch = angle, c.pitch_rate = rate;
     // Roll: the same by side (left plus, right minus) per axle.
     s = {};
-    for (int w = 0; w < n; ++w) {
-        const u8 side = l.side[size_t(w)];
-        F& at = s[l.axle[size_t(w)] & 3];
-        if (side == 0) at = at + c.body_force[size_t(w)];
-        else if (side == 1) at = at - c.body_force[size_t(w)];
-    }
-    for (int w = 0; w < n; ++w) {
-        const u8 side = l.side[size_t(w)];
-        F& at = s[l.axle[size_t(w)] & 3];
-        if (side == 0) at = at + damper_of(w);
-        else if (side == 1) at = at - damper_of(w);
-    }
+    auto by_side = [&](auto force) {
+        for (int w = 0; w < n; ++w) {
+            const u8 side = l.side[size_t(w)];
+            F& at = s[l.axle[size_t(w)] & 3];
+            if (side == 0) at = at + force(w);
+            else if (side == 1) at = at - force(w);
+        }
+    };
+    by_side([&](int w) { return c.body_force[size_t(w)]; });
+    by_side(damper_of);
     if (l.kind == 1) { // two wheels in line: a lean of their own
         F lean = -x.in_line_x65c * g.in_line[0];
         const F k = g.in_line[1];
@@ -581,26 +586,8 @@ void bump_nudge(ex::Car& c, const BodyExtra& x, const WheelLayout& l, const Body
         default: break;
         }
         F lift = k0;
-        if (!(left == k0 && right == k0)) {
-            if (right < left) {
-                c.roll = c.roll + ex::atan2(behaviour(), left - right, c.p.track);
-                lift = right * kHalf;
-            } else if (left < right) {
-                c.roll = c.roll + ex::atan2(behaviour(), left - right, c.p.track);
-                lift = left * kHalf;
-            } else lift = left * kHalf;
-        }
-        if (!(front == k0 && rear == k0)) {
-            F half;
-            if (rear < front) {
-                c.pitch = c.pitch + ex::atan2(behaviour(), front - rear, c.p.wheelbase);
-                half = rear * kHalf;
-            } else if (front < rear) {
-                c.pitch = c.pitch + ex::atan2(behaviour(), front - rear, c.p.wheelbase);
-                half = front * kHalf;
-            } else half = front * kHalf;
-            lift = lift + half;
-        }
+        if (!(left == k0 && right == k0)) lift = tilt(c.roll, left, right, c.p.track);
+        if (!(front == k0 && rear == k0)) lift = lift + tilt(c.pitch, front, rear, c.p.wheelbase);
         c.pos.z = c.pos.z + lift;
     }
     rules::body_axes(c);

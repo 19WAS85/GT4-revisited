@@ -128,19 +128,13 @@ void zones(NearExtra& x, F dist, F u, F v, F ahead, F behind, F w) {
         else at_least1(x, kRearLeft);
         return;
     }
-    if (v < k0) {
-        const F g = -v - w;
-        if (g < x.gap_left) x.gap_left = g;
-        at_least2(x, kLeft);
-        if (ahead * kHalf < u) at_least1(x, kFrontLeft);
-        else if (u < -(behind * kHalf)) at_least1(x, kRearLeft);
-    } else {
-        const F g = v - w;
-        if (g < x.gap_right) x.gap_right = g;
-        at_least2(x, kRight);
-        if (ahead * kHalf < u) at_least1(x, kFrontRight);
-        else if (u < -(behind * kHalf)) at_least1(x, kRearRight);
-    }
+    const bool left = v < k0; // (0: the right)
+    const F g = (left ? -v : v) - w;
+    F& gap = left ? x.gap_left : x.gap_right;
+    if (g < gap) gap = g;
+    at_least2(x, left ? kLeft : kRight);
+    if (ahead * kHalf < u) at_least1(x, left ? kFrontLeft : kFrontRight);
+    else if (u < -(behind * kHalf)) at_least1(x, left ? kRearLeft : kRearRight);
 }
 
 bool closing(const ex::Car& a, const NearExtra& xa, const ex::Car& b, const NearExtra& xb, F lap, F v, F& gap, F& rate, bool japan) {
@@ -316,12 +310,10 @@ void speed_part(ex::Car& c, NearExtra& x, u8 kind, F& state) {
         break;
     case 6: {
         const F v = c.speed;
-        if (x.speed_state == 1) {
+        if (x.speed_state <= 1) {
             if (kKmh10 <= v && kHalf <= c.brake_pedal) x.speed_state = 2;
-            else if (v < x.speed_lo) x.speed_state = 0;
-        } else if (x.speed_state == 0) {
-            if (kKmh10 <= v && kHalf <= c.brake_pedal) x.speed_state = 2;
-            else if (x.speed_hi <= v) x.speed_state = 1;
+            else if (x.speed_state == 1 && v < x.speed_lo) x.speed_state = 0;
+            else if (x.speed_state == 0 && x.speed_hi <= v) x.speed_state = 1;
         } else if (x.speed_state == 2) {
             if (c.brake_pedal < kTenth) x.speed_state = x.speed_lo <= v ? 1 : 0;
             else if (v < kKmh2) x.speed_state = 0;

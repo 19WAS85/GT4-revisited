@@ -48,19 +48,7 @@ void engine_rpm(ex::Car& c, const DriveExtra& x) {
 }
 
 // 0x34EA68: the power cap of a power-restricted event.
-F power_cap(const EngineBlock& e, F t, F w) {
-    if (e.power_cap_on == 0) return t;
-    const F soft = e.power_cap_soft, cap = e.power_cap;
-    const F p = t * w;
-    if (p <= cap * (kOne - soft)) return t;
-    F lim = cap * (kOne - soft * kHalf);
-    if (!(cap <= p)) {
-        const F d = cap - p;
-        lim = lim - (d * d) / ((soft + soft) * cap);
-    }
-    lim = lim / w;
-    return lim < t ? lim : t;
-}
+F power_cap(const EngineBlock& e, F t, F w) { return e.power_cap_on == 0 ? t : power_capped(t, w, e.power_cap, e.power_cap_soft); }
 
 // 0x355410: the rev limiter (on at the rev limit, off 500 rpm below it) and the throttle's torque less the friction.
 F engine_output(ex::Car& c, const EngineBlock& e, F x) {
@@ -185,6 +173,27 @@ s32 up_speed(const ex::Car& c, const DriveExtra& x) {
 }
 s32 down_speed(const ex::Car& c, const DriveExtra& x, u16 v) { return c.control == 1 ? s32((u32(v) * x.shift_factor) >> 7) : s32(v); }
 
+// A held lock-out ends its count at 1 while `held`.
+int lockout_tick(ex::Car& c, bool held) {
+    c.shift_lockout = u8(c.shift_lockout - 1);
+    if (c.shift_lockout == 0 && held) c.shift_lockout = 1;
+    return -1;
+}
+
+// The shift inputs within `lowest` .. the top gear.
+int manual_step(ex::Car& c, const DrivelineBlock& d, int lowest) {
+    const int g = c.gear;
+    if (c.shift_req > 0 && g < d.gears) {
+        c.shift_lockout = 1;
+        return g + 1;
+    }
+    if (c.shift_req < 0 && g > lowest) {
+        c.shift_lockout = 1;
+        return g - 1;
+    }
+    return -1;
+}
+
 int shift_auto(ex::Car& c, const DriveExtra& x, const WheelLayout& l, const TireExtra& tires, const DriveTables& t, bool kickdown) {
     const DrivelineBlock& d = x.d;
     const int g = c.gear;
@@ -193,11 +202,7 @@ int shift_auto(ex::Car& c, const DriveExtra& x, const WheelLayout& l, const Tire
     const bool beta = t.online_test;
     if (!beta && c.antihunt != 0) c.antihunt = u16(c.antihunt - 1);
     if (!beta && kickdown) kickdown_level(c);
-    if (c.shift_lockout != 0) {
-        c.shift_lockout = u8(c.shift_lockout - 1);
-        if (t.gears.mode == 2 && c.shift_lockout == 0 && c.shift_req != 0) c.shift_lockout = 1;
-        return -1;
-    }
+    if (c.shift_lockout != 0) return lockout_tick(c, t.gears.mode == 2 && c.shift_req != 0);
     if (c.reverse_req != 0) return g != 0 ? 0 : -1;
     const F v = c.speed;
     if (kKmh1 < v && g == 0) return 1;
@@ -214,15 +219,9 @@ int shift_auto(ex::Car& c, const DriveExtra& x, const WheelLayout& l, const Tire
     if (t.gears.mode == 1) {
         if (c.shift_req != 0) return -1;
     } else if (t.gears.mode == 2) {
-        if (c.shift_req > 0 && g < d.gears) {
-            c.shift_lockout = 1;
+        if (const int n = manual_step(c, d, 1); n >= 0) {
             if (!beta) c.antihunt = StepRate::current().steps(240, 200);
-            return g + 1;
-        }
-        if (c.shift_req < 0 && !(g < 2)) {
-            if (!beta) c.antihunt = StepRate::current().steps(240, 200);
-            c.shift_lockout = 1;
-            return g - 1;
+            return n;
         }
         if (!beta && c.antihunt != 0) return -1;
     }
@@ -266,27 +265,6 @@ int shift_auto(ex::Car& c, const DriveExtra& x, const WheelLayout& l, const Tire
         if (wh.slip_ratio < tire_record(tires, l, w, wh.surface).slip_drive * wh.slip_gain) return -1;
     }
     return g + 1;
-}
-
-// A held lock-out ends its count at 1 while `held`.
-int lockout_tick(ex::Car& c, bool held) {
-    c.shift_lockout = u8(c.shift_lockout - 1);
-    if (c.shift_lockout == 0 && held) c.shift_lockout = 1;
-    return -1;
-}
-
-// The shift inputs within `lowest` .. the top gear.
-int manual_step(ex::Car& c, const DrivelineBlock& d, int lowest) {
-    const int g = c.gear;
-    if (c.shift_req > 0 && g < d.gears) {
-        c.shift_lockout = 1;
-        return g + 1;
-    }
-    if (c.shift_req < 0 && g > lowest) {
-        c.shift_lockout = 1;
-        return g - 1;
-    }
-    return -1;
 }
 
 // 0x36C8E8: the gear decision by the pedal style; -1 none.
@@ -476,18 +454,29 @@ F engine_torque(ex::Car& c, const DriveExtra& x, F throttle) {
     return t;
 }
 
-F condition_factor(const ex::Car& c, const std::array<F, 9>& l, bool japan) {
+F power_capped(F t, F w, F cap, F soft) {
+    const F p = t * w;
+    if (p <= cap * (kOne - soft)) return t;
+    F lim = cap * (kOne - soft * kHalf);
+    if (!(cap <= p)) {
+        const F d = cap - p;
+        lim = lim - (d * d) / ((soft + soft) * cap);
+    }
+    lim = lim / w;
+    return lim < t ? lim : t;
+}
+
+F condition_factor(F engine, F oil, std::span<const F, 9> l, bool japan) {
     const F one = F::raw(0x3F800000), zero;
-    if ((c.x408[1] & 0xFF) != 0) return one; // (the block's +0x14)
     F a = one, b = one;
-    F x = c.engine_wear;
+    F x = engine;
     if (x < l[0]) a = a - l[1];
     else if (x < zero) a = a - ((x * l[1]) / l[0]);
     else if (!(x <= l[2])) {
         if (!(x < l[3])) a = a - l[4];
         else a = a - (((x - l[2]) * l[4]) / (l[3] - l[2]));
     }
-    x = c.oil;
+    x = oil;
     if (x < l[5]) b = l[6] + b;
     else if (x < zero) b = ((x * l[6]) / l[5]) + b;
     else if (!japan && l[8] < x) {
@@ -496,6 +485,11 @@ F condition_factor(const ex::Car& c, const std::array<F, 9>& l, bool japan) {
         b = b - l[6] * t;
     }
     return a * b;
+}
+
+F condition_factor(const ex::Car& c, const std::array<F, 9>& l, bool japan) {
+    if ((c.x408[1] & 0xFF) != 0) return F::raw(0x3F800000); // (the block's +0x14)
+    return condition_factor(c.engine_wear, c.oil, l, japan);
 }
 
 void engine_torques(ex::Car& c, const DriveExtra& x, const std::array<F, 9>& limits, bool japan) {
@@ -766,27 +760,21 @@ void axle_step(ex::Car& c, DriveExtra& x, const WheelLayout& l, const DriveTable
         const F acc = ((tg + f[0]) + f[1]) / j;
         const F half = tg * kHalf;
         const bool br = braked(c, l);
-        if (mode == 3) {
-            const F w0 = c.axle_speed[0];
-            F w = w0 + acc * dt;
-            if (br && (w * w0 < k0 || w0 == k0)) w = k0;
-            c.axle_speed[0] = w;
-            c.axle_speed[1] = w;
-            c.drive_torque[1] = half;
-            c.drive_torque[0] = half;
-            return;
-        }
-        const F m = (c.axle_speed[0] + c.axle_speed[1]) * kHalf;
+        // (mode 3 the front axle's speed, mode 2 the axles' mean)
+        const F m = mode == 3 ? c.axle_speed[0] : (c.axle_speed[0] + c.axle_speed[1]) * kHalf;
         F m1 = m + acc * dt;
         if (br && (m1 * m < k0 || m == k0)) m1 = k0;
+        c.drive_torque[0] = half, c.drive_torque[1] = half;
+        if (mode == 3) {
+            c.axle_speed[0] = m1, c.axle_speed[1] = m1;
+            return;
+        }
         const F diff = c.axle_speed[0] - c.axle_speed[1];
         const F h = diff * kHalf;
         F h1 = h + (((f[0] - f[1]) - d.awd_k * diff) * d.inv_axle_inertia) * dt;
         if (h * h1 < k0) h1 = k0;
-        c.drive_torque[1] = half;
         c.axle_speed[1] = m1 - h1;
         c.axle_speed[0] = m1 + h1;
-        c.drive_torque[0] = half;
         return;
     }
     std::array<F, 2> j{k0, k0};

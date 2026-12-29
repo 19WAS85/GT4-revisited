@@ -172,10 +172,10 @@ void step_length(ex::Car& c);
 // 0x354AC0: the masses with the fuel: F + 0x4D4 = P + 0x48 + 0.74 (0x3F3D70A3) x the fuel F + 0x4D0, F + 0x4D8 = P + 0x4C
 // + the same.
 void masses(const ex::Car& c, Extra& x);
-// 0x362E58: wheel w's tires new: the wear grip 1, the tread wear, the HUD level, the second wear, the brake heat and the
-// byte +0xB0 cleared; with the tread wear on (the race's wear rules), the tread wear at the rules' least value, its grip
-// 1 - the loss there, the level -0x3F below 0 (with the second wear off); with the second wear on, likewise its least value
-// and grip (times the first), the level by it. A car of category 4: all as new.
+// 0x362E58: wheel w's tires new (rules::new_tire on the record's wear): the wear grip 1, the tread wear, the HUD level, the
+// second wear, the brake heat and the byte +0xB0 cleared; with the tread wear on (the race's wear rules), the tread wear at
+// the rules' least value, its grip 1 - the loss there, the level -0x3F below 0 (with the second wear off); with the second
+// wear on, likewise its least value and grip (times the first), the level by it. A car of category 4: all as new.
 void fresh_tires(ex::Car& c, Extra& x, int w, const WearRules& r);
 // What a pit stop asks of the race outside the car's record (the pit's choices, the equipment, the converter).
 struct PitHooks {

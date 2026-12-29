@@ -63,6 +63,12 @@ void lower(u32& cap, u8 other) {
     if (cap == 0 || other < cap) cap = other;
 }
 
+// The indicators' damped follower: `value` toward `target` over dt, its rate kept in `rate`.
+F follow(F target, F value, F& rate, F dt) {
+    rate = rate + ((target - value) * kFollowSpring - rate * kFollowDamp) * dt;
+    return value + rate * dt;
+}
+
 } // namespace
 
 std::array<F, 5> tcs_classes(const s8* bytes) {
@@ -176,16 +182,8 @@ void indicators(ex::Car& c, AidExtra& x, const TireExtra& t, const WheelLayout& 
         }
     }
     const F dt = c.dt;
-    if (g.under_follow != 0) {
-        const F rate = x.understeer_v + ((under - x.understeer) * kFollowSpring - x.understeer_v * kFollowDamp) * dt;
-        x.understeer_v = rate;
-        under = x.understeer + rate * dt;
-    }
-    if (g.over_follow != 0) {
-        const F rate = x.oversteer_v + ((over - x.oversteer) * kFollowSpring - x.oversteer_v * kFollowDamp) * dt;
-        x.oversteer_v = rate;
-        over = x.oversteer + rate * dt;
-    }
+    if (g.under_follow != 0) under = follow(under, x.understeer, x.understeer_v, dt);
+    if (g.over_follow != 0) over = follow(over, x.oversteer, x.oversteer_v, dt);
     x.oversteer = over;
     x.understeer = under;
 }
@@ -429,6 +427,15 @@ void driver_aids(ex::Car& c, AidExtra& x, const TireExtra& t, const DriveExtra& 
 
 namespace {
 
+// The cornering throttle hold: with the assist's bit 2 on a human-driven car (control 0 or 3), the throttle at least the
+// speed's hold x the lateral G's share (0 .. 1).
+void cornering_hold(ex::Car& c, const AidExtra& x, const DriveExtra& d, s8 control) {
+    if ((x.assist & 2) == 0 || !(control == 0 || control == 3) || c.driver_kind != 0) return;
+    const F k = clamp01(c.lat_g * c.lat_g * kHold - kHoldStart);
+    const F f = hold_throttle(c, x, d, c.speed) * k;
+    if (c.throttle_pedal < f) c.throttle = f;
+}
+
 // The online public test's speed caps and cornering hold (0x20DE00), before the aids: its start pace kept per car
 // (0x20DC18 / 0x20DCF0), its driver's limit, and over a cap the brakes as well as the throttle.
 void caps_online_test(ex::Car& c, AidExtra& x, const DriveExtra& d, const WheelLayout& l, const AidRace& r) {
@@ -464,11 +471,7 @@ void caps_online_test(ex::Car& c, AidExtra& x, const DriveExtra& d, const WheelL
             if (c.w[size_t(i)].brake < brake) c.w[size_t(i)].brake = brake;
         if (c.brake_pedal < brake) c.brake_pedal = brake;
     }
-    if ((x.assist & 2) != 0 && (control == 0 || control == 3) && c.driver_kind == 0) {
-        const F k = clamp01(c.lat_g * c.lat_g * kHold - kHoldStart);
-        const F f = hold_throttle(c, x, d, c.speed) * k;
-        if (c.throttle_pedal < f) c.throttle = f;
-    }
+    cornering_hold(c, x, d, control);
 }
 
 } // namespace
@@ -491,12 +494,10 @@ void aids(ex::Car& c, AidExtra& x, const TireExtra& t, const DriveExtra& d, cons
             x.tcs_status = block_tcs_on(x.own), x.ascc_status = block_ascc_on(x.own, g);
         }
     }
-    if (g.online_test) {
-        c.understeer = x.understeer, c.oversteer = x.oversteer;
-        c.tcs_status = x.tcs_status, c.ascc_status = x.ascc_status;
-        return;
-    }
-    // The race's speed caps.
+    c.understeer = x.understeer, c.oversteer = x.oversteer;
+    c.tcs_status = x.tcs_status, c.ascc_status = x.ascc_status;
+    if (g.online_test) return;
+    // The race's speed caps, then the cornering hold.
     u32 cap = control == 2 ? r.speed_cap[1] : r.speed_cap[0];
     if (start_counter(x) != 0) lower(cap, r.start_cap);
     if (out_of_fuel(x)) lower(cap, r.fuel_cap);
@@ -507,12 +508,7 @@ void aids(ex::Car& c, AidExtra& x, const TireExtra& t, const DriveExtra& d, cons
         const F f = hold_throttle(c, x, d, int_to_f(s32(cap)) * kPerKmh);
         if (f < c.throttle) c.throttle = f;
     }
-    // The cornering throttle hold.
-    if ((x.assist & 2) != 0 && (control == 0 || control == 3) && c.driver_kind == 0) {
-        const F k = clamp01(c.lat_g * c.lat_g * kHold - kHoldStart);
-        const F f = hold_throttle(c, x, d, c.speed) * k;
-        if (c.throttle_pedal < f) c.throttle = f;
-    }
+    cornering_hold(c, x, d, control);
     c.understeer = x.understeer, c.oversteer = x.oversteer;
     c.tcs_status = x.tcs_status, c.ascc_status = x.ascc_status;
 }

@@ -63,10 +63,8 @@ F fuel_rate(const ex::Car& c, u8 shift_class, const HybridTables& t, F power, F 
 // 0x3681E0: the power asked for at a speed and throttle.
 F power_wanted(const HybridTables& t, F speed, F throttle) {
     const F least = F::raw(0x3DCCCCCC);
-    F v, a, b;
-    if (least <= throttle) v = bisect(t.power_up, speed), b = throttle - least, a = k1;
-    else v = bisect(t.power_low, speed), b = throttle - least, a = k0;
-    a = a - least;
+    const bool up = least <= throttle;
+    const F v = bisect(up ? t.power_up : t.power_low, speed), b = throttle - least, a = (up ? k1 : k0) - least;
     return (v * b) / a;
 }
 // 0x3685A0: the motor's demand from the throttle, raised at a walk.

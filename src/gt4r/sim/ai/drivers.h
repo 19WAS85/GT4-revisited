@@ -460,6 +460,7 @@ private:
     void set_kind(Driver& d, int kind);
     void blip(Driver& d, u32 count);
     gt3r::ee::F pedal(const Driver& d) const;
+    void clear(Driver& d, const gt3r::sim::exact::Car& c);
     void idle(Driver& d);
     void stop(Driver& d, gt3r::ee::F steer);
     void stop_over(Driver& d);

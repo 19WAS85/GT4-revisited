@@ -5,6 +5,7 @@
 #include "base/ee_math.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/record.h"
+#include "gt4r/sim/rules_hybrid.h"
 #include "gt4r/sim/step_rate.h"
 #include "sim/exact/build_math.h"
 #include "sim/exact/tick.h"
@@ -171,15 +172,12 @@ PadTables pad_tables(const Program& program, u8 course_road) {
             const u32 i = 2 * r + m;
             t.follow_rate[i] = f_of(b(0x3C + i)) * kDeg, t.follow_rate_back[i] = f_of(b(0x40 + i)) * kDeg;
             t.follow_rate_slip[i] = f_of(b(0x44 + i)) * kDeg;
+            t.fast_rate[i] = f_of(b(0x4C + i)) * kDeg, t.fast_rate_back[i] = f_of(b(0x50 + i)) * kDeg;
+            t.fast_rate_slip[i] = f_of(b(0x54 + i)) * kDeg;
         }
         // (the table's own address is compared with a constant: the flag is 1)
         t.follow_by_speed[r] = b(0x36 + r) < b(0x38 + r) ? 1u : 0u;
         t.follow_speed_lo[r] = f_of(b(0x36 + r)) * kKmh, t.follow_speed_hi[r] = f_of(b(0x38 + r)) * kKmh;
-        for (u32 m = 0; m < 2; ++m) {
-            const u32 i = 2 * r + m;
-            t.fast_rate[i] = f_of(b(0x4C + i)) * kDeg, t.fast_rate_back[i] = f_of(b(0x50 + i)) * kDeg;
-            t.fast_rate_slip[i] = f_of(b(0x54 + i)) * kDeg;
-        }
     }
     t.wheel_slew = f_of(b(0x5C)) * kDeg;
     t.least_lock_a = {f_of(b(0x5D)) * kDeg, f_of(b(0x5E)) * kDeg};
@@ -372,19 +370,25 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
                    const PadFrame& f) {
     InputExtra& x = xx.input;
     const int n = count(l);
-    // the mean slip direction of the wheels ahead of the center of gravity
+    // the mean slip direction of the wheels ahead of the center of gravity; every wheel ahead on a marked surface
+    // (0x620288): the loose row
     F slip = k0;
     s32 ahead = 0;
-    for (int w = 0; w < n; ++w)
-        if (gt3r::s8(l.fore_aft[size_t(w)]) > 0) slip = slip + c.w[size_t(w)].slip_dir, ++ahead;
-    slip = slip / f_of(ahead);
-    // every wheel ahead on a marked surface (0x620288): the loose row
     u8 marked = 2;
     for (int w = 0; w < n; ++w)
         if (gt3r::s8(l.fore_aft[size_t(w)]) > 0) {
+            slip = slip + c.w[size_t(w)].slip_dir, ++ahead;
             const u8 m = (c.w[size_t(w)].surface < 24 ? g.fixed_aim[c.w[size_t(w)].surface] : u8(0));
             if (m < marked) marked = m;
         }
+    slip = slip / f_of(ahead);
+    // the slip aid's correction: the aim's slip over the mean, by the speed's share
+    auto slip_aid = [&] {
+        const F d = slip_aim(c, xx.chassis.yaw_follow, t.aid_yaw_gain) - slip;
+        F share = kOne;
+        if (c.speed < t.aid_speed_hi) share = c.speed / (t.aid_speed_hi - t.aid_speed_lo);
+        return d * share;
+    };
     if (!(marked < 2)) marked = 0;
     const u8 course = race.course_kind;
     int row = course == 2 || course == 3 ? 1 : 0; // (a wheel's: the loose course)
@@ -494,12 +498,7 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
         }
         if (f.steer != 0) x.steer_kind = kind == 2 ? 2 : 1;
         if (xx.aids.assist & 0x10) {
-            if (t.aid_speed_lo < c.speed) {
-                const F d = slip_aim(c, xx.chassis.yaw_follow, t.aid_yaw_gain) - slip;
-                F share = kOne;
-                if (c.speed < t.aid_speed_hi) share = c.speed / (t.aid_speed_hi - t.aid_speed_lo);
-                target = target - d * share;
-            }
+            if (t.aid_speed_lo < c.speed) target = target - slip_aid();
         }
         if (active) {
             const F err = angle_diff(c.heading, race.line_heading);
@@ -521,10 +520,7 @@ void steer_command(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTa
     } // (another analog kind leaves the command and its bounds as they are)
     // (the online public test's: every frame with an analog axis but a pad's kinds, 0x20A018 .. 0x20A068)
     if ((t.online_test ? !pad : kind == 4 || kind == 6) && (xx.aids.assist & 8) && t.aid_speed_lo < c.speed) {
-        const F d = slip_aim(c, xx.chassis.yaw_follow, t.aid_yaw_gain) - slip;
-        F share = kOne;
-        if (c.speed < t.aid_speed_hi) share = c.speed / (t.aid_speed_hi - t.aid_speed_lo);
-        F cmd = c.steer_cmd - d * share;
+        const F cmd = c.steer_cmd - slip_aid();
         c.steer_cmd = cmd;
         const F full = c.p.max_lock;
         if (full < cmd) c.steer_cmd = full;
@@ -629,20 +625,6 @@ void pad_clutch(ex::Car& c, const PadFrame& f, u8 style, bool pedal) {
     c.clutch_req = s32(c.rpm) < s32(c.p.e.idle) ? k0 : kOne;
 }
 
-void one_speed_clutch(ex::Car& c) {
-    if (c.race_hold != 0 || c.hold != 0 || c.driver_kind == 8) {
-        c.clutch_req = k0;
-        return;
-    }
-    if (c.clutch == 0) {
-        c.clutch_req = c.brake_pedal < kTenth ? kOne : k0;
-        return;
-    }
-    c.clutch_req = kOne;
-    if (!(kTenth < c.brake_pedal)) return;
-    if (c.speed < kWalk && -kWalk < c.speed) c.clutch_req = k0;
-}
-
 void one_speed_creep(ex::Car& c, const PadFrame& f) {
     if (c.clutch_req == k0) return;
     const F v = c.gear != 0 ? c.speed : -c.speed;
@@ -683,6 +665,20 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         back = 0;
     }
     c.reverse_req = gt3r::s8(back != 0 ? 1 : 0);
+    // an analog pedal slewed from `last` by ramp k (rising) or k + 1 (falling); a digital one rising by ramp k to 1 while
+    // pressed, else falling by k + 1 to 0
+    auto slewed = [&](F last, F target, size_t k) {
+        slew(last, target, last < target ? t.ramp[k] : t.ramp[k + 1]);
+        return last;
+    };
+    auto ramped = [&](F v, bool pressed, size_t k) {
+        if (pressed) {
+            const F r = v + t.ramp[k];
+            return kOne < r ? kOne : r;
+        }
+        const F r = v - t.ramp[k + 1];
+        return r < k0 ? k0 : r;
+    };
     F p = k0;
     if (t.online_test) {
         // The online public test's (0x20A690): a digital throttle rises in state 2 (3 with the back axis); run out, 2 ends
@@ -704,19 +700,8 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
                 held = true;
             }
         } else if (th != 0) {
-            p = f_of(s32(th)) * kStick;
-            p = jump(t, p);
-            if (!wheel && t.slew_analog != 0) {
-                const F target = p;
-                p = c.throttle_pedal;
-                if (p < target) {
-                    p = p + t.ramp[0];
-                    if (target < p) p = target;
-                } else if (target < p) {
-                    p = p - t.ramp[1];
-                    if (p < target) p = target;
-                }
-            }
+            p = jump(t, f_of(s32(th)) * kStick);
+            if (!wheel && t.slew_analog != 0) p = slewed(c.throttle_pedal, p, 0);
             x.throttle_state = back != 0 ? 1 : 0;
         } else if (x.throttle_state >= 2) {
             p = c.throttle_pedal - t.ramp[1];
@@ -728,7 +713,6 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         }
         if (held && (x.throttle_state == 1 || x.throttle_state == 3)) c.reverse_req = 1;
         if (x.throttle_state < 2 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
-        c.throttle_pedal = p;
     } else {
     if (!th_analog) {
         p = c.throttle_pedal;
@@ -742,19 +726,8 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
             if (x.throttle_state == 2) c.reverse_req = 1;
         }
     } else if (th != 0) {
-        p = f_of(s32(th)) * kStick;
-        p = jump(t, p);
-        if (!wheel && t.slew_analog != 0) {
-            const F target = p;
-            p = c.throttle_pedal;
-            if (p < target) {
-                p = p + t.ramp[0];
-                if (target < p) p = target;
-            } else if (target < p) {
-                p = p - t.ramp[1];
-                if (p < target) p = target;
-            }
-        }
+        p = jump(t, f_of(s32(th)) * kStick);
+        if (!wheel && t.slew_analog != 0) p = slewed(c.throttle_pedal, p, 0);
         x.throttle_state = 0;
     } else if (x.throttle_state != 0) {
         p = c.throttle_pedal - t.ramp[1];
@@ -762,47 +735,23 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         else if (x.throttle_state == 2) c.reverse_req = 1;
     }
     if (x.throttle_state == 0 && wheel && !one_speed(c.p.d)) p = pedal_curve(t.curve[1], p);
-    c.throttle_pedal = p;
     }
+    c.throttle_pedal = p;
 
     // the brake
-    if (!(f.flags & 4)) {
-        if (h(f.brake) != 0) {
-            const F b = c.brake_pedal + t.ramp[2];
-            c.brake_pedal = kOne < b ? kOne : b;
-        } else {
-            const F b = c.brake_pedal - t.ramp[3];
-            c.brake_pedal = b < k0 ? k0 : b;
-        }
-    } else {
+    if (!(f.flags & 4)) c.brake_pedal = ramped(c.brake_pedal, h(f.brake) != 0, 2);
+    else {
         F b = f_of(s32(f.brake)) * kStick;
         if (!(b == k0)) b = jump(t, b);
         if (wheel) b = pedal_curve(t.curve[2], b);
-        else if (t.slew_analog != 0) {
-            const F target = b;
-            b = c.brake_pedal;
-            if (b < target) {
-                b = b + t.ramp[2];
-                if (target < b) b = target;
-            } else if (target < b) {
-                b = b - t.ramp[3];
-                if (b < target) b = target;
-            }
-        }
+        else if (t.slew_analog != 0) b = slewed(c.brake_pedal, b, 2);
         c.brake_pedal = b;
     }
     c.shift_req = c.hold != 0 ? gt3r::s8(0) : f.shift;
 
     // the third axis
-    if (!(f.flags & 0x10)) {
-        if (h(f.third) != 0) {
-            const F v = c.handbrake + t.ramp[4];
-            c.handbrake = kOne < v ? kOne : v;
-        } else {
-            const F v = c.handbrake - t.ramp[5];
-            c.handbrake = v < k0 ? k0 : v;
-        }
-    } else {
+    if (!(f.flags & 0x10)) c.handbrake = ramped(c.handbrake, h(f.third) != 0, 4);
+    else {
         F v = f_of(h(f.third)) * kStick;
         if (!(v == k0)) v = jump(t, v);
         c.handbrake = v;
@@ -815,7 +764,7 @@ void pad_controls(ex::Car& c, sim::Extra& xx, const WheelLayout& l, const PadTab
         return;
     }
     if (one_speed(c.p.d)) {
-        one_speed_clutch(c);
+        hybrid_clutch_request(c);
         one_speed_creep(c, f);
         return;
     }
@@ -887,14 +836,10 @@ void bspec_command(ex::Car& c, sim::Extra& xx, const PadTables& t, const InputHo
             if (c.x535 & 4) x.pit_request = 1;
         }
     } else if (kind == 10) {
-        if (value == 0) {
-            c.control = 0;
-            if (hk.race_control) hk.race_control(0);
-        } else {
-            c.control = 1;
-            if (hk.race_control) hk.race_control(1);
-            x.driver_40 = -1, xx.aids.scale_on = 0; // 0x469E48
-        }
+        const s8 on = value != 0 ? 1 : 0;
+        c.control = on;
+        if (hk.race_control) hk.race_control(on);
+        if (on) x.driver_40 = -1, xx.aids.scale_on = 0; // 0x469E48
     }
 }
 
@@ -927,26 +872,18 @@ void driver_input(ex::Car& c, sim::Extra& x, const WheelLayout& l, const PadTabl
     }
     c.full_throttle = 1;
     steer_prefilter(x.input, t, race, f);
+    // the pad's (control 0 with driver kind 0) or the computer's (control 0, 1 and 2; the line's end between its clutch and
+    // its outputs for control 0)
     bool computer = false;
-    if (c.control == 1) {
-        pad_hud(c, f);
+    const s8 control = c.control;
+    if (control == 0 || control == 1) pad_hud(c, f);
+    if (control == 0 && c.driver_kind == 0) {
+        if (hk.line_begin) hk.line_begin();
+        pad_input(c, x, l, t, g, race, f);
+        if (hk.line_end) hk.line_end();
+    } else if (control == 0 || control == 1 || control == 2) {
         if (hk.computer_clutch) hk.computer_clutch();
-        computer = true;
-        if (hk.computer_outputs) hk.computer_outputs();
-    } else if (c.control == 0) {
-        pad_hud(c, f);
-        if (c.driver_kind == 0) {
-            if (hk.line_begin) hk.line_begin();
-            pad_input(c, x, l, t, g, race, f);
-            if (hk.line_end) hk.line_end();
-        } else {
-            if (hk.computer_clutch) hk.computer_clutch();
-            if (hk.line_end) hk.line_end();
-            computer = true;
-            if (hk.computer_outputs) hk.computer_outputs();
-        }
-    } else if (c.control == 2) {
-        if (hk.computer_clutch) hk.computer_clutch();
+        if (control == 0 && hk.line_end) hk.line_end();
         computer = true;
         if (hk.computer_outputs) hk.computer_outputs();
     }
