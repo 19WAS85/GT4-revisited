@@ -60,6 +60,14 @@ TEST(mod_course_menu_section) {
     CHECK(m.length == 4011.5f && m.height == 0 && m.week == 12);
     const db::ModCourseMenu none = db::read_mod_course_menu(gt3r::IniDocument::parse("[course]\nname = Ring\n[menu]\ncategory = moon\nweek = -1\n"), file);
     CHECK(!none.category && none.week == 0 && none.photo.empty() && none.description.empty());
+    const std::string alt = "[course]\ncategory = circuit\nshort_name = Ring\ndescription = A ring.\nheight = 24\n"
+                            "[pictures]\nphoto = ring.png\nlogo = ../outside.png\nmap = track.png\nthumb = small.png\n";
+    const auto ring = db::read_mod_course_menu(gt3r::IniDocument::parse(alt), file);
+    CHECK(ring.category == db::ModCourseMenu::Category::World && ring.short_name == "Ring" && ring.description == "A ring." && ring.height == 24);
+    CHECK(ring.photo == "/mods/one/ring.png" && ring.logo.empty() && ring.map == "/mods/one/track.png" && ring.thumb == "/mods/one/small.png");
+    const auto mixed = db::read_mod_course_menu(gt3r::IniDocument::parse(alt + "[menu]\ncategory = city\nphoto = town.png\nheight = 10\n"), file);
+    CHECK(mixed.category == db::ModCourseMenu::Category::City && mixed.photo == "/mods/one/town.png" && mixed.height == 10 && mixed.map == ring.map);
+    CHECK(db::read_mod_course_menu(gt3r::IniDocument::parse("[course]\ncategory = road\n"), file).category == db::ModCourseMenu::Category::Original);
 }
 
 TEST(mod_course_picture_paths) {

@@ -156,6 +156,13 @@ and in the touch layout, run the app test with three disc images. It uses tempor
 python3 tests/spec_ii_notice.py "<Spec II 1.10 iso>" "<US online public test iso>" "<US retail iso>"
 ```
 
+To compare starting grid moves and cancellation using directional controls, clicks and drags in the
+desktop and touch layouts, run the local lobby test with a US retail disc and a built `gt4r`.
+
+```bash
+python3 engine/gt3r/tools/with_jobs.py python3 tests/online_grid.py "<US retail iso>"
+```
+
 ## Linux
 
 ### What runs where

@@ -51,6 +51,11 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    system file picker. The app reads the image in place, so keep the file and its drive available.
    You can reopen a recent disc from the list. If the file moved, select it again at its new location.
    If the app reports missing disc data, make a new image from your disc.
+
+   On Vulkan and Metal, let **Building shaders** finish to avoid pauses during a race. The game prepares
+   the 3D pipelines and enabled effects up front, including ray tracing when selected with Full lighting.
+   **Skip** opens the game early. You may see temporary shadow maps or a brief pause when a car or
+   course first needs a pipeline that is still compiling.
 2. Follow the prompts to create a save and enter your name. Press any button to skip the opening movie.
    The app remembers your last disc. To choose one on the command line, run `gt4r <disc image>`.
 3. By default, the app stores saves, options and replays in its data folder. On macOS, open
@@ -667,13 +672,23 @@ textures of the car's body in that paint (*Save the game's textures* writes them
 on its body car's model takes that model's names; one with a body of its own, its `.glb`'s images' (written under
 `mods/<label>/`, in any of its paints). A
 picture's transparency is how much of the paint shows through. A car's liveries follow its own paints in every list of
-its colors (Arcade's color page, the online lobby, Quick Race, the event creator), and the car wears one in races, the lobby's picture and
+its colors (Arcade's color page, Gran Turismo mode's dealers, which sell the car in one, the online lobby, Quick Race, the event
+creator), and the player's car and its opponents wear one in races (an opponent whose paint the race chooses draws among its paints and liveries), the lobby's picture and
 the menus' showroom; its farther levels of detail take the livery from the nearest. A **color** is a `livery.ini` (or a
 `liveries/<name>.ini`) with `color = #RRGGBB` and no pictures, and `finish = N` the car's paint whose finish it takes (none:
 the paint nearest in color); it is that paint with its main color (the one most of the paint is, on a paint of two colors)
 changed to the new one, shading and highlights kept. A livery with a `color` wears that color under its pictures. Online,
 the others get the livery from you (Settings > Disc & saves > *Other players' liveries*: *Download*, *Ask first* or *Off*; until it
 is there, or with *Off*, they see the livery's paint); a color needs no download: the others see it at once.
+
+In Gran Turismo mode, a garage car keeps its livery by mod and folder name. Installing another livery
+won't change the car. With the mod off, the car uses its factory paint. Save again if you like. The livery
+returns when you re-enable the same mod. A livery beyond the menu's 127 paint limit also uses the factory
+paint until it fits again.
+
+The original memory card files contain the factory paint. When moving a save between Revisited installations,
+copy the matching `<save>.modevents` file beside the save folder too. Campaign saves keep this information
+in their campaign companion file.
 
 **Shader mods** draw their own passes over the 3D picture (a color grade, a sharpen, a glow): `shaders/*.glsl` in a
 mod's folder, GLSL fragment shaders compiled when the game opens them, on every platform. `[shader] passes` in `mod.ini`
@@ -707,7 +722,8 @@ why one is not in the game, and what of its file this game does otherwise.
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
   entry fee, as for the game's own events. `prize_cars`: one to four cars, each `label` or `label:paint`
-  (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
+  (`paint`: its place in the car's list of colors, from 0, or the name of one of its paints or installed liveries, as in
+  `car:Stripes`, or the livery's folder, in any case; without a paint, or with a name the game does not have, a random one of its paints and liveries), given on the map's present page. One car is given as the game's own events' cars are:
   on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
   own events don't have: it stops on one of them, the car you get, on every win of the championship or of an event of one
   race (a car named twice comes up twice as often). With Spec II's prize car randomizer on there is no roulette: that draw
@@ -825,8 +841,15 @@ DDS pictures (PNG only) and mipmap levels (`-mip1`...). PCSX2's alpha (128 = opa
 and a picture of part of a texture is placed into a picture of the whole at the same scale. From the command line:
 `gt4tool pcsx2-pack <disc> <PCSX2 textures/<serial> folder> <mod folder>`.
 
-**Mod cars** are text files, `mods/<name>/cars/<label>.ini`, each naming a car of the disc it is made from (its donor)
-and what is different; the file format is GT3 Revisited's (its MODDING.md, "Adding cars"), with this game's limits:
+**Mod cars** start with a car on the disc (the donor). In `mods/<name>/cars/<label>.ini`, name the donor and
+write only what changes. The format follows GT3 Revisited's *Adding cars* guide.
+
+To try it, copy the [club_edition folder](examples/club_edition) into `mods/` and enable *Club Edition* in
+*Settings → Mods*. Look under Subaru in Arcade for an Impreza with a racing muffler and Sports S2 tires.
+Edit [club_edition.ini](examples/club_edition/cars/club_edition.ini) to change the parts. Delete the `shop`
+and `not_sold` lines to keep the full donor shop. The example needs no extra models, textures or sounds.
+
+Here are the available settings for a car file.
 
 ```ini
 [car]
@@ -845,17 +868,20 @@ engine_fits_donor = rx8_03   ; optional: another car of the disc whose NA/turbo/
 fit_body = yes               ; that body stretched to the dimensions below (no: drawn as it is)
 driver_side = left           ; optional (own GLB): left | right, the driver's side (below); [model] driver wins
 [body]
+yaw_inertia = legacy         ; legacy (default), estimated, donor or a value in kg·m²
 weight_kg = 1180             ; also front_weight_pct, length_mm, width_mm, height_mm, wheelbase_mm,
 front_track_mm = 1500        ;   rear_track_mm, ride_height_mm, cd, frontal_area_m2;
                              ;   scale_suspension, scale_brakes = yes | no (springs and brakes for the new weight)
 [powertrain]
 power_kw = 220               ; or power_hp / power_ps: the donor's curve made this strong; or torque_nm / torque_lbft
 max_rpm = 8000               ; the rev limit; also idle_rpm, output_pct, sound_id (an engine sound of the disc),
-; curve = 1000:200 4000:260  ;   layout, aspiration, displacement (the specs' texts); curve: rpm:Nm, up to 24 points
+; curve = 1000:200 4000:260  ;   layout, displacement (the specs' texts); curve: rpm:Nm, up to 24 points
+aspiration = turbo           ; na | turbo | supercharger, as sold (below; the donor's when left out)
+boost_bar = 0.9              ; optional (turbo): its greatest boost, and boost_rpm = the engine speed it is reached at
 [drivetrain]
 drive = FR                   ; FF | FR | MR | RR | AWD; front_torque_pct for AWD
-gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11
-final_drive = 4.1            ; and reverse
+gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11 (as sold; a racing donor's automatic setting moves them from there)
+final_drive = 4.1            ; and reverse (only a racing gearbox, the donor's or [raw.GEAR] 0x22 = 3 with 0x25 = 1, lets it be set)
 [tires]
 front = 225/40R18            ; rear = ..., or size = ... for both; width and aspect in fives
 grip_pct = 105               ; its tires as sold
@@ -877,7 +903,7 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; wing fitted. Its optional moving poses use wing_speed_part_0 through wing_speed_part_3.
 ; Without that variant the default body and its poses are used in both cases.
 camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
-driver = left                ; optional (own GLB): left | right, the side its driver sits on (below)
+driver = left                ; left | right on a custom body, yes | no to show or hide the figure on any body
 [material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
 specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
 reflection = 1
@@ -890,11 +916,135 @@ Carmine Red = #9B1B24
 races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may be drawn among (gt4tool ai <disc> events
                              ;   lists the labels; * at the end: every race whose label starts so), as sold
 [raw.CHASSIS]                ; bytes of the car's own rows of BRAKE, BRAKECONTROLLER, SUSPENSION, CHASSIS, RACINGMODIFY,
-0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE or REARTIRE (docs/formats/database.md),
+0x1D = 120                   ;   STEER, DRIVETRAIN, GEAR, ENGINE, LSD, FRONTTIRE, REARTIRE, LIGHTWEIGHT, NATUNE, TURBINEKIT,
+                             ;   PORTPOLISH, ENGINEBALANCE, DISPLACEMENT, COMPUTER, INTERCOOLER, MUFFLER, CLUTCH, FLYWHEEL,
+                             ;   PROPELLERSHAFT, NOS or SUPERCHARGER (docs/formats/database.md),
                              ;   its stock rows; [raw.<TABLE>.all] the shop's parts too, [raw.<TABLE>.<n>] one of
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+Yaw inertia controls how strongly the car resists turning about its vertical axis. In `[body]`, choose one of these
+settings for a car built from a donor.
+
+- Omit `yaw_inertia` or use `legacy` to keep existing handling. The donor's inertia scales with mass and size.
+- Use `estimated` to scale it using a curve fitted to the European disc's cars. This helps when resizing a light
+  car. The estimate has a minimum of 1,800 kg·m².
+- Use `donor` to keep the original inertia even after changing weight, length or width.
+- Set a value such as `yaw_inertia = 2400` for an exact inertia in kg·m². GT4 stores multiples of 100 from 100 to 25,500.
+
+Both scaling modes keep the original byte when weight, length and width are unchanged. A `[raw.CHASSIS]` write
+to `0x1D` takes precedence on that row. For online races, older builds ignore the new key. The lobby rejects a
+car if the players build different physics from it.
+
+**Factory equipment and upgrades** are optional. Put these sections in the car file. This car comes with a racing
+muffler and Sports S2 tires. Its shop sells two mufflers, the three Sports tire grades and a stage 2 turbo kit
+when the donor has them.
+
+```ini
+[parts]
+stock = muf_racing, tir_s2
+shop = muf_*, tir_s*, tbk_2
+not_sold = muf_sports
+
+[parts.prices]
+muf_racing = 5432
+tbk_2 = 100000
+tir_s2 = 1234
+```
+
+- `stock` changes the equipment on a newly acquired car. Omitted types keep the donor's equipment.
+  Use one item per type. `muf_stock` keeps the donor's original muffler. Tires come in pairs.
+  Dirt and snow races can still use the car's dedicated tire sets when the shop sells no tires.
+  The pit crew can replace the tires the car started on.
+- A `shop` list replaces the donor's upgrade list. Leave out `shop` or include `all` to keep the donor's
+  upgrades. Use `none` to sell no upgrades.
+  `not_sold` removes items after the shop list is built. Standard parts remain available to switch back to.
+  GT Auto services and body rigidity work follow the game's usual rules.
+- `donor = rx8_03` in `[parts]` supplies missing upgrades specifically requested in `stock` or `shop`.
+  For example, `shop = all, nat_2` adds that upgrade to the usual list. Tires always come from the main donor.
+- Prices are in database credits. The maximum is 65,535, or 99,999,999 for NA tunes and turbo kits.
+  A change applies only to this car. Wildcards work in the shop, exclusion and price lists. Later prices
+  override earlier ones, so you can price `muf_*` and then give `muf_racing` a different price.
+
+| Group | Names |
+| --- | --- |
+| Exhaust | `muf_sports`, `muf_semi_racing`, `muf_racing` |
+| Brakes and suspension | `bkt_racing`, `bbl_on`, `sus_sports`, `sus_semi_racing`, `sus_racing`, `sus_original` |
+| Engine | `nat_1` through `nat_3`, `ptp_on`, `egb_on`, `dsp_on`, `cpu_on` |
+| Forced induction | `tbk_1` through `tbk_5`, `icl_sports`, `icl_racing_big` |
+| Gearbox and clutch | `tms_close`, `tms_super_close`, `tms_variable`, `clt_high`, `clt_twin`, `clt_triple` |
+| Flywheel and driveline | `fly_light`, `fly_cr_mo`, `fly_light_cr_mo`, `prp_on`, `vcd_on` |
+| Differential | `lsd_1`, `lsd_15`, `lsd_2`, `lsd_variable`, `lsd_ayc` |
+| Tires | `tir_n1` through `tir_n3`, `tir_s1` through `tir_s3`, `tir_r1` through `tir_r5`, `tir_dirt`, `tir_snow` |
+| Weight and aids | `wtr_1` through `wtr_3`, `sms_on`, `tcs_on` |
+| Shop only | `nos_on`, `spc_on` |
+
+The disc, car and tuner determine which parts can be sold. If `stock` requests both an NA tune and a turbo
+upgrade, the available turbo upgrade takes precedence. The car keeps the game's normal tuning rules.
+
+**Car sounds** are optional. Each path in the car's `[sounds]` section starts at the mod folder.
+A pack can share a file among cars. Leave out the lines you don't need.
+
+```ini
+[sounds]
+engine = sounds/engine.engn
+exhaust = sounds/exhaust.engn
+exhaust_1 = sounds/sports.engn
+exhaust_2 = sounds/semi_racing.engn
+exhaust_3 = sounds/racing.engn
+turbo = sounds/whistle.wav
+blow_off = sounds/valve.flac
+gear_whine = sounds/gears.ogg
+backfire = sounds/pop.mp3
+backfire_2 = sounds/crackle.wav
+```
+
+- The engine and exhaust use GT4 ENGN banks up to 16 MiB each. `exhaust` covers every muffler unless a
+  Sports (`_1`), Semi-Racing (`_2`) or Racing (`_3`) bank overrides it. If no usable bank applies, the game
+  uses the sound for the fitted parts and `[powertrain] sound_id`.
+- Effects accept WAV, FLAC, Ogg Vorbis and MP3. Keep each file within 8 MiB and 20 seconds. Cut `turbo`
+  and `gear_whine` as seamless loops. Their pitches follow turbine and shaft speed. A custom gear sound
+  enables whine even on a quiet gearbox. The turbo and valve only sound when the simulation calls for them.
+- `blow_off` and the two backfires play once per event. Supply either backfire for one pop or both for
+  variation. These recordings leave the game's rules for triggering backfires and its camera mix intact.
+  Other cars keep their own sounds. A bad recording falls back to the usual effect.
+
+**Making a sound bank** takes one steady recording per engine speed. Name the files after the RPM,
+for example `engine_900.wav`, `engine_2500.wav` and `engine_6000.wav`. Make a separate set for the exhaust.
+
+1. Open *Settings → Mods → Car sound editor*. Choose *Add folder* on desktop or *Add recording* for individual
+   clips. The editor reads the RPM from each name. Set *Loop fade on import* to zero for clips already looped.
+2. Select a recording to adjust its RPM and volume. Use 1 to 64 distinct speeds from 200 to 32,000 RPM.
+   *Play* holds the preview at the selected RPM. Move *Preview RPM* to listen between layers, or use
+   *Sweep through layers* to hear the transitions automatically.
+3. Choose the sound under *Export*. Save the bank to the mod's `sounds/` folder and put the line shown
+   under `[sounds]` in the car file. If you rename the bank, change the path to match.
+
+The same tools work from the command line without a disc. These commands build a bank with a 20 ms loop
+fade, list its layers, render a six-second sweep using the race player, and extract its loops for editing.
+Keep the original recordings. Rebuilding from extracted WAVs adds another round of ADPCM compression.
+
+```sh
+gt4tool soundpack bank recordings/engine engine.engn --fade 20
+gt4tool soundpack info engine.engn
+gt4tool soundpack preview engine.engn sweep.wav 900 6000 6
+gt4tool soundpack unpack engine.engn extracted
+```
+
+**Paint chips** let the menus show up to four colors while the model keeps the tint in `[paints]`.
+In the mod's `mod.ini`, match each chip to the paint name. A car file can override the pack's chip of the same name.
+
+```ini
+[chips]
+Club Edition = #10345C, #FAFAF0, #C82010
+```
+
+For an individual livery, put `chip = #10345C, #FAFAF0, #C82010` under `[livery]` in its file.
+Single-color lists use the first color.
+
+If a car loads with a format warning, open it in *Settings → Mods* to see which settings were skipped.
+`[exhaust_smoke]` has no effect. Cars with `[dealer]` keys `kit` or `kit_of` remain separate cars.
 
 Whether GT Auto changes the wing is the donor's: each of the disc's cars says so, most racing cars refusing it.
 A car with an always-open donor (`caterham_7_fb_02`, `prowler_02`) keeps its driver in a full field, and enters the event halls,
@@ -904,16 +1054,17 @@ category. For a road car with a removable spoiler, put the original spoiler only
 stays from the boot surface to the `wing` mount in `wing_body`.
 The two roots can reuse unchanged meshes. GT4R does not identify a spoiler from mesh names.
 
-A body of the mod's own whose driver sits on the other side from the body car's says so with `[model] driver = left`
-or `right` (or `[car] driver_side`, GT3 Revisited's key, read the same way; when a file gives both, `[model] driver`
-counts). In races the driver figure then sits in the other seat, holding a steering wheel and pedals moved across with
+`[model] driver = no` hides the driver in races and replays, even on a borrowed body. `yes` keeps the usual driver.
+For a custom body, `[model] driver = left` or `right` sets the driver's side and takes precedence over
+`[car] driver_side`. In races the driver figure then sits in the other seat, holding a steering wheel and pedals moved across with
 it. A gear lever on the center console stays there, one beside the seat moves beside the new seat, and the driver
 changes gear with the hand on the lever's side. A co-driver changes seats too. The in-car view stays where the body car
 has it (on the car's centerline), and VR's *Match the car* seat follows the driver. A centered seat (single-seaters, the
-handlebar cockpits) has no side and stays. Without a body of the mod's own the key changes nothing and the log says
+handlebar cockpits) has no side and stays. Without a body of the mod's own the side stays the same and the log says
 so: the body car's interior is drawn, with its own seat. If the body fails to load, the body car's body and seat are drawn.
 
-The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions,
+The cameras on a body of the mod's own, in the race and in replays, are the body car's, stretched to the car's dimensions
+(but the chase view, which keeps the body car's distance: the disc's cars have it 6 m back at nearly any length),
 unless `[model] camera_<name>` places them: `x y z`, then optionally the pitch in degrees (positive looks up), the lens's
 angle as the car files give it (20 to 120 degrees; the picture shows more: 52, the roof view's, shows about 71 degrees across
 a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's when left out:
@@ -931,10 +1082,27 @@ a 4:3 picture) and the yaw (positive looks right, 180 back), each the body car's
 | `camera_wheel_left_ahead`, `camera_wheel_right_ahead`, `camera_wheel_left_back`, `camera_wheel_right_back` | replays: low beside the car, looking at its wheels |
 | `camera_behind`, `camera_ahead` | replays: outside the car, behind (not on Spec II, whose interior view has its place) and ahead of it |
 
+`[powertrain] aspiration` is how the car breathes as sold, whatever its donor: the garage's column, the events' entry rules,
+the exhaust's sound, the boost gauge and the turbo's lag follow it. A turbo whose donor has one keeps the donor's boost unless
+`boost_bar` or `boost_rpm` is given; otherwise it is 0.8 bar, reached at the engine speed of the greatest torque. `curve` is the torque with
+the turbo at work, so the figures do not change. A kit of the shop's fitted by `[parts] stock` (`tbk_1`...) takes the place of this turbo,
+boost and power included. The game marks supercharged cars but adds no part or sound for it: the
+curve holds its effect. Any other text is only shown in the specs, and the donor's turbo stays. The game has no fuel type
+(its one diesel, the BMW 120d, is a turbo like any other), and only its two Priuses and the Insight, as donors, are hybrids.
+
 Use `[raw.SUSPENSION.all]` and `[raw.LSD.all]` for settings that must carry over to shop upgrades.
 Without `.all` the values apply only to stock parts. Set the default and ensure it lies within the
 minimum and maximum of each part, as the game clamps settings when equipping it. Leave the differential
 type and adjustment limits specific to each upgrade unless you intend to replace those too.
+
+`[car] tuners` names the tune shops besides its maker's that take the car (`tuners = Nismo, HKS`, or `none`). Left out, they are
+the donor's if both are of one brand.
+
+`[model] cockpit = <label>` puts the driver of a car of the disc in a body of the mod's own, in every race, whatever the donor and
+the size of the field: an open one (`caterham_7_fb_02`, `cobra_67`, `formula_gran_turismo_04`...). `driver_seat = x y z` moves him,
+with his steering wheel, pedals and lever, to that seat, and `steering_wheel = x y z [radius [tilt]]` puts the wheel his hands hold elsewhere
+(meters from the ground, as `exhaust`; its radius in meters and its tilt in degrees, 0 upright, 90 flat, are that car's when left out).
+The figure alone is drawn: the wheel itself is the body's.
 
 The car uses the donor's database rows (docs/formats/database.md "Mod cars") for racing, sales, tuning, saves and replays.
 The body model fits the car's length, wheelbase, width and height, with the wheel arches over the wheels. A custom glTF
@@ -1052,13 +1220,15 @@ brake lamp lit only while braking, or fading with the brake), `flash n phase` (p
 does: the same lamps read back. A mod car is at the end of its maker's dealer and of its maker's page in Arcade (always available
 there). The Mods page lists each mod's cars, and why one is not in the game (and, from launch, a car whose brand no dealer
 sells: it is sold at its maker's); `gt4tool modcar <disc> <mods folder>
-[disc:<label> ...]` does the same and prints the weight, power, gears and tires the race builds of each, next to its donor's. A save keeps the car by a code its label
+[disc:<label> ...]` also lists the factory upgrades and shop prices and compares the car's weight, power, gears
+and tires with its donor's. A save keeps the car by a code its label
 gives: with its mod removed (or switched off) the garage leaves the car out and the save keeps it as it was, the car driven
 too (no car is driven meanwhile); with the mod back the car is there again. A mod installed while the game runs (the Mods
 page, a download in a Multi-LAN Race) adds its cars to the dealers and pages at once; a mod switched off or removed while
 the game runs takes its cars out of them at once, and the garage keeps a car of it as a game loaded without the mod does
 (its place kept, the car back with the mod). In a Multi-LAN Race a player who lacks
-another's mod car, and has its donor, gets its file and pictures from him: they are checked and installed as a mod of
+another's mod car and has its donors can download the car definition, pictures, models and named sound banks and recordings.
+The game checks the files and installs them as a mod of
 their own (`mods/dl-<number>/`). Gran Turismo 4 Prologue takes no mod cars. In *Car database*, *Export > Export car* (Start) writes the car shown whole as a mod, `mods/cars_<disc>/`, for your other discs (it is
 off on the disc it came from): its rows of the database in a records file, its models and pictures. A disc that has the
 car makes it from its own; one that lacks it (the European disc's Vauxhalls on the American disc) takes the rows from
@@ -1173,12 +1343,17 @@ category = world            ; world | original | city | dirt: the list it stands
 short_name = A Course       ; on Arcade's narrow buttons (else its name)
 description = A course.     ; the line on Gran Turismo mode's page (description.ES, .FR, .DE, .IT, .JP...: in that language)
 photo = images/course.png   ; a PNG of the mod's folder: the page's photo and Arcade's background (else piece/crs_pict's photo)
+thumb = images/mini.png     ; the small picture on course lists
 map = images/map.png        ; the course's outline (else drawn from its drivers' line)
 logo = images/logo.png      ; its logo (else files/piece/crs_logo/<label>.img, else its outline)
 length = 4011               ; meters (else its drivers' line's)
 height = 33                 ; meters between its lowest and its highest place
 week = 12                   ; opened after that many weeks of Gran Turismo mode, with the map's notice (else open from the start)
 ```
+
+When a key is missing from `[menu]`, the game also looks for `category`, `short_name`, `description` and `height`
+in `[course]` and for `photo`, `thumb`, `map` and `logo` in `[pictures]`. The categories `circuit` and `road`
+mean `world` and `original` respectively.
 
 A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
 A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
@@ -1227,8 +1402,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    address* takes the host's address. Lobbies found on the local network are listed below the relay server: Cross joins one.
 2. The header shows the session code or direct address and who is waiting. Select copies the code or the host's
    address with its port. If the host has several addresses, choose the one to share.
-   The grid lists each driver's car, paint, ready state and connection. Below it, the pictures open *Course* and
-   *Change car* when available. On touch, switch between *Race rules* and *Your car* and drag a list to scroll.
+   The list shows drivers in starting order. Your position is gold. Select a driver to see car details and connection
+   information. Select the circuit picture to change the course as host, or your car picture to choose another car
+   before you ready up. Open *Race rules* below the list for laps, race settings and car restrictions.
    The host sets *Race display mods* before guests ready up. *Off* (the default) keeps them off for everyone.
    *Player only* allows local instruments and timing. *Full* adds opponent data for radar and timing towers. Each player
    still turns on their own mods. Everyone sees the rule and it stays fixed through the race.
@@ -1244,17 +1420,33 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    tire kinds. The host changes them; everyone sees them and how many of their own cars are allowed.
 4. *CPU cars* adds cars the computer drives: players and CPU cars together fill up to six places, fewer on a course that
    holds fewer. Each has its car, color and skill (Beginner, Professional or Extreme, as the game's own events), and the
-   players start at the place you choose. Left and Right on the row add or remove one. The host's game runs them.
-5. Press Square or open *Change car*. The current car stays visible above the makers and garage.
+   host runs them. The players' starting place here applies to *Join order*.
+   Select *Starting grid* at the top of the list to open the grid editor. Everyone can look. Only the host can change it.
+
+   - **Join order** is the default. Players line up in the order they joined.
+   - **Manual** lets the host move any driver, including a CPU car. On a controller or keyboard, use Left and Right
+     to choose Manual, then Down to reach the drivers. Confirm a driver, choose a position with Up and Down, then
+     confirm again. Back cancels a pending move. Left and Right on a driver move them one place. With a mouse or
+     touchscreen, drag anywhere on a row with a six-dot handle or select a driver and then a destination.
+     The highlighted position shows where the driver will land. Release outside the list to cancel a drag.
+     New arrivals go to the back.
+   - **Random** draws a grid for each race and redraws if the lineup changes.
+   - **Results** puts the last race's winner first. **Reverse** puts the last finisher first. Both use join order
+     until the room has a result. Drivers without a finish go behind the finishers.
+
+   The host's mode is remembered. Each new room starts with fresh positions and results. If a player has an older
+   build without grid support, the lobby shows the fallback and everyone uses join order.
+
+5. Press Square or select your car picture. The current car stays visible above the makers and garage.
    Open a maker to browse its models. Left and Right change paint. Start lists the finishes. If there is just
    one model, its available finishes appear in the list. Triangle or *Back* returns to makers, where you can
    cancel. Cross or *Use car* confirms the selection and returns straight to the lobby.
-   In the lobby, choose tires, *Car setup*, transmission and aids. Your online setup leaves your garage car unchanged. Tires and settings are kept for each car. A car the
+   Open *Car setup* below the list for paint, tires, tuning, transmission and aids. Your online setup leaves your garage car unchanged. Tires and settings are kept for each car. A car the
    rules do not allow is marked with the reason, and you cannot ready up with it. On a dirt or snow course every car races on
    dirt or snow tires. On [Spec II](#gran-turismo-4-spec-ii), *Driving assists* lets you adjust the two ASM
    settings separately and choose how each assist follows your save.
 6. Start focuses *Ready* or *Start race*. Cross confirms. Each guest readies up, and the host's *Start race* begins once everyone is ready and every car races on every copy (a car
-   another copy's disc builds differently is named). *Remove player* is available to the host. When a player races a mod car you do not
+   another copy's disc builds differently is named). The host can select a guest, choose *Remove player* and confirm. When a player races a mod car you do not
    have, the game asks before it downloads it. Choose *Skip* to see the donor car. When mods are
    allowed, a single prompt lists any missing rims and their total size. Choose *Skip* to see stock
    wheels. A livery you do not have is offered according to Settings' *Other players' liveries*.
@@ -1283,6 +1475,7 @@ port = 47634             ; the local network's (the next three are tried too)
 name = Player1           ; what the others see
 course = tsukuba         ; the host's
 laps = 2
+grid_order = 0           ; 0 join order, 1 manual, 2 random, 3 results, 4 reverse
 ghost_ms = 150           ; contact up to this round trip; 0: always
 tire_wear = 0
 boost = 0                ; 0 none, 1 weak, 2 strong
@@ -1665,10 +1858,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   (`vulkan_pipelines.cache` in the user data folder, the shared engine's SDL patch): a Pixel Fold (Mali-G710) built the engine's
   list in 3.8 s on a first start and in 0.3 s with the cache (several times longer while the system's file picker is in front:
   a background app's threads run on the slow cores).
-  While the list is built, the game's opening waits behind the "Building shaders" page (the engine's
-  `app/shader_wait.h`): a bar, the count, and Skip, which opens the game at once. It shows only when over 5 s of work is left,
-  as on the first start after an install or an update of the game or the driver. `GT3R_SHADER_WAIT=<ms>` (testing) makes each
-  pipeline take at least that long, and shows the page in scripted runs.
+  For testing, `GT3R_SHADER_WAIT=<ms>` adds a delay per pipeline and enables the shader wait in scripted runs.
   Meta Quest: the `-Pquest` app, as an immersive OpenXR app ([VR.md](VR.md)).
 - iOS ([BUILDING.md](BUILDING.md#ios)): the app's bundle (`packaging/Info-iOS.plist.in`, `org.gt4revisited.gt4r`, the icon's
   asset catalog in `cmake/Packaging.cmake`) is ours; the Files app's pickers for the disc image, mods, memory card images and

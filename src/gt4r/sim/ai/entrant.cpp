@@ -2,6 +2,7 @@
 #include "gt4r/formats/db/event_paints.h"
 
 #include "base/ee_float.h"
+#include "gt4r/race/car_liveries.h"
 
 #include <algorithm>
 
@@ -166,6 +167,25 @@ F likeness(const PaintColour& a, const PaintColour& b) {
     return one < l ? one : l;
 }
 
+// Ours: a car with installed liveries (race/car_liveries.h) draws evenly among the paints it shows and them, those its
+// likes already wear in the grid left out while there are others; -1 for a car without any, whose paint the game's own way
+// chooses.
+int livery_draw(db::SpecDb& db, const std::vector<Equipment>& grid, size_t e, const std::function<float()>& random) {
+    const db::Labels* labels = db.labels("GENERIC_CAR");
+    const db::PartId car = grid[e].part(Equipment::Car);
+    const std::string* label = labels && car != db::kNoPart ? labels->label(db::part_row_id(car)) : nullptr;
+    const int liveries = label ? int(race::listed_liveries(db, *label).size()) : 0;
+    if (liveries <= 0) return -1;
+    std::vector<int> all, unworn;
+    for (int i = 0; i < choice_count(db, grid[e]); ++i) all.push_back(i);
+    const int own = paint_count(db, grid[e]);
+    for (int i = own; i < own + liveries && i <= 0x7F; ++i) all.push_back(i); // (the byte is read signed)
+    for (int i : all)
+        if (std::none_of(grid.begin(), grid.end(), [&](const Equipment& g) { return g.part(Equipment::Car) == car && g.b(0x18) == i; })) unworn.push_back(i);
+    const std::vector<int>& from = unworn.empty() ? all : unworn;
+    return from.empty() ? -1 : from[std::min(size_t(random() * float(from.size())), from.size() - 1)];
+}
+
 struct Candidate {
     int paint = 0;
     PaintColour colour;
@@ -178,6 +198,10 @@ void choose_paints(db::SpecDb& db, std::vector<Equipment>& grid, const std::func
     const F one = F::raw(0x3F800000);
     for (size_t e = 0; e < grid.size(); ++e) {
         if (grid[e].b(0x18) != 0xFF) continue;
+        if (const int pick = livery_draw(db, grid, e, random); pick >= 0) {
+            grid[e].set_b(0x18, u8(pick));
+            continue;
+        }
         // 0x40A6F0: every car's candidates: its paint when fixed, else each of its paints weighed down by 0.984375 a step.
         std::vector<std::vector<Candidate>> cands(grid.size());
         for (size_t j = 0; j < grid.size(); ++j) {

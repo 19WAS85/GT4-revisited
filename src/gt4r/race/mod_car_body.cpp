@@ -46,7 +46,19 @@ std::string ModCarBody::key() const {
                   double(lower));
     // (its [lamps]: two cars of one body may place them apart)
     std::string k = b;
-    if (driver_left) k += *driver_left ? "|driver left" : "|driver right";
+    if (!show_driver) k += "|no driver";
+    else if (driver_left) k += *driver_left ? "|driver left" : "|driver right";
+    if (!cockpit.empty()) k += "|cockpit " + cockpit;
+    for (const auto& p : {driver_seat, steering_wheel}) {
+        char t[64];
+        if (p) std::snprintf(t, sizeof t, "|%.4g %.4g %.4g", double((*p)[0]), double((*p)[1]), double((*p)[2])), k += t;
+        else k += "|-";
+    }
+    for (const auto& p : {steering_wheel_radius, steering_wheel_tilt}) {
+        char t[32];
+        if (p) std::snprintf(t, sizeof t, "|%.4g", double(*p)), k += t;
+        else k += "|-";
+    }
     for (size_t l = 0; l < 3; ++l) {
         char t[48];
         if (lamps.scale[l]) std::snprintf(t, sizeof t, "|s%zu %.4g %.4g", l, double((*lamps.scale[l])[0]), double((*lamps.scale[l])[1])), k += t;
@@ -138,6 +150,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
     const db::ModCarDef* d = cars.def(label);
     if (!d) return std::nullopt;
     ModCarBody out;
+    out.show_driver = d->show_driver;
     // (the pictures are decoded where the model is built, off the menus' thread)
     out.tire_path.still = d->file_path(d->tire), out.tire_path.turning = d->file_path(d->tire_blur);
     out.tire_path.axle = {d->file_path(d->tire_front), d->file_path(d->tire_rear)};
@@ -149,6 +162,15 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             out.glb_path = path;
             out.lower = d->model_lower_mm * 0.001f;
             out.driver_left = d->driver_left();
+            if (!d->cockpit.empty()) {
+                for (const db::CarEntry& e : db.cars())
+                    if (e.label == d->cockpit) out.cockpit = e.model;
+                if (out.cockpit.empty()) LOG_WARN("Mod car %s: [model] cockpit: no car '%s'", label.c_str(), d->cockpit.c_str());
+                else {
+                    out.driver_seat = d->driver_seat, out.steering_wheel = d->steering_wheel;
+                    out.steering_wheel_radius = d->steering_wheel_radius, out.steering_wheel_tilt = d->steering_wheel_tilt;
+                }
+            }
             out.lamps = d->lamps;
             for (const db::ModCarDef::ExhaustSpec& e : d->exhausts) out.exhausts.push_back({e.pos, e.dir});
             if (d->wing) out.wing = ModCarBody::WingSpec{d->wing->pos, d->wing->width};
@@ -177,7 +199,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit && !out.tire_path.any()) return std::nullopt;
+    if (!out.glb && !out.fit && !out.tire_path.any() && out.show_driver) return std::nullopt;
     return out;
 }
 

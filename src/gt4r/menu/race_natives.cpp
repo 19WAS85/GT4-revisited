@@ -4,7 +4,7 @@
 #include "gt4r/menu/race_natives.h"
 
 #include "gt4r/menu/prologue_license.h"
-#include "race/custom_paints.h"
+#include "gt4r/race/car_liveries.h"
 
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/game_internal.h"
@@ -255,6 +255,11 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 int paint = q->paint;
                 const auto paints = gt3r::race::custom_paints();
                 if (const auto* l = paints->at(gt3r::to_lower(q->car), paint)) {
+                    if (const auto chip = race::livery_chip(*l)) {
+                        std::vector<Value> words;
+                        for (u32 word : *chip) words.push_back(number(s32(word)));
+                        return Value::array(std::move(words));
+                    }
                     if (l->colour) return Value::array({number(s32(0x01000000u | (l->rgb & 0xFFFFFFu))), number(0), number(0), number(0)});
                     paint = l->finish;
                 }

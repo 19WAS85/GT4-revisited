@@ -663,11 +663,13 @@ const Command kCommands[] = {
 
 } // namespace
 
+namespace gt4r::tool { int soundpack_main(int argc, char** argv); } // cmd_soundpack.cpp
 namespace gt4r::tool { int sound_main(int argc, char** argv); } // cmd_sound_compare.cpp
 namespace gt4r::tool { int menudraw_main(int argc, char** argv); } // cmd_menudraw.cpp
 namespace gt4r::tool { int course_main(int argc, char** argv); } // cmd_course.cpp
 
 int main(int argc, char** argv) {
+    if (const int r = gt4r::tool::soundpack_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::sound_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::menudraw_main(argc, argv); r >= 0) return r;
     if (const int r = gt4r::tool::course_main(argc, argv); r >= 0) return r;
@@ -686,6 +688,7 @@ int main(int argc, char** argv) {
             }
         }
     std::fprintf(stderr, "usage: gt4tool <command> <disc.iso|disc.chd> [args]\n\n");
+    std::fprintf(stderr, "  soundpack     bank | info | preview | unpack (no disc needed)\n");
     for (const Command& c : kCommands) std::fprintf(stderr, "  %-13s %s\n", c.name, c.usage);
     return 2;
 }

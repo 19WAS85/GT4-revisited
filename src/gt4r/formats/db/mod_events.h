@@ -18,6 +18,7 @@
 #include "gt4r/formats/db/event_paints.h"
 #include "gt4r/formats/db/specdb.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -71,6 +72,7 @@ struct ModEventSeries {
     bool championship = false;
     std::vector<int> points;         // a championship's points by place (1st first); empty: the program's
     std::vector<std::pair<std::string, int>> prize_cars; // GENERIC_CAR label, paint (-1: any); of two to four, one drawn at each win
+    std::vector<std::string> prize_paints; // each one's paint or livery when the file names it ("": prize_cars' number)
 };
 
 // What a race of a mod event asks of the race itself beyond its RACE row.
@@ -139,12 +141,22 @@ std::optional<Bytes> mod_event_picture(ByteSpan png, int w, int h, std::string* 
 constexpr int kModEventPictureW = 640, kModEventPictureH = 285; // the banner, as the event's page shows it
 constexpr int kModEventIconW = 296, kModEventIconH = 132;       // the ticket, as the hall's page shows it
 
+// A prize car's paint by name in an event's file ("car:Stripes" where the shared format has "car:3"; race/car_liveries.h
+// pick_named, livery_pick_name): the choice a car's name stands for (-1 none), and the name to write for a choice ("": its number).
+using PaintNamed = std::function<int(const std::string& car, const std::string& name)>;
+using PaintName = std::function<std::string(const std::string& car, int paint)>;
+// The names `prize_cars` gives, one a car of the parsed event's ("" for a number or none).
+std::vector<std::string> mod_event_prize_paints(std::string_view ini);
+// The event's file (the shared format), its prize cars' paints named by `name`.
+std::string mod_event_text(EventDefinition def, const PaintName& name = {});
+
 // The event as a mod of its own, a .zip the Mods page installs: <id>/mod.ini, <id>/events/<id>.ini and its pictures
 // (<id>/pictures/<id>.png, <id>_icon.png) when given.
 Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optional<Bytes>& picture,
-                    const std::optional<Bytes>& icon);
+                    const std::optional<Bytes>& icon, const PaintName& name = {});
 
 // The events of a mod's folder (<dir>/events/*.ini) that read, by title; those that do not go to *failed ("<file>: <why>").
-std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr);
+std::vector<EventDefinition> read_mod_event_folder(const std::string& dir, std::vector<std::string>* failed = nullptr,
+                                                           const PaintNamed& named = {});
 
 } // namespace gt4r::db

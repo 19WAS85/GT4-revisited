@@ -594,6 +594,12 @@ Skill (0x4680D8) 0 .. 10000, weighed by the program's 0x623E40 (8 .. 15). ✔ Eq
 A free place: FF x 8, 0, 0, 0, 0x3FF. A car sold keeps its place (bit 0 cleared); the list is
 never packed. A car never driven is the car as sold in its paint, with its odometer.
 
+Revisited writes the factory paint in the garage list, all three settings sheets and the purchase or sale
+diary entry. The `.modevents` file next to the card folder, or the campaign companion, holds
+`@garage_livery <slot> <serial> <car code> <day> <paint> "<mod/folder>"`. The serial is the one in the
+game data. The loader checks the garage key, serial and slot details before looking up the ID in the current
+paint list. An unavailable ID survives a save so the car can wear the livery again.
+
 ### The car record (0x4B8; CarGarage 0x43DC20)
 
 | Off | |

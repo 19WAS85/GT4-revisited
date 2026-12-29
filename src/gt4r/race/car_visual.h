@@ -159,6 +159,8 @@ public:
         // The driver: a character file's set for a car without its own (driver_figure.h
         // character_driver_file). Empty: the car's own set alone / no figure.
         ByteSpan driver_set;
+        // A mod body's driver from another car (ModCarBody::cockpit): that car's file; empty: the car's own.
+        ByteSpan cockpit;
         // The reflection passes' weight from the draw's own factors (DrawOptions::reflection_strength and _fresnel: the
         // program's globals [0x6238A0] and [0x62389C], op 0x56), not the constant 1 the shapes get without them.
         bool reflection_by_draw = false;
@@ -492,7 +494,7 @@ private:
     std::optional<render::Vec3> own_interior_eye_; // a mod body's own interior view's place ([model] camera_interior)
     std::vector<posture::Cockpit> cockpits_; // the driver's, a co-driver's
     bool moving_driver_ = false;
-    void build_driver(ByteSpan file, const Options& opt, const std::string& name);
+    void build_driver(ByteSpan file, const Options& opt, const std::string& name, float ground);
     std::unique_ptr<render::GpuModel> wing_; // a fitted wing, at the parts block's place and scale
     render::Vec3 wing_place_{0, 0, 0};
     float wing_scale_ = 1;
