@@ -875,30 +875,6 @@ bool select_box_more(const LiveWidget& box, bool forward) {
     return forward ? extent < box.scroll + total : box.scroll < 0;
 }
 
-void collect_focusable(const W& w, std::vector<W>& out) {
-    if (!w->visible() || w->insensitive()) return;
-    if (is_select_box(*w)) {
-        // The box's chosen row is what has the focus.
-        const std::vector<W> rows = rows_of(*w);
-        if (!rows.empty()) out.push_back(rows[size_t(std::clamp(w->index(), 0, int(rows.size()) - 1))]);
-        return;
-    }
-    if (w->is("ListBox")) {
-        // The list itself has the focus; its rows are its look.
-        if (w->can_focus() && list_count(*w) > 0) out.push_back(w);
-        return;
-    }
-    if (w->is("OptionMenu") || w->is("SliderBar") || w->is("ScaleBar")) {
-        if (w->is("OptionMenu") && popup_open(*w)) {
-            for (const W& item : option_items(*w))
-                if (!item->insensitive()) out.push_back(item);
-        } else if (w->can_focus()) out.push_back(w);
-        return;
-    }
-    if (w->can_focus()) out.push_back(w);
-    for (const auto& c : w->children) collect_focusable(c, out);
-}
-
 bool condition_holds(const LiveWidget& w) {
     if (!w.visible()) return false;
     const LiveWidget* up = w.parent_widget();

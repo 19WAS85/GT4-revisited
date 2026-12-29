@@ -145,6 +145,11 @@ public:
     AnimationState animation_state() const;
     void set_animation_state(const AnimationState& s);
 
+    // The course as it was built, for another race on it: undoes what a race changes. The animations and colors go back to
+    // their start (their pictures with the next upload_animations), no model is shaped, no cones are moved, no license
+    // test's line is loaded.
+    void begin_again();
+
     // The road reflection's sets (slots 9 and 13 with their lists 10 and 14) as a course file in
     // the shared engine's layout, for its own reflection pass; empty when the course has neither slot 9 nor slot 50
     // (race::road_reflection_course).
@@ -264,7 +269,6 @@ private:
     std::array<gt3r::course::Visibility, 5> vis_; // slot 1's lists per View
     gt3r::course::Visibility env_vis_;            // slot 5's
     std::vector<u16> all_scenery_nodes_;
-    u16 max_scenery_node_ = 0;
     mutable bool proxy_table_built_ = false;
     mutable std::vector<ProxyNodeInfo> proxy_info_;
     mutable CourseProxyFilter proxy_filter_;
@@ -279,7 +283,6 @@ private:
     gt3r::race::Occluder occluder_;
     std::future<void> occluder_job_; // builds its tree; occluder() waits for it (after occluder_: it ends first)
     render::ItemLights lights_;
-    bool has_lights_ = false;
     Stats stats_;
     float horizon_[3] = {0.62f, 0.70f, 0.80f}, sky_rgb_[3] = {0.35f, 0.55f, 0.85f}, ground_[3] = {0.18f, 0.17f, 0.16f};
 };

@@ -54,7 +54,10 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
   over LAN or by session code using retail GT4 discs. Set entry rules, add CPU drivers
   and tune garage cars in the lobby. Players can download mod cars, custom wheels
   and the host's selected mod course there.
-- **Saves** — Suspend and resume single-player GT4 races or edit a career with the
+- **[GT Mode campaigns](docs/design/campaigns.md)** — Build a career from disc events or
+  your own races. Choose opponent liveries, dealer stock, rewards and unlocks. Each
+  campaign keeps its own saves.
+- **Saves** — Suspend and resume single-player GT4 races or edit an original save with the
   [save editor](docs/SAVE_EDITOR.md). Finish suspended races before updating.
 - **[Mods](docs/PLAYING.md#mods)** — Add cars, wheels, liveries, courses, events, texture packs,
   shaders and [your own music](docs/PLAYING.md#your-music).

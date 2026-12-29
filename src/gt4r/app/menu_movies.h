@@ -39,7 +39,6 @@ public:
     // Draws a movie face (PageDrawer::draw_live).
     void draw(const menu::LiveWidget& face, const SDL_FRect& dst, float opacity);
     void stop_all();
-    size_t playing() const { return movies_.size(); }
     const std::string& root() const { return root_; }
     // Whether films carry their alpha beside their colors (MMovieFace::expandAlpha).
     std::function<bool()> expand_alpha;

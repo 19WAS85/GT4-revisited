@@ -109,7 +109,6 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
     // The database and the program alone first: Prologue's whole page, and what tells the games apart.
     own_ = std::make_unique<Database>();
     Database& d = *own_;
-    d.tried = true;
     // The names in the menus' language when the app's font draws it, else the American ones (the Japanese discs have both).
     d.language = database_language(config.language);
     if (d.language == "japanese" || d.language == "korean" || d.language == "big5" || d.language == "chinese") d.language = "american";
@@ -121,15 +120,12 @@ CarDatabase::CarDatabase(FileReader read, RuntimeConfig config) {
         };
         d.db = open(d.language);
         if (d.db->language() == "japanese") d.db = open("american"); // (a language without names of its own)
-        d.language = d.db->language();
     } catch (const std::exception& e) {
         error_ = std::string("This disc has no car database: ") + e.what();
         return;
     }
     d.cars = d.db->cars();
-    for (size_t i = 0; i < d.cars.size(); ++i) d.by_label[d.cars[i].label] = i;
     for (const db::CarEntry& c : d.cars) names_[c.label] = c.name;
-    d.courses = d.db->courses();
     try {
         if (const std::shared_ptr<const gt3r::CoreImage> image = config.image()) {
             d.names = ProgramTables::of(image);

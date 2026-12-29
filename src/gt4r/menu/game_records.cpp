@@ -4,6 +4,7 @@
 // (docs/formats/save.md; the natives' addresses there and in docs/formats/menu.md).
 
 #include "gt4r/menu/game_internal.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/spec_ii.h"
 
 #include <algorithm>
@@ -320,7 +321,7 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     }
 
     // ---- The race record: a word a race (save.md "Records").
-    auto race_unit = [s](u32* w) {
+    auto race_unit = [](u32* w) {
         auto u = std::make_shared<Object>("MRaceRecordUnit");
         auto bits = [w](int at) {
             return std::make_pair([w, at] { return text(kResults[(*w >> at) & 15]); },
@@ -364,6 +365,10 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     auto race_record = std::make_shared<Object>("MRaceRecord");
     race_record->method("getUnit", [s, db, race_unit](Vm&, const Value&, Args a) {
         const std::string label = arg_text(a, 0);
+        if (auto* database = db().db.get(); database && database->campaign()) {
+            const auto key = database->campaign()->record(label);
+            if (key != label) return race_unit(&s->mod_race_units.emplace(key, 0xFFF0u).first->second);
+        }
         const int unit = db().race_unit(label);
         if (unit >= 0) return race_unit(&s->race_units[size_t(unit)]);
         if (!db().row("RACE", label).empty()) return race_unit(&s->mod_race_units.emplace(label, 0xFFF0u).first->second);
@@ -377,7 +382,18 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     race_record->method("isLicenseAllSilver", [all](Vm&, const Value&, Args a) {
         return number(all(arg_text(a, 0), 16, [](u32 t, u32 r) { return r != 15 && (t == 1 ? r < 11 : (t == 2 || t == 3) && r < 2); }));
     });
-    race_record->method("isLicensePassed", [s, db](Vm&, const Value&, Args a) { return number(license_passed(db(), *s, arg_text(a, 0))); });
+    race_record->method("isLicensePassed", [s, db, np](Vm&, const Value&, Args a) {
+        // Only the category selection may replace the preceding test
+        // requirement. Do not grant a license to a race or a reward check.
+        if (const auto& c = np->config.campaign; c && np->rt.current_page() && np->rt.current_page()->name == "LicenseRoot") {
+            if (const auto* focus = np->rt.focused()) {
+                const auto id = campaign::license_id(focus->name);
+                if (c->rules.licenses.count(id) && id != campaign::license_id(arg_text(a, 0)) &&
+                    (!c->rules.disc || c->rules.settings.find("license:" + id))) return number(1);
+            }
+        }
+        return number(license_passed(db(), *s, arg_text(a, 0)));
+    });
     race_record->method("isLicenseAllBronze", [s, db](Vm&, const Value&, Args a) { return number(license_all_bronze(db(), *s, arg_text(a, 0))); });
     race_record->method("canTryLastLicense", [all](Vm&, const Value&, Args a) { return number(all(arg_text(a, 0), 15, [](u32, u32 r) { return r != 15 && r <= 11; })); });
     // isMissionClear("from,to", result): every mission of the range at least that result.
@@ -576,14 +592,17 @@ void install_records(GameNatives& n, Object& g, script::Module& menu) {
     auto week = [s](s32 w) {
         if (u32(w) != s->used_week) s->used_sold = {}, s->used_week = u32(w);
     };
-    used->method("get", [s, week](Vm&, const Value&, Args a) {
+    auto sold_slot = [np, week](Args a) {
         week(arg_int(a, 0));
-        const s32 id = std::clamp(arg_int(a, 1), 0, 255);
+        const int id = std::clamp(arg_int(a, 1), 0, 255);
+        return np->config.campaign ? campaign_used_slot(*np, id) : id;
+    };
+    used->method("get", [s, sold_slot](Vm&, const Value&, Args a) {
+        const s32 id = sold_slot(a);
         return number((s->used_sold[size_t(id) >> 5] >> (id & 31)) & 1);
     });
-    used->method("set", [s, week](Vm&, const Value&, Args a) {
-        week(arg_int(a, 0));
-        const s32 id = std::clamp(arg_int(a, 1), 0, 255);
+    used->method("set", [s, sold_slot](Vm&, const Value&, Args a) {
+        const s32 id = sold_slot(a);
         s->used_sold[size_t(id) >> 5] |= 1u << (id & 31);
         return Value{};
     });
