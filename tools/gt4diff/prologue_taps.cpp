@@ -54,7 +54,6 @@ u32 params_offset(u32 q) {
 // Each field of the mirror: its name, its offset in ex::Car and its size, in the field table's order.
 struct Field {
     std::string name;
-    u32 engine;
     size_t member, size;
     bool real;
 };
@@ -63,10 +62,10 @@ const std::vector<Field>& fields() {
         std::vector<Field> v;
         static const ex::Car probe{};
         const u8* base = reinterpret_cast<const u8*>(&probe);
-        ex::fields(probe, [&](const char* n, int i, u32 off, const auto& m) {
+        ex::fields(probe, [&](const char* n, int i, u32, const auto& m) {
             using T = std::remove_cvref_t<decltype(m)>;
             const bool real = std::is_same_v<T, gt3r::ee::F>;
-            v.push_back({i < 0 ? std::string(n) : std::string(n) + "[" + std::to_string(i) + "]", off,
+            v.push_back({i < 0 ? std::string(n) : std::string(n) + "[" + std::to_string(i) + "]",
                          size_t(reinterpret_cast<const u8*>(&m) - base), real ? 4 : sizeof(T), real});
         });
         return v;
@@ -531,8 +530,7 @@ void add_prologue_taps(PTaps& taps, const Disc& disc, const std::string& course)
                       for (size_t w = 0; w < 4; ++w) x.offset_rate[w] = c.car.t[w].steer_sin;
                       sim::prologue::ForcePart& o = force[c.car_index];
                       const u32 b = at(c.ee, c.car_addr);
-                      o.out = c.ee.r8(b + 2), o.count = c.ee.r8(b + 3), o.last = gt3r::ee::F::raw(c.ee.r32(b + 4));
-                      for (u32 k = 0; k < 3; ++k) o.wheel[k] = c.ee.r8(b + 0xD + k);
+                      o.count = c.ee.r8(b + 3), o.last = gt3r::ee::F::raw(c.ee.r32(b + 4));
                       sim::rules::SteerTables g = t.steer;
                       g.mode = u8(c.ee.r32(0x714880));
                       sim::prologue::steer_force(c.car, o, x, ft, g, c.ee.r8(c.ee.r32(c.car_addr + 4) + 0xDBED));

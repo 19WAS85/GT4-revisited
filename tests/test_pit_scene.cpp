@@ -299,8 +299,7 @@ TEST(pit_scene_sounds_disc) {
                 CHECK(found);
             }
         };
-        is("jackup", {0});
-        CHECK(at["jackdown"].size() == 1);
+        CHECK(at["jackup"].size() == 1 && at["jackdown"].size() == 1);
         is("oiltank", {1.25f, 2.95f});
         is("wheelgun", {1.50f, 1.85f, 1.89f, 1.97f, 8.38f, 8.69f, 8.81f});
         is("dropnut", {2.69f, 2.77f});

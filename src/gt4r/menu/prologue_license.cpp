@@ -158,7 +158,7 @@ void install_prologue_license(Object& game, const RuntimeConfig* config) {
         try {
             const std::shared_ptr<const gt3r::CoreImage> image = config->image();
             const gt3r::CoreImage& core = *image;
-            if (const sim::PrologueProgram build = sim::PrologueProgram::locate(core.program, core.load_address); build.recognized()) {
+            if (const sim::PrologueProgram build = *sim::PrologueProgram::of(image); build.recognized()) {
                 r->categories = program_names(core.program, core.load_address, build.at(kCategoryNames), kCategoryCount);
                 r->medals = program_names(core.program, core.load_address, build.at(kMedalNames), kMedalCount);
                 r->no_pass_code = program_text(core.program, core.load_address, build.at(kNoPassCode));

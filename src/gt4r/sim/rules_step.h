@@ -49,10 +49,9 @@ struct Tables {
 // as the race's start 0x35F808 makes them).
 Tables tables(const Program& program);
 
-// The parameter block's words the step's own routines read that the converter's mirror has no member for (until the
-// converter makes them all): the lock curves the input phase reads (P +0x58 / +0x94 / +0xD0), a kind 6 wheel's ratio
-// (P +0x10D3: 1 for spec +0x210 of 150 or more, 0x361908), the speed-switched part's speeds and rate, the mass less the
-// wheels' own (P +0x4C).
+// The parameter block's words the step's own routines read that the converter's mirror has no member for: the lock curves
+// the input phase reads (P +0x58 / +0x94 / +0xD0), a kind 6 wheel's ratio (P +0x10D3: 1 for spec +0x210 of 150 or more,
+// 0x361908), the speed-switched part's speeds and rate (spec +0x4C .. +0x4F).
 void step_params(const Spec& s, Record& r);
 
 // Phase 4's engine and tire part after the engine's preparation: the engine's full-throttle and friction

@@ -37,19 +37,6 @@ std::shared_ptr<const TableCheck> checked(const std::shared_ptr<const gt3r::Core
     return c;
 }
 
-// The image as a Prologue build: looked for once per image (the search reads the whole
-// program several times over, and a race's load asks for the program at every step).
-PrologueProgram prologue_build(const std::shared_ptr<const gt3r::CoreImage>& core) {
-    static std::mutex m;
-    static std::map<const gt3r::CoreImage*, std::pair<std::weak_ptr<const gt3r::CoreImage>, PrologueProgram>> done;
-    std::lock_guard<std::mutex> lock(m);
-    for (auto it = done.begin(); it != done.end();) it = it->second.first.expired() ? done.erase(it) : std::next(it);
-    if (const auto it = done.find(core.get()); it != done.end()) return it->second.second;
-    const PrologueProgram build = PrologueProgram::locate(core->program, core->load_address);
-    done[core.get()] = {core, build};
-    return build;
-}
-
 // A release's values read from each disc program, once (by the image they were read from).
 std::shared_ptr<const ReleaseValues> values_of(const std::shared_ptr<const gt3r::CoreImage>& core, Release r) {
     static std::mutex m;
@@ -91,9 +78,10 @@ Program Program::from_image(Bytes image, u32 load_address) {
     Program p;
     p.core_ = std::move(core);
     p.base_ = p.core_->load_address;
-    if (const PrologueProgram build = PrologueProgram::locate(p); build.recognized()) {
+    p.prologue_build_ = std::make_shared<const PrologueProgram>(PrologueProgram::locate(p.image(), p.base_));
+    if (p.prologue_build_->recognized()) {
         p.issue_ = kPrologue;
-        p.scaj20066_ = build.build() == PrologueProgram::Build::Scaj20066;
+        p.scaj20066_ = p.prologue_build_->build() == PrologueProgram::Build::Scaj20066;
         return p;
     }
     p.known_ = reference_build(p.image(), p.base_);
@@ -107,7 +95,8 @@ Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core, bool pro
     Program p;
     p.core_ = std::move(core);
     p.base_ = p.core_->load_address;
-    const PrologueProgram build = prologue_build(p.core_);
+    p.prologue_build_ = PrologueProgram::of(p.core_);
+    const PrologueProgram& build = *p.prologue_build_;
     if (build.recognized()) {
         p.issue_ = kPrologue;
         p.prologue_ = true;

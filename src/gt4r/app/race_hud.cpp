@@ -456,12 +456,7 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         m.total = race::read_total_race_layout(core.program, core.load_address);
         for (int k = 0; k < 2; ++k) m.split[k] = race::read_split_layout(core.program, core.load_address, k == 1);
         if (const auto colors = menu::find_button_colors(core.program)) m.button_colors = *colors;
-        {
-            static constexpr char kBest[] = "\0JP/best"; // (with its ending zero: the name alone, not "JP/best_time")
-            const std::string_view name(kBest, sizeof kBest);
-            const std::string_view text(reinterpret_cast<const char*>(core.program.data()), core.program.size());
-            m.license_best_word = text.find(name) != std::string_view::npos ? "JP/best" : "JP/best_time";
-        }
+        m.license_best_word = race::license_best_word(core.program);
         m.rev_faces = race::read_rev_faces(core.program, core.load_address);
         for (int k = 0; k < 2; ++k) m.speed_faces_by[k] = race::read_speed_faces(core.program, core.load_address, k == 1);
         m.speed_faces = m.speed_faces_by[m.mph ? 1 : 0];
@@ -686,6 +681,17 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
         } clip_scope(m.r, d, [](float x, float y) { return to_ui(x, y); });
         if (d.group && !d.group->triangles.empty() && d.group->fill < movie.fills.size()) {
             const race::StrobeMovie::Fill& fill = movie.fills[d.group->fill];
+            if (movie_number_ && !d.owner.empty() && fill.kind == 4)
+                if (const MovieNumber n = movie_number_(d.owner); n.number > 0) {
+                    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+                    for (const race::StrobeMovie::Point& p : d.group->triangles) {
+                        const float x = d.m[0] * p.x + d.m[2] * p.y + d.m[4], y = d.m[1] * p.x + d.m[3] * p.y + d.m[5];
+                        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+                    }
+                    m.draw_text(m.font("FC_26", n.number > 9 ? 66 : 82), (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, kCentered | kMiddleOfLine, n.lit ? 0x801FA8D7u : kTextGray, // (the gold of the movie's own)
+                                std::clamp(d.mul[3], 0.0f, 1.0f), std::to_string(n.number));
+                    continue;
+                }
             const std::array<float, 16>* mat = fill.value < movie.matrices.size() ? &movie.matrices[fill.value] : nullptr;
             SDL_Texture* tex = fill.kind == 4 ? texture(fill.index) : nullptr;
             const race::StrobeMovie::Gradient* grad = fill.kind == 1 && fill.index < movie.gradients.size() ? &movie.gradients[fill.index] : nullptr;
@@ -777,7 +783,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                     lay = menu::layout_menu_text_in(cut + "...", st, bx, by, bw, bh, align);
                     if (lay.width <= bw) break;
                 }
-                words = cut + "...";
             }
             SDL_Texture*& atlas = m.atlases[{f.font, f.variant}];
             if (!atlas) atlas = m.make_texture(menu::shown_atlas(*f.font, f.variant));
@@ -820,6 +825,7 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
     }
 }
 
+SDL_Texture* RaceHud::tire_diagram() const { return impl_->picture("tire_wear").texture; }
 bool RaceHud::ready() const { return impl_->layout.valid() && impl_->pack && !impl_->font_by_name.empty(); }
 bool RaceHud::split_ready() const { return ready() && impl_->split[0].valid() && impl_->split[1].valid(); }
 bool RaceHud::mph() const { return impl_->mph; }
@@ -861,7 +867,6 @@ void RaceHud::Impl::draw_targets(const HudState& s) {
 
 void RaceHud::draw_license_targets(Ui&, const HudState& s) {
     if (!ready()) return;
-    impl_->cur = &impl_->layout;
     impl_->draw_targets(s);
 }
 
@@ -1211,9 +1216,6 @@ void RaceHud::Impl::draw_hybrid_panel(const HudState& s) {
 // The panels' smaller parts at the places the panels give them (docs/formats/race_display.md
 // "Driver's views", "Chase views"): the warning signs, the shift lamp, the sideways G meter, and in
 // the driver's views the odometer, in the chase views the pedals, the tire wear and the fuel.
-// ❓ How each part's value moves its picture is judged (their drawing routines are not read) but for the G meter's
-// and the shift lamp's (below): a sign unlit at a third (the aids' work is not given by the simulation), the bars
-// filled by their share.
 // The tire diagram (RaceTireWearDisplay 0x3A5FD8): the car's picture and over it each wheel as a 6 x 11 box at its
 // place in the 40 x 68 picture (table 0x6A1520: (4, 8), (30, 8), (4, 50), (30, 50)), in the color of its wear level.
 void RaceHud::Impl::draw_tires(const HudState& s, const DisplayPlace& place) {

@@ -3,6 +3,7 @@
 // specdb/<set>/RACES/<the race's code>).
 
 #include "gt4r/menu/game_bspec.h"
+#include "gt4r/menu/campaign_menus.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/db/race_labels.h"
@@ -229,7 +230,7 @@ void unit_score(u32& w, int score) {
 std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std::vector<s32>& ps) {
     const size_t n = std::min(kg.size(), ps.size());
     std::vector<s32> ratio(n, 0);
-    for (size_t i = 0; i < n; ++i) ratio[i] = ps[i] > 0 ? kg[i] / ps[i] : 0;
+    for (size_t i = 1; i < n; ++i) ratio[i] = ps[i] > 0 ? kg[i] / ps[i] : 0;
     std::vector<int> rank(n, 0), places(n, int(n) - 1);
     for (size_t i = 1; i < n; ++i)
         for (size_t j = i + 1; j < n; ++j) {
@@ -243,7 +244,6 @@ std::vector<int> championship_grid_places(const std::vector<s32>& kg, const std:
         if (at >= n) at = n - 1;
         places[k] = int(at), taken[at] = true;
     }
-    if (n) places[0] = int(n) - 1;
     return places;
 }
 
@@ -274,7 +274,9 @@ void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars)
     for (size_t k = 0; k < cars.size() && k < 6; ++k) {
         // (an opponent by its ENEMY_CARS row, the player and a car drawn from no row by the car)
         const u64 enemy = k > 0 && !cars[k].enemy.empty() ? d.code(kEnemyTable, cars[k].enemy) : ~u64(0);
-        s.series.entrants.push_back({enemy != ~u64(0) ? enemy : d.code(kCarTable, cars[k].car), s32(cars[k].paint), 0});
+        const auto p = k > 0 ? db::installed_event_paint(cars[k].car, cars[k].paint) : std::nullopt;
+        s.series.entrants.push_back({enemy != ~u64(0) ? enemy : d.code(kCarTable, cars[k].car),
+                                     p ? p->finish : cars[k].paint, 0, p ? p->id : std::string()});
     }
 }
 
@@ -311,12 +313,24 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
             const ByteSpan row = taken[i] ? ByteSpan() : d.row("ENEMY_CARS", pool[i].first);
             if (row.size() >= 4 && d.label(make_code(kCarTable, r32(row, 0))) == car) enemy = pool[i].first, taken[i] = true;
         }
-        out.entries.push_back(car), out.entry_paints.push_back(e.paint), out.entry_enemies.push_back(std::move(enemy));
+        const int pick = e.livery.empty() ? -1 : db::EventPaint{car, e.livery, e.paint}.pick();
+        out.entries.push_back(car), out.entry_paints.push_back(pick < 0 ? e.paint : pick), out.entry_enemies.push_back(std::move(enemy));
     }
     if (out.entries.size() < 2) return false;
     out.overwrite_enemy_num = s32(out.entries.size() - 1);
     q = std::move(out);
     return true;
+}
+
+std::string championship_session_race(Runtime& rt, const std::string& series) {
+    const std::shared_ptr<GameNatives> n = natives_of(rt);
+    if (!n || series.size() < 2) return series;
+    char number[8];
+    std::snprintf(number, sizeof number, "%02d", std::clamp(rt.game().series.races_run + 1, 1, 99));
+    const std::string race = series.substr(0, series.size() - 2) + number;
+    for (const std::string& label : db::race_labels(race, rt.region()))
+        if (!label.empty() && n->db().code(kRaceTable, label) != kNoCode) return race;
+    return series;
 }
 
 namespace {
@@ -499,13 +513,15 @@ s64 Runtime::race_finished(const RaceResult& r) {
     };
     const std::string race = known(r.race);
     const u64 race_code = d.code(kRaceTable, race);
-    const int unit = d.race_unit(race);
+    const auto& campaign = n->config.campaign;
+    const auto record = campaign ? campaign->record(race) : race;
+    const int unit = record == race ? d.race_unit(race) : -1;
     // A mod event's race (a RACE row of formats/db/mod_events.h, its id 0x40000000 and up) has no unit in the save's array: its
     // record is kept by its label (GameState::mod_race_units).
-    const bool mod_race = unit < 0 && race_code != kNoCode && (u32(race_code) & 0x40000000u) != 0;
+    const bool mod_race = record != race || (unit < 0 && race_code != kNoCode && (u32(race_code) & 0x40000000u) != 0);
     const bool recorded = unit >= 0 || mod_race;
     u32 no_record = 0;
-    u32& w = unit >= 0 ? s.race_units[size_t(unit)] : mod_race ? s.mod_race_units.emplace(race, 0xFFF0u).first->second : no_record;
+    u32& w = unit >= 0 ? s.race_units[size_t(unit)] : mod_race ? s.mod_race_units.emplace(record, 0xFFF0u).first->second : no_record;
     const ByteSpan row = d.row("RACE", race);
     auto prize_of = [&row](int place) { return place >= 0 && place < 6 && row.size() >= 0x2C ? s64(u16(row[0x20 + 2 * size_t(place)] | row[0x21 + 2 * size_t(place)] << 8)) * 100 : 0; };
     static const char* const kNames[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
@@ -568,7 +584,6 @@ s64 Runtime::race_finished(const RaceResult& r) {
             }
             q.car = r.order[i].car, q.paint = r.order[i].paint;
             q.time_ms = r.order[i].finished ? r.order[i].time_ms : QuickWork::kNoTime;
-            if (r.order[i].entry == 0) work.set("playerGridNumber", s32(i));
         }
         work.set("numberOfEntries", s32(r.order.size()));
     };
@@ -693,12 +708,13 @@ s64 Runtime::race_finished(const RaceResult& r) {
                 const s32 other = k < s.series.entrants.size() ? s.series.entrants[k].points : 0;
                 if (other >= mine) won = false, ++rank;
             }
-            const int series_unit = d.race_unit(series);
+            const auto series_record = campaign ? campaign->record(series) : series;
+            const int series_unit = series_record == series ? d.race_unit(series) : -1;
             if (won) {
                 const ByteSpan srow = row;
                 grand = srow.size() >= 0x2E ? s64(s16(u16(srow[0x2C] | srow[0x2D] << 8))) * 100 : 0;
                 if (series_unit >= 0) unit_result(s.race_units[size_t(series_unit)], 2, 0);
-                else if (mod_race && d.code(kRaceTable, series) != kNoCode) unit_result(s.mod_race_units.emplace(series, 0xFFF0u).first->second, 2, 0);
+                else if (series_record != series || (mod_race && d.code(kRaceTable, series) != kNoCode)) unit_result(s.mod_race_units.emplace(series_record, 0xFFF0u).first->second, 2, 0);
                 day.b2 = 0;
             }
             if (recorded) unit_result(w, 2, u32(place < 0 ? 15 : place));
@@ -846,6 +862,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
         if (day.type == 4) s.race_session.license_day = day;
     } else if (!sequence_day && (r.kind != RaceResult::Kind::License || day.type == 4))
         s.put_day(day);
+    if (campaign) campaign_result(*n, r);
     return prize;
 }
 

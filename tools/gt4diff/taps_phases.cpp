@@ -187,8 +187,8 @@ struct SplitRun {
     std::vector<SplitPending> pending;
 };
 std::vector<Split>& splits() {
-    static auto* v = new std::vector<Split>; // (kept for the print at exit)
-    return *v;
+    static std::vector<Split> v;
+    return v;
 }
 SplitRun& split_run() {
     static SplitRun r;
@@ -332,7 +332,7 @@ void add_taps_phases(Taps& taps) {
                    },
                    {}});
         // (phase 1 and phase 18 at their returns: the step's own taps at their entries, step.cpp, run the engine's
-        // save_previous and the bumps alone)
+        // save_previous and the same bumps and course out, there with the conductor's verdict's fields skipped too)
         add_split({"phases: save previous", test ? 0x204A18u : 0x343ED0u, test ? 0x204B84u : 0x344034u, 0x20, car_a0, [](TapCall& t) { rules::save_previous(t.car, t.rec.layout); }, {}});
         add_split({"phases: course out", test ? 0x22DBF8u : 0x369888u, test ? 0x22DEB0u : 0x369B40u, 0x70, car_a0,
                    [](TapCall& t) {

@@ -5,6 +5,7 @@
 
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/sim/ai/course_lines.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/exact_bridge.h"
 #include "gt4r/sim/ground.h"
@@ -149,6 +150,64 @@ TEST(sim_road_query) {
     CHECK(!g.cast_down({0, -1, 50}, h));
     // An edge counts.
     CHECK(g.under({10, 3.2f, 50}, h));
+}
+
+TEST(sim_road_cluster_distance) {
+    using gt3r::ee::F;
+    auto road = made_road();
+    // Height first, then x below the split and z above it. Only the bridge's
+    // clusters include the checkpoint interval from z = 100 to 150.
+    road.tree_depth = 2;
+    road.tree = {64 + 31, 31, 128 + 31};
+    road.checkpoint_lookup = {1, 2};
+    road.clusters.resize(4);
+    for (size_t i = 0; i < 4; ++i) {
+        auto& c = road.clusters[i];
+        c.triangles = i < 2 ? std::vector<u16>{0, 1} : std::vector<u16>{6, 7};
+        c.checkpoint_count = i < 2 ? 1 : 2;
+    }
+    const sim::RoadGround g(road);
+    sim::GroundHit hit;
+    CHECK(g.cast_down({-2, 20, 95}, hit) && hit.cluster == 2);
+    CHECK(g.cast_down({-2, 20, 105}, hit) && hit.cluster == 3);
+    CHECK(g.cast_down({-2, 20, 75}, hit) && hit.cluster == 0);
+    CHECK(g.cast_down({2, 20, 75}, hit) && hit.cluster == 1);
+    // At the exact x split the lower walk goes right.
+    CHECK(g.cast_down({-0.3125f, 4, 75}, hit) && hit.cluster == 1);
+    CHECK(!g.cast_down({30, 20, 75}, hit) && hit.cluster == 1);
+
+    bool found = false;
+    const F bridge[3] = {F(-2), F(4), F(105)};
+    CHECK(g.course_distance(bridge, -1, &found).bits == F(55).bits && found);
+    CHECK(g.course_distance(bridge, 1 << 16, &found) == F() && !found);
+    const F low[3] = {F(-2), F(4), F(75)};
+    CHECK(g.course_distance(low, -1, &found).bits == F(25).bits && found);
+    // A hit in cluster zero requires another cast from the actual height.
+    const F below[3] = {F(-2), F(2), F(75)};
+    CHECK(g.course_distance(below, -1, &found) == F() && !found);
+}
+
+TEST(sim_driving_line_distance_sample) {
+    using gt3r::ee::F;
+    auto road = made_road();
+    road.checkpoint_lookup = {1, 2};
+    road.clusters[0].checkpoint_count = 2;
+    const sim::RoadGround g(road);
+    sim::ai::CourseLines::DistanceSample sample;
+    // Simulation y is negative course z. Change just one coordinate at a time,
+    // including the height where the second cast in cluster zero can miss.
+    CHECK(sample.distance(g, F(0), F(-75), F(4)).bits == F(25).bits);
+    CHECK(sample.distance(g, F(0), F(-75), F(4)).bits == F(25).bits);
+    CHECK(sample.distance(g, F(0), F(-75), F(2)) == F());
+    CHECK(sample.distance(g, F(0), F(-75), F(4)).bits == F(25).bits);
+    CHECK(sample.distance(g, F(30), F(-75), F(4)) == F());
+    CHECK(sample.distance(g, F(0), F(-75), F(4)).bits == F(25).bits);
+    const F next[3] = {F(0), F(4), F(76)};
+    const F expected = g.course_distance(next, -1);
+    CHECK(F(25) < expected && sample.distance(g, F(0), F(-76), F(4)).bits == expected.bits);
+    auto other = made_road();
+    const sim::RoadGround no_gates(other);
+    CHECK(sample.distance(no_gates, F(0), F(-76), F(4)) == F());
 }
 
 TEST(sim_road_distance) {
@@ -715,9 +774,9 @@ TEST(sim_disc_tsukuba_pace) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
     // Each car alone at Tsukuba with its computer driver, three laps from rest: the best lap near the program's own on
-    // the program's physics (gt4r_diff ai, s: Volkswagen 1100 90.8, Honda S500 89.2, Ford Ka 83.1, MG Midget 91.6).
-    // The suspension, attitude and aids are Gran Turismo 4's: with Gran Turismo 3's the S500 lost 8 s in the slow corners.
-    // (The S500 is still some 3 s slower: ❓ docs/specs/physics.md §8.)
+    // the program's physics (gt4r_diff ai, s: Volkswagen 1100 90.8, Honda Z 99.6, Honda N360 100.4, Ford Ka 83.1, MG Midget
+    // 91.6). The suspension, attitude and aids are Gran Turismo 4's: with Gran Turismo 3's the S500 lost 8 s in the slow
+    // corners. The S500 (the program's 89.2) is left out: it is still some 3 s slower (❓ docs/specs/physics.md §8).
     const std::pair<const char*, double> cars[] = {{"_1100_standard_type11_49", 90.8}, {"z_act_70", 99.6}, {"n360_67", 100.4}, {"ka_01", 83.1},
                                                    {"midget2_d_type_98", 91.6}};
     for (const auto& [car, theirs] : cars) {

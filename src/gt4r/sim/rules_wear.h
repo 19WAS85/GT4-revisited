@@ -45,6 +45,9 @@ struct WearRules {
 };
 // From the block's 0x6C bytes.
 WearRules wear_rules(const u8* block);
+// Divides the tread wear's thresholds (tread_neg, tread_knee1, tread_knee2, tread_max) by a wear-rate factor, leaving
+// the losses, the pit grip limit, the caps and the second wear alone. A factor of 1, 0 or less leaves them.
+void scale_wear_thresholds(WearRules& k, float factor);
 
 
 

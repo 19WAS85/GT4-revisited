@@ -495,10 +495,7 @@ void solve_hands(Controls& c, const Places& p, HandSolve (&h)[2]) {
             h[k].wrist_add = k ? right : left;
             h[k].grip_kind = c.grip_kind;
         }
-        int raised[2];
-        for (int k = 0; k < 2; ++k) raised[k] = single_hand(h[k], c.grip_from[k], c.grip_to[k], p, c.grip_blend[k], blend);
-        h[0].raised = raised[0];
-        h[1].raised = raised[1];
+        for (int k = 0; k < 2; ++k) h[k].raised = single_hand(h[k], c.grip_from[k], c.grip_to[k], p, c.grip_blend[k], blend);
     }
     for (int k = 0; k < 2; ++k) {
         int r = h[k].raised;

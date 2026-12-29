@@ -120,17 +120,14 @@ int to_lever(HandSolve& h, F from, F to, const Places& p, F blend, F x) {
         h.pos = (between_grips(h, from, to, p, blend) * rest) + (lever * t);
         V3 v;
         if (clear_rim(v, p, to, rest)) h.pos = h.pos + v;
-        h.grip_side = f(0.5f);
     } else if (quarter <= x && x <= f(0.75f)) {
         h.pos = lever;
-        h.grip_side = f(0.5f);
     } else if (f(0.75f) <= x && x <= f(1)) {
         const F t = (x - f(0.75f)) * f(4);
         const V3 rim = between_grips(h, from, to, p, blend);
         h.pos = (lever * (f(1) - t)) + (rim * t);
         V3 v;
         if (clear_rim(v, p, to, t)) h.pos = h.pos + v;
-        h.grip_side = f(0.5f);
     }
     F angle = f(0);
     const auto mixed = [&] { return (from * (f(1) - blend)) + (to * blend); };

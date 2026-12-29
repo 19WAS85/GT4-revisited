@@ -179,8 +179,7 @@ struct PrologueHud::Impl {
         if (!f.font) return 0;
         gt3r::text::LayoutOptions opt;
         opt.scale_x = f.sx, opt.scale_y = f.sy;
-        std::u32string codes;
-        for (char32_t c : gt3r::text::utf8_decode(s)) codes += c;
+        const std::u32string codes = gt3r::text::utf8_decode(s);
         return gt3r::text::layout_text(gt3r::text::map_unicode(codes, *f.font, nullptr, nullptr), *f.font, nullptr, 0, 0, opt).width;
     }
     float line_height(const FontSpec& f) const { return f.font ? float(f.font->line_height) : 0; }
@@ -206,8 +205,7 @@ struct PrologueHud::Impl {
         opt.scale_x = f.sx, opt.scale_y = f.sy;
         opt.align = right ? gt3r::text::HAlign::Right : gt3r::text::HAlign::Left;
         opt.valign = gt3r::text::VAlign::Baseline;
-        std::u32string codes;
-        for (char32_t c : gt3r::text::utf8_decode(s)) codes += c;
+        const std::u32string codes = gt3r::text::utf8_decode(s);
         const std::vector<gt3r::text::GlyphRef> refs = gt3r::text::map_unicode(codes, *f.font, nullptr, nullptr);
         const gt3r::text::TextLayout lay = gt3r::text::layout_text(refs, *f.font, nullptr, right ? x - carried_kerning(f, refs) : x, y, opt);
         SDL_Texture*& atlas = atlases[{f.font, f.variant}];

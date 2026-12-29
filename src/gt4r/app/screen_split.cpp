@@ -416,8 +416,8 @@ public:
         else ui.fill(whole.x, whole.y + whole.h / 2 - line / 2, whole.w, line, Color{0, 0, 0, 255});
     }
 
-    // What a player's display shows.
-    void fill(HudState& h, const RaceHud& hud, size_t i) const {
+    // What a player's display shows; `called_up` the option race_display_config.
+    void fill(HudState& h, const RaceHud& hud, size_t i, bool called_up) const {
         const std::span<const race::CarState> cars = shown();
         const Half& me = half_[i];
         const race::CarState& c = cars[i];
@@ -457,7 +457,7 @@ public:
         if (!replaying_ && flow_.hold_total() > 0) h.opacity = std::clamp((float(steps_) / 60 - 6.1f) / 0.5f, 0.0f, 1.0f);
         if (!replaying_ && me.finish_steps >= 0) h.opacity = window(me.finish_steps, 1, 0.25f);
         // The place and the times, called up alone with the option race_display_config.
-        const race::CalledUp up = called_up_ && !replaying_ ? race::called_up(flow_.steps_since_start(), me.lap_steps, me.event_lap > 0 ? -1 : me.event_steps) : race::CalledUp{};
+        const race::CalledUp up = called_up && !replaying_ ? race::called_up(flow_.steps_since_start(), me.lap_steps, me.event_lap > 0 ? -1 : me.event_steps) : race::CalledUp{};
         h.position_opacity = up.place, h.times_opacity = up.times;
         h.message.clear(), h.message_opacity = 0;
         if (!replaying_ && me.finish_steps >= 0) {
@@ -493,7 +493,6 @@ public:
         }
     }
 
-    void set_called_up(bool on) { called_up_ = on; }
     void set_result_words(race::ResultBoard::Words w) { result_words_ = w, board_.set_words(std::move(w)); }
     void set_choice(size_t i, const RaceWorld::PlayerChoice& c) { world_->set_player(c, i); }
     RaceWorld& world() { return *world_; }
@@ -524,8 +523,6 @@ private:
         bool wrong_way = false;
         float wrong_prev = -1;
     };
-
-    bool called_up_ = false; // the option race_display_config
 
     std::span<const race::CarState> shown() const { return replaying_ ? std::span<const race::CarState>(history_[replay_at_]) : world_->cars(); }
 
@@ -820,8 +817,7 @@ public:
         if (setup_.hud && hud_ && race_->halves()) {
             for (size_t i = 0; i < kPlayers; ++i) {
                 const menu::GameSettings::Display& d = settings_.display;
-                race_->set_called_up(d.config);
-                race_->fill(hud_state_[i], *hud_, i);
+                race_->fill(hud_state_[i], *hud_, i, d.config);
                 HudState& h = hud_state_[i];
                 h.show_map = d.map, h.show_time = d.time, h.show_lap = d.lap, h.show_position = d.position, h.show_meter = d.meter;
                 h.show_suggested_gear = d.suggested_gear, h.show_g_meter = d.g_meter;
