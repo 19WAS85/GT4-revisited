@@ -236,7 +236,7 @@ public:
     bool save_dir_reachable() const;
 
     // The mods folder read again; a mod switched on or off for this disc.
-    void rescan_mods();
+    void rescan_mods(std::vector<gt3r::ModInfo>* scanned = nullptr);
     void set_mod_enabled(const std::string& id, bool on);
     // Refresh shader passes and Lua overlays when the disc or its mods change.
     void apply_mod_effects();

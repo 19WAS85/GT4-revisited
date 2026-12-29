@@ -610,11 +610,12 @@ void App::apply_mod_effects() {
     if (gpu_) gpu_->set_mod_shaders(vfs_ ? vfs_->shader_passes() : std::vector<gt3r::render::ModShaderPass>{});
 }
 
-void App::rescan_mods() {
+void App::rescan_mods(std::vector<gt3r::ModInfo>* scanned) {
     if (!vfs_) return;
     forget_disc_music(); // (mods may replace the pieces)
     course_ahead_.forget();
-    vfs_->scan_mods(mods_dir(), &config_);
+    if (scanned) vfs_->apply_mods(std::move(*scanned));
+    else vfs_->scan_mods(mods_dir(), &config_);
     apply_mod_effects();
     pcsx2_relister_.start(*vfs_);
     use_texture_packs();

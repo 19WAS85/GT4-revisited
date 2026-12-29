@@ -83,6 +83,7 @@ file(GLOB_RECURSE GT3R_ENGINE_SOURCES CONFIGURE_DEPENDS ${GT3R_DIR}/src/*.cpp)
 list(FILTER GT3R_ENGINE_SOURCES EXCLUDE REGEX "/src/app/")
 add_library(gt3r_engine STATIC ${GT3R_ENGINE_SOURCES})
 target_include_directories(gt3r_engine PUBLIC ${GT3R_DIR}/src)
+gt3r_enable_gamebanana(gt3r_engine)
 target_link_libraries(gt3r_engine PUBLIC SDL3::SDL3 ZLIB::ZLIB libzstd_static chdr-static PRIVATE gt3r_lua)
 if(TARGET gt3r_shader_mods)
   target_link_libraries(gt3r_engine PUBLIC gt3r_shader_mods) # shader mods (the engine's cmake/Dependencies.cmake)
@@ -178,7 +179,7 @@ add_library(gt4r_app_icon STATIC ${GT4R_APP_ICON_SRC})
 set(GT3R_MENU_SOURCES
     ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp ${GT3R_DIR}/src/app/button_prompts.cpp
     ${GT3R_DIR}/src/app/landscape.cpp ${GT3R_DIR}/src/app/text_keyboard.cpp)
-set(GT3R_UI_SOURCES ${GT3R_MENU_SOURCES}
+set(GT3R_UI_SOURCES ${GT3R_MENU_SOURCES} ${GT3R_DIR}/src/app/mod_browser.cpp ${GT3R_DIR}/src/app/mod_settings_editor.cpp
     ${GT3R_DIR}/src/app/overlay_draw.cpp
     ${GT3R_DIR}/src/app/launcher.cpp ${GT3R_DIR}/src/app/vehicle_catalog.cpp
     ${GT3R_DIR}/src/app/screen_touch_overlay.cpp # (and the on-screen controls of phones and tablets)

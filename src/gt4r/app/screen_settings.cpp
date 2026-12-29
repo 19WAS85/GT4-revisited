@@ -39,6 +39,8 @@
 #include "platform/user_files.h"
 #include "render/mod_shaders.h"
 #include "vfs/mod_archive.h"
+#include "app/mod_browser.h"
+#include "app/mod_settings_editor.h"
 
 #include <algorithm>
 #include <atomic>
@@ -116,6 +118,8 @@ public:
     static bool is_zip(const std::string& path) { return path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip"; }
 
     void on_event(App& app, const SDL_Event& e) override {
+        if (editor_.active()) return editor_.event(e);
+        if (browser_.active()) return browser_.event(e);
         if (name_field_.active()) return name_field_.event(e);
         if (!sub_page() && !rows_.choosing() && !question_.open() && !job_ && !dump_.running()) {
             const bool was_focused = sections_.focused;
@@ -128,6 +132,22 @@ public:
     }
 
     void update(App& app, double seconds) override {
+        if (editor_.active()) {
+            const auto result = editor_.update(app.menu(), app.pointer(), app.menu_dt());
+            if (result != gt3r::ModSettingsEditor::Result::Editing) {
+                if (result == gt3r::ModSettingsEditor::Result::Saved && mod_.empty()) focus_mod_ = editor_.folder;
+                if (!editor_.message.empty()) say(editor_.message, result == gt3r::ModSettingsEditor::Result::Failed);
+                build(app);
+            }
+            return;
+        }
+        if (browser_.active()) {
+            if (browser_.update(app.menu(), app.pointer(), app.menu_dt())) {
+                app.rescan_mods(&browser_.scanned);
+                build(app);
+            }
+            return;
+        }
         if (editing_sound_) sound_editor_->update(seconds);
         if (!install_.empty()) {
             const std::string path = std::move(install_);
@@ -183,12 +203,15 @@ public:
             for (const Pointer& a : app.pointer())
                 if (a.kind == Pointer::Kind::Click) sections_.focused = false;
         }
+        if (m.pressed(PadButton::L2) && !selected_mod_.empty()) return configure_mod(app, selected_mod_);
         const PageRows::Done done = rows_.update(app);
         if (done.above && !sub_page()) sections_.focused = true;
         build(app);
     }
 
     void render(App& app, Ui& ui) override {
+        if (editor_.active()) return editor_.draw(ui);
+        if (browser_.active()) return browser_.draw(ui);
         if (name_field_.keyboard_open()) {
             page_header(app, ui, "SETTINGS", "Camera name");
             return name_field_.draw(ui);
@@ -210,7 +233,8 @@ public:
         else if (page_ == kMods && !editing_sound_ && mod_.empty() && app.vfs() && app.vfs()->mods().empty())
             area = gt3r::menu_message(ui, area, "No mods installed.");
         rows_.render(ui, area, !sections_.focused);
-        const std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
+        std::string hint = sections_.focused ? "{Up/Down} Section   {Cross} Open" : rows_.hint();
+        if (!sections_.focused && !selected_mod_.empty()) hint += "   {L2} Settings";
         const bool keyboard = Ui::prompts_keyboard() && !sub;
         const auto cycle = sub ? "" : keyboard ? "   {L1|Tab} Next section" : "   {L1} {R1} Section";
         ui.footer(hint + cycle + (keyboard && !sections_.focused ? "   {Triangle|Escape} Sections" : "   {Triangle} Back"));
@@ -277,6 +301,7 @@ private:
             return;
         }
         if (!mod_.empty()) {
+            focus_mod_ = mod_;
             mod_.clear(), message_.clear();
             rows_.selected = list_row_, rows_.scroll.first = list_first_;
             return;
@@ -304,7 +329,9 @@ private:
     void build(App& app) {
         rows_.rows.clear();
         page_title_.clear();
+        selected_mod_.clear();
         pages(app);
+        focus_mod_.clear();
         if (select_label_.empty()) return;
         for (size_t i = 0; i < rows_.rows.size(); ++i) // (back from a sub-page: the row that opened it)
             if (rows_.rows[i].label == select_label_) rows_.selected = int(i), rows_.scroll.keep(int(i), int(rows_.rows.size()), 16);
@@ -1236,6 +1263,22 @@ private:
         if (on) check_installed_.insert(id);
     }
 
+    // Queue the same warnings for changes made in the shared editor or browser.
+    // The next Mods page rebuild shows them after the shared screen closes.
+    gt3r::ModSettingsEditor::Host mod_callbacks(App& app) {
+        auto host = gt3r::ModSettingsEditor::callbacks(app);
+        host.set_enabled = [this, &app](const std::string& id, bool on) { enable_mod(app, id, on); };
+        host.rescan = [this, &app](auto* mods) {
+            for (const auto& m : *mods) {
+                if (!m.active() || m.cars.empty()) continue;
+                const auto* old = find(app, m.id);
+                if (!old || old->version != m.version || old->cars != m.cars) check_installed_.insert(m.id);
+            }
+            app.rescan_mods(mods);
+        };
+        return host;
+    }
+
     // One dialog for an install or enable, even for a pack of many cars. Mods copied into
     // the folder get the same warning on the list without interrupting a rescan.
     void check_mod_formats(App& app) {
@@ -1269,6 +1312,9 @@ private:
     void mods(App& app) {
         App* a = &app;
         rows_.action("Install mod", gt3r::platform::is_mobile() ? ".zip" : "Choose or drop a ZIP file", "choose file", [this, a] { archive_.open_file(*a, kZipFilters, SDL_arraysize(kZipFilters)); });
+        rows_.action("Browse Mods", "GameBanana", "browse", [this, a] {
+            browser_.open(kGameBananaGame, a->data_dir(), a->window(), a->vfs(), a->config(), mod_callbacks(*a));
+        });
         rows_.action("Mods folder", app.mods_dir(), "open", [this, a] { show(*a, a->mods_dir()); });
         {
             const settings::Video v = app.video();
@@ -1324,6 +1370,9 @@ private:
                         r.press = open;
                         r.press_hint = "open";
                     }
+                    const int index = int(rows_.rows.size()) - 1;
+                    if (m.id == focus_mod_) rows_.selected = index, rows_.reveal();
+                    if (m.for_disc && rows_.selected == index) selected_mod_ = m.id;
                     r.other = [this, a, id = m.id] { ask_remove(*a, id); }, r.other_hint = "Remove mod";
                 }
     }
@@ -1342,36 +1391,9 @@ private:
         return nullptr;
     }
 
-    void overlay_rows(App& app, const gt3r::ModInfo& mod, bool single) {
-        const auto* ext = app.overlays.find(mod.id);
-        if (!ext) return;
-        const auto labels = gt3r::overlay::menu_labels(*ext);
-        if (!single) rows_.heading(labels.section);
-        for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
-        if (!ext->available()) return;
-        auto change = [a = &app, id = mod.id, single, enabled = mod.enabled](int index, int choice) {
-            const auto* e = a->overlays.find(id);
-            if (!e) return;
-            if (index < 0) {
-                const bool on = choice != 0;
-                e->allow(a->config(), on);
-                if (single && enabled != on) return a->set_mod_enabled(id, on);
-            } else e->set(a->config(), size_t(index), choice);
-            a->save_config();
-            a->overlays.reload(a->vfs(), a->config(), a->disc()->info().key);
-        };
-        const bool on = ext->approved && (!single || mod.enabled);
-        rows_.choice(labels.action, {"Off", "On"}, on, [change](size_t i) { change(-1, int(i)); });
-        rows_.info(ext->permissions(), "");
-        if (!on) rows_.info(gt3r::overlay::trust_notice, "");
-        else if (!mod.enabled) rows_.info("Enable the mod to use this feature.", "");
-        for (size_t i = 0; i < ext->settings.size(); ++i) {
-            const auto& s = ext->settings[i];
-            if (s.toggle) rows_.choice(s.label, {"Off", "On"}, s.value, [change, i](size_t v) { change(int(i), int(v)); });
-            else rows_.slider(s.label, float(s.value), float(s.min), float(s.max), float(s.step),
-                              [](float v) { return std::to_string(std::lround(v)); },
-                              [change, i, lo = s.min, step = s.step](float v) { change(int(i), (int(std::lround(v)) - lo) / step); });
-        }
+    void configure_mod(App& app, const std::string& id) {
+        if (const auto* m = find(app, id); m && m->for_disc)
+            editor_.open(app.window(), app.mods_dir(), *app.vfs(), app.config(), *m, mod_callbacks(app));
     }
 
     // One mod's page.
@@ -1387,6 +1409,11 @@ private:
         const std::string id = m->id;
         const bool single = standalone_overlay(*m);
         if (m->for_disc) {
+            selected_mod_ = id;
+            std::string summary = "Priority " + std::to_string(m->priority);
+            if (!m->settings.empty()) summary += "   " + count_text(m->settings.size(), "custom setting", "custom settings");
+            else if (!m->shader_params.empty()) summary += "   " + count_text(m->shader_params.size(), "shader parameter", "shader parameters");
+            rows_.action("Mod settings", summary, "open", [this, a, id] { configure_mod(*a, id); });
             if (!single) rows_.choice("Status", {"Disabled", "Enabled"}, m->enabled, [this, a, id](size_t i) { enable_mod(*a, id, i == 1); });
         } else {
             std::string discs;
@@ -1395,7 +1422,8 @@ private:
         }
         if (const auto it = format_warnings_.find(id); it != format_warnings_.end())
             for (const auto& warning : it->second) rows_.info("Warning", warning).bad = true;
-        overlay_rows(app, *m, single);
+        if (const auto* ext = app.overlays.find(id); ext && !ext->error.empty())
+            for (const auto& line : Ui::wrap(ext->error, 500)) rows_.info(line, "").bad = true;
         const std::vector<settings::ModPlace> all = places(app);
         size_t at = 0;
         for (size_t i = 0; i < all.size(); ++i)
@@ -1521,11 +1549,15 @@ private:
     }
 
     void reorder(App& app, const std::vector<settings::ModPlace>& all, size_t at, int direction) {
-        for (const settings::ModPlace& p : settings::move_mod(all, at, direction)) {
-            const std::string path = app.mods_dir() + "/" + p.id + "/mod.ini";
-            const std::optional<Bytes> was = gt3r::read_host_file(path);
-            const std::string text = settings::with_priority(was ? std::string_view(reinterpret_cast<const char*>(was->data()), was->size()) : std::string_view(), p.priority);
-            if (!gt3r::write_host_file(path, gt3r::ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()))) return say("It could not be written: " + path, true);
+        try {
+            // Keep the same reset baseline as edits made in Mod settings.
+            for (const settings::ModPlace& p : settings::move_mod(all, at, direction)) {
+                auto edit = gt3r::read_mod_settings(app.mods_dir(), p.id);
+                edit.fields.front().value = std::to_string(p.priority);
+                gt3r::save_mod_settings(app.mods_dir(), p.id, edit, std::atomic<bool>{false});
+            }
+        } catch (const std::exception& e) {
+            say(e.what(), true);
         }
         app.rescan_mods();
     }
@@ -1643,6 +1675,9 @@ private:
     UiRect stop_{};
     PageQuestion question_;
     std::vector<Known> discs_;
+    gt3r::ModBrowser browser_;
+    gt3r::ModSettingsEditor editor_;
+    std::string selected_mod_, focus_mod_;
     std::unique_ptr<SoundEditor> sound_editor_;
     bool editing_sound_ = false;
     FileWindow archive_;
