@@ -1,6 +1,7 @@
 // Mod cars (formats/db/mod_cars.*): the car file, then a car made of a disc car's rows on the discs of GT4R_DISC.
 
 #include "test_framework.h"
+#include "gt4r/audio/render.h"
 #include "title_page.h"
 #include "menu_run_flow.h"
 
@@ -11,12 +12,16 @@
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
+#include "gt4r/menu/runtime_internal.h"
 #include "gt4r/script/adc.h"
 #include "gt4r/save/game_data.h"
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/race/mod_car_body.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/equipment.h"
+#include "gt4r/sim/pit_tires.h"
+#include "gt4r/sim/race_tires.h"
+#include "vfs/vfs.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -165,7 +170,7 @@ TEST(mod_car_file) {
         for (const char* bad : {"camera_roof = 0 1\n", "camera_roof = 0 1 x\n", "camera_roof = 0 1 0 90\n", "camera_roof = 0 1 0 0 5\n", "camera_roof = 0 1 0 0 60 200\n", "camera_roof = 0 1 0 0 60 1 1\n"})
             CHECK(!db::parse_mod_car(base + "[model]\n" + bad, &error) && error.find("camera_roof") != std::string::npos);
     }
-    // The driver's side: [model] driver, else [car] driver_side (the other game's key), any case; nothing else.
+    // The driver's side: [model] driver, else [car] driver_side, any case.
     {
         const auto side = [&](const std::string& text) {
             const auto d = db::parse_mod_car(text, &error);
@@ -249,6 +254,161 @@ TEST(mod_car_yaw_inertia) {
     CHECK(yaw("yaw_heavier") == 18);
     CHECK(yaw("yaw_large") == 37);
     CHECK(yaw("yaw_written") == 12);
+}
+
+TEST(mod_car_optional_sections) {
+    const std::string car = "[car]\nlabel = coupe\nname = Coupe\ndonor = nsx_r_02\n";
+    std::vector<std::string> warnings;
+    const auto d = db::parse_mod_car(car + "[model]\ndriver = No ; no figure\n"
+                                          "[dealer]\nkit_of = base\nkit = Wide\nfor_sale = no\n"
+                                          "[parts]\ndonor = other\nstock = tbk_2\nshop = none\nnot_sold = bkt_racing\n"
+                                          "[parts.prices]\ntbk_2 = 5000\n[sounds]\nengine = sounds/custom.engn\n"
+                                          "[exhaust_smoke]\ncolor = black\nrpm = 1000:0 3000:100\n"
+                                          "[body]\nweight_kg = 1200\n", nullptr, &warnings);
+    CHECK(d && !d->show_driver && !d->driver_left() && !d->for_sale);
+    CHECK(d && d->donor == "nsx_r_02" && d->weight_kg == 1200 && !d->sound_id);
+    CHECK(d && d->skipped_settings == warnings);
+    CHECK(warnings == (std::vector<std::string>{"Incompatible body kit format.", "Incompatible exhaust smoke format."}));
+    CHECK(d && d->parts.stock.at(14) == 2 && !d->parts.inherit && d->parts.prices.at({14, 2}) == 5000);
+    CHECK(d && d->engine_bank == "sounds/custom.engn" && d->parts.donor == "other");
+    warnings.clear();
+    const auto visible = db::parse_mod_car(car + "driver_side = right\n[model]\nfile = coupe.glb\ndriver = YES\n", nullptr);
+    CHECK(visible && visible->show_driver && visible->driver_left() == false);
+    const auto typo = db::parse_mod_car(car + "[dealer]\nkitt = Wide\n", nullptr, &warnings);
+    CHECK(typo && typo->show_driver && warnings.size() == 1 && warnings.front().find("kitt") != std::string::npos);
+}
+
+TEST(mod_car_options) {
+    const std::string car = "[car]\nlabel = coupe\nname = Coupe\ndonor = nsx_r_02\n";
+    auto d = db::parse_mod_car(car + "[parts]\nshop = tir_s*, tbk_*, muf_*\nnot_sold = tbk_4\nstock = muf_stock\n"
+                                     "[parts.prices]\nmuf_* = 100\nmuf_racing = 300\ntbk_2 = 99999999\n", nullptr);
+    CHECK(d && !d->parts.inherit && d->skipped_settings.empty());
+    if (!d) return;
+    CHECK(d->parts.shop.size() == 11 && d->parts.shop.contains({25, 4}) && !d->parts.shop.contains({25, 12}));
+    CHECK(d->parts.excluded.contains({14, 4}) && d->parts.stock.at(20) == -1);
+    CHECK(d->parts.prices.at({20, 1}) == 100 && d->parts.prices.at({20, 3}) == 300 && d->parts.prices.at({14, 2}) == 99999999);
+    d = db::parse_mod_car(car + "[parts]\nshop = typo\nstock = nos_on, muf_racing\n[parts.prices]\nmuf_sports = 65536\ntbk_1 = -1\n"
+                               "[sounds]\nengine = ../car.engn\nexhaust_2 = sounds/car.engn\nbackfire = pop.wav\n", nullptr);
+    CHECK(d && d->parts.inherit && d->parts.prices.empty() && d->parts.stock.size() == 1);
+    CHECK(d && d->skipped_settings.size() == 2 && d->engine_bank.empty() && d->exhaust_banks[2] == "sounds/car.engn");
+    CHECK(db::parse_chip("#001B5B, #F5F5F5, #890000 ; Works") == (db::ModCarDef::Chip{0x015B1B00, 0x01F5F5F5, 0x01000089, 0}));
+    CHECK(!db::parse_chip("garbage") && !db::parse_chip("#000000, #AAAAAA, #BBBBBB, #CCCCCC, #DDDDDD"));
+}
+
+TEST(mod_car_native_equipment) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "gt4r_test_equipment";
+    fs::remove_all(root);
+    fs::create_directories(root / "cars");
+    const auto write = [&](const std::string& file, const std::string& text) {
+        CHECK(gt3r::write_host_file((root / file).string(), ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())));
+    };
+    write("mod.ini", "[chips]\nWorks = #010203, #040506, #070809, #0A0B0C\n");
+    write("cars/works.ini", "[car]\nlabel = works\nname = Works\ndonor = impreza_wrx_sti_00\n"
+                            "[parts]\nstock = muf_racing, tir_s2\nshop = muf_*, tir_s*, tbk_2\nnot_sold = muf_sports\n"
+                            "[parts.prices]\nmuf_racing = 5432\ntbk_2 = 100000\ntir_s2 = 1234\n"
+                            "[model]\nfile = works.glb\n[paints]\nWorks = #FFFFFF\n"
+                            "[sounds]\nengine = works.engn\nexhaust = base.engn\nexhaust_3 = works.engn\n"
+                            "gear_whine = fx.wav\nturbo = fx.wav\nblow_off = fx.wav\nbackfire_2 = fx.wav\n");
+    // One silent ADPCM block, used by both banks. No disc assets in the mod.
+    Bytes bank(0x50, 0);
+    std::memcpy(bank.data(), "ENGN", 4);
+    bank[0x10] = 16, bank[0x14] = 0x40, bank[0x18] = 1, bank[0x1c] = 0x30, bank[0x31] = 4;
+    CHECK(gt3r::write_host_file((root / "works.engn").string(), bank));
+    CHECK(gt3r::write_host_file((root / "base.engn").string(), bank));
+    CHECK(gt3r::write_host_file((root / "fx.wav").string(), audio::wav_file(std::vector<s16>(8000, 900))));
+    write("cars/other.ini", "[car]\nlabel = other\nname = Other\ndonor = impreza_wrx_sti_00\n"
+                            "[sounds]\nengine = missing.engn\nexhaust = wrong.engn\nbackfire = wrong.wav\n[parts]\nshop = none\nstock = muf_racing\n");
+    write("wrong.engn", "invalid");
+    auto db = open_db(*disc, "test\t" + (root / "cars/works.ini").string() + "\ntest\t" + (root / "cars/other.ini").string() + "\n");
+    const auto* def = db.mod_cars().def("works");
+    const auto* other = db.mod_cars().def("other");
+    CHECK(def && def->skipped_settings.empty());
+    CHECK(other && other->skipped_settings == std::vector<std::string>{"Incompatible sound format."});
+    if (!def || !other) return;
+    const auto program = sim::Program::load(*disc);
+    sim::Equipment eq, plain, second;
+    CHECK(sim::stock_car(db, program, "works", eq) && sim::stock_car(db, program, "other", second));
+    CHECK(sim::stock_car(db, program, def->donor, plain));
+    const auto read = [&](const std::string& path) -> std::optional<Bytes> {
+        if (const auto* e = disc->volume().find(path)) return disc->volume().read(*e);
+        return std::nullopt;
+    };
+    const auto fits = sim::fitting_parts(read, db, eq.part(sim::Equipment::Car));
+    const auto original = sim::fitting_parts(read, db, plain.part(sim::Equipment::Car));
+    const auto muf = sim::fitting_part(fits, 20, 3);
+    CHECK(muf != db::kNoPart && muf == eq.part(sim::Equipment::Muffler));
+    CHECK(muf != sim::fitting_part(original, 20, 3) && second.part(sim::Equipment::Muffler) == sim::fitting_part(original, 20, 3));
+    CHECK(sim::fitting_part(fits, 20, 1) == db::kNoPart && sim::fitting_part(fits, 20, 2) != db::kNoPart);
+    CHECK(sim::fitting_part(fits, 14, 1) == db::kNoPart && sim::fitting_part(fits, 25, 12) == db::kNoPart);
+    CHECK(sim::tire_kind(db, eq, 0) == 4 && sim::tire_kind(db, eq, 1) == 4);
+    const auto empty_shop = sim::fitting_parts(read, db, second.part(sim::Equipment::Car));
+    for (int course : {2, 3}) {
+        auto rally = second;
+        CHECK(sim::fitting_part(empty_shop, 25, u8(course + 9)) == db::kNoPart);
+        CHECK(sim::fit_race_tires(db, read, rally, course, -1));
+        CHECK(sim::tire_kind(db, rally, 0) == course + 9 && sim::tire_kind(db, rally, 1) == course + 9);
+        const auto pit = sim::pit_tires(db, program, rally, empty_shop);
+        CHECK(pit.part(0, course + 9) == rally.part(sim::Equipment::FrontTire));
+        CHECK(pit.part(1, course + 9) == rally.part(sim::Equipment::RearTire));
+    }
+    const auto tire = db::part_row(db, eq.part(sim::Equipment::FrontTire));
+    const auto exhaust = db::part_row(db, muf);
+    const auto turbo = db::part_row(db, sim::fitting_part(fits, 14, 2));
+    CHECK(tire.size() >= 0x3a && rd16(tire, 0x38) == 1234);
+    CHECK(exhaust.size() >= 6 && rd16(exhaust, 4) == 5432);
+    CHECK(turbo.size() >= 4 && rd32(turbo, 0) == 100000);
+    write("cars/repriced.ini", "[car]\nlabel = works\nname = Works\ndonor = impreza_wrx_sti_00\n"
+                                "[parts]\nstock = muf_racing\n[parts.prices]\nmuf_sports = 2000\nmuf_racing = 6000\n");
+    auto updated = open_db(*disc, "test\t" + (root / "cars/repriced.ini").string() + "\n");
+    const auto repriced = db::car_parts(updated, "works");
+    CHECK(repriced && repriced->part(db::PartTable::Muffler) == muf);
+    const auto row = db.table("VARIATIONamerican")->row(u32(eq.part(sim::Equipment::Variation)));
+    CHECK(row.size() >= 0x34 && rd32(row, 0x24) == 0x01030201 && rd32(row, 0x30) == 0x010c0b0a);
+    CHECK(def->paints.at(0).second[0] == 255);
+    const auto sound = audio::car_sound_files(db, eq);
+    CHECK(sound.mod_engine == (root / "works.engn").string() && sound.mod_exhaust == sound.mod_engine);
+    CHECK(audio::car_sound_files(db, "works").mod_exhaust == sound.mod_engine);
+    CHECK(audio::car_sound_files(db, second).mod_engine.empty() && audio::car_sound_files(db, plain).mod_engine.empty());
+    gt3r::Vfs vfs(&disc->volume());
+    gt3r::VoiceMixer mixer;
+    audio::SoundDriver driver(mixer);
+    audio::CarSound player(vfs, mixer, &driver);
+    auto banks = std::make_shared<audio::EngineBanks>();
+    auto cache = std::make_shared<audio::EffectCache>();
+    player.share_banks(banks, cache);
+    CHECK(player.load(sound) && banks->contains("mod:" + sound.mod_engine) && !banks->contains(sound.engine));
+    eq.set_part(sim::Equipment::Muffler, sim::fitting_part(fits, 20, 2));
+    const auto changed = audio::car_sound_files(db, eq);
+    CHECK(changed.mod_engine == sound.mod_engine && changed.mod_exhaust == (root / "base.engn").string());
+    CHECK(player.files().whine && cache->size() == 2);
+    CHECK(cache->at({(root / "fx.wav").string(), true}) && cache->at({(root / "fx.wav").string(), false}));
+    fs::remove(root / "fx.wav");
+    CHECK(player.load(changed) && banks->contains("mod:" + changed.mod_exhaust) && player.files().whine);
+    // Source gone, no disc effect library. The two held notes and the valve
+    // still play through the race driver using the cached sample banks.
+    audio::CarSoundState state;
+    state.position = {0, 0, 5};
+    cache->clear();
+    state.live = false;
+    player.update(state, audio::SoundListener{}, true);
+    state.live = true;
+    state.turbine_level = 100;
+    state.turbine_pitch = 6144;
+    state.whine_given = true;
+    state.whine_level = 0.5f;
+    state.blow_off = 1;
+    player.update(state, audio::SoundListener{}, true);
+    CHECK(player.report().notes == 1);
+    CHECK(driver.voices() >= 3);
+    CHECK(cache->empty()); // No cache lookups that insert or reload on a silent or live step.
+    player.stop();
+    CHECK(player.load(audio::car_sound_files(db, plain)) && player.files().whine == audio::car_sound_files(db, plain).whine);
+    fs::remove_all(root);
+    banks->clear();
+    CHECK(player.load(sound) && banks->contains(sound.engine) && banks->contains(sound.exhaust));
 }
 
 TEST(mod_car_rows) {
@@ -390,6 +550,28 @@ std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::shared_ptr<const std::st
 std::unique_ptr<menu::Runtime> menus_with(Disc& d, std::string list) { return menus_with(d, std::make_shared<const std::string>(std::move(list))); }
 
 } // namespace
+
+TEST(mod_car_shop) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("no Gran Turismo 4 disc");
+    auto rt = menus_with(*disc, write_car("club.ini", "[car]\nlabel = club\nname = Club\ndonor = impreza_wrx_sti_00\n"
+                                                   "[parts]\ndonor = rx8_03\nshop = all, nat_2\nstock = muf_racing\nnot_sold = tbk_*\n"
+                                                   "[parts.prices]\nnat_2 = 111111\nmuf_racing = 9876\n"));
+    rt->boot();
+    const auto car = menu::make_car_object(*rt, "club", 0);
+    const auto donor = menu::make_car_object(*rt, "impreza_wrx_sti_00", 0);
+    const auto call = [&](const script::Value& c, const char* method, int type, int category) {
+        auto& vm = rt->vm();
+        return vm.call(vm.attribute(c, method), std::vector<script::Value>{script::Value::integer(type), script::Value::integer(category)}).i;
+    };
+    CHECK(call(car, "getEquipedParts", 20, 0) == 3);
+    CHECK(call(car, "isHavingParts", 20, 3) == 1);
+    CHECK(call(car, "getPartsPrice", 20, 3) == 9876);
+    CHECK(call(donor, "getPartsPrice", 20, 3) != 9876);
+    CHECK(call(car, "isExistParts", 14, 2) == 0 && call(donor, "isExistParts", 14, 2) == 1);
+    CHECK(call(car, "getPartsPrice", 13, 2) == 111111 && call(donor, "isExistParts", 13, 2) == 0);
+    CHECK(script_clean(*rt));
+}
 
 // A mod car of Alfa Romeo's at the end of its dealer's list, bought there into the garage.
 TEST(mod_car_at_its_dealer) {
@@ -1015,6 +1197,8 @@ TEST(mod_car_body) {
                                                "[body]\nlength_mm = 5200\n[paints]\nRed = #FF0000\n");
     list += write_car("gt4r_test_unfit_26.ini", "[car]\nlabel = gt4r_test_unfit_26\nname = Unfit `26\ndonor = impreza_wrx_sti_00\nfit_body = no\n"
                                                 "[body]\nlength_mm = 5200\n");
+    list += write_car("empty.ini", "[car]\nlabel = empty_seat\nname = Empty\ndonor = impreza_wrx_sti_00\n[model]\ndriver = no\n");
+    list += write_car("empty_glb.ini", "[car]\nlabel = empty_glb\nname = Empty GLB\ndonor = impreza_wrx_sti_00\n[model]\nfile = models/own.glb\ndriver = no\n");
     db::SpecDb sdb = open_db(*disc, list);
     for (const db::ModCarStatus& s : sdb.mod_cars().statuses()) CHECK(s.loaded());
 
@@ -1059,7 +1243,16 @@ TEST(mod_car_body) {
         CHECK(std::fabs((*own->paint)[0] - 0xE7 / 255.0f) < 1e-6f && std::fabs((*own->paint)[1] - 0xE5 / 255.0f) < 1e-6f &&
               std::fabs((*own->paint)[2] - 0xDF / 255.0f) < 1e-6f);
     // Its driver's side: [model] driver over [car] driver_side, and only for a body of its own (a stretched body car keeps its seat).
-    CHECK(own && own->driver_left && *own->driver_left);
+    CHECK(own && own->show_driver && own->driver_left && *own->driver_left);
+    const auto empty = race::mod_car_body(sdb, "empty_seat", false, 0, 0);
+    const auto empty_glb = race::mod_car_body(sdb, "empty_glb", false, 0, 0);
+    CHECK(empty && !empty->glb && !empty->fit && !empty->show_driver);
+    CHECK(empty_glb && empty_glb->glb && !empty_glb->show_driver);
+    if (empty_glb) {
+        race::ModCarBody visible = *empty_glb;
+        visible.show_driver = true;
+        CHECK(visible.key() != empty_glb->key());
+    }
     if (own) {
         race::ModCarBody right = *own, unset = *own;
         right.driver_left = false, unset.driver_left.reset();

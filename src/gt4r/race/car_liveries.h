@@ -65,6 +65,9 @@ int received_colour(db::SpecDb& db, const std::string& label, u32 rgb, int finis
 // A mod car's body of its own (mod_car_body.h) in the choice's colour: its paint materials take it.
 void colour_mod_body(std::optional<ModCarBody>& body, const CarPaint& paint);
 
+// Explicit swatch on a livery, independent of the underlying paint and any body recoloring.
+std::optional<std::array<u32, 4>> livery_chip(const gt3r::race::CustomPaint& paint);
+
 // A car's installed liveries, in the order its color lists show them after its own paints (paint choice own count + k).
 std::vector<const gt3r::race::CustomPaint*> listed_liveries(db::SpecDb& db, const std::string& label);
 

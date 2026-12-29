@@ -426,7 +426,7 @@ TEST(car_livery_mod_cars_disc) {
     std::vector<u32> painted = grey;
     for (size_t i = 0; i < 8; ++i) painted[i] = 0xFF0000FFu;
     const std::filesystem::path folder = mods / "team" / "liveries" / "red_top";
-    CHECK(write_text(folder / "livery.ini", "[livery]\nname = Red top\nmodel = gt4r_livery_own_26\npaint = 1\n"));
+    CHECK(write_text(folder / "livery.ini", "[livery]\nname = Red top\nmodel = gt4r_livery_own_26\npaint = 1\nchip = #C00102, #FFFFFF\n"));
     CHECK(gt3r::write_host_file((folder / ("skin-" + gt3r::texture_pack::key_name(own.begin()->first) + ".png")).string(),
                                 gt3r::encode_png(4, 4, painted)));
     vfs.scan_mods(mods.string(), nullptr);
@@ -435,6 +435,7 @@ TEST(car_livery_mod_cars_disc) {
     CHECK(worn.livery && worn.index == 1);
     const gt3r::race::CustomPaint* lp = gt3r::race::custom_paints()->at("gt4r_livery_own_26", 2);
     CHECK(lp && lp->pictures);
+    CHECK(lp && race::livery_chip(*lp) == (std::array<u32, 4>{0x010201C0, 0x01FFFFFF, 0, 0}));
     if (lp) {
         std::string err;
         const std::optional<Bytes> blob = gt3r::game::build_livery_package(*lp, textures, &err);

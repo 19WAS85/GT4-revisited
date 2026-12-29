@@ -2,6 +2,7 @@
 // the scripts see it. The members are the program's (registered at 0x141B90 and 0x14EF00);
 // docs/formats/save.md ("The car record") and docs/formats/menu.md ("A car") say what each does.
 
+#include "gt4r/formats/db/shop_parts.h"
 #include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/runtime.h"
@@ -35,52 +36,8 @@ u64 r64(const u8* p) {
 }
 void w64(u8* p, u64 v) { std::memcpy(p, &v, 8); }
 
-// The parts types (the database's table ids) as the program's tables have them (0x6A7C28
-// categories, 0x6A7C08 the stock part is a row, 0x44A218 reversible, 0x44A250 removable,
-// 0x43F270 the first owned bit, the row's category byte, 0x44A2E0 the price column).
-struct PartsType {
-    int categories;
-    bool stock_row, reversible, removable;
-    int owned_from;   // -1: none
-    int category_at;  // the row's byte; -1: none
-    int price_at;     // -1: none
-    int price_bytes;
-    u32 slot;         // the equipment record's place of the part
-};
-const PartsType kTypes[32] = {
-    {0, false, false, false, -1, -1, -1, 0, 0x00},   // 0 the car
-    {2, true, true, false, 0, 0x02, 0x00, 2, 0x20},  // 1 BRAKE
-    {2, true, true, false, 2, 0x02, 0x00, 2, 0x28},  // 2 BRAKECONTROLLER
-    {5, true, true, false, 4, 0x0E, 0x0C, 2, 0x50},  // 3 SUSPENSION
-    {2, true, true, false, 9, 0x02, 0x00, 2, 0xE0},  // 4 ASCC
-    {2, true, true, false, 11, 0x02, 0x00, 2, 0xE8}, // 5 TCSC
-    {0, true, false, false, -1, -1, -1, 0, 0x30},    // 6 CHASSIS
-    {0, true, false, false, -1, 0x0A, -1, 0, 0x80},  // 7 RACINGMODIFY
-    {4, false, false, false, 13, 0x04, 0x02, 2, 0x78}, // 8 LIGHTWEIGHT
-    {0, true, false, false, -1, -1, -1, 0, 0x70},    // 9 STEER
-    {2, true, true, false, 17, 0x0E, 0x0C, 2, 0x40}, // 10 DRIVETRAIN
-    {4, true, true, false, 19, 0x22, 0x20, 2, 0x48}, // 11 GEAR
-    {0, true, false, false, -1, -1, -1, 0, 0x38},    // 12 ENGINE
-    {4, false, true, true, 23, 0x08, 0x00, 4, 0xA8}, // 13 NATUNE
-    {6, true, true, false, 27, 0x08, 0x00, 4, 0xB0}, // 14 TURBINEKIT
-    {2, false, false, false, 33, 0x06, 0x04, 2, 0x88}, // 15 PORTPOLISH
-    {2, false, false, false, 35, 0x06, 0x04, 2, 0x90}, // 16 ENGINEBALANCE
-    {2, false, false, false, 37, 0x06, 0x04, 2, 0x98}, // 17 DISPLACEMENT
-    {2, false, true, true, 39, 0x06, 0x04, 2, 0xA0},   // 18 COMPUTER
-    {3, false, true, true, 41, 0x06, 0x04, 2, 0xD8},   // 19 INTERCOOLER
-    {4, false, true, true, 44, 0x06, 0x04, 2, 0xD0},   // 20 MUFFLER
-    {4, true, true, false, 48, 0x02, 0x00, 2, 0xC0},   // 21 CLUTCH
-    {4, false, true, true, 52, 0x02, 0x00, 2, 0xB8},   // 22 FLYWHEEL
-    {2, false, true, true, 56, 0x02, 0x00, 2, 0xC8},   // 23 PROPELLERSHAFT
-    {6, true, true, false, 58, 0x02, 0x00, 2, 0x58},   // 24 LSD
-    {13, true, true, false, 64, 0x3A, 0x38, 2, 0x60},  // 25 FRONTTIRE
-    {13, true, true, false, 77, 0x38, -1, 0, 0x68},    // 26 REARTIRE
-    {2, false, true, true, 90, 0x04, 0x02, 2, 0xF8},   // 27 NOS
-    {2, false, true, true, 92, 0x06, 0x04, 2, 0x108},  // 28 SUPERCHARGER
-    {0, false, false, false, -1, -1, -1, 0, 0xF0},     // 29 WHEEL
-    {0, false, false, false, -1, -1, -1, 0, 0x100},    // 30 WING
-    {2, false, false, false, 94, -1, -1, 0, 0x168},    // 31 the body's stiffness work
-};
+using db::PartsType;
+using db::kTypes;
 constexpr u64 kStiffness = make_code(31, 0); // the stiffness "part"
 constexpr u32 kStiffnessPrice = 30000;       // 0x44A458
 
@@ -426,11 +383,13 @@ void add_car_members(GameNatives& n, CarObject* car) {
                 for (const gt3r::race::CustomPaint* l : liveries()) {
                     if (l->finish < 0 || size_t(l->finish) >= spec().paints.size()) continue;
                     shown.push_back(spec().paints[size_t(l->finish)]);
-                    if (!l->colour) continue;
-                    // (a colour of a mod's, with or without pictures: its chip that colour alone, as the paint's first)
                     Database::Paint& p = shown.back();
-                    for (int k = 0; k < 3; ++k) p.rgb[k] = u8(l->rgb >> (8 * k));
-                    p.chip[0] = (p.chip[0] & 0xFF000000u) | (l->rgb & 0xFFFFFFu), p.chip[1] = p.chip[2] = p.chip[3] = 0;
+                    if (const auto chip = race::livery_chip(*l)) std::copy(chip->begin(), chip->end(), p.chip);
+                    else if (l->colour) {
+                        p.chip[0] = (p.chip[0] & 0xFF000000u) | (l->rgb & 0xFFFFFFu);
+                        p.chip[1] = p.chip[2] = p.chip[3] = 0;
+                    } else continue;
+                    for (int k = 0; k < 3; ++k) p.rgb[k] = u8(p.chip[0] >> (8 * k));
                 }
             for (const Database::Paint& p : shown) {
                 auto col = std::make_shared<Object>("MColorObject");

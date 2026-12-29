@@ -46,7 +46,8 @@ std::string ModCarBody::key() const {
                   double(lower));
     // (its [lamps]: two cars of one body may place them apart)
     std::string k = b;
-    if (driver_left) k += *driver_left ? "|driver left" : "|driver right";
+    if (!show_driver) k += "|no driver";
+    else if (driver_left) k += *driver_left ? "|driver left" : "|driver right";
     for (size_t l = 0; l < 3; ++l) {
         char t[48];
         if (lamps.scale[l]) std::snprintf(t, sizeof t, "|s%zu %.4g %.4g", l, double((*lamps.scale[l])[0]), double((*lamps.scale[l])[1])), k += t;
@@ -138,6 +139,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
     const db::ModCarDef* d = cars.def(label);
     if (!d) return std::nullopt;
     ModCarBody out;
+    out.show_driver = d->show_driver;
     // (the pictures are decoded where the model is built, off the menus' thread)
     out.tire_path.still = d->file_path(d->tire), out.tire_path.turning = d->file_path(d->tire_blur);
     out.tire_path.axle = {d->file_path(d->tire_front), d->file_path(d->tire_rear)};
@@ -177,7 +179,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit && !out.tire_path.any()) return std::nullopt;
+    if (!out.glb && !out.fit && !out.tire_path.any() && out.show_driver) return std::nullopt;
     return out;
 }
 
