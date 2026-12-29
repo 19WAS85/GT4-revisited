@@ -45,19 +45,18 @@ Bytes make_set() {
     Bytes b(0x200, 0);
     std::memcpy(b.data(), "MDLS", 4);
     put16(b, 0x16, 1), put16(b, 0x18, 1), put16(b, 0x1A, 1);
-    put32(b, 0x38, 0x80), put32(b, 0x3C, 0xB0), put32(b, 0x40, 0xC0), put32(b, 0x44, 0x1F0);
+    put32(b, 0x38, 0x80), put32(b, 0x3C, 0xB0), put32(b, 0x40, 0xC0);
     // Model record: radius 2, centre (0, 1, 0), program at 0x110.
     putf(b, 0x80 + 0x08, 2.0f), putf(b, 0x80 + 0x10, 1.0f);
     put32(b, 0x80 + 0x18, 0x110);
     put32(b, 0xB0, 0x140); // the shape
     putf(b, 0xC0 + 0x10, 0.5f), putf(b, 0xC0 + 0x40, 16.0f); // a material: diffuse red 0.5, shininess
     // The program: the script, a register switch whose first branch draws shape 0 between a
-    // callback and a cull-face command, the other branch nothing.
-    const u8 program[] = {0x43, 0x4D, 0x05, 0x00, 0x02, 0x05, 0x00, 0x08, 0x00, 0x00, // 0x110: switch -> 0x11A, 0x11D
+    // callback and a cull-face command, the other branch nothing. Each branch is relative to its own entry: branch 0 from
+    // 0x115 to 0x11A, branch 1 from 0x117 to 0x120 (the end).
+    const u8 program[] = {0x43, 0x4D, 0x05, 0x00, 0x02, 0x05, 0x00, 0x09, 0x00, 0x00, // 0x110: switch -> 0x11A, 0x120
                           0x59, 0x27, 0x4F, 0x04, 0x00, 0x4E, 0x00};                   // 0x11A: callback, face, draw 0, face, end
     std::memcpy(b.data() + 0x110, program, sizeof program);
-    b[0x110 + 5] = 0x05, b[0x110 + 6] = 0x00; // rel of branch 0, from 0x115: 0x11A
-    b[0x110 + 7] = 0x09, b[0x110 + 8] = 0x00; // rel of branch 1, from 0x117: 0x120 (the end)
     // The shape: scale 0.01, kind 1 with packed data, one packet.
     putf(b, 0x140 + 4, 0.01f);
     put16(b, 0x140 + 8, 0x4081), put16(b, 0x140 + 10, 1), put16(b, 0x140 + 12, 4), put16(b, 0x140 + 14, 2);
@@ -218,7 +217,7 @@ TEST(mdls_from_gtm1) {
     const gt3r::scene::Model a = gt3r::gtm1::decode_gtm1(g, {}, "gtm1"), b = mdls::build_model(m);
     CHECK(a.meshes.size() == b.meshes.size() && a.meshes.size() == 2);
     for (size_t i = 0; i < a.meshes.size() && i < b.meshes.size(); ++i) {
-        CHECK(a.meshes[i].indices.size() == b.meshes[i].indices.size() && a.meshes[i].vertices.size() == b.meshes[i].vertices.size());
+        CHECK(a.meshes[i].indices == b.meshes[i].indices && a.meshes[i].vertices.size() == b.meshes[i].vertices.size());
         for (size_t v = 0; v < a.meshes[i].vertices.size() && v < b.meshes[i].vertices.size(); ++v) {
             CHECK(std::equal(a.meshes[i].vertices[v].pos, a.meshes[i].vertices[v].pos + 3, b.meshes[i].vertices[v].pos));
             CHECK(a.meshes[i].vertices[v].color == b.meshes[i].vertices[v].color);
@@ -291,6 +290,9 @@ TEST(disc_models_decode) {
             for (const gt3r::gtm1::Draw& d : g.run(0))
                 if ((g.chunks[d.chunk].flags & 0x1F) == 2) (std::signbit(d.env_c1[0]) ? plain : by_draw)++;
             CHECK(plain >= 1 && by_draw > plain);
+            std::printf("  hond0077: %zu reflection passes by the draw's factors, %zu constant\n", by_draw, plain);
+        }
+        {
             // Every car's sets convert, the programs that switch the factors copied.
             size_t sets = 0, converted = 0;
             for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
@@ -304,7 +306,6 @@ TEST(disc_models_decode) {
                     }
             }
             CHECK(sets > 2000 && converted == sets);
-            std::printf("  hond0077: %zu reflection passes by the draw's factors, %zu constant\n", by_draw, plain);
         }
     }
 }
@@ -437,20 +438,17 @@ TEST(course_smoke_divisions_disc) {
     if (test::discs().empty()) SKIP("set GT4R_DISC");
     for (const auto& disc : test::discs()) {
         std::set<std::string> reduced;
-        size_t courses = 0;
         for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
             if (e.path.compare(0, 4, "crs/") != 0 || e.path.find('/', 4) != std::string::npos || e.path.find('.') != std::string::npos) continue;
             const Bytes data = disc->volume().read(e);
             if (!course::CourseFile::looks_like_course(data)) continue;
             const course::CourseFile c = course::CourseFile::parse(data);
             const int d = course::smoke_picture_division(c.section(data, course::kSlotEnv));
-            ++courses;
             if (d != 1) {
                 CHECK(d == 2);
                 reduced.insert(e.path.substr(4));
             }
         }
-        if (!courses) continue;
         const std::set<std::string> want = disc->info().game == Game::Prologue ? std::set<std::string>{"route5", "route5r"}
                                                                                 : std::set<std::string>{"ss_gion", "tsukuba_wet"};
         CHECK(reduced == want);
@@ -527,8 +525,9 @@ TEST(runway_reads_and_finds_the_road) {
     CHECK(r.cluster_at(3, 5) == 0 && r.cluster_at(15, 5) == 1);
     float y = 0;
     int tri = -1;
-    CHECK(r.height_at(5, 5, 10, y, &tri) && std::fabs(y - 0.5f) < 1e-4f && tri <= 1);
-    CHECK(r.height_at(15, 2, 10, y, &tri) && std::fabs(y - 1.5f) < 1e-4f && tri >= 2 && r.triangles[size_t(tri)].kind == 8);
+    CHECK(r.height_at(5, 5, 10, y, &tri) && std::fabs(y - 0.5f) < 1e-4f && (tri == 0 || tri == 1));
+    CHECK(r.height_at(15, 2, 10, y, &tri) && std::fabs(y - 1.5f) < 1e-4f && tri >= 2 && size_t(tri) < r.triangles.size() &&
+          r.triangles[size_t(tri)].kind == 8);
     CHECK(!r.height_at(25, 5, 10, y));     // off the road
     CHECK(!r.height_at(15, 2, 1.0f, y));   // the road there is above the limit
     CHECK(course::make_road_mesh(r).indices.size() == 12);
@@ -674,26 +673,29 @@ TEST(disc_every_car_has_its_model) {
                 return e ? std::optional<Bytes>(vol->read(*e)) : std::nullopt;
             },
             [vol](const std::string& dir) { return vol->list_dir(dir); });
-        const db::Table *link = sdb.table("CAR_VARIATION_american"), *rows = sdb.table("VARIATIONamerican");
-        const db::Strings* pool = sdb.strings("american_StrDB");
-        if (!link || !rows || !pool) {
-            std::printf("  %s: not checked (no American names)\n", disc->info().product.c_str());
-            continue;
-        }
-        size_t cars = 0, named = 0;
+        const std::string& language = sdb.language();
+        const db::Table *link = sdb.table("CAR_VARIATION_" + language), *rows = sdb.table("VARIATION" + language);
+        const db::Strings* pool = sdb.strings(language + "_StrDB");
+        if (!link || !rows || !pool) std::printf("  %s: names not checked (no %s paint rows)\n", disc->info().product.c_str(), language.c_str());
+        size_t cars = 0, listed = 0, named = 0;
         std::vector<std::string> missing;
         for (const db::CarEntry& c : sdb.cars()) {
+            ++cars;
+            if (!vol->find("car/lod/" + c.model) || !vol->find("car/menu/" + c.model)) {
+                std::printf("  no model: %s (%s)\n", c.label.c_str(), c.model.c_str());
+                missing.push_back(c.label);
+            }
+            if (!link || !rows || !pool) continue;
             const ByteSpan l = link->row(c.id);
             size_t first = 0;
             if (l.size() < 4 || !rows->rows(gt3r::rd32(l, 0), first)) continue;
-            ++cars;
+            ++listed;
             named += pool->at(gt3r::rd32(rows->row_at(first), 0)) == c.model;
-            if (!vol->find("car/lod/" + c.model) || !vol->find("car/menu/" + c.model)) missing.push_back(c.label + " (" + c.model + ")");
         }
-        for (const std::string& m : missing) std::printf("  no model: %s\n", m.c_str());
         // (one car without files in the online public test: mx5_gms_05)
-        std::printf("  %zu cars, %zu named by the string, %zu without files\n", cars, named, missing.size());
-        CHECK(cars > 600 && named == cars && missing.size() == (test::online_test(*disc) && !test::spec_ii(*disc) ? 1 : 0));
+        const std::vector<std::string> without = test::online_test(*disc) && !test::spec_ii(*disc) ? std::vector<std::string>{"mx5_gms_05"} : std::vector<std::string>{};
+        std::printf("  %zu cars, %zu with paint rows, %zu named by the string, %zu without files\n", cars, listed, named, missing.size());
+        CHECK(cars > 600 && named == listed && missing == without);
     }
 }
 
@@ -1124,7 +1126,7 @@ TEST(disc_car_wheel_flaps) {
             ++bodies, list += " " + name + "(" + wheels + ")";
         }
         std::printf("  %zu race bodies weigh shapes by a wheel's flap:%s\n", bodies, list.c_str());
-        CHECK(bodies > 0);
+        CHECK(bodies == 14); // (the 787B's wiper and 13 cars' mud flaps)
         ran = true;
     }
     if (!ran) SKIP("no Gran Turismo 4 US disc");
@@ -1383,7 +1385,6 @@ TEST(disc_car_lamp_covers_reflect_what_lies_behind) {
                     }
             }
             std::printf("  %zu of %zu reflection triangles over the covers weigh their clear texels by what lies behind\n", through, over);
-            CHECK(over > 0);
             CHECK(through * 2 > over);
         }
         ran = true;

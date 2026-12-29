@@ -203,9 +203,7 @@ void CourseLines::prepare(int k) {
         // The distance along the course at the query's height (0x3955E8: the road cluster under it from 1,000 m above).
         {
             const F at[3] = {x, query, -y};
-            bool found = false;
-            F s = ground_->course_distance(at, -1, &found);
-            p.dist = s.host();
+            p.dist = ground_->course_distance(at, -1).host();
         }
         p.height = 0, p.slope = 0, p.bank = 0, p.surface = 0, p.pit = false;
         // 0x46A140 (not on line 5): the road under the point from the query's height, and its slope and bank from the

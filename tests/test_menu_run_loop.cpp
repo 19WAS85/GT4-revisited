@@ -128,7 +128,6 @@ TEST(disc_gt_mode_loop_event) {
         std::printf("  bought %s, %lld credits left\n", car.c_str(), static_cast<long long>(g.money));
         // The Sunday Cup's first race with that car.
         slot = g.riding_car, cars = g.garage_count();
-        car = g.garage[size_t(slot)].car;
         const std::optional<menu::RaceRequest> race = enter_sunday_cup(f);
         CHECK(race && race->sequence == "solo_event" && race->race == "am_sunday_0001" && race->car == car && race->garage_slot == slot);
         if (!race) return;
@@ -254,7 +253,7 @@ TEST(disc_gt_mode_loop_championship) {
     Sequence q(f, request);
     const s64 money = g.money;
     s64 total = 0, grand = 0;
-    const bool had_prize_car = g.available_cars.count("mazda_suv_concept_05") > 0;
+    const auto available_before = g.available_cars;
     for (int k = 1; k <= 5; ++k) {
         q.request.race = "jp_mazda_roadster_050" + std::to_string(k);
         q.fill();
@@ -317,6 +316,7 @@ TEST(disc_gt_mode_loop_championship) {
     CHECK(q.leave() && f.page() == "PresentRoot" && g.garage_count() == 2);
     if (g.garage.size() >= 2) {
         // The prize car is open in Arcade from now on.
+        const bool had_prize_car = available_before.count(g.garage[1].car) > 0;
         std::printf("  prize car %s (Arcade had it before: %d)\n", g.garage[1].car.c_str(), had_prize_car);
         CHECK(!had_prize_car && g.available_cars.count(g.garage[1].car) == 1);
     }
@@ -1191,7 +1191,9 @@ TEST(disc_menu_jukebox_shuffle) {
             }
             f.rt->game().bgm_playlist.position = 3;
             vm.member(playlist, "play_data")->set(vm, script::Value::array(std::move(turned)));
-            CHECK(list.position == 0 && places(false) == straight && places(true) != straight && complete(places(true)));
+            std::vector<int> reversed;
+            for (int v : straight) reversed.push_back(int(straight.size()) - 1 - v);
+            CHECK(list.position == 0 && places(false) == straight && places(true) == reversed);
         } else { // (the Japanese disc: setting `shuffle` makes the order)
             vm.member(playlist, "shuffle")->set(vm, script::Value::integer(1));
             CHECK(list.shuffle == 1 && places(true) != straight && complete(places(true)));
@@ -1367,11 +1369,12 @@ TEST(disc_mod_event_two_race_championship) {
         CHECK(g.series.label == "am_x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
         Sequence q2(f, request);
         q2.request.race = "am_x_copa_calle_copa_calle_0201";
-        q2.fill();
+        q2.fill(5);
         q2.work().set("SessionNumber", g.series.races_run);
         q2.work().set("IsFinalSession", 0);
         CHECK(q2.menus({menu::Key::Accept}) == "COMMAND_START" && f.clean());
         menu::RaceResult r1 = q2.result(0);
+        r1.order.resize(5);
         r1.kind = menu::RaceResult::Kind::Championship, r1.series = "am_x_copa_calle_copa_calle_0200";
         q2.ran(r1);
         g.suspend_series(true);

@@ -35,8 +35,6 @@ u8 ascc_on(const AidTables& g, const ex::Aids& a) {
     return a.on[3] != 0 ? 1 : 0;
 }
 
-F curve_a_byte(F curve_a) { return int_to_f(u8(gt3r::ee::to_int(curve_a * F::raw(0x43000000)))) * kByte; }
-
 AidTables aid_tables(const Program& program) {
     AidTables g;
     const u32 s = PrologueProgram::kStatic;
@@ -250,8 +248,7 @@ void hold_speed(ex::Car& c, F target) {
     if (t < c.throttle) c.throttle = t;
 }
 
-void aids(ex::Car& c, const CarPart& x, const AidTables& g, const AidRace& r, const ex::AidInputs& in) {
-    (void)in;
+void aids(ex::Car& c, const CarPart& x, const AidTables& g, const AidRace& r) {
     steer_indicators(c, x, g); // 0x3E02A0
     c.tcs_status = 0, c.ascc_status = 0;
     const gt3r::s8 control = gt3r::s8(c.control);

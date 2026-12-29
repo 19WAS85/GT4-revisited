@@ -27,7 +27,6 @@ std::optional<V3> road_target(const Cockpit& c, V3 aim) {
         if (!(f(0) < nx)) angle = -angle;
         F s, cs;
         ee::sincos(angle, s, cs); // 0x4256F0: the aim turned about y onto the edge
-        out.y = aim.y;
         out.z = (-aim.x * s) + (aim.z * cs);
         out.x = (aim.x * cs) + (aim.z * s);
     }

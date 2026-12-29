@@ -168,7 +168,6 @@ std::optional<EarlierGame> read_gt3_data_file(ByteSpan d, const std::string& reg
     if (minor != gt3_minor(region))
         return fail(std::string("it is the ") + gt3_release(minor) + " Gran Turismo 3's game; this disc reads the " + gt3_release(gt3_minor(region)) + " one's");
     EarlierGame g;
-    g.kind = EarlierGame::Kind::Gt3;
     g.from = "PS2 save";
     g.credits = s64(~le(d, kGt3Credits, 8));
     const u64 cars = u32(~le(d, kGt3Cars, 4)), wheels = u32(~le(d, kGt3Wheels, 4));
@@ -197,7 +196,6 @@ std::optional<EarlierGame> read_gt3r_save(ByteSpan file, std::string* why) {
     try {
         const gt3r::game::GameState s = gt3r::game::load_from_text(std::string(file.begin(), file.end()));
         EarlierGame g;
-        g.kind = EarlierGame::Kind::Gt3;
         g.from = "GT3 Revisited";
         g.name = s.file_comment; // (as GT3 Revisited names it: else its file's name)
         g.credits = s.credits;

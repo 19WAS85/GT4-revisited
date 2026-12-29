@@ -86,14 +86,6 @@ struct TouchShiftScope { // (the moves are the race display's only: the pages dr
     ~TouchShiftScope() { race::set_touch_shift(0, 0); }
 };
 
-// A text color: the GS color's RGB as it is, its alpha with 0x80 as opaque.
-Rgba8 text_color(u32 c, float opacity) {
-    Rgba8 o;
-    o.r = u8(c), o.g = u8(c >> 8), o.b = u8(c >> 16);
-    o.a = u8(std::clamp(float(std::min(255u, (c >> 24) * 255u / 128u)) * opacity, 0.0f, 255.0f));
-    return o;
-}
-
 // Pen flags of the game's text draw.
 constexpr int kEndsAtPen = 2, kCentered = 3, kMiddleOfLine = 12;
 // The element aligns the line itself and draws it from its left edge (race_hud's draw_text).
@@ -108,6 +100,13 @@ struct TextFrameScope {
 };
 
 } // namespace
+
+race::Rgba8 text_color(u32 c, float opacity) {
+    race::Rgba8 o;
+    o.r = u8(c), o.g = u8(c >> 8), o.b = u8(c >> 16);
+    o.a = u8(std::clamp(float(std::min(255u, (c >> 24) * 255u / 128u)) * opacity, 0.0f, 255.0f));
+    return o;
+}
 
 // A glyph's place in a font's disc picture (`src`) moved to the picture drawn (menu::shown_atlas).
 static void scale_to_atlas(SDL_FRect& src, const gt3r::text::LatinFont& font, int variant) {
@@ -623,7 +622,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
             tex.upload(set, gs);
             auto replacement = gt3r::texture_pack::pcsx2_ui_picture(tex, gs, 0);
             gt3r::Tex1::Image img = replacement ? std::move(*replacement) : tex.decode(gs, 0);
-            const float squeeze = shape::squeeze_of(img); // (before the padding below)
             // The fill matrices map the movie's size of the picture (a power of two: 128 x 64); the set's
             // texture is the picture's own size (99 x 34) at its top left. (A texture pack's picture: both
             // at its scale.)
@@ -640,7 +638,6 @@ void RaceHud::draw_movie(const race::StrobeMovie& movie, const race::StrobePlaye
                 }
             }
             t = m.make_texture(img);
-            shape::mark(t, squeeze);
         } catch (const std::exception& e) {
             LOG_WARN("Race movie: picture %zu: %s", i, e.what());
         }

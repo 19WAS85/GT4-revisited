@@ -162,7 +162,6 @@ int planned_back(const StartRace& r, const PlannedStart& p, float v) {
 }
 
 std::string machine_speed_line(gt3r::ee::F v, bool mph) {
-    using gt3r::ee::F;
     F u = v * F::raw(0x40666666); // (x 3.6)
     if (mph) u = u * F::raw(0x3F1F136A);
     const s32 tenths = std::clamp(gt3r::ee::to_int(u * F::raw(0x41200000)), 0, 9999);

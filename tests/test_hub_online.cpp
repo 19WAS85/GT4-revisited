@@ -52,7 +52,6 @@ TEST(disc_hub_online_battle) {
         CHECK(back_from_lobby(icon));
         for (int i = 0; i < 600 && icon.page() != "GameRoot" && icon.page() != "TopRoot"; ++i) icon.rt->update();
         CHECK(icon.page() == "GameRoot" || icon.page() == "TopRoot");
-        CHECK(icon.page() != "MatchingRoot");
     } else {
         std::printf("  (the icon's path not run: this disc's power on is not the helper's)\n");
         CHECK(ask(shortcut));

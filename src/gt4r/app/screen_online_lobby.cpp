@@ -1404,11 +1404,9 @@ private:
     void sync_lineup() {
         if (!cars_.count()) return;
         for (int k = 0; k < OpponentGrid::kMaxCars; ++k) cpu_grid_.set_place(k, cpu_grid_.car(k));
-        const int count = cpu_grid_.count();
         int fallback = 0;
         while (fallback + 1 < cars_.count() && !cpu_car_ok(fallback)) ++fallback;
         cpu_grid_.fill(first_lineup_, fallback, 0);
-        cpu_grid_.set_count(count);
     }
     void remember_side(gt3r::IniDocument& cfg) override {
         auto flag = [&](const char* key, bool on) { cfg.set("online", key, on ? "1" : "0"); };

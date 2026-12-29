@@ -587,7 +587,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             if (s.championship && !r.opponents.empty()) st.warnings.push_back(at + "a championship's races all race the [field]");
         }
         std::string why;
-        const size_t rows_before = out.rows_.size(), labels_before = out.labels_.size();
         bool ok = true;
         std::vector<Bytes> built;
         std::vector<Pool> pools;
@@ -622,7 +621,6 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             pools.push_back(!own.bytes.empty() ? std::move(own) : !field_pool.bytes.empty() ? field_pool : base_pool);
         }
         if (!ok) {
-            out.rows_.resize(rows_before), out.labels_.resize(labels_before);
             out.enemy_rows_.resize(entries_before[0]), out.enemy_labels_.resize(entries_before[1]);
             out.parts_rows_.resize(entries_before[2]), out.parts_labels_.resize(entries_before[3]);
             as_sold = sold_before;
@@ -864,7 +862,6 @@ Bytes mod_event_zip(EventDefinition def, const std::string& id, const std::optio
                     const std::optional<Bytes>& icon) {
     std::vector<std::pair<std::string, Bytes>> files;
     const auto text = [](const std::string& s) { return Bytes(s.begin(), s.end()); };
-    def.id = id;
     def.picture = picture ? "pictures/" + id + ".png" : std::string();
     def.icon = icon ? "pictures/" + id + "_icon.png" : std::string();
     if (picture) files.emplace_back(id + "/" + def.picture, *picture);

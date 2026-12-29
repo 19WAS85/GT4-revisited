@@ -124,7 +124,6 @@ public:
 
 private:
     bool start(int group, int number, bool restart);
-    void stop(bool remember);
     int draw(int count) const;
     bool active() const {
         return pending_ || driver_.music_active() || (!recording_.empty() && (!recordings_.playing || recordings_.playing()));
@@ -141,7 +140,6 @@ private:
     int recording_number_ = 0;
     int group_ = -1;          // the group whose bank is in use
     std::vector<int> next_;   // per group: the piece its next start plays
-    float music_volume_ = 1.0f; // the scripts' music volume (MMusic.volume)
     float music_option_ = 115.0f / 128.0f, effect_option_ = 115.0f / 128.0f;
     mutable u32 random_ = 0x2545F491;
     Played last_;

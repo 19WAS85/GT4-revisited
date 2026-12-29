@@ -27,7 +27,6 @@ TEST(arcade_pick_count_cap) {
     const std::vector<menu::opponents::Pick> five = menu::opponents::pick(input(), r1);
     CHECK(five.size() == 5);
     menu::opponents::PickInput wide = input();
-    wide.count = 31;
     wide.count_cap = 31;
     ProgramRandom r2{0x12345678u};
     const std::vector<menu::opponents::Pick> many = menu::opponents::pick(wide, r2);

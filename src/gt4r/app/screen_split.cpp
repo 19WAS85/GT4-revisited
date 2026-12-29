@@ -51,7 +51,6 @@ namespace gt4r {
 namespace {
 
 namespace render = gt3r::render;
-using RVec = render::Vec3;
 
 constexpr float kStep = 1.0f / 60;
 constexpr size_t kPlayers = 2;
@@ -68,7 +67,7 @@ struct Setup {
     race::SplitRules rules;
     race::MonitorLens monitor;
     std::optional<race::SpecIISwitches> spec_ii; // (as the race screen's)
-    bool side_by_side = false, replay_split = true, hud = true, scripted = false;
+    bool side_by_side = false, replay_split = true, hud = true;
     int skip = 0, replay = 0;
     std::map<std::string, menu::OptionValue> options;
     std::shared_ptr<audio::RacePlaylist> playlist;
@@ -76,7 +75,6 @@ struct Setup {
 
 Setup setup_from_env() {
     Setup s;
-    s.scripted = true;
     const char* env = SDL_getenv("GT4R_RACE");
     for (std::string_view kv : gt3r::split(env ? env : "", ',')) {
         const size_t eq = kv.find('=');
@@ -139,7 +137,6 @@ public:
         db::SpecDb& sdb = *app.db();
         gt3r::Vfs* vfs = app.vfs();
         const race::CourseStart course = race::course_start(sdb, setup.course);
-        start_type_ = race::StartType::Ten;
         // The race's event (sample_entry_1: its start type, its hits' limits ...), with the battle's rules in it.
         if (const std::optional<db::RaceEvent> e = db::RaceEvents(sdb, [vfs](const std::string& path) { return vfs->read(path); }).event(setup.race)) {
             ws.event_row = e->bytes;
@@ -181,14 +178,11 @@ public:
         }
         world_ = std::make_unique<RaceWorld>(app, ws);
         for (size_t i = 0; i < kPlayers; ++i) world_->set_player(setup.choice[i], i);
-        const auto script = [this](int slot, race::ReplayScript& out) {
-            if (const ByteSpan rep = world_->course().section(slot); race::ReplayScript::is_script(rep)) try {
-                    out = race::ReplayScript::parse(rep);
-                } catch (const std::exception& e) {
-                    LOG_WARN("Split: the cameras: %s", e.what());
-                }
-        };
-        script(course::kSlotReplay, replay_script_);
+        if (const ByteSpan rep = world_->course().section(course::kSlotReplay); race::ReplayScript::is_script(rep)) try {
+                replay_script_ = race::ReplayScript::parse(rep);
+            } catch (const std::exception& e) {
+                LOG_WARN("Split: the cameras: %s", e.what());
+            }
         for (int k = 0; k < 2; ++k)
             if (const ByteSpan mot = world_->course().section(k ? race::kSlotReplayStartMotion : race::kSlotStartMotion); race::CameraMotion::is_motion(mot)) try {
                     (k ? replay_motion_ : start_motion_) = race::CameraMotion::parse(mot);
@@ -310,7 +304,6 @@ public:
         for (size_t i = 0; i < kPlayers; ++i) {
             Half& h = half_[i];
             const race::CarState& c = world_->cars()[i];
-            h.distance += hold ? 0.0f : std::fabs(c.speed) * kStep;
             const float ax = (c.velocity.x - h.last_v.x) / kStep, ay = (c.velocity.y - h.last_v.y) / kStep, az = (c.velocity.z - h.last_v.z) / kStep;
             h.lateral_g += (std::clamp(-(ax * c.right.x + ay * c.right.y + az * c.right.z) / 9.81f, -4.0f, 4.0f) - h.lateral_g) * 0.2f;
             if (float program = 0; world_->meter_g(i, program)) h.lateral_g = program; // (the program's: RaceWorld::meter_g)
@@ -517,7 +510,7 @@ private:
         bool tv_valid = false, tv_prev_valid = false, cut = false;
         audio::CameraVelocity heard_vel;
         int gear_shown = 1;
-        float gear_flash = 0, lateral_g = 0, distance = 0;
+        float gear_flash = 0, lateral_g = 0;
         course::Vec3 last_v;
         // The event line: a lap's time (event_lap) or a section's (event_split); a gap to the other car under it.
         int event_steps = -1, lap_steps = -1, event_lap = 0, event_split = 0, gap_steps = -1, gap_laps = 0, finish_steps = -1;

@@ -940,8 +940,6 @@ void CourseScene::build_proxy_table() const {
 
     // Extract large solid opaque triangles (>= 1.5 m^2) per kept static node for conservative
     // software occlusion culling of distant non-Vls0 nodes (primarily dense towns like Assisi).
-    occ_tris_.clear();
-    occ_node_start_.clear();
     const render::GpuModel::Geometry* g = scenery_ ? scenery_->geometry() : nullptr;
     if (g && !proxy_info_.empty()) {
         constexpr u32 kNonOcc = scene::kAlphaBlend | scene::kAdditive | scene::kAlphaTest | scene::kMultiplyDest | scene::kAlphaOnly |

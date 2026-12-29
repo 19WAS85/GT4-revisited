@@ -117,9 +117,6 @@ public:
         if (launch_.fresh) new_card_ = launch_.card;
         start_boot_ = player;
         online_start_ = online;
-        // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
-        // (GT4R_MENU advertise=1 shows them).
-        advertise_on_ = false;
         const auto list = [&app](const std::string& folder) { return app.vfs()->list_dir(folder); };
         for (const std::string& name : menu::list_projects(list)) {
             const std::vector<std::string> languages = menu::project_languages(list, name);
@@ -1435,6 +1432,8 @@ private:
     std::unique_ptr<MenuSlides> slides_; // and slide shows
     std::unique_ptr<MenuLoading> loading_; // the page between projects
     std::unique_ptr<MenuAdvertise> advertise_; // the pictures before the first menus
+    // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
+    // (GT4R_MENU advertise=1 shows them).
     bool advertise_on_ = false;
     MenuCursor cursor_;
     std::vector<menu::DrawnBox> boxes_; // the pages' widgets as last drawn, and where (app/menu_pointer.h)
@@ -1523,8 +1522,6 @@ std::unique_ptr<Screen> make_resumed_game_screen(App& app, race::suspend::Checkp
 } // namespace gt4r
 
 // ---- The running menus drawn over another screen (menu_painter.h).
-
-#include "gt4r/app/menu_painter.h"
 
 namespace gt4r {
 

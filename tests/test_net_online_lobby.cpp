@@ -122,6 +122,7 @@ TEST(disc_net_online_lobby_garage_car) {
         if (!ob) ob = two.lobby.take_race();
         return oa && ob;
     }));
+    CHECK(oa && ob && oa->cars.size() == 2 && ob->cars.size() == 2);
     if (oa && ob && oa->cars.size() == 2 && ob->cars.size() == 2) {
         CHECK(oa->course == "tsukuba" && ob->course == "tsukuba" && ob->rules.laps == 1);
         CHECK(ob->cars[0].label == mine.label && ob->cars[0].condition && *ob->cars[0].condition == mine.condition && ob->cars[0].digest);
@@ -274,7 +275,7 @@ TEST(disc_net_online_lobby_tire_rule) {
         CHECK(cars.builder.tires(g) == put);
     }
     std::printf("  %d cars, %d on another kind of tires\n", tried, changed);
-    CHECK(tried > 0 && changed > 0);
+    CHECK(changed > 0);
 }
 
 // The host's car rules on every car of the disc: each car is of one type, one drivetrain and one aspiration, as sold it is
