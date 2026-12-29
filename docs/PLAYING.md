@@ -51,6 +51,11 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    system file picker. The app reads the image in place, so keep the file and its drive available.
    You can reopen a recent disc from the list. If the file moved, select it again at its new location.
    If the app reports missing disc data, make a new image from your disc.
+
+   On Vulkan and Metal, let **Building shaders** finish to avoid pauses during a race. The game prepares
+   the 3D pipelines and enabled effects up front, including ray tracing when selected with Full lighting.
+   **Skip** opens the game early. You may see temporary shadow maps or a brief pause when a car or
+   course first needs a pipeline that is still compiling.
 2. Follow the prompts to create a save and enter your name. Press any button to skip the opening movie.
    The app remembers your last disc. To choose one on the command line, run `gt4r <disc image>`.
 3. By default, the app stores saves, options and replays in its data folder. On macOS, open
@@ -1455,10 +1460,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   (`vulkan_pipelines.cache` in the user data folder, the shared engine's SDL patch): a Pixel Fold (Mali-G710) built the engine's
   list in 3.8 s on a first start and in 0.3 s with the cache (several times longer while the system's file picker is in front:
   a background app's threads run on the slow cores).
-  While the list is built, the game's opening waits behind the "Building shaders" page (the engine's
-  `app/shader_wait.h`): a bar, the count, and Skip, which opens the game at once. It shows only when over 5 s of work is left,
-  as on the first start after an install or an update of the game or the driver. `GT3R_SHADER_WAIT=<ms>` (testing) makes each
-  pipeline take at least that long, and shows the page in scripted runs.
+  For testing, `GT3R_SHADER_WAIT=<ms>` adds a delay per pipeline and enables the shader wait in scripted runs.
   Meta Quest: the `-Pquest` app, as an immersive OpenXR app ([VR.md](VR.md)).
 - iOS ([BUILDING.md](BUILDING.md#ios)): the app's bundle (`packaging/Info-iOS.plist.in`, `org.gt4revisited.gt4r`, the icon's
   asset catalog in `cmake/Packaging.cmake`) is ours; the Files app's pickers for the disc image, mods, memory card images and

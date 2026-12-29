@@ -373,6 +373,8 @@ bool App::init(int argc, char** argv) {
         if (!device_test && msaa() != gpu_->msaa()) gpu_->set_msaa(msaa());
         if (device_test) device_test_setup();
         gpu_->warm_pipelines();
+        // After Skip, use shadow maps until ray tracing is ready. Scripted runs and measurements need the final picture.
+        gpu_->wait_for_ray_tracing(scripted_ || device_test || benchmark_);
         prepare_rendering_passes();
         if (!run_.windowless) gt3r::platform::keep_composited(window_); // (macOS: no switching between the display's two ways of showing a full screen)
     } else {

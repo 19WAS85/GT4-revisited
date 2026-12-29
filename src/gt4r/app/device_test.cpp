@@ -85,7 +85,7 @@ void App::device_test_setup() {
     // pipelines are built from the start (GT4R_DEVICE_TEST_RT=0 leaves it out).
     const char* rt = SDL_getenv("GT4R_DEVICE_TEST_RT");
     device_test_rt_ = gpu_->cinema_supported() && !(rt && std::string_view(rt) == "0");
-    if (device_test_rt_) gpu_->prepare_cinema();
+    if (device_test_rt_) gpu_->prepare_cinema(true);
     start_ = "race";
 }
 
