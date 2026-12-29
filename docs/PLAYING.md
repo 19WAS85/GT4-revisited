@@ -471,6 +471,15 @@ changed to the new one, shading and highlights kept. A livery with a `color` wea
 the others get the livery from you (Settings > Disc & saves > *Other players' liveries*: *Download*, *Ask first* or *Off*; until it
 is there, or with *Off*, they see the livery's paint); a color needs no download: the others see it at once.
 
+In Gran Turismo mode, a garage car keeps its livery by mod and folder name. Installing another livery
+won't change the car. With the mod off, the car uses its factory paint. Save again if you like. The livery
+returns when you re-enable the same mod. A livery beyond the menu's 127 paint limit also uses the factory
+paint until it fits again.
+
+The original memory card files contain the factory paint. When moving a save between Revisited installations,
+copy the matching `<save>.modevents` file beside the save folder too. Campaign saves keep this information
+in their campaign companion file.
+
 **Shader mods** draw their own passes over the 3D picture (a color grade, a sharpen, a glow): `shaders/*.glsl` in a
 mod's folder, GLSL fragment shaders compiled when the game opens them, on every platform. `[shader] passes` in `mod.ini`
 lists them in the order drawn (without it, every `shaders/*.glsl` by name) and `[shader.parameters]` gives them named

@@ -60,9 +60,12 @@ std::shared_ptr<PrizeRoulette> draw(GameNatives& n, Runtime& rt, const db::ModEv
             if (height > 0.5f && height < 4) z.height_mm = int(height * 1000);
         }
         // (without a paint, any of those shown or of the car's installed liveries, whose choices follow every paint of its own)
-        const int own = std::max(int(n.db().spec(car).paints.size()), 1), choices = paints + int(race::listed_liveries(*n.db().db, car).size());
+        const int own = std::max(int(n.db().spec(car).paints.size()), 1);
+        // Count only choices that fit in the signed paint byte. Clamping the draw
+        // instead would give the last paint a ticket for every extra livery.
+        const int choices = paints + std::min(int(race::listed_liveries(*n.db().db, car).size()), std::max(0, 128 - own));
         int drawn = paint < 0 ? std::min(int(random.next01() * float(choices)), choices - 1) : paint;
-        if (paint < 0 && drawn >= paints) drawn = std::min(own + drawn - paints, 0x7F);
+        if (paint < 0 && drawn >= paints) drawn += own - paints;
         r->cars.push_back({car, race::livery_of_pick(*n.db().db, car, drawn) ? drawn : std::min(drawn, paints - 1)});
     }
     const int count = int(r->cars.size());
@@ -115,11 +118,15 @@ float PrizeRoulette::shade() const { return std::clamp(float(revealed_) / kLight
 
 int prize_paint(GameNatives& n, const db::ModEventSeries& s, size_t i) {
     const auto& [car, paint] = s.prize_cars[i];
-    if (i >= s.prize_paints.size() || s.prize_paints[i].empty()) return paint;
-    std::vector<std::string> own;
-    for (const Database::Paint& p : n.db().spec(car).paints) own.push_back(p.name);
-    const int pick = race::pick_named(car, own, s.prize_paints[i]);
-    if (pick < 0) LOG_WARN("Mod event %s: its prize car %s has no paint or livery \"%s\": a random one", s.series.c_str(), car.c_str(), s.prize_paints[i].c_str());
+    int pick = paint;
+    if (i < s.prize_paints.size() && !s.prize_paints[i].empty()) {
+        std::vector<std::string> own;
+        for (const Database::Paint& p : n.db().spec(car).paints) own.push_back(p.name);
+        pick = race::pick_named(car, own, s.prize_paints[i]);
+        if (pick < 0) LOG_WARN("Mod event %s: its prize car %s has no paint or livery \"%s\": a random one", s.series.c_str(), car.c_str(), s.prize_paints[i].c_str());
+    }
+    if (pick > 127)
+        if (const auto* livery = race::livery_of_pick(*n.db().db, car, pick)) return livery->finish;
     return pick;
 }
 

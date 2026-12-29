@@ -363,8 +363,8 @@ void add_car_members(GameNatives& n, CarObject* car) {
     // Arcade's color page (ours): a car of the disc's lists its installed liveries after the paints it shows
     // (race/car_liveries.h), each in its paint's color and chip, under its own name; the race takes place shown + k as the car's
     // paint choice own count + k (the game's car_color, race::pick_of_place). Gran Turismo mode's dealers list them too, for
-    // the car to be bought in one: there the page's place is the paint choice itself (the purchase, the diary and the garage
-    // take it as it is), so a car whose last paint the table hides lists none.
+    // the car to be bought in one. The page passes its position directly to the purchase, so a car whose last paint the
+    // table hides lists none.
     auto liveries = [c, db, np]() -> std::vector<const gt3r::race::CustomPaint*> {
         Database& dd = db();
         if (!dd.db || c->refers || c->garage_slot >= 0) return {};

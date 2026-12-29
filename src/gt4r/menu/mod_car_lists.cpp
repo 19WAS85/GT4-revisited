@@ -256,7 +256,7 @@ static void garage_without(GameState& s, const std::map<std::string, u64>& gone)
         const auto it = gone.find(e.car);
         if (e.car.empty() || it == gone.end()) continue;
         // (its words as the save writes a car's, kept as a car the database lacks is: save/game_data.cpp)
-        e.kept_flags = (e.kept_flags & ~(u64(0x7FFFFFF) | (u64(0x1FFF) << 32))) | u64(e.used) | u64(e.record.has_value()) << 1 | u64(e.paint & 0x7F) << 2 |
+        e.kept_flags = (e.kept_flags & ~(u64(0x7FFFFFF) | (u64(0x1FFF) << 32))) | u64(e.used) | u64(e.record.has_value()) << 1 | u64(e.saved_paint() & 0x7F) << 2 |
                        u64(e.power & 0x3FFFF) << 9 | u64(e.weight & 0x1FFF) << 32;
         e.kept_day = (e.kept_day & 0xFF000000u) | ((e.day - GameState::kFirstDay) & 0xFFFFFF);
         e.kept_rank = (e.kept_rank & ~u64(0x3FF)) | u64(e.ride_rank & 0x3FF);
@@ -332,8 +332,9 @@ std::vector<std::string> refresh_mod_cars(Runtime& rt) {
     }
     recount_dealer_pictures(*n); // (before the makers new since, which are counted as they are added)
     std::vector<std::string> added = d.db->add_mod_cars();
+    if (!added.empty()) garage_with(rt.game(), d);
+    for (GarageEntry& e : rt.game().garage) e.refresh_livery();
     if (added.empty()) return added;
-    garage_with(rt.game(), d); // (a car of the garage the database lacked: there again)
     use_mod_makers(d); // (a mod's makers installed since)
     add_mod_makers_to_menus(*n);
     d.cars = d.db->cars();
