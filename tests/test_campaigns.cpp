@@ -13,6 +13,7 @@
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/save/host_files.h"
+#include "base/config.h"
 #include "formats/png_writer.h"
 #include "vfs/mod_archive.h"
 #include "vfs/vfs.h"
@@ -406,6 +407,247 @@ TEST(campaign_duplicate_cups_independent_rows_and_results) {
     for (const auto& r : two.rounds) finish(rt, r.code);
     CHECK(menu::completion_permille(rt) == 1000 && entitled(rt) == 0);
     CHECK(rt.game().mod_race_units.count("ending") && rt.game().option_int("can_watch_ending"));
+    CHECK(flow.clean());
+}
+
+// American-style Events normally uses compact tickets. Mix in the full-height generated
+// artwork both between disc events and at the end, where the list clips to its window.
+TEST(campaign_last_custom_ticket) {
+    Disc* disc = gt4_disc();
+    if (!disc || test::online_test(*disc)) SKIP("set GT4R_DISC to a retail disc");
+    CampaignDisc f(*disc, "tickets");
+    auto m = f.make("tickets", Template::Empty);
+    f.put(m.root + "/progression.ini", "[progression]\npreset = open\nmissions = none\nlicenses = none\n");
+    f.put(m.root + "/definitions/race.ini", "[event]\ntitle = Finale\n[field]\nopponents = civic_sir2_92\n[race1]\ncourse = tsukuba\nlaps = 1\n");
+    int order = 0;
+    for (const auto& e : f.catalog->events) {
+        if (e.hall != "american") continue;
+        f.put(m.root + "/events/" + e.placement + ".ini", event_reference(e.placement, "disc:" + e.code, e.hall, ++order));
+        if (order == 1) f.put(m.root + "/events/middle.ini", event_reference("middle", "local:race", e.hall, ++order));
+    }
+    f.put(m.root + "/events/last.ini", event_reference("last", "local:race", "american", order + 1));
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+    CHECK(campaign_game(flow));
+    const auto* hall = f.catalog->hall("american");
+    CHECK(hall);
+    if (!hall) return;
+    flow.map_focus(hall->header);
+    flow.press({menu::Key::Accept});
+    CHECK(flow.page() == "EventHallRoot");
+    for (int i = 0; i < order; ++i) flow.press({menu::Key::Down});
+    flow.frames(60);
+    const auto* last = flow.rt->focused();
+    const auto* box = last ? last->parent_widget() : nullptr;
+    CHECK(box && box->children.size() == size_t(order + 1));
+    if (!box || box->children.empty()) return;
+    CHECK(box->index() == order && box->children.back().get() == last);
+    const auto view = box->screen_rect();
+    float bottom = 0;
+    for (const auto& row : box->children) {
+        const auto ticket = row->child("Ticket");
+        CHECK(ticket);
+        if (!ticket) return;
+        const auto rect = ticket->screen_rect();
+        CHECK(row->screen_rect().h == rect.h);
+        if (row != box->children.front()) CHECK(rect.y == bottom + box->data.number("spacing"));
+        bottom = rect.y + rect.h;
+    }
+    CHECK(bottom == view.y + view.h);
+    CHECK(flow.clean());
+}
+
+// Spec II 1.10 lets a licensed driver start the series with zero event wins.
+TEST(campaign_spec_ii_world_championship) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs GT4 Spec II");
+    CampaignDisc f(*disc, "spec_world");
+    const auto m = f.make("world", Template::Disc);
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    const auto* world = c->event(c->rules.world);
+    CHECK(world && world->hall == "extreme" && world->gate.empty());
+    if (!world) return;
+    CHECK(!Progress{}.allows(*world, c->rules));
+    Flow flow(*disc, "US", f.dir + "/game", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+    menu::ProgressPlan plan;
+    plan.event_lists.clear();
+    plan.cars = {{"r390_race_98", 0}};
+    auto& rt = *flow.rt;
+    const auto report = menu::play_progress(rt, plan);
+    CHECK(report.ok);
+    if (!report.ok) return;
+    const auto p = menu::campaign_progress(*menu::natives_of(rt));
+    CHECK(p.wins.empty() && p.permille() == 0 && p.allows(*world, c->rules) && !p.finished(c->rules));
+    flow.map_focus("ExtremeHall");
+    flow.press({menu::Key::Accept, menu::Key::Accept});
+    CHECK(flow.page() == "EventInfoDialog");
+    for (int i = 0; i < 6 && !rt.race_request(); ++i) flow.press({menu::Key::Accept});
+    const auto request = rt.race_request();
+    CHECK(request && request->race == world->item && request->sequence == "championship");
+    CHECK(flow.clean());
+
+    // An author can still require an event win on the championship ticket.
+    Draft draft(m);
+    auto doc = draft.open(world->file);
+    doc.set("event", "requires_win", "am_sunday_0000");
+    CHECK(draft.put(world->file, doc, f.why));
+    const auto edited = f.read(m);
+    const auto* locked = edited->event(world->id);
+    CHECK(locked && !p.allows(*locked, edited->rules));
+}
+
+// The World Championship starts Extreme in Spec II and ends Professional on retail.
+TEST(campaign_hall_lock_text) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    CampaignDisc f(*disc, "hall_text");
+    const auto m = f.make("world", Template::Disc);
+    if (test::spec_ii(*disc)) {
+        // Recreate the long list explicitly on a disc that doesn't require it.
+        std::vector<std::string> wins;
+        for (const auto& e : f.catalog->events)
+            if (e.hall == "beginner" || e.hall == "professional") wins.push_back(e.placement);
+        f.put(m.root + "/progression.ini", "[progression]\npreset = disc\n[hall:extreme]\nrequire = none\n[world]\nrequires_win = " + join(wins) + "\n");
+    }
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    const auto* world = c->event(c->rules.world);
+    CHECK(world && world->gate.conditions.size() > 2);
+    if (!world || world->gate.conditions.size() <= 2) return;
+    Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+    CHECK(campaign_game(flow));
+    auto& rt = *flow.rt;
+    flow.map_focus(f.catalog->hall(world->hall)->header);
+    flow.press({menu::Key::Accept});
+    CHECK(flow.page() == "EventHallRoot");
+    if (flow.page() != "EventHallRoot") return;
+    const auto info = rt.current_page()->child("info");
+    const auto tip = flow.widget("tip");
+    CHECK(info && tip);
+    if (!info || !tip) return;
+    for (const auto& e : c->events) {
+        if (e.hall != world->hall) continue;
+        if (e.id == world->id) break;
+        flow.press({menu::Key::Down});
+    }
+    flow.frames(60);
+    auto& natives = *menu::natives_of(rt);
+    const auto why = menu::campaign_lock(natives, *world);
+    int beginner = 0, professional = 0;
+    for (const auto& e : c->events) {
+        if (e.optional || e.id == world->id) continue;
+        if (e.hall == "beginner") ++beginner;
+        if (e.hall == "professional") ++professional;
+    }
+    CHECK(why == "Required wins remaining\nBeginner  " + std::to_string(beginner) + "     Professional  " + std::to_string(professional));
+    const auto description = tip->data.text("value");
+    const auto event_info = rt.translate(rt.vm().lookup("GTmodeProject::EventHallRoot"), "EventInfo", world->series);
+    CHECK(!event_info.empty() && event_info != world->series && description.find(event_info) != std::string::npos);
+    const auto header = info->data.text("text");
+    CHECK(!header.empty() && header != why);
+    flow.press({menu::Key::Accept});
+    CHECK(flow.page() == "ConfirmDialog" && flow.text_of("message") == why);
+    const auto message = flow.widget("message");
+    CHECK(message && message->data.number("multiline") != 0);
+    CHECK(info->data.text("text") == header && tip->data.text("value") == description);
+    flow.press({menu::Key::Accept});
+    flow.frames(60);
+    CHECK(flow.page() == "EventHallRoot" && info->data.text("text") == header && tip->data.text("value") == description);
+    flow.press({test::spec_ii(*disc) ? menu::Key::Down : menu::Key::Up});
+    flow.frames(60);
+    CHECK(flow.page() == "EventHallRoot" && info->data.text("text") == header && tip->data.text("value") != description);
+    // Saving the requirements explicitly must keep the summary. An "any"
+    // rule, on the other hand, must not imply that both wins are needed.
+    auto edited = *world;
+    edited.gate_set = true;
+    CHECK(menu::campaign_lock(natives, edited) == why);
+    edited.gate.conditions.resize(2);
+    edited.gate.any = true;
+    CHECK(menu::campaign_lock(natives, edited).find(" or ") != std::string::npos);
+    const auto* first = c->event(edited.gate.conditions.front().id);
+    const auto* second = c->event(edited.gate.conditions.back().id);
+    CHECK(first && second);
+    if (!first || !second) return;
+    for (const auto& r : first->rounds) finish(rt, r.code);
+    CHECK(menu::campaign_lock(natives, edited).empty());
+    edited.gate.any = false;
+    CHECK(menu::campaign_lock(natives, edited) == "Win " + second->title(*c->catalog));
+    CHECK(flow.clean());
+}
+
+TEST(campaign_spec_ii_home_from_extreme) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs GT4 Spec II");
+    using menu::Key;
+    CampaignDisc f(*disc, "extreme_home");
+    const auto m = f.make("home", Template::Disc);
+    f.put(m.root + "/progression.ini", "[progression]\npreset = disc\n[hall:extreme]\nrequire = none\n[world]\nrequire = none\n");
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+    CHECK(campaign_game(flow));
+    flow.map_focus("ExtremeHall");
+    flow.press({Key::Accept});
+    CHECK(flow.page() == "EventHallRoot" && flow.rt->focused());
+    if (!flow.rt->focused()) return;
+    // Keep the hovered ticket alive even after the hall removes its children.
+    const auto ticket = flow.rt->focused()->self();
+    CHECK(ticket->name == "EventItem");
+    flow.press({Key::Select});
+    CHECK(flow.page() == "QuickMenuPopup" && flow.focus_on("Home"));
+    flow.press({Key::Accept});
+    flow.frames(60);
+    flow.rt->settle();
+    CHECK(flow.page() == "HomeRoot");
+    CHECK(flow.clean());
+}
+
+TEST(campaign_spec_ii_hall_jumps) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs GT4 Spec II");
+    using menu::Key;
+    CampaignDisc f(*disc, "hall_jumps");
+    const auto m = f.make("switch", Template::Disc);
+    for (const auto& e : f.catalog->events)
+        if (e.hall == "endurance") CHECK(host::remove(m.root + "/events/" + e.placement + ".ini"));
+    f.put(m.root + "/progression.ini", "[progression]\npreset = open\n[hall:professional]\nrequires_completion = 50\n");
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+    CHECK(campaign_game(flow));
+    flow.map_focus("BeginnerHall");
+    flow.press({Key::Accept});
+    auto& rt = *flow.rt;
+    const auto jump = [&](const char* hall) {
+        flow.press({Key::Select});
+        CHECK(flow.page() == "QuickMenuPopup" && flow.focus_on("EventHall"));
+        flow.press({Key::Accept});
+        CHECK(flow.page() == "EventHallPopup" && flow.focus_on(hall));
+        flow.press({Key::Accept});
+        flow.frames(60);
+        rt.settle();
+    };
+    // These jumps used to fill the menu stack partway through the fifth destination.
+    for (const char* hall : {"American", "Japanese", "Rally", "European", "Extreme", "Beginner", "American", "Rally"}) {
+        jump(hall);
+        const auto* focus = rt.focused();
+        const auto info = focus ? focus->find("event_info") : nullptr;
+        const auto* event = info ? c->by_code(rt.vm().attribute(info->value, "race_code").to_string()) : nullptr;
+        CHECK(flow.page() == "EventHallRoot" && event && event->hall == gt3r::to_lower(hall));
+        CHECK(rt.game().menu_stack.size() == 4);
+    }
+    const auto stack = rt.game().menu_stack;
+    // A locked hall, an empty hall and omitted missions all leave the return route intact.
+    for (const char* unavailable : {"Professional", "Endurance", "Mission"}) {
+        jump(unavailable);
+        CHECK(flow.page() == "ConfirmDialog" && rt.game().menu_stack == stack);
+        flow.press({Key::Accept, Key::Cancel, Key::Cancel});
+        CHECK(flow.page() == "EventHallRoot" && rt.game().menu_stack == stack);
+    }
+    flow.press({Key::Cancel});
+    CHECK(flow.page() == "TopRoot" && rt.game().menu_stack.empty());
     CHECK(flow.clean());
 }
 
@@ -1406,8 +1648,8 @@ TEST(campaign_disc_presets_choose_separate_rules) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC");
     CampaignDisc f(*disc, "presets");
-    // Reuse the disc's lists to isolate the key and preset selection from
-    // differences in the two releases' individual tickets and VM scripts.
+    // Reuse the disc's lists, placing the championship in each release's
+    // own hall. On the beta, winning it is what opens Extreme.
     auto online = std::make_shared<Catalog>(*f.catalog);
     online->disc.serial = "SCUS_974.36";
     online->disc.mod = DiscMod::None;
@@ -1415,6 +1657,10 @@ TEST(campaign_disc_presets_choose_separate_rules) {
     auto spec = std::make_shared<Catalog>(*online);
     spec->disc.mod = DiscMod::SpecII;
     spec->disc.key = "SCUS-97436-SPEC-II";
+    for (auto& e : online->events)
+        if (e.code == online->world) e.hall = "professional";
+    for (auto& e : spec->events)
+        if (e.code == spec->world) e.hall = "extreme";
     f.catalog = online;
     auto beta = f.make("beta", Template::Disc);
     const auto opt = f.read(beta);
@@ -1424,6 +1670,10 @@ TEST(campaign_disc_presets_choose_separate_rules) {
     const auto ii = f.read(patched);
     CHECK(!patched.matches(online->disc) && !beta.matches(spec->disc));
     if (!opt->playable() || !ii->playable()) return;
+    const auto* beta_world = opt->event(opt->rules.world);
+    const auto* spec_world = ii->event(ii->rules.world);
+    CHECK(beta_world && !beta_world->gate.empty());
+    CHECK(spec_world && spec_world->gate.empty());
     const auto open = [](const Resolved& c, const std::string& hall, const Progress& p) {
         const auto found = c.rules.halls.find(hall);
         return found != c.rules.halls.end() && p.allows(found->second);

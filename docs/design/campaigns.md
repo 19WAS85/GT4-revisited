@@ -466,9 +466,12 @@ repeat = no
   prerequisite can leave a hall unreachable. Change the gate, choose a different
   World Championship or remove its dependent events. **Check campaign** follows
   alternative unlock paths and reports missing targets and unreachable requirements.
-- The disc preset normally requires the other required Beginner and Professional events
-  for the World Championship. Use `[world]` to change it, or set an explicit gate on
-  that ticket. Use `[ending]` for a different finish condition.
+- On retail GT4, the disc preset requires wins in all other mandatory Beginner and
+  Professional events before the World Championship. Spec II requires no prior event
+  wins. International B opens Extreme Hall and A-spec racing in the championship
+  requires International A. On either release, use `[world]` to set championship
+  requirements. An explicit requirement on the ticket takes priority. Use `[ending]`
+  for a different finish condition.
 - A ticket's prize follows the event win and any `[prize]` conditions. `repeat = yes`
   or `no` in `[event]` overrides the original frequency. A custom `[reward:<id>]`
   needs a car and at least one condition. `paint = -1` chooses a random factory color.
