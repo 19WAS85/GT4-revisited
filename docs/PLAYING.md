@@ -1508,8 +1508,9 @@ A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web p
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
 server, and when it is not your own the game shows its name and asks first. The game registers the link for you each time it starts on Windows, Linux and macOS.
 
-Copies of two versions of the game may not meet: the page says which must be updated. The lobby's choices are kept in
-`config.ini`:
+Players joining by code need the same major and minor version. For example, 0.5 and 0.4 players
+cannot race together. For LAN or direct connections, use the same patch version too. The lobby
+shows who needs to update and keeps your choices in `config.ini`.
 
 ```
 [online]

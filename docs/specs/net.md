@@ -90,10 +90,13 @@ other cars in our race, without a socket, `net_race.*` the race on a session, `l
 
 ### The car's state
 
-GT4 0.4 uses the shared engine's protocol 8. It requires course confirmation, carries wheel offers
-in the car record and keeps the race state from protocol 7. The relay matches this game by its own major and minor versions,
-keeping 0.3 clients on protocol 7. A direct connection also checks the protocol and the full
-numeric game version. The GT3 engine with this change is on its own 0.11 line.
+GT4 Revisited 0.4 and 0.5 both use the shared engine's protocol 8. It requires course confirmation,
+carries wheel offers in the car record and keeps the race state from protocol 7.
+
+The relay matches GT4 Revisited by major and minor version. The 0.5 lobby is separate from 0.4
+because the same mod car can produce a different physics digest with the new parts and yaw inertia
+settings. A 0.4 client also rejects [car packages](#mod-cars) with custom sounds. A direct connection
+checks both the protocol and the full numeric game version.
 
 `net::CarSnapshot` of the shared engine, as it is (136 bytes on the wire while steering, 60 a
 second; a race datagram about 152 bytes):
@@ -539,25 +542,35 @@ must match the host's digests. After reloading the database the guest confirms t
 package hash. Even a ready lobby record (sequence 8) cannot start the race without this confirmation.
 The confirmation lasts until the mod course changes. Every protocol 8 guest must send it.
 
+GT4 also shares the menu fields in `[course]` and `[menu]`, including localized descriptions.
+It includes the PNGs referenced by `photo`, `thumb`, `map` and `logo` in `[menu]` and `[pictures]`.
+The package gives each picture a path based on both the section and the key, so a menu override
+and its fallback can coexist. Older builds can reject packages with these fields.
+
 ### Mod cars
 
 `net/mod_car_package.*`, `app/online_mod_cars.cpp`. A mod car (docs/formats/database.md "Mod cars") travels as any car,
 with its package's SHA-256, size and donor after the rest of the record (`u8 'P'`, the hash, u32 the size, the donor; a
-record without them ends before). The package uses the shared engine's `GT3PKG1` layout. GT4's reader allows up to 16
-files, counting each path once across the car file, three dealer pictures, six tire pictures (`[model] tire`,
-`tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front`, `tire_blur_rear`), and six body files (`file`, `menu`, `race`, `day`, `eve`, `night`). The connection limit above applies to the complete package, including GLBs.
-The definition is limited to 64 KiB and each PNG to 4 MiB. Two files the car file names may not differ only in case (a package holds each path
-once, ignoring case): such a car is not shared, and a package naming them is refused. A tire picture that is not read
-leaves the car unshared too (its own copy falls back as docs/PLAYING.md says). Older builds reject packages with more
-than 12 files. Even in a smaller package, they reject a picture named only by a per-axle key because they cannot match
-it to the car definition. In either case the player sees a substitute car. A mod rescan discards cached packages and
-tire pictures, including failed reads.
+record without them ends before). The package uses the shared engine's `GT3PKG1` layout. Versions 0.4 and 0.5 allow up to 16
+non-audio files, counting each path once across the car file, three dealer pictures, six tire pictures (`[model] tire`,
+`tire_blur`, `tire_front`, `tire_rear`, `tire_blur_front`, `tire_blur_rear`), and six body files (`file`, `menu`, `race`, `day`, `eve`, `night`).
+The definition is limited to 64 KiB and each PNG to 4 MiB. Version 0.3.0 accepted at most eight files
+and could not match pictures named only by per-axle keys.
+
+From 0.5, a package can also carry up to five ENGN banks (16 MiB each) and five effect recordings
+(8 MiB each). The receiver checks that the car names each sound file and that it can decode the audio.
+The [download limit](#download-limits) applies to the complete package, including GLBs and sounds.
+
+The game rejects duplicate paths, including those that differ only in case. A missing or unreadable
+tire picture also prevents sharing. A mod rescan discards cached packages and tire pictures,
+including failed reads.
+
 A machine that lacks the car and has its donor asks the owner for it (the shared
-session's package transfer, through the host: nothing is added to its protocol). The package is checked (one car file of
-the label named, its donor a car of this disc, values a car can have, its other files exactly the PNG pictures, at
-most 2048 a side, and bodies it names, each body one the glTF loader reads whole with pictures of at most 2048 a side),
-installed as `mods/dl-<the hash's first 12 digits>/` with the pictures (the bodies' too) encoded again by our encoder,
-and the database reloaded. The game then compares the installed car with the owner's car. The lobby shows download
+session's package transfer, through the host: nothing is added to its protocol). The receiver checks the car's label,
+donor and parameter ranges. It accepts only the sounds, PNG pictures and bodies named by the car. Each body must
+load fully in the glTF loader. All pictures, including those in bodies, are limited to 2048 pixels per side.
+The game re-encodes the pictures, installs the package in `mods/dl-<the hash's first 12 digits>/` and reloads
+the database. It then compares the installed car with the owner's car. The lobby shows download
 progress or the reason a download failed. Players who skip the download see the stock donor car.
 
 ### Mod wheels
