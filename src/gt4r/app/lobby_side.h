@@ -69,6 +69,7 @@ public:
     bool car_icon(const gt3r::PickerCar& c, const SDL_FRect& dst, float alpha = 1, float bright = 1) override;
     bool draw_car(gt3r::Ui&, const SDL_FRect& dst, const gt3r::PickerCar& c, int paint) override { return page_car_.draw(app_, dst, c, c.garage >= 0 ? c.paint : cars_ ? cars_->pick(c.label, paint) : paint); }
     std::vector<std::pair<std::string, std::string>> specs(const gt3r::PickerCar& c) override;
+    gt3r::PickerStats stock(const gt3r::PickerCar& c) override { return cars_->stock(c.label); }
     std::string maker_title(const std::string& maker) override { return maker; }
     bool maker_logo(const std::string& maker, const SDL_FRect& dst, float alpha = 1) override;
     std::string garage_of() const override { return "GT Mode"; }

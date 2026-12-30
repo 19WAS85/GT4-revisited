@@ -145,6 +145,7 @@ void Creator::number(std::string title, int now, int lo, int hi, std::function<v
 
 void Creator::car(std::string title, std::string current, std::function<void(PickedCar)> chosen, bool paints) {
     CarPickerOptions options;
+    options.filter = &car_filter_;
     options.title = std::move(title), options.colors = paints, options.now.label = std::move(current);
     options.factory_only = true;
     app_.push(make_car_picker(app_, cars_, std::move(options), std::move(chosen)));
