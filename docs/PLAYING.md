@@ -839,6 +839,13 @@ wear or fuel use), the grid and your place on it. The editor saves changes as yo
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
+In the Event and Campaign creators, highlight a car to see its stock figures.
+For a Japanese 4WD grid, open **Filter / Sort** (Square), choose **Country → Japan**
+and **Drive → 4WD**, then **Show results**. You can also filter by engine layout
+and aspiration or sort by power, weight or year. The picker remembers your
+choices as you add opponents. These filters only affect browsing. Set entry
+restrictions separately under **Car rules**.
+
 For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
 **Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
 Under **Custom**, adjust individual places through 32nd. Every round uses the same table.

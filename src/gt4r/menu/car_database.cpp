@@ -165,6 +165,29 @@ const CarDatabase::Car* CarDatabase::car(const std::string& label) const {
 
 bool CarDatabase::drawable(const std::string& s) { return drawable_text(s); }
 
+CarDatabase::Stock CarDatabase::stock(SaveEditor& editor, const std::string& label) {
+    auto& d = editor.natives().db();
+    return stock(d, label, d.car_row(label), editor.state().power_unit().factor);
+}
+
+CarDatabase::Stock CarDatabase::stock(Database& d, const std::string& label, ByteSpan row, float power_factor) {
+    Stock s;
+    if (row.size() > 0x0E) {
+        s.year = s16(r16(row, 0x0C));
+        s.price = r32(row, 0x08);
+        const auto it = d.names.countries.find(row[0x0E]);
+        if (it != d.names.countries.end()) s.country = country_name(it->second);
+    }
+    const auto& sp = d.spec(label);
+    if (sp.engine && !sp.power_rpm.empty() && sp.power_rpm[0] != '-')
+        s.power = gt3r::ee::to_int(sim::F(float(sp.ps)) * sim::F(power_factor));
+    s.weight = sp.weight;
+    s.drive = sp.drivetrain >= 0 && sp.drivetrain < 5 ? kDrivetrains[sp.drivetrain] : "--";
+    s.layout = sp.layout;
+    s.aspiration = sp.aspiration;
+    return s;
+}
+
 void CarDatabase::read_cars() {
     std::map<size_t, int> tuner; // car -> its tuner's number
     Database& d = db();
@@ -180,8 +203,6 @@ void CarDatabase::read_cars() {
             if (ch == '`') ch = '\''; // (the database's apostrophe)
         const ByteSpan row = d.car_row(e.label);
         if (row.size() >= 0x13) {
-            c.price = r32(row, 0x08);
-            c.year = s16(r16(row, 0x0C));
             c.category = row[0x11] % 100;
             c.for_sale = !(row[0x12] & 1);
             tuner[cars_.size()] = row[0x10];
@@ -190,12 +211,14 @@ void CarDatabase::read_cars() {
                 c.maker = text("NationRoot", "TunerName", it->second);
                 if (c.maker == it->second || !drawable(c.maker)) c.maker.clear();
             }
-            if (const auto it = d.names.countries.find(row[0x0E]); it != d.names.countries.end()) c.country = country_name(it->second);
         }
-        const Database::Spec& sp = d.spec(e.label);
-        if (sp.engine && !sp.power_rpm.empty() && sp.power_rpm[0] != '-') c.power = gt3r::ee::to_int(sim::F(float(sp.ps)) * sim::F(power_factor_));
-        c.weight = sp.weight;
-        c.drivetrain = sp.drivetrain >= 0 && sp.drivetrain < 5 ? kDrivetrains[sp.drivetrain] : "--";
+        const auto spec = stock(d, e.label, row, power_factor_);
+        c.year = spec.year;
+        c.price = spec.price;
+        c.country = spec.country;
+        c.power = spec.power;
+        c.weight = spec.weight;
+        c.drivetrain = spec.drive;
         cars_.push_back(std::move(c));
     }
     // A tuner without a name the app can draw (the Japanese discs' are in kana): the words its cars' names begin with, all of
