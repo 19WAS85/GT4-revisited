@@ -164,6 +164,14 @@ desktop and touch layouts, run the local lobby test with a US retail disc and a 
 python3 engine/gt3r/tools/with_jobs.py python3 tests/online_grid.py "<US retail iso>"
 ```
 
+To check the B-spec opening cameras, the Display toggle and car selection in a 32-car Race Monitor,
+run both app tests with a retail disc and a built `gt4r`.
+
+```bash
+python3 engine/gt3r/tools/with_jobs.py python3 tests/bspec_start.py "<US retail iso>"
+python3 engine/gt3r/tools/with_jobs.py python3 tests/bspec_display.py "<US retail iso>"
+```
+
 ## Linux
 
 ### What runs where
