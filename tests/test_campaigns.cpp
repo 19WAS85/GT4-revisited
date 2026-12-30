@@ -406,6 +406,18 @@ TEST(campaign_duplicate_cups_independent_rows_and_results) {
     for (const auto& r : two.rounds) finish(rt, r.code);
     CHECK(menu::completion_permille(rt) == 1000 && entitled(rt) == 0);
     CHECK(rt.game().mod_race_units.count("ending") && rt.game().option_int("can_watch_ending"));
+    // An older campaign save can have pending places even after the prize was claimed.
+    // The copy has no prize. Its cleared result and its better place must both survive.
+    auto& units = rt.game().mod_race_units;
+    auto& cleared = units.at(c->record(two.rounds.front().code));
+    auto& better = units.at(c->record(two.rounds.back().code));
+    cleared = 0xFF02; // best first, no pending place after Clear Results
+    better = 0x0202;  // first on the ticket, third pending
+    rt.start_project("gtmode");
+    rt.settle();
+    CHECK(cleared == 0xFF02 && better == 0x0F02);
+    for (const auto& r : one.rounds) CHECK((units.at(c->record(r.code)) & 0xFFFF) == 0x0F02);
+    CHECK(entitled(rt) == 0);
     CHECK(flow.clean());
 }
 
@@ -1560,4 +1572,64 @@ TEST(campaign_race_settings_for_every_event) {
     const auto bad = f.read(m, false);
     const auto text = bad->error();
     CHECK(text.find("races cars") != std::string::npos);
+}
+
+// The MR Challenge with Spec II's track randomizer and 31 opponents. Both the disc's prize
+// rules and the campaign's own must leave the event's trophies on the original ticket.
+TEST(campaign_randomized_event_trophies) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    CampaignDisc f(*disc, "trophies");
+    const auto m = f.make("standard", Template::Disc);
+    for (const std::string preset : {"disc", "open"}) {
+        f.put(m.root + "/progression.ini", "[progression]\npreset = " + preset + "\n[races]\ncars = 31\n");
+        const auto c = f.read(m);
+        const auto* e = c->event("am_mr_0000");
+        CHECK(e && e->rounds.size() == 3);
+        if (!e || !c->playable()) return;
+        Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+        CHECK(campaign_game(flow));
+        auto& rt = *flow.rt;
+        auto& vm = rt.vm();
+        auto& g = rt.game();
+        g.options["entrance_addr"] = std::string("r=2");
+        const int cars = g.garage_count();
+        for (const auto& round : e->rounds) {
+            const Value args[] = {rt.context(), Value::string(round.code), Value::integer(1)};
+            auto r = campaign_win(round.code);
+            r.course = vm.call(vm.lookup("GTmodeProject::getRandomCourse"), args).to_string();
+            CHECK(!r.course.empty());
+            while (r.order.size() < 32) {
+                auto car = r.order.back();
+                car.entry = int(r.order.size());
+                r.order.push_back(car);
+            }
+            g.race_session = {};
+            CHECK(rt.race_finished(r) > 0);
+            rt.start_project("gtmode");
+            rt.settle();
+            CHECK(vm.lookup("GTmodeProject::randomizer_flag").i == 2);
+            CHECK((g.mod_race_units.at(c->record(round.code)) & 0xFFFF) == 0x0F02);
+        }
+        CHECK(g.garage_count() == cars + 1 && entitled(rt) == 0);
+        for (int i = 0; i < 6 && flow.page() != "TopRoot"; ++i) flow.press({Key::Accept});
+        CHECK(flow.page() == "TopRoot");
+        if (flow.page() != "TopRoot") return;
+        flow.map_focus("BeginnerHall");
+        flow.press({Key::Accept});
+        for (int i = 0; i < 16 && rt.focused(); ++i) {
+            const auto info = rt.focused()->find("event_info");
+            if (info && vm.attribute(info->value, "race_code").to_string() == e->item) break;
+            flow.press({Key::Down});
+        }
+        auto records = rt.focused() ? rt.focused()->self() : nullptr;
+        for (const char* name : {"TicketStubShort", "records"}) records = records ? records->child(name) : nullptr;
+        CHECK(records && records->children.size() == 3);
+        if (!records) return;
+        for (const auto& row : records->children) {
+            const auto medal = row->child("image");
+            CHECK(medal && medal->shown() && medal->data.text("image_path").ends_with("/gold.png"));
+        }
+        CHECK(flow.clean());
+    }
 }
