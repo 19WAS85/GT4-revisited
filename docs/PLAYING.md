@@ -1393,6 +1393,11 @@ When a key is missing from `[menu]`, the game also looks for `category`, `short_
 in `[course]` and for `photo`, `thumb`, `map` and `logo` in `[pictures]`. The categories `circuit` and `road`
 mean `world` and `original` respectively.
 
+Online battle includes the course's menu details and referenced PNGs in the download.
+Keep the pictures inside the mod folder, at most 2048 pixels per side and 4 MiB each.
+The game rewrites picture paths for the downloaded copy. Players on older builds may need
+to update to join a race on a course with these settings.
+
 A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
 A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
 
