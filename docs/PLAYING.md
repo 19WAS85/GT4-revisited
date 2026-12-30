@@ -668,8 +668,11 @@ prevent installation.
 
 ### Local installation
 
-Mods live in `mods/` in the data folder. Choose *Install mod* and select a ZIP file, or drop the ZIP
-on an app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
+Mods live in `mods/` in the data folder. You can extract a ZIP there yourself. Keep each mod in
+its own folder, with `mod.ini` directly inside it. Two courses may use the same filenames for
+different scenery or roads. Merging their folders can overwrite those files. Reopen Mods after
+changing files. You can also choose *Install mod* and select a ZIP file, or drop the ZIP on an
+app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
 the one higher in the list wins. *Move up* and *Move down* change its `priority`.
 
 Each mod has a `mods/<name>/mod.ini` file with a `[mod]` section for `name`, `version`, `author`,
@@ -1333,7 +1336,10 @@ put in, and the road's conditions; the game makes the course's files (`crs/<labe
 `crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
 Single Race. Online battle lists them too. For a shareable course, keep its files in one mod and use labels for
 parts on the disc. The host converts `.glb` sources to course files for the download. Keep the finished package
-within 128 MiB for a direct download or 32 MiB for guests using the relay.
+within 128 MiB for a direct download or 32 MiB for guests using the relay. The host measures
+the course inputs and re-encoded pictures it packages, regardless of the original ZIP size or
+how you installed the mod. A guest with the same course already installed can join over the
+relay without downloading it. The host still has to build a package within 128 MiB.
 
 ```ini
 [course]
