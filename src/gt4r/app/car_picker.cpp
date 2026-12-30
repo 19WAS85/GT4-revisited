@@ -174,8 +174,8 @@ gt3r::PickerStats CarCatalog::stock(const std::string& label) const {
     out.power = s.power;
     out.weight = s.weight;
     out.unit = editor.state().power_unit().name;
-    if (out.power) out.details.emplace_back("Power", std::to_string(out.power) + " " + out.unit);
-    if (out.weight) out.details.emplace_back("Weight", std::to_string(out.weight) + " kg");
+    out.details.emplace_back("Power", out.power ? std::to_string(out.power) + " " + out.unit : "Unlisted");
+    out.details.emplace_back("Weight", out.weight ? std::to_string(out.weight) + " kg" : "Unlisted");
     if (out.year) out.details.emplace_back("Year", std::to_string(out.year));
     add_price(out.details, s.price);
     return out;
