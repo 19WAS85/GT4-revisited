@@ -119,7 +119,7 @@ TEST(disc_creator_stock_car_figures) {
     if (!disc) SKIP("no Gran Turismo 4 US disc");
     menu::SaveEditor editor(test::reader(*disc), config(*disc));
     editor.start(menu::GameState{});
-    CHECK(editor.state().power_unit().name == "HP");
+    CHECK(std::string(editor.state().power_unit().name) == "HP");
     bool move = false, copen = false;
     for (const auto& car : editor.cars()) {
         const auto s = menu::CarDatabase::stock(editor, car.label);
