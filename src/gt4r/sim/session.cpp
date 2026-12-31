@@ -153,6 +153,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     race_ = ex::race_inputs(*data_, ex::Conductor::SinglePlayer, config, false, category);
     rng_.init(gt3r::Vu0Random::kRunSeed);
 
+    pit_ghosting_ = program.known() && entries.size() > 6 && (!options || options->pit_ghosting);
     cars_.resize(entries.size());
     extra_.resize(entries.size());
     gx_.resize(entries.size());
@@ -815,6 +816,19 @@ void Session::judge_hits() {
     }
 }
 
+bool Session::in_ghost_zone(size_t i) const {
+    if (!pit_ghosting_ || !pit_rule_.pits) return false;
+    const ex::Car& c = cars_[i];
+    if (c.driver_kind == 3) return true; // stop line, including a car lifted for service
+    // The game's pit mark is set by a single wheel. Require all four on entry and keep
+    // the car ghosted through the last wheel. The collision step checks for overlap.
+    if (!(c.x535 & 0x10)) return false;
+    if (bodies_[i].pit_ghost) return true;
+    for (const ex::Ground& g : c.g)
+        if (g.miss || !(g.flags & 1)) return false;
+    return true;
+}
+
 // The collision step (phase 13: 0x3F4B20, 0x45BB60, 0x3F4C18): every car's body moved through the step against the
 // road's walls and the other cars.
 void Session::collide() {
@@ -843,6 +857,7 @@ void Session::collide() {
         collide::CarIn& in = body_cars_[i];
         in.dt = c.dt;
         in.ghost = c.ghost != 0 || (gt4_rules_ && gx_[i].near.driver_line == 4); // (0x343BF0)
+        in.pit_lane = in_ghost_zone(i);
         in.player = c.control == 0 && c.driver_kind == 0;
         // F +0x45C, the steering's value as the input phase (0x349FD0) leaves it; Prologue's 0x348800 of the command
         if (gt4_rules_) in.steer = gx_[i].input.steer_view;

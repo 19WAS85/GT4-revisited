@@ -105,6 +105,23 @@ TEST(race_offline_world_record) {
     CHECK(r.encode() == original);
 }
 
+TEST(race_world_record_pit_ghosting) {
+    WorldRecord r;
+    r.setup.entries.resize(6);
+    const Bytes six = r.encode();
+    CHECK(rd32(six, 8) == WorldRecord::kVersion);
+    r.setup.entries.resize(7);
+    const Bytes big = r.encode();
+    CHECK(rd32(big, 8) == (WorldRecord::kVersion | WorldRecord::kPitGhosting));
+    CHECK(WorldRecord::decode(big).setup.pit_ghosting);
+    CHECK(WorldRecord::decode(big).encode() == big);
+    r.setup.pit_ghosting = false;
+    const Bytes legacy = r.encode();
+    CHECK(rd32(legacy, 8) == WorldRecord::kVersion);
+    CHECK(!WorldRecord::decode(legacy).setup.pit_ghosting);
+    CHECK(WorldRecord::decode(legacy).encode() == legacy);
+}
+
 TEST(race_offline_world_record_liveries) {
     EventPaintFixture paints;
     WorldRecord r;

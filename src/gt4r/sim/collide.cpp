@@ -391,6 +391,35 @@ F pair_r2(const Body& a, int io, const Body& o) {
     return sum * sum;
 }
 
+// At pit exit, restore contact only when the two collision outlines are disjoint. Each
+// convex outline runs counterclockwise. An edge with all of the other car to its right
+// separates them, even for cars merging at different headings.
+bool separates(const Body& a, const Body& b) {
+    for (size_t i = 0; i < a.p.size(); ++i) {
+        const Point& p = a.p[i];
+        const Point& q = a.p[(i + 1) % a.p.size()];
+        const F dx = q.sx - p.sx, dy = q.sy - p.sy;
+        bool outside = true;
+        for (const Point& r : b.p)
+            if (dy * (r.sx - p.sx) < dx * (r.sy - p.sy)) {
+                outside = false;
+                break;
+            }
+        if (outside) return true;
+    }
+    return false;
+}
+
+bool overlaps_another(const Body& a, const std::vector<Body>& bodies) {
+    for (const Body& b : bodies) {
+        if (&a == &b || !same_level(a, b)) continue;
+        const F x = a.sx - b.sx, y = a.sy - b.sy, r = a.radius + b.radius;
+        if (r * r < x * x + y * y) continue;
+        if (!separates(a, b) && !separates(b, a)) return true;
+    }
+    return false;
+}
+
 // 0x45FAD0: the start points of o inside t's outline: the deepest along the line of the centres moves both bodies
 // half that each.
 void separate(std::vector<Body>& bd, int it, int io) {
@@ -447,6 +476,10 @@ void persist(std::vector<Body>& bd, int i) {
     for (Point& q : me.p) {
         if (!(q.flags & 2)) continue;
         Body& o = bd[size_t(q.other)];
+        if (o.pit_ghost) { // the other car entered the pits while this point was held on it
+            q.flags &= ~2u;
+            continue;
+        }
         const Point& p = o.p[size_t(q.edge)];
         const Point& n = o.p[size_t((q.edge + 1) & 7)];
         const F wx = q.sx - p.sx, wy = q.sy - p.sy, ex = n.sx - p.sx, ey = n.sy - p.sy;
@@ -967,9 +1000,12 @@ void pair_tables(std::vector<Body>& bodies) {
 
 void step_all(std::vector<Body>& bd, const std::vector<CarIn>& cars, const Walls& walls, std::vector<Hit>* hits) {
     const int n = int(bd.size());
-    for (int i = 0; i < n; ++i) {
-        init(bd[size_t(i)], cars[size_t(i)].dt);
-        enable(bd[size_t(i)], !cars[size_t(i)].ghost);
+    // All start points must be current before checking a car leaving the pit lane.
+    for (size_t i = 0; i < bd.size(); ++i) init(bd[i], cars[i].dt);
+    for (size_t i = 0; i < bd.size(); ++i) {
+        Body& b = bd[i];
+        b.pit_ghost = cars[i].pit_lane || (b.pit_ghost && overlaps_another(b, bd));
+        enable(b, !cars[i].ghost && !b.pit_ghost);
     }
     F last = kOne;
     for (int round = 0; round < 2;) {
