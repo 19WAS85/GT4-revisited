@@ -1248,6 +1248,7 @@ private:
         if (!m.liveries.empty()) add(count_text(m.liveries.size(), "livery", "liveries"));
         if (!m.wheels.empty()) add(count_text(m.wheels.size(), "wheel", "wheels"));
         if (m.texture_count() != 0) add(count_text(m.texture_count(), "texture", "textures"));
+        if (!m.sound_gains.empty()) add(count_text(m.sound_gains.size(), "sound", "sounds"));
         if (!m.shaders.empty()) add(count_text(m.shaders.size(), "shader pass", "shader passes"));
         return out.empty() ? "No supported files found" : out;
     }
