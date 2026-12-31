@@ -219,10 +219,12 @@ struct PrologueHud::Impl {
     }
     // Text that may hold kana or kanji: the menus' layout with the double-byte face nearest the font's cell (its palette by the
     // font's variant, as the menus draw them); the pen on its baseline.
-    void text_wide(const FontSpec& f, float x, float y, u32 color, float opacity, const std::string& s) {
+    void text_wide(const FontSpec& f, float x, float y, u32 color, float opacity, const std::string& s, bool centered = false) {
         if (!f.font || s.empty() || opacity <= 0) return;
         menu::TextStyle st;
-        st.font = f.font, st.scale_x = f.sx, st.scale_y = f.sy, st.valign = gt3r::text::VAlign::Baseline;
+        st.font = f.font, st.scale_x = f.sx, st.scale_y = f.sy;
+        st.align = centered ? gt3r::text::HAlign::Center : gt3r::text::HAlign::Left;
+        st.valign = gt3r::text::VAlign::Baseline;
         if (const auto it = spacing.find(f.font->name); it != spacing.end()) st.spacing = it->second;
         if (kanji) st.kanji = kanji->face_for_height(f.font->kanji_height);
         const menu::TextLayout lay = menu::layout_menu_text(s, st, x, y);
@@ -328,8 +330,10 @@ PrologueHud::PrologueHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>
         if (const std::optional<Bytes> f = vfs->read("font/race.fnt")) m.fonts = menu::read_fonts(*f);
         if (const std::optional<Bytes> f = vfs->read("font/system.fnt")) m.more_fonts = menu::read_fonts(*f), m.spacing = menu::read_font_spacing(*f); // (sw_*)
         for (const std::string& path : menu::kanji_font_paths(language))
-            if (const std::optional<Bytes> f = vfs->read(path); f && !m.kanji) try {
-                    m.kanji = menu::KanjiFont::parse(*f);
+            if (const std::optional<Bytes> f = vfs->read(path); f && menu::KanjiFont::is_font(*f)) try {
+                    menu::KanjiFont parsed = menu::KanjiFont::parse(*f);
+                    if (!m.kanji) m.kanji = std::move(parsed);
+                    else m.kanji->merge_fallback(parsed);
                 } catch (const std::exception&) {
                 }
         for (const gt3r::text::FontFile* file : {&m.fonts, &m.more_fonts})
@@ -733,6 +737,10 @@ void PrologueHud::Impl::draw_simple(const HudState& s, const Extra& e, float opa
 
 // 0x390480: a message's text, centered on x.
 void PrologueHud::Impl::draw_message(float x, float y, const FontSpec& f, u32 color, float opacity, const std::string& s) {
+    if (std::any_of(s.begin(), s.end(), [](unsigned char c) { return c >= 0x80; })) {
+        text_wide(f, x, y, color, opacity, s, true);
+        return;
+    }
     text(f, x - width(f, s) / 2, y, color, opacity, s);
 }
 

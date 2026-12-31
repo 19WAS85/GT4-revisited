@@ -176,7 +176,8 @@ TEST(regions_font_files) {
     CHECK(menu::race_kanji_font_path("us").empty() && menu::race_kanji_font_path("uk").empty());
     CHECK(menu::race_kanji_font_path("jp") == "font/jp_race.kf" && menu::race_kanji_font_path("kr") == "font/kr_race.kf");
     CHECK(menu::race_kanji_font_path("cn") == "font/cn_race.kf");
-    CHECK(menu::kanji_font_paths("CN") == std::vector<std::string>{"font/cn_menu.kf"});
+    const std::vector<std::string> cn_paths = menu::kanji_font_paths("CN");
+    CHECK(!cn_paths.empty() && cn_paths.front() == "font/cn_menu.kf" && cn_paths.size() > 1);
     // The online public test's American menus and race have Japan's, for the marks its texts use.
     CHECK(menu::kanji_font_paths("US", true) == std::vector<std::string>{"font/jp_menu.kf"});
     CHECK(menu::race_kanji_font_path("us", true) == "font/jp_race.kf");
