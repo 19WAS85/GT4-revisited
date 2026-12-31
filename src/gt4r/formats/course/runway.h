@@ -9,6 +9,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -105,7 +106,7 @@ struct Runway {
     // Made by parse(): the triangles by square cells of the ground, for a column spanning several clusters
     // or a point beside the road. Without it (a road put together by hand) all are asked.
     void index_triangles();
-    // Made by parse(): cached wall segments and a 2D spatial grid so GadgetBodies::step never rebuilds walls per tick.
+    // For moving cones and boards. Rebuild after editing wall positions or links.
     void index_walls();
     struct Cells {
         float x = 0, z = 0, size = 0; // the first cell's corner, a cell's side
@@ -122,6 +123,10 @@ struct Runway {
         std::vector<u32> start; // nx x nz + 1, into `list`
         std::vector<u32> list;  // indices into `segments`, ascending within a cell
         size_t wall_vertices = 0;
+
+        // Segment indices in original order. A query spanning cells borrows scratch.
+        std::span<const u32> candidates(float x0, float z0, float x1, float z1, std::vector<u32>& scratch) const;
+        int cell(float v, float origin, int count) const;
     } wall_grid;
 };
 
