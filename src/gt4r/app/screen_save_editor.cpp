@@ -186,7 +186,8 @@ public:
         else render_pages(ui);
         if (picker_.active) {
             picker_.render(ui, hits_);
-            if (const std::string& label = picker_.items[size_t(picker_.sel)].picture; !label.empty()) pictures_.draw(app_, label, picker_.picture.x, picker_.picture.y);
+            if (picker_.sel >= 0 && size_t(picker_.sel) < picker_.items.size())
+                if (const std::string& label = picker_.items[size_t(picker_.sel)].picture; !label.empty()) pictures_.draw(app_, label, picker_.picture.x, picker_.picture.y);
         }
         if (pad_.active) pad_.render(ui, hits_);
         if (text_.active) text_.render(ui, hits_);
@@ -278,10 +279,11 @@ private:
                 if (g.current) l.label += "   (current)";
                 if (g.readable && !prologue_) l.value = credits(g.money) + ", " + times(g.cars, "car", "cars");
                 if (g.when) {
-                    const std::tm tm = *std::localtime(&g.when);
-                    char b[40];
-                    std::snprintf(b, sizeof b, "%s%04d-%02d-%02d %02d:%02d", l.value.empty() ? "" : ", ", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
-                    l.value += b;
+                    if (const std::tm* tm = std::localtime(&g.when)) {
+                        char b[40];
+                        std::snprintf(b, sizeof b, "%s%04d-%02d-%02d %02d:%02d", l.value.empty() ? "" : ", ", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min);
+                        l.value += b;
+                    }
                 }
                 list_.push_back(std::move(l));
             }
