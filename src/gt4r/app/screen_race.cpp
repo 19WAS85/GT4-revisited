@@ -8309,7 +8309,13 @@ private:
                 std::string language = app.disc()->info().language;
                 if (const auto l = setup_.options.find("language"); l != setup_.options.end())
                     if (const auto* code = std::get_if<std::string>(&l->second); code && !code->empty()) language = *code;
-                if (auto made = race::with_suspend_row(*pause_movie_, other ? race::kReplaceQuestion : race::kSuspendQuestion, language))
+                race::DiscWords words;
+                try {
+                    words = race::read_disc_words([&app](const std::string& path) { return app.vfs()->read(path); }, language);
+                } catch (const std::exception& e) {
+                    LOG_WARN("Pause: the disc's words: %s", e.what());
+                }
+                if (auto made = race::with_suspend_row(*pause_movie_, other ? race::kReplaceQuestion : race::kSuspendQuestion, language, words))
                     movie = std::make_shared<const race::StrobeMovie>(std::move(*made));
                 else LOG_WARN("Pause: no place for SUSPEND in this disc's pause menu");
             }

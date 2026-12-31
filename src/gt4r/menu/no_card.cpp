@@ -175,6 +175,30 @@ bool matches_template(const std::string& text, const std::string& pattern) {
     }
 }
 
+std::string save_notice(SaveNotice what, const std::string& language, const std::string& folder) {
+    struct Words {
+        const char *language, *text[4]; // by SaveNotice
+    };
+    static constexpr Words kWords[] = {
+        {"", {"There is no saved game yet.", "There is no other saved game.", "The game could not be saved in\n{}\nCheck that the folder can be written in.",
+              "The saved game could not be read:\n{}"}},
+        {"ES", {"Aún no hay ninguna partida guardada.", "No hay ninguna otra partida guardada.",
+                "No se ha podido guardar la partida en\n{}\nComprueba que se pueda escribir en la carpeta.", "No se ha podido leer la partida guardada:\n{}"}},
+        {"FR", {"Il n'y a pas encore de partie sauvegardée.", "Il n'y a pas d'autre partie sauvegardée.",
+                "La partie n'a pas pu être sauvegardée dans\n{}\nVérifiez que l'écriture dans ce dossier est autorisée.", "La partie sauvegardée n'a pas pu être lue :\n{}"}},
+        {"DE", {"Es gibt noch keinen gespeicherten Spielstand.", "Es gibt keinen anderen gespeicherten Spielstand.",
+                "Das Spiel konnte nicht gespeichert werden in\n{}\nBitte prüfen, ob in den Ordner geschrieben werden kann.", "Der Spielstand konnte nicht gelesen werden:\n{}"}},
+        {"IT", {"Non c'è ancora nessuna partita salvata.", "Non c'è nessun'altra partita salvata.",
+                "Impossibile salvare la partita in\n{}\nControlla che si possa scrivere nella cartella.", "Impossibile leggere la partita salvata:\n{}"}},
+    };
+    const Words* w = &kWords[0];
+    for (const Words& k : kWords)
+        if (language == k.language) w = &k;
+    std::string text = w->text[int(what)];
+    if (const size_t at = text.find("{}"); at != std::string::npos) text.replace(at, 2, folder);
+    return text;
+}
+
 std::optional<CardAnswer> card_answer(Runtime& rt, const std::string& message) {
     if (rt.config().console_card) return std::nullopt;
     const std::shared_ptr<GameNatives> n = natives_of(rt);
@@ -186,13 +210,13 @@ std::optional<CardAnswer> card_answer(Runtime& rt, const std::string& message) {
         const std::string folder = n ? folded(n->card().folder()) : std::string();
         switch (r.what) {
         case Do::Answer: break;
-        case Do::NoGame: a.shown = "There is no saved game yet."; break;
-        case Do::NoOtherGame: a.shown = "There is no other saved game."; break;
+        case Do::NoGame: a.shown = save_notice(SaveNotice::NoGame, rt.language()); break;
+        case Do::NoOtherGame: a.shown = save_notice(SaveNotice::NoOtherGame, rt.language()); break;
         case Do::SaveFailed:
-            if (n && !n->save_failure_told) n->save_failure_told = true, a.shown = "The game could not be saved in\n" + folder + "\nCheck that the folder can be written in.";
+            if (n && !n->save_failure_told) n->save_failure_told = true, a.shown = save_notice(SaveNotice::SaveFailed, rt.language(), folder);
             break;
         case Do::LoadFailed:
-            if (n && !n->load_failure_told) n->load_failure_told = true, a.shown = "The saved game could not be read:\n" + folder;
+            if (n && !n->load_failure_told) n->load_failure_told = true, a.shown = save_notice(SaveNotice::LoadFailed, rt.language(), folder);
             break;
         }
         rt.note("answered: " + std::string(r.key));
@@ -249,7 +273,7 @@ bool load_saved_game(Runtime& rt) {
     if (n->card().exists() != 0) return false;
     if (n->load_game() == save::Result::Ok) return true;
     n->load_failure_told = true;
-    tell(rt, "The saved game could not be read:\n" + folded(n->card().folder()));
+    tell(rt, save_notice(SaveNotice::LoadFailed, rt.language(), folded(n->card().folder())));
     return false;
 }
 
@@ -304,7 +328,7 @@ static bool save_if_changed(Runtime& rt, bool tell_failure, bool license) {
         if (license) n->saved_print = game_print(*n);
     } else if (tell_failure && !n->save_failure_told) {
         n->save_failure_told = true;
-        tell(rt, "The game could not be saved in\n" + folded(n->card().folder()) + "\nCheck that the folder can be written in.");
+        tell(rt, save_notice(SaveNotice::SaveFailed, rt.language(), folded(n->card().folder())));
     }
     return r == save::Result::Ok;
 }

@@ -100,6 +100,20 @@ TEST(menu_card_text_templates) {
     CHECK(menu::matches_template("x at y in z", "x at %s in z") && !menu::matches_template("x at y", "x at %s in z"));
 }
 
+TEST(menu_save_notices_by_language) {
+    using menu::SaveNotice;
+    for (const SaveNotice what : {SaveNotice::NoGame, SaveNotice::NoOtherGame, SaveNotice::SaveFailed, SaveNotice::LoadFailed}) {
+        const std::string english = menu::save_notice(what, "US", "/saves");
+        const bool folder = what == SaveNotice::SaveFailed || what == SaveNotice::LoadFailed;
+        CHECK(english == menu::save_notice(what, "GB", "/saves") && english == menu::save_notice(what, "JP", "/saves"));
+        for (const char* language : {"US", "ES", "FR", "DE", "IT"}) {
+            const std::string t = menu::save_notice(what, language, "/saves");
+            CHECK(!t.empty() && t.find("{}") == std::string::npos && (t.find("\n/saves") != std::string::npos) == folder);
+            CHECK(std::string(language) == "US" || t != english);
+        }
+    }
+}
+
 TEST(disc_menu_no_card_new_game) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
@@ -468,9 +482,7 @@ TEST(disc_menu_no_card_failures) {
         if (!f.dialogs.empty()) std::printf("  shown: %s\n", f.dialogs[0].c_str());
         f.press({menu::Key::Accept});
         // Then as with no game: the name entry, and the new game in a folder of its own.
-        if (test::spec_ii(*disc)) f.to_name_entry();
-        else for (int i = 0; i < 400 && f.page() != "EntryRoot" && !f.rt->finished(); ++i) f.rt->update();
-        f.rt->settle();
+        f.to_name_entry(); // PAL asks for the language again after the unreadable save.
         if (f.page() != "EntryRoot") std::printf("  then: page %s, finished %d, wants %s\n", f.page().c_str(), f.rt->finished(), f.rt->wanted_project().c_str());
         CHECK(f.page() == "EntryRoot" && !f.rt->game().valid_game_data);
         CHECK(f.enter_name() && f.rt->game().valid_game_data && fs::file_size(file) == 7);
