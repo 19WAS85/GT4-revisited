@@ -17,17 +17,46 @@ std::string text_at(ByteSpan d, size_t o) {
 
 } // namespace
 
+size_t KanjiFace::total_cells() const {
+    size_t n = cells;
+    for (const Fallback& fb : fallbacks) n += fb.face ? fb.face->cells : 0;
+    return n;
+}
+
 int KanjiFace::cell(u32 code) const {
-    if (code < first || code > last) return -1;
-    const u16 c = index[code - first];
-    return c == none || c >= cells ? -1 : int(c);
+    if (code >= first && code <= last) {
+        const u16 c = index[code - first];
+        if (c != none && c < cells) return int(c);
+    }
+    for (const Fallback& fb : fallbacks) {
+        if (!fb.face) continue;
+        if (code >= fb.face->first && code <= fb.face->last) {
+            const u16 c = fb.face->index[code - fb.face->first];
+            if (c != fb.face->none && c < fb.face->cells) return fb.cell_base + int(c);
+        }
+    }
+    return -1;
 }
 
 u8 KanjiFace::pixel(int cell, int x, int y) const {
-    if (cell < 0 || size_t(cell) >= cells || x < 0 || y < 0 || x >= cell_width || y >= cell_height) return 0;
-    const size_t row = size_t(cell_width + 1) / 2;
-    const u8 b = (*data)[cells_offset + size_t(cell) * stride + size_t(y) * row + size_t(x) / 2];
-    return x & 1 ? b >> 4 : b & 0x0F;
+    if (cell < 0 || x < 0 || y < 0 || x >= cell_width || y >= cell_height) return 0;
+    if (size_t(cell) < cells) {
+        const size_t row = size_t(cell_width + 1) / 2;
+        const u8 b = (*data)[cells_offset + size_t(cell) * stride + size_t(y) * row + size_t(x) / 2];
+        return x & 1 ? b >> 4 : b & 0x0F;
+    }
+    for (const Fallback& fb : fallbacks) {
+        if (!fb.face) continue;
+        if (cell >= fb.cell_base && size_t(cell - fb.cell_base) < fb.face->cells) {
+            const int fc = cell - fb.cell_base;
+            if (fb.face->cell_width == cell_width && fb.face->cell_height == cell_height)
+                return fb.face->pixel(fc, x, y);
+            const int sx = (x * fb.face->cell_width) / std::max(1, cell_width);
+            const int sy = (y * fb.face->cell_height) / std::max(1, cell_height);
+            return fb.face->pixel(fc, sx, sy);
+        }
+    }
+    return 0;
 }
 
 KanjiFont KanjiFont::parse(ByteSpan d) {
@@ -86,6 +115,16 @@ KanjiFont KanjiFont::parse(ByteSpan d) {
     return font;
 }
 
+void KanjiFont::merge_fallback(const KanjiFont& fallback) {
+    for (KanjiFace& dst : faces) {
+        const KanjiFace* src = fallback.face_for_height(dst.cell_height);
+        if (!src || src->cells == 0) continue;
+        auto copy = std::make_shared<KanjiFace>(*src);
+        copy->fallbacks.clear();
+        dst.fallbacks.push_back({std::move(copy), fallback.palettes, int(dst.total_cells())});
+    }
+}
+
 const KanjiFace* KanjiFont::face(std::string_view name) const {
     for (const KanjiFace& f : faces)
         if (f.name == name) return &f;
@@ -100,10 +139,14 @@ const KanjiFace* KanjiFont::face_for_height(int height) const {
 }
 
 std::vector<std::string> kanji_font_paths(std::string_view language, bool online_test) {
+    // Ordered primary + per-glyph fallback fonts:
+    // Retail GT4 CN (SCCS-60002) cn_menu.kf holds only 1,942 glyphs and misses characters used in
+    // rtext/CN.rt2; chaining cn_race.kf, tw_menu.kf, tw_race.kf, unicode.kf and big5.kf preserves
+    // cn_menu.kf's exact look for primary glyphs while filling missing code points.
     if (language == "JP") return {"font/jp_menu.kf", "font/unicode.kf"};
-    if (language == "TW") return {"font/tw_menu.kf", "font/big5.kf"};
-    if (language == "KR") return {"font/kr_menu.kf"};
-    if (language == "CN") return {"font/cn_menu.kf"};
+    if (language == "TW") return {"font/tw_menu.kf", "font/tw_race.kf", "font/cn_menu.kf", "font/cn_race.kf", "font/unicode.kf", "font/big5.kf"};
+    if (language == "KR") return {"font/kr_menu.kf", "font/hangul.kf", "font/unicode.kf"};
+    if (language == "CN") return {"font/cn_menu.kf", "font/cn_race.kf", "font/tw_menu.kf", "font/tw_race.kf", "font/unicode.kf", "font/big5.kf"};
     if (online_test) return {"font/jp_menu.kf"};
     return {};
 }
@@ -122,10 +165,26 @@ std::string system_font_path(std::string_view region, bool prologue) {
 
 std::vector<u32> cell_rgba(const KanjiFont& font, const KanjiFace& face, int cell, size_t palette) {
     std::vector<u32> out(size_t(face.cell_width) * size_t(face.cell_height), 0);
-    if (cell < 0 || palette >= font.palettes.size()) return out;
-    const std::array<u32, 16>& colors = font.palettes[palette];
-    for (int y = 0; y < face.cell_height; ++y)
-        for (int x = 0; x < face.cell_width; ++x) out[size_t(y) * size_t(face.cell_width) + size_t(x)] = colors[face.pixel(cell, x, y)];
+    if (cell < 0 || face.cell_width <= 0 || face.cell_height <= 0) return out;
+    if (size_t(cell) < face.cells) {
+        if (palette >= font.palettes.size()) return out;
+        const std::array<u32, 16>& colors = font.palettes[palette];
+        for (int y = 0; y < face.cell_height; ++y)
+            for (int x = 0; x < face.cell_width; ++x) out[size_t(y) * size_t(face.cell_width) + size_t(x)] = colors[face.pixel(cell, x, y)];
+        return out;
+    }
+    for (const KanjiFace::Fallback& fb : face.fallbacks) {
+        if (!fb.face) continue;
+        if (cell >= fb.cell_base && size_t(cell - fb.cell_base) < fb.face->cells) {
+            const std::array<u32, 16>* colors = nullptr;
+            if (!fb.palettes.empty()) colors = &fb.palettes[palette % fb.palettes.size()];
+            else if (palette < font.palettes.size()) colors = &font.palettes[palette];
+            if (!colors) return out;
+            for (int y = 0; y < face.cell_height; ++y)
+                for (int x = 0; x < face.cell_width; ++x) out[size_t(y) * size_t(face.cell_width) + size_t(x)] = (*colors)[face.pixel(cell, x, y)];
+            return out;
+        }
+    }
     return out;
 }
 
@@ -178,9 +237,10 @@ KanjiPicture draw_text(const KanjiFont& font, const KanjiFace& face, std::string
             px += face.cell_width / 2;
             continue;
         }
+        const std::vector<u32> rgba = cell_rgba(font, face, cell, palette);
         for (int y = 0; y < face.cell_height; ++y)
             for (int cx = 0; cx < face.cell_width; ++cx) {
-                const u32 color = colors[face.pixel(cell, cx, y)];
+                const u32 color = !rgba.empty() ? rgba[size_t(y) * size_t(face.cell_width) + size_t(cx)] : colors[face.pixel(cell, cx, y)];
                 const u32 a = color >> 24;
                 if (!a) continue;
                 u32& dst = pic.rgba[size_t(py + y) * size_t(pic.width) + size_t(px + cx)];
