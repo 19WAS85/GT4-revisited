@@ -634,13 +634,14 @@ TEST(disc_roads_read) {
             const Bytes data = disc->volume().read(e);
             const course::CourseFile c = course::CourseFile::parse(data);
             const course::Runway r = course::Runway::parse(c.section(data, course::kSlotRunway));
-            if (e.path == "crs/trialmt" || e.path == "crs/nurburgring" || e.path == "crs/route5") {
+            if (e.path == "crs/trialmt" || e.path == "crs/nurburgring" || e.path == "crs/sarthe" ||
+                e.path == "crs/testcourse" || e.path == "crs/route5") {
                 const auto map = race::road_sun_map(r);
                 if (e.path == "crs/route5") {
                     CHECK(map.rgba.empty());
                 } else {
-                    CHECK(!map.rgba.empty() && map.rgba.size() <= 2048 * 2048);
-                    CHECK(map.metres_per_texel == (e.path == "crs/trialmt" ? 1 : 3));
+                    CHECK(!map.rgba.empty() && map.rgba.size() * sizeof(u32) <= 128 * 1024 * 1024);
+                    CHECK(map.metres_per_texel == 1);
                     CHECK(std::any_of(map.rgba.begin(), map.rgba.end(), [](u32 p) { return (p & 255) > 128; }));
                 }
             }
