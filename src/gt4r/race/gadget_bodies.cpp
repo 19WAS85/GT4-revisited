@@ -166,6 +166,7 @@ void GadgetBodies::place(Body& b, const Gadgets::Kind& k, const course::Runway* 
 
 void GadgetBodies::reset(const Gadgets& g) {
     bodies_.clear();
+    hull_cache_.clear();
     moved_ = false;
     for (const Gadgets::Placement& p : g.placements) {
         Body b;
@@ -179,24 +180,39 @@ void GadgetBodies::reset(const Gadgets& g) {
         }
         bodies_.push_back(b);
     }
+    hull_cache_.assign(bodies_.size(), {});
 }
 
 void GadgetBodies::reset(const Gadgets& g, const course::Runway& road) {
     reset(g);
     for (Body& b : bodies_)
         if (!b.removed) place(b, g.kinds[size_t(b.kind)], &road);
+    hull_cache_.assign(bodies_.size(), {});
 }
 
 unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::span<const Car> cars, float dt) {
     if (bodies_.size() != g.placements.size()) reset(g, road);
+    if (hull_cache_.size() != bodies_.size()) hull_cache_.assign(bodies_.size(), {});
     unsigned hits = 0;
     contacts_.assign(cars.size(), 0);
     impulses_.assign(cars.size(), 0.0f);
+    struct CarBroad {
+        float x = 0, y = 0, z = 0, r_xz = 0;
+    };
     std::vector<CarPlanes> planes;
+    std::vector<CarBroad> broad;
     planes.reserve(cars.size());
-    for (const Car& c : cars) planes.push_back(car_planes(c));
-    const std::vector<std::pair<u32, u32>> walls = road.wall_segments();
-    for (Body& b : bodies_) {
+    broad.reserve(cars.size());
+    for (const Car& c : cars) {
+        planes.push_back(car_planes(c));
+        const float m = std::max(c.front, c.rear);
+        broad.push_back({c.pos.x, c.pos.y, c.pos.z, std::hypot(m, c.half_width) + 0.05f});
+    }
+    const bool has_wall_grid = road.wall_grid.wall_vertices == road.wall_vertices.size() && !road.wall_grid.start.empty();
+    std::vector<std::pair<u32, u32>> fallback_walls;
+    bool fallback_built = false;
+    for (size_t bi = 0; bi < bodies_.size(); ++bi) {
+        Body& b = bodies_[bi];
         if (b.removed) continue;
         const Gadgets::Kind& k = g.kinds[size_t(b.kind)];
         b.hits = 0;
@@ -213,6 +229,7 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
         const V old_pos = b.pos;
         b.awake = !resting;
         if (!resting) {
+            hull_cache_[bi].valid = false;
             moved_ = true;
             // The turn: Euler's equations on the Euler angles' rates, three stages.
             const std::array<float, 3> I = k.inertia;
@@ -241,24 +258,29 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
             b.pos = add(b.pos, mul(b.vel, dt));
             b.vel.y += (-k.mass * kGravity) * (1.0f / k.mass) * dt;
         }
-        b.rot = Gadgets::rotation(b.angles);
-        // The hull's points in course space (0x3E3458).
         std::array<V, 8> pts{};
-        for (size_t i = 0; i < n; ++i) pts[i] = add(b.pos, to_world(b.rot, k.hull[i]));
+        if (resting && hull_cache_[bi].valid) {
+            pts = hull_cache_[bi].pts;
+        } else {
+            b.rot = Gadgets::rotation(b.angles);
+            // The hull's points in course space (0x3E3458).
+            for (size_t i = 0; i < n; ++i) pts[i] = add(b.pos, to_world(b.rot, k.hull[i]));
+            if (resting) hull_cache_[bi].pts = pts, hull_cache_[bi].valid = true;
+        }
         if (!resting) {
             // The walls between where it was and is (0x395A38 -> 0x3E26D0 -> 0x3E44E8): the first one met.
             const float r = k.radius;
             const float x0 = std::min(old_pos.x, b.pos.x) - r, x1 = std::max(old_pos.x, b.pos.x) + r;
             const float z0 = std::min(old_pos.z, b.pos.z) - r, z1 = std::max(old_pos.z, b.pos.z) + r;
-            for (const auto& [ia, ib] : walls) {
+            auto test_wall = [&](u32 ia, u32 ib) -> bool {
                 const course::Runway::WallVertex &wa = road.wall_vertices[ia], &wb = road.wall_vertices[ib];
-                if (wa.tag & 0x20000) continue; // (+0x0E bit 1: not a wall bodies meet)
+                if (wa.tag & 0x20000) return false; // (+0x0E bit 1: not a wall bodies meet)
                 if (std::max(wa.pos.x, wb.pos.x) < x0 || std::min(wa.pos.x, wb.pos.x) > x1 || std::max(wa.pos.z, wb.pos.z) < z0 ||
                     std::min(wa.pos.z, wb.pos.z) > z1)
-                    continue;
+                    return false;
                 const float ex = wb.pos.x - wa.pos.x, ez = wb.pos.z - wa.pos.z, cx = b.pos.x - wa.pos.x, cz = b.pos.z - wa.pos.z;
                 const float ee = ex * ex + ez * ez;
-                if (!(ee > 0)) continue;
+                if (!(ee > 0)) return false;
                 const float t = (ex * cx + ez * cz) / ee;
                 bool met = false;
                 if (t > 0 && t < 1) {
@@ -273,12 +295,12 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
                 if (!met) {
                     // Crossed this step: back along the motion onto the wall's line.
                     const float now = ex * cz - ez * cx;
-                    if (now < 0) continue;
+                    if (now < 0) return false;
                     const float was = ex * (old_pos.z - wa.pos.z) - ez * (old_pos.x - wa.pos.x);
-                    if (was > 0) continue;
+                    if (was > 0) return false;
                     const float mx = b.pos.x - old_pos.x, my = b.pos.y - old_pos.y, mz = b.pos.z - old_pos.z;
-                    if (mx * (wa.pos.z - b.pos.z) - mz * (wa.pos.x - b.pos.x) < 0) continue;
-                    if (mx * (wb.pos.z - b.pos.z) - mz * (wb.pos.x - b.pos.x) > 0) continue;
+                    if (mx * (wa.pos.z - b.pos.z) - mz * (wa.pos.x - b.pos.x) < 0) return false;
+                    if (mx * (wb.pos.z - b.pos.z) - mz * (wb.pos.x - b.pos.x) > 0) return false;
                     const float s = now / (now - was);
                     b.pos.x -= s * mx, b.pos.y -= s * my, b.pos.z -= s * mz;
                 }
@@ -298,7 +320,41 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
                 if (n > 0) road_impulse(b, k, k.hull[most], wn);
                 if (!road.gtrw && energy() > before) b.vel = {}, b.omega = {};
                 cap_turn(b);
-                break;
+                return true;
+            };
+            if (road.wall_vertices.empty()) {
+                // No walls on this course.
+            } else if (has_wall_grid) {
+                const course::Runway::WallGrid& wg = road.wall_grid;
+                const int cx0 = std::clamp(int((x0 - wg.x) / wg.size), 0, wg.nx - 1);
+                const int cx1 = std::clamp(int((x1 - wg.x) / wg.size), 0, wg.nx - 1);
+                const int cz0 = std::clamp(int((z0 - wg.z) / wg.size), 0, wg.nz - 1);
+                const int cz1 = std::clamp(int((z1 - wg.z) / wg.size), 0, wg.nz - 1);
+                if (cx0 == cx1 && cz0 == cz1) {
+                    const size_t cell = size_t(cz0) * size_t(wg.nx) + size_t(cx0);
+                    for (u32 k_i = wg.start[cell], k_e = wg.start[cell + 1]; k_i < k_e; ++k_i) {
+                        const auto& seg = wg.segments[wg.list[k_i]];
+                        if (test_wall(seg.first, seg.second)) break;
+                    }
+                } else {
+                    wall_cand_.clear();
+                    for (int cz = cz0; cz <= cz1; ++cz)
+                        for (int cx = cx0; cx <= cx1; ++cx) {
+                            const size_t cell = size_t(cz) * size_t(wg.nx) + size_t(cx);
+                            wall_cand_.insert(wall_cand_.end(), wg.list.begin() + ptrdiff_t(wg.start[cell]),
+                                              wg.list.begin() + ptrdiff_t(wg.start[cell + 1]));
+                        }
+                    std::sort(wall_cand_.begin(), wall_cand_.end());
+                    wall_cand_.erase(std::unique(wall_cand_.begin(), wall_cand_.end()), wall_cand_.end());
+                    for (u32 si : wall_cand_) {
+                        const auto& seg = wg.segments[si];
+                        if (test_wall(seg.first, seg.second)) break;
+                    }
+                }
+            } else {
+                if (!fallback_built) fallback_walls = road.wall_segments(), fallback_built = true;
+                for (const auto& [ia, ib] : fallback_walls)
+                    if (test_wall(ia, ib)) break;
             }
             // The road under it (0x3E29F8, 0x3E3748): the deepest point below its plane pushes it up.
             if (ground_plane(b, road)) {
@@ -325,6 +381,14 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
         // The cars (0x3E3C48): the first car whose box holds a hull point.
         if (b.spent != 0) continue;
         for (size_t c = 0; c < cars.size(); ++c) {
+            // Conservative cylinder prefilter guaranteed to cover `!(k.radius < side(p, b.pos))` for all 5 planes:
+            // plane 4 caps y at cb.y + 1.5 + k.radius; planes 0..3 lean by 0.15 so by Minkowski's inequality
+            // hypot(x, z) <= hypot(max(front, rear), half_width) + sqrt(2) * (k.radius + 0.15 * max(0, cb.y - b.pos.y)).
+            const CarBroad& cb = broad[c];
+            if (b.pos.y - cb.y > 1.5f + k.radius) continue;
+            const float dx = b.pos.x - cb.x, dz = b.pos.z - cb.z;
+            const float r_xz = cb.r_xz + 0.22f * std::max(0.0f, cb.y - b.pos.y) + 1.42f * k.radius;
+            if (dx * dx + dz * dz > r_xz * r_xz) continue;
             const CarPlanes& cp = planes[c];
             bool near = true;
             for (const auto& p : cp.p) near = near && !(k.radius < side(p, b.pos));
@@ -336,6 +400,7 @@ unsigned GadgetBodies::step(const Gadgets& g, const course::Runway& road, std::s
                 if (inside) hit = i;
             }
             if (hit == n) continue;
+            hull_cache_[bi].valid = false;
             // 0x3E3ED0: the car's point there moves at its velocity and yaw; the body pushed out through
             // the nearest face (0x3E43B8); an impulse along that face's normal, restitution 0.05 for a
             // once-only kind, else 0.01, the moments of inertia x 1.5; the car feels nothing.

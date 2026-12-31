@@ -105,6 +105,8 @@ struct Runway {
     // Made by parse(): the triangles by square cells of the ground, for a column spanning several clusters
     // or a point beside the road. Without it (a road put together by hand) all are asked.
     void index_triangles();
+    // Made by parse(): cached wall segments and a 2D spatial grid so GadgetBodies::step never rebuilds walls per tick.
+    void index_walls();
     struct Cells {
         float x = 0, z = 0, size = 0; // the first cell's corner, a cell's side
         int nx = 0, nz = 0;
@@ -113,6 +115,14 @@ struct Runway {
         std::vector<u16> thin;  // triangles with hardly any area seen from above: asked everywhere
         size_t triangles = 0;   // of the road it was made from
     } cells;
+    struct WallGrid {
+        std::vector<std::pair<u32, u32>> segments;
+        float x = 0, z = 0, size = 16.0f;
+        int nx = 0, nz = 0;
+        std::vector<u32> start; // nx x nz + 1, into `list`
+        std::vector<u32> list;  // indices into `segments`, ascending within a cell
+        size_t wall_vertices = 0;
+    } wall_grid;
 };
 
 // The road as a mesh: its triangles flat shaded by kind, a little above the surface.

@@ -92,6 +92,7 @@ Runway Runway::parse(ByteSpan d) {
     }
     for (u32 i = 0; i < wall_indices; ++i) r.wall_indices.push_back(s16(rd16(d, wall_index_at + 2 * size_t(i))));
     r.index_triangles();
+    r.index_walls();
     return r;
 }
 
@@ -109,24 +110,22 @@ void Runway::index_triangles() {
     c.size = std::max({8.0f, (hi[0] - lo[0] + 2) / 256, (hi[1] - lo[1] + 2) / 256});
     if (!std::isfinite(c.size)) return;
     c.nx = int((hi[0] - c.x + 1) / c.size) + 1, c.nz = int((hi[1] - c.z + 1) / c.size) + 1;
-    // A triangle's cells: its box with room for height_at's tolerance (a point a little outside counts as on it).
+    // A triangle's cells: its 2D box padded by `room`, which strictly exceeds height_at's barycentric tolerance
+    // (2e-4 * extent) for every non-degenerate triangle (|det| >= 1e-9), so thin triangles stay localized in cells
+    // instead of scanning globally on every fallback query.
     const auto each = [&](auto&& put) {
         for (size_t i = 0; i < triangles.size(); ++i) {
             const Vec3 &p = vertices[triangles[i].v[0]].pos, &q = vertices[triangles[i].v[1]].pos, &r = vertices[triangles[i].v[2]].pos;
+            if (std::fabs((q.z - r.z) * (p.x - r.x) + (r.x - q.x) * (p.z - r.z)) < 1e-9f) continue;
             const float x0 = std::min({p.x, q.x, r.x}), x1 = std::max({p.x, q.x, r.x}), z0 = std::min({p.z, q.z, r.z}), z1 = std::max({p.z, q.z, r.z});
             const float extent = std::max(x1 - x0, z1 - z0), room = 0.01f + 1e-3f * extent;
-            if (std::fabs((q.z - r.z) * (p.x - r.x) + (r.x - q.x) * (p.z - r.z)) < 1e-3f * std::max(extent, 1.0f)) {
-                put(i, -1, -1, -1, -1);
-                continue;
-            }
             const auto at = [&](float v, float from, int n) { return std::clamp(int((v - from) / c.size), 0, n - 1); };
             put(i, at(x0 - room, c.x, c.nx), at(x1 + room, c.x, c.nx), at(z0 - room, c.z, c.nz), at(z1 + room, c.z, c.nz));
         }
     };
     c.start.assign(size_t(c.nx) * size_t(c.nz) + 1, 0);
     size_t entries = 0;
-    each([&](size_t i, int x0, int x1, int z0, int z1) {
-        if (x0 < 0) return c.thin.push_back(u16(i));
+    each([&](size_t, int x0, int x1, int z0, int z1) {
         entries += size_t(x1 - x0 + 1) * size_t(z1 - z0 + 1);
         if (entries > 16u << 20) throw FormatError("RNW4: too many grid entries");
         for (int z = z0; z <= z1; ++z)
@@ -136,12 +135,71 @@ void Runway::index_triangles() {
     c.list.resize(c.start.back());
     std::vector<u32> fill(c.start.begin(), c.start.end() - 1);
     each([&](size_t i, int x0, int x1, int z0, int z1) {
-        if (x0 < 0) return;
         for (int z = z0; z <= z1; ++z)
             for (int x = x0; x <= x1; ++x) c.list[fill[size_t(z) * size_t(c.nx) + size_t(x)]++] = u16(i);
     });
     c.triangles = triangles.size();
     cells = std::move(c);
+}
+
+void Runway::index_walls() {
+    wall_grid = {};
+    const u32 n = u32(wall_vertices.size());
+    if (!n) return;
+    WallGrid g;
+    g.segments.reserve(n);
+    for (u32 i = 0; i < n; ++i) {
+        const s32 link = s16(wall_vertices[i].tag & 0xFFFF);
+        if (link < 0) {
+            const s64 first = s64(i) + link + 1;
+            if (first >= 0 && first < i) g.segments.emplace_back(i, u32(first));
+        } else if (i + 1 < n) {
+            g.segments.emplace_back(i, i + 1);
+        }
+    }
+    if (g.segments.empty()) {
+        g.wall_vertices = wall_vertices.size();
+        wall_grid = std::move(g);
+        return;
+    }
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (const WallVertex& w : wall_vertices) {
+        lo[0] = std::min(lo[0], w.pos.x), lo[1] = std::min(lo[1], w.pos.z);
+        hi[0] = std::max(hi[0], w.pos.x), hi[1] = std::max(hi[1], w.pos.z);
+    }
+    g.x = lo[0] - 1.0f, g.z = lo[1] - 1.0f;
+    g.size = std::max({16.0f, (hi[0] - lo[0] + 2.0f) / 256.0f, (hi[1] - lo[1] + 2.0f) / 256.0f});
+    if (!std::isfinite(g.size)) {
+        g.wall_vertices = wall_vertices.size();
+        wall_grid = std::move(g);
+        return;
+    }
+    g.nx = int((hi[0] - g.x + 1.0f) / g.size) + 1;
+    g.nz = int((hi[1] - g.z + 1.0f) / g.size) + 1;
+    const auto cell_at = [](float v, float from, float sz, int cnt) { return std::clamp(int((v - from) / sz), 0, cnt - 1); };
+    g.start.assign(size_t(g.nx) * size_t(g.nz) + 1, 0);
+    size_t entries = 0;
+    for (size_t i = 0; i < g.segments.size(); ++i) {
+        const Vec3 &a = wall_vertices[g.segments[i].first].pos, &b = wall_vertices[g.segments[i].second].pos;
+        const int x0 = cell_at(std::min(a.x, b.x), g.x, g.size, g.nx), x1 = cell_at(std::max(a.x, b.x), g.x, g.size, g.nx);
+        const int z0 = cell_at(std::min(a.z, b.z), g.z, g.size, g.nz), z1 = cell_at(std::max(a.z, b.z), g.z, g.size, g.nz);
+        entries += size_t(x1 - x0 + 1) * size_t(z1 - z0 + 1);
+        if (entries > 16u << 20) throw FormatError("RNW4: too many wall grid entries");
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) ++g.start[size_t(z) * size_t(g.nx) + size_t(x) + 1];
+    }
+    for (size_t k = 1; k < g.start.size(); ++k) g.start[k] += g.start[k - 1];
+    g.list.resize(g.start.back());
+    std::vector<u32> fill(g.start.begin(), g.start.end() - 1);
+    for (size_t i = 0; i < g.segments.size(); ++i) {
+        const Vec3 &a = wall_vertices[g.segments[i].first].pos, &b = wall_vertices[g.segments[i].second].pos;
+        const int x0 = cell_at(std::min(a.x, b.x), g.x, g.size, g.nx), x1 = cell_at(std::max(a.x, b.x), g.x, g.size, g.nx);
+        const int z0 = cell_at(std::min(a.z, b.z), g.z, g.size, g.nz), z1 = cell_at(std::max(a.z, b.z), g.z, g.size, g.nz);
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) g.list[fill[size_t(z) * size_t(g.nx) + size_t(x)]++] = u32(i);
+    }
+    g.wall_vertices = wall_vertices.size();
+    wall_grid = std::move(g);
 }
 
 int Runway::cluster_at(float x, float z, std::optional<float> y) const {
@@ -225,8 +283,10 @@ bool Runway::height_at(float x, float z, float y_max, float& y, int* triangle) c
 }
 
 std::vector<std::pair<u32, u32>> Runway::wall_segments() const {
+    if (wall_grid.wall_vertices == wall_vertices.size() && !wall_vertices.empty()) return wall_grid.segments;
     std::vector<std::pair<u32, u32>> out;
     const u32 n = u32(wall_vertices.size());
+    out.reserve(n);
     for (u32 i = 0; i < n; ++i) {
         const s32 link = s16(wall_vertices[i].tag & 0xFFFF);
         if (link < 0) { // the chain's last vertex: back to its first
