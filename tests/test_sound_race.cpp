@@ -1081,6 +1081,24 @@ TEST(sound_race_standing_start_replay) {
     sound.finish();
     const int goal = sound::stream_group(audio::race_goal_group(audio::RaceMusic::Race));
     CHECK(played.size() == 3 && played[2].first == library->stream_file(goal, 0) && near(played[2].second, table, 1e-6));
+
+    // A resumed run needs a live song without another jingle, countdown or START.
+    played.clear();
+    sound.resume_run(audio::RaceMusic::Race, false);
+    CHECK(played.size() == 1 && played.front().first == library->stream_file(racing, 16));
+    CHECK(sound.report().beeps == 6 && sound.report().starts == 2);
+    played.clear();
+    sound.resume_run(audio::RaceMusic::License, false);
+    CHECK(played.empty());
+    sound.resume_run(audio::RaceMusic::Race, true);
+    CHECK(played.empty());
+    sound.count(0);
+    CHECK(played.size() == 1 && sound.report().starts == 3);
+    played.clear();
+    o.music_on = false;
+    sound.set_options(o);
+    sound.resume_run(audio::RaceMusic::Race, false);
+    CHECK(played.empty());
 }
 
 // A recorded race of the disc's run again as its replay (the Replay Theater's, issue #558): heard with the replay's options

@@ -379,6 +379,11 @@ void RaceSound::begin_run(RaceMusic kind, int start, bool as_replay) {
     else if (start == -1) rolling();
 }
 
+void RaceSound::resume_run(RaceMusic kind, bool held) {
+    begin_run(kind, int(race::StartType::None));
+    if (!held && racing_music(kind)) rolling();
+}
+
 void RaceSound::begin_saved_replay(RaceMusic kind, int start, std::optional<size_t> before_start) {
     begin_run(kind, int(race::StartType::None), true); // (nothing played yet: replay() does)
     intro_ = start == 1 || start == 2;
