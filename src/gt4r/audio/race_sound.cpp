@@ -359,7 +359,7 @@ void RaceSound::start() {
 
 void RaceSound::begin_run(RaceMusic kind, int start, bool as_replay) {
     kind_ = kind;
-    started_ = racing_ = replay_ = false;
+    started_ = racing_ = replay_ = designer_shot_ = false;
     run_as_replay_ = as_replay, first_queued_ = false;
     first_song_ = {};
     start_step_ = replay_piece_step_ = SIZE_MAX;
@@ -402,7 +402,7 @@ void RaceSound::rolling() {
     racing_ = play_racing(); // (with the music off nothing plays and no next piece is asked for)
 }
 
-void RaceSound::duck() { fade(designer_shot_ && replay_ ? 0.45f : free_run_duck_ ? 0.2f : 1.0f, 1.0f); }
+void RaceSound::duck() { fade(designer_shot_ && replay_levels() ? 0.45f : free_run_duck_ ? 0.2f : 1.0f, 1.0f); }
 
 void RaceSound::set_free_run_duck(bool on) {
     if (on == free_run_duck_) return;
@@ -494,9 +494,9 @@ void RaceSound::stop() {
 
 void RaceSound::update(std::span<const CarSoundState> states, const SoundListener& camera, int target) {
     if (paused_) return;
-    // The master level. In a replay the duck is asked for every step (RaceBase virtual 75): the
+    // The master level. In replays and demonstrations the duck is asked for every step (RaceBase virtual 75): the
     // step toward it is worked out again from where the master is.
-    if (replay_) duck();
+    if (replay_levels()) duck();
     if (mix_->tables.prologue) fade_ = fade_target_ = 1.0f; // (Prologue's master has no fade and no duck: [0x50397C] is 1)
     fade_ = fade_ < fade_target_ ? std::min(fade_ + fade_step_, fade_target_) : std::max(fade_ - fade_step_, fade_target_);
     const float table = library_ ? library_->levels().level(int(options_.mode), sound::VolumeTable::Race) : 1.0f;

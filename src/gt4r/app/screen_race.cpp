@@ -1384,7 +1384,9 @@ public:
             sound->forget_recording();
             // (built for its menus, the run is not begun yet: its page comes first; the demonstration behind a license test's page
             // is not heard, its page's music plays on)
-            if (!page_demo_ && (built_ || setup_.sequence.empty())) sound->begin_run(audio::race_music(setup_.sequence, setup_.race, last_race_), int(flow_.setup().start), demo);
+            // A live Preview (mode 4) uses the replay's sound options just like a recorded demonstration.
+            if (!page_demo_ && (built_ || setup_.sequence.empty()))
+                sound->begin_run(audio::race_music(setup_.sequence, setup_.race, last_race_), int(flow_.setup().start), demo || shown);
             license_sounded_ = false;
         }
         split_prev_.clear(), split_first_.clear(), split_through_.clear(), split_steps_ = -1;
@@ -2189,10 +2191,8 @@ public:
 
             step_race_camera(history_[replay_at_], true);
             if (!seeking_) keep_keyframe(); // (a seek's host keeps them as it steps)
-            // The music ducked under the course's replay-script shots (the designer's cameras).
             if (page_replay_ || seeking_) return;
             if (audio::RaceSound* sound = world_->sound()) {
-                sound->set_replay_shot(tv_valid_ && !start_camera_.active() && pit_shows_ == PitView::None);
                 // The start's count heard again from the replay's own (RaceSound::replay: a run started from a hold).
                 if (replay_hold) sound->count(replay_flow_.hold_left());
                 if (replay_ev.start) sound->start();
@@ -2622,6 +2622,10 @@ public:
         const bool opening = start_camera_.active() && !ride;
         race::ViewPose pit;
         const bool pit_cam = pit_views() && world_->pit_camera(heard, pit);
+        // The course script keeps stepping under ride-on views. Only lower the effects for its own shots.
+        if (viewing())
+            if (audio::RaceSound* sound = world_->sound())
+                sound->set_replay_shot(course && tv_valid_ && !opening && pit_shows_ == PitView::None && !diving());
         const bool own = !opening && !course && !replaying_ && !menu_scene_ && !pit_cam && !finish_view() && !license_fail_view() && mount_ != kTvView;
         const bool chase = race::DriveCamera::chase(mount_) || (custom() && custom()->mount == gt3r::race::CustomCamera::Mount::Follow);
         const audio::CameraVelocity::View view{int(heard), opening, course, ride ? view_.mount() : (opening || course ? kTvView : leaving >= 0 ? leaving : mount_), ride && view_.look_back(), pit_cam, license_fail_view(), finish_view()};
