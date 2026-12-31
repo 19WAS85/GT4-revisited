@@ -964,7 +964,8 @@ grip_pct = 105               ; its tires as sold
 [dealer]
 for_sale = yes               ; at its maker's dealer in Gran Turismo mode
 list = new                   ; which page: new (default), legendary (the Legendary cars) or both; a page the maker lacks appears
-thumb = images/thumb.png     ; the car's icon (the car strips and save editor); logo = the name's artwork (PNG)
+thumb = images/thumb.png     ; the car's icon (the car strips and save editor)
+logo = images/logo.png       ; the car's name artwork (transparent PNG, 1008 x 360 recommended)
 [model]
 file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited's MODDING.md "Car models" says); also
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
@@ -1002,6 +1003,14 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+For the **car name logo**, use a **2.8:1** canvas to match GT4's 252 × 90 `car_logo2` artwork.
+For a sharper logo, export from high-resolution artwork at 1008 × 360 or up to 2016 × 720.
+The game accepts PNGs up to 2048 pixels per side for this setting.
+
+A wider canvas can make the logo look too tall in the menu. Keep the artwork in proportion and
+add transparent padding to the canvas. For example, add 17 transparent pixels above and below a
+768 × 240 logo to get 768 × 274, almost exactly 2.8:1.
 
 Yaw inertia controls how strongly the car resists turning about its vertical axis. In `[body]`, choose one of these
 settings for a car built from a donor.
