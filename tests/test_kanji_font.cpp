@@ -133,6 +133,55 @@ TEST(kanji_font_fallbacks_and_sub300) {
     CHECK(lay.glyphs.size() == 1 && lay.glyphs[0].font == nullptr && lay.glyphs[0].code == 0x02C8);
 }
 
+TEST(kanji_fallback_face_palette) {
+    menu::KanjiFont primary = menu::KanjiFont::parse(make_font(false));
+    // The primary's first face matches the second face in the fallback file.
+    menu::KanjiFont other = menu::KanjiFont::parse(make_font(false));
+    other.faces.push_back(other.faces.front());
+    other.faces[0].cell_height = 1;
+    other.faces[1].index[0] = 1; // U+3041, missing in the primary
+    other.palettes.resize(4);
+    other.palettes[2].fill(0xFF00FF00u);
+    other.palettes[3].fill(0x800000FFu);
+    primary.merge_fallback(other);
+
+    const auto& f = primary.faces.front();
+    const int cell = f.cell(0x3041);
+    CHECK(cell >= int(f.cells));
+    CHECK(menu::cell_rgba(primary, f, cell, 0)[0] == 0xFF00FF00u);
+    CHECK(menu::cell_rgba(primary, f, cell, 1)[0] == 0x800000FFu);
+    CHECK(menu::cell_rgba(primary, f, f.cell(0x3042), 0)[0] == 0xFF101010u);
+    const auto pic = menu::draw_text(primary, f, "\xE3\x81\x81", 1, 0xFF000000u);
+    CHECK(pic.rgba[0] == 0xFF000080u);
+}
+
+TEST(kanji_grayscale_and_scaled_fallback) {
+    menu::KanjiFont font = menu::KanjiFont::parse(make_font(false));
+    font.palettes.clear();
+    const auto& f = font.faces.front();
+    const auto gray = menu::draw_text(font, f, "\xE3\x81\x82", 0);
+    CHECK(gray.rgba[0] == 0xFF111111u && gray.rgba[7] == 0xFF888888u);
+
+    // A three-pixel row has one unused high nibble. Scale 3 x 1 into 4 x 2.
+    menu::KanjiFont other = menu::KanjiFont::parse(make_font(false));
+    auto& small = other.faces.front();
+    small.index[0] = 1;
+    small.cell_width = 3, small.cell_height = 1;
+    CHECK(menu::cell_rgba(other, small, 1, 0).back() == 0xFF303030u);
+    font.merge_fallback(other);
+    const int cell = f.cell(0x3041);
+    const auto rgba = menu::cell_rgba(font, f, cell, 0);
+    const auto coverage = menu::letter_coverage(f, 0x3041);
+    CHECK(coverage && coverage->size() == 8);
+    if (!coverage || coverage->size() != 8) return;
+    for (int i = 0; i < 8; ++i) {
+        const int v = 1 + (i % 4) * 3 / 4;
+        CHECK(f.pixel(cell, i % 4, i / 4) == v);
+        CHECK(rgba[i] == other.palettes[0][v]);
+        CHECK((*coverage)[i] == v * 255 / 14);
+    }
+}
+
 TEST(kanji_fonts_on_disc) {
     if (test::reference_discs().empty()) SKIP("no disc");
     const std::string kana = "\xE3\x81\x82\xE3\x81\x84\xE3\x81\x86\xE3\x82\xA2\xE3\x82\xA4\xE3\x82\xA6"; // あいうアイウ
