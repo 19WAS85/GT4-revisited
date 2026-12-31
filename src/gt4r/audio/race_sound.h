@@ -165,6 +165,8 @@ public:
     // but keep the run's own start. Choose the play list's next piece at once for the caption (first_song()) and play
     // it at the start.
     void begin_run(RaceMusic kind, int start, bool as_replay = false);
+    // Resume without replaying the start jingle or signal. A pending countdown still cues the song.
+    void resume_run(RaceMusic kind, bool held);
     // A replay loaded from its file, before replay(): its race's kind and start as begin_run takes them, and the steps heard
     // before the start's signal (none: a start without one of its own, a rolling one). replay() then plays it as the replay
     // after the race: the start's jingle, count and signal, the play list's next piece as the race's first.
@@ -229,6 +231,7 @@ private:
     struct Held {
         std::shared_ptr<const sound::InstBank> bank;
         int program = -1;
+        float gain = 1;
         u32 id = 0;
     };
     Held held(const char* name);

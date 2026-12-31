@@ -1888,9 +1888,8 @@ public:
 
     // A parsed checkpoint installed into this race's objects: the world's state, then the flow's, then the hash of it
     // all re-captured against the checkpoint's pinned one — the restore never papers over a mismatch.
-    bool install_suspension(const race::suspend::Checkpoint& cp) {
+    bool install_suspension(const race::suspend::Checkpoint& cp, const WorldRecord& rec) {
         try {
-            const WorldRecord rec = WorldRecord::decode(cp.record);
             world_->install_suspension(rec, cp.snapshot.state);
             sim::suspend::install_flow(flow_, cp.snapshot.state.flow);
             sim::suspend::RaceSnapshot now;
@@ -2038,7 +2037,7 @@ public:
                 return;
             }
             c.phase = 2, c.at = 0;
-            if (!install_suspension(c.parsed) || judge_state() != c.parsed.launch.judge) {
+            if (!install_suspension(c.parsed, WorldRecord::decode(c.parsed.record)) || judge_state() != c.parsed.launch.judge) {
                 LOG_WARN("Suspend check: the checkpoint does not install");
                 c.failed = c.done = true;
             } else {
@@ -6062,6 +6061,10 @@ public:
         setup_.bspec_book = v.bspec_book;
         setup_.bspec_course_marks = v.bspec_course_marks;
         setup_.bspec_course_known = v.bspec_course_known != 0;
+        // Build the flow and result board with the saved event's time limit.
+        // Installing the snapshot later restores elapsed time only.
+        const WorldRecord record = WorldRecord::decode(cp.record);
+        setup_.event_row = record.setup.event_row;
         setup_.limit_seconds = v.limit_minutes > 0 ? v.limit_minutes * 60 : 0;
         setup_.player.automatic = v.manual == 0;
         setup_.player.asm_on = v.assist_asm != 0;
@@ -6133,8 +6136,13 @@ public:
         read_catalog(app);
         start(app);
         if (race_ && menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
-        if (!race_ || !race_->install_suspension(cp))
+        if (!race_ || !race_->install_suspension(cp, record))
             throw FormatError(error_.empty() ? "Could not restore suspended race state." : error_);
+        LOG_INFO("Suspend: resumed at %lld ms, limit %lld ms", (long long)race_->flow().time_ms(), (long long)race_->flow().setup().limit_ms);
+        const bool last = last_championship_race();
+        race_->set_last_race(last);
+        if (audio::RaceSound* sound = race_->world().sound())
+            sound->resume_run(audio::race_music(sequence_, setup_.race, last), v.player_was_held != 0);
         // The record's rules survive a retry or restart: the next run resolves from the record's event row, and a Quick
         // Race keeps its choice (a GT Mode sequence resolves each race's mod scale again).
         if (v.is_quick_race) setup_.tire_wear = race_->world().setup().tire_wear;
@@ -8618,6 +8626,12 @@ private:
         LOG_INFO("Drive: the player's car's settings changed on the race's menus (garage place %d)", slot);
     }
 
+    bool last_championship_race() const {
+        if (!menus_ || sequence_ != "championship") return false;
+        const auto& series = menus_->game().series;
+        return series.race_count > 0 && series.races_run + 1 >= series.race_count;
+    }
+
     // A run of the race: driven (mode 0), watched (1, B-spec) or a demonstration (watched, no result).
     // `shown`: the time trial's and free run's Demonstration (Race::begin_demonstration).
     void start_run(bool watched, bool demo = false, bool shown = false) {
@@ -8630,10 +8644,7 @@ private:
         replay_picture_.clear();
         if (menus_ && !sequence_.empty()) race_->set_bspec_book(menus_->game().race.bspec_book, menus_->game().race.bspec_course_marks);
         if (menus_ && !sequence_.empty()) race_->set_player_condition(menu::race_condition(menus_->game(), menus_->game().race.garage_slot));
-        if (menus_ && sequence_ == "championship") {
-            const auto& series = menus_->game().series;
-            race_->set_last_race(series.race_count > 0 && series.races_run + 1 >= series.race_count);
-        }
+        race_->set_last_race(last_championship_race());
         if (setup_.spec_ii && menus_) setup_.spec_ii->laps = menus_->game().spec_ii.laps;
         race_->set_run_options(run_laps(), setup_, run_tire_wear_, run_fuel_usage_);
         race_->set_player(player_choice());

@@ -529,7 +529,7 @@ cars/race.ini = style:Race
 ```
 
 - Use a stable section ID after `settings.` with 1–48 letters (A–Z, a–z),
-  digits, hyphens or underscores. Reserve `requires` for content rules. Each mod can have up to 32 settings. Give each a
+  digits, hyphens or underscores. Reserve `requires` for content rules. Each mod can have up to 64 settings. Give each a
   `type` and a `default`. Optional `label` and `description` allow 80 and
   320 UTF-8 bytes respectively. Keep them on one line. Semicolons and hash
   signs start comments.
@@ -553,6 +553,8 @@ cars/race.ini = style:Race
   `liveries/`, `wheels/`, `textures/`, `replacements/` or `shaders/`.
   They cannot open new paths or run commands. Restart the game if the content
   was already loaded.
+- An optional `sound` binds a slider to a [sound effect](#sound-effect-volume).
+  Its value is a percentage from 0 to 100.
 - An optional `shader` names a parameter for the mod's shader passes. Switches
   supply 0 or 1, choices supply their zero-based index and sliders supply their
   number. Keep the option order aligned with the shader. The limit of 16
@@ -978,9 +980,12 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; Without that variant the default body and its poses are used in both cases.
 camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
 driver = left                ; left | right on a custom body, yes | no to show or hide the figure on any body
-[material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
-specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
-reflection = 1
+; Optional softer paint for a custom GLB. Uncomment the next five lines to try it.
+; [material.paint]           ; matches body_paint
+; ambient = 0.82             ; brightness in shade
+; diffuse = 0.82             ; response to direct light
+; specular = 0.48            ; highlight strength
+; shininess = 8              ; highlight width (GT4 default)
 [lamps]                      ; a body of its own's lamp glows (below)
 head = 0.62 0.62 2.07, -0.62 0.62 2.07
 tail = 0.62 0.86 -2.08, -0.62 0.86 -2.08
@@ -1263,6 +1268,9 @@ Type 6 uses slot 0 as an air brake (partly raised at speed, fully out under brak
 slots 0 and 1 for the two directions of lateral acceleration, and 2 and 3 for the same movements
 combined with braking. Give each slot its own moving vertices: the offsets from rest are added.
 
+For a walkthrough, see [Painting and baking a mod car](CAR_TEXTURES.md). It shows how to build the sheen
+into a body texture and tune the moving highlights and reflections separately.
+
 `[material.<name>]` is the same section as GT3 Revisited's (its MODDING.md "Material settings"): the lighting
 (`ambient`, `diffuse`, `specular`, `emission`, `shininess`) and the reflection pass (`reflection`, its weight from 0 to
 1, 0 for none) of the body's materials whose names contain `<name>`, as the game's own car models set them per material.
@@ -1439,6 +1447,34 @@ to update to join a race on a course with these settings.
 
 A course `r_<label>` of a mod is the reverse of its course `<label>`, as the disc's.
 A mod course's records (best laps, B-spec marks) are kept beside the save in `<save>.modcourses`; the save itself holds only the disc's courses.
+
+## Sound effect volume
+
+A mod can set a fixed gain or offer a slider in **Mod settings**. This example
+halves the exhaust level and lets the player adjust gearbox whine.
+
+```ini
+[sound_effects]
+exhaust = 0.5
+
+[settings.gears]
+type = slider
+label = Gearbox whine (%)
+sound = turbine2
+min = 0
+max = 100
+step = 1
+default = 100
+```
+
+Fixed gains range from 0 (silent) to 1 (original level). Sliders use 0 to 100.
+Use the exact effect name, or `engine`, `exhaust` or `wind` for the three
+vehicle sound banks. Run `gt4tool sound game.iso effects` to list effect names for your disc.
+Custom car recordings use the same controls as the effects they replace.
+
+Each sound can have one slider per mod. It overrides a fixed gain for the
+same sound in that mod. The highest-priority enabled mod wins for each sound.
+The game's overall sound effects volume still applies.
 
 ## Your music
 

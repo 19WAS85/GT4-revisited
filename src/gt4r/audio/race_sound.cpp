@@ -170,6 +170,7 @@ RaceSound::Held RaceSound::held(const char* name) {
     Held h;
     const sound::EffectEntry* e = name ? library_->effects().find(name) : nullptr;
     if (!e || e->sequence) return h;
+    h.gain = library_->effect_gain(name);
     h.bank = library_->effect_bank(e->bank);
     h.program = h.bank && h.bank->program(e->index) ? e->index : -1;
     return h;
@@ -177,6 +178,8 @@ RaceSound::Held RaceSound::held(const char* name) {
 
 void RaceSound::send(Held& h, float left, float right, float pitch) {
     if (!h.bank || h.program < 0) return;
+    left *= h.gain;
+    right *= h.gain;
     if (paused_ || (std::fabs(left) < kQuiet && std::fabs(right) < kQuiet)) {
         if (h.id) driver_.note_off(h.id), h.id = 0;
         return;
@@ -194,6 +197,8 @@ bool RaceSound::play_effect(const char* name, float level) {
     if (!library_ || level <= 0) return false;
     const sound::EffectEntry* e = library_->effects().find(name);
     if (!e) return false;
+    level *= library_->effect_gain(name);
+    if (level <= 0) return false;
     const auto bank = library_->effect_bank(e->bank);
     if (!bank) return false;
     if (sound_log()) LOG_INFO("Sound: %s at %.4f", name, double(level));
@@ -372,6 +377,11 @@ void RaceSound::begin_run(RaceMusic kind, int start, bool as_replay) {
     intro_ = start == 1 || start == 2;
     if (intro_) intro();
     else if (start == -1) rolling();
+}
+
+void RaceSound::resume_run(RaceMusic kind, bool held) {
+    begin_run(kind, int(race::StartType::None));
+    if (!held && racing_music(kind)) rolling();
 }
 
 void RaceSound::begin_saved_replay(RaceMusic kind, int start, std::optional<size_t> before_start) {
