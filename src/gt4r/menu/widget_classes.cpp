@@ -2017,7 +2017,9 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
                     if (!v.is_number()) return Value{};
                     i = s32(v.as_float());
                 }
-                const Value colors = vm.call(vm.attribute(a[0], "getColors"), {});
+                // A saved paint indexes the full factory list, including BLACK. An
+                // explicit showroom index can instead refer to a listed livery.
+                const Value colors = vm.call(vm.attribute(a[0], a.size() == 1 ? "getAllColors" : "getColors"), {});
                 const std::vector<Value>* list = colors.items();
                 if (!list || i < 0 || size_t(i) >= list->size()) return Value{};
                 set_chip_words(*w, vm.attribute((*list)[size_t(i)], "chip"));
