@@ -692,16 +692,9 @@ through its original installer before switching.
 
 #### Publishing a compatible ZIP
 
-Publish a **Mod** under [GT4 Revisited (game 26837)](https://gamebanana.com/games/26837).
-Choose a category, credit contributors and include screenshots, tested discs,
-requirements and a version. Keep the submission and folder stable across
-releases. Add release notes, describe each alternative file and wait for
-GameBanana's file analysis and antivirus scan to finish. Test each title separately
-before offering a shader for another game.
+See [Publish your mod](MODDING.md#publish-your-mod) for ZIP examples, categories and the upload form.
 
-For both installers use one top-level folder, for example
-`my_effect/mod.ini` and `my_effect/shaders/effect.glsl`. Keep the readme inside
-that folder. The launcher finds the shallowest folder containing
+The launcher finds the shallowest folder containing
 `mod.ini` or a supported content folder such as `shaders/`. Keep one mod per
 archive so the launcher can identify it unambiguously. The in-game importer
 also accepts supported manifestless layouts, and may derive the folder from the
@@ -933,6 +926,8 @@ changes while it runs that have no dump in the pack, another release's textures 
 DDS pictures (PNG only) and mipmap levels (`-mip1`...). PCSX2's alpha (128 = opaque) is converted,
 and a picture of part of a texture is placed into a picture of the whole at the same scale. From the command line:
 `gt4tool pcsx2-pack <disc> <PCSX2 textures/<serial> folder> <mod folder>`.
+
+<a id="mod-cars"></a>
 
 **Mod cars** start with a car on the disc (the donor). In `mods/<name>/cars/<label>.ini`, name the donor and
 write only what changes. The format follows GT3 Revisited's *Adding cars* guide.
@@ -1389,6 +1384,8 @@ In *Car database*, *Export > Export wheels to shop* (Select) puts the shown car'
 `wheel/lod/<the car's model>`) into this disc's wheel shop, under the car's maker (Acura's button, after the disc's makers),
 named as the car: the mod `mods/wheels_<disc>/`, one file per car, `<rim>_stock`.
 The button then reads *Remove wheels from shop* and takes them out again (a car wearing them keeps them in the save).
+
+<a id="mod-courses"></a>
 
 **Mod courses** are text files, `mods/<name>/courses/<label>.ini` (GT3 Revisited's keys, its MODDING.md "Course recipes";
 the label: a-z, 0-9 and _, not a course of the disc). Each is a recipe: the course it starts from, parts of other courses
