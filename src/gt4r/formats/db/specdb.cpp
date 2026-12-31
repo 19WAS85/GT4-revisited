@@ -240,6 +240,8 @@ std::string SpecDb::names_of(const std::string& language) const {
     if (prologue_ || has(language)) return language;
     for (const char* other : {"japanese", "american"})
         if (has(other)) return other;
+    for (const std::string& n : names_)
+        if (n.rfind("CAR_NAME_", 0) == 0 && n.size() > 9) return n.substr(9);
     return language;
 }
 

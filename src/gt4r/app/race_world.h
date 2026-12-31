@@ -36,6 +36,7 @@
 #include "gt4r/sim/suspend_snapshot.h"
 
 #include <array>
+#include <bitset>
 #include <future>
 #include <limits>
 #include <map>
@@ -100,6 +101,7 @@ struct WorldSetup {
     // test's and a mission's cars start by the event's row (race/start_rule.h RowStart).
     race::Conductor conductor = race::Conductor::Other;
     int section = -1;
+    bool pit_ghosting = true; // car contact on extended grids, off for old recordings
     sim::prologue::PitRule pit_rule; // Prologue's conductor's pit rule (sim::Session::set_pit_rule): a single race's by default
     bool own_hold = false; // the race counts its start's hold itself, from the set-up's state (no steps of the session's own)
     // An online race's rules (a battle's conductor sets them in place of the event's: net/lan_rules.h): the tire damage (-1: no
@@ -777,7 +779,10 @@ private:
         bool drawn = true; // false: a covered picture. What goes on from frame to frame is stepped, nothing is drawn.
         int hidden = -1;
         bool split = false;
+        std::bitset<kMaxRaceCars> pit_hidden;
+        bool hides(size_t i) const { return int(i) == hidden || pit_hidden[i]; }
     };
+    std::bitset<kMaxRaceCars> hidden_at_boxes(std::span<const race::CarState> cars, size_t focus) const;
     Scene collect(std::span<const race::CarState> cars, const race::ViewPose& pose, size_t focus, int hidden, int half, float aspect, float lines, bool drawn = true);
     void draw_view(Ui& ui, gt3r::render::View3D& view3d, const SDL_FRect& rect, std::span<const race::CarState> cars, const race::ViewPose& pose,
                    const gt3r::render::Mat4& proj, const gt3r::render::Frustum& frustum, const Scene& scene);
