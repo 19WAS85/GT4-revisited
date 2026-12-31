@@ -239,7 +239,7 @@ struct RaceWorld::Impl {
     gt3r::race::CarLampGlows car_lamps;
     gt3r::race::CarLampGlows car_lamps_lit; // a daytime race's: the cars lit whatever the course (CarVisual::lamp_level)
     std::vector<gt3r::race::CarLampGlows::Car> glow_cars;
-    std::vector<std::pair<const gt3r::race::Occluder*, gt3r::render::Mat4>> glow_bodies; // the drawn cars' bodies, world to body
+    std::vector<gt3r::race::CarOccluder> glow_blockers; // the drawn cars, bodies and wheels
     // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
     std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
@@ -2945,15 +2945,15 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     // With tier3 (lights, materials, shadows, SSGI) the cars' lamps glow from their own shapes (CinemaPass's emissive
     // pass): their glows are not drawn, and the course's lamps keep their halos without their stars.
     const bool hdr_forward = o.cinema.tier3;
-    // What hides a glow: the scenery and the cars this view draws (their bodies, each in its own frame), as the original's
+    // What hides a glow: the scenery and the cars this view draws (their bodies and wheels), as the original's
     // occlusion test reads the finished picture. (The several-view draw tests none.)
-    m.glow_bodies.clear();
+    m.glow_blockers.clear();
     for (size_t i = 0; i < n; ++i)
-        if (int(i) != hidden && !car_visuals_[i]->occluder().empty())
-            m.glow_bodies.emplace_back(&car_visuals_[i]->occluder(), render::affine_inverse(car_visuals_[i]->body_matrix(cars[i])));
+        if (int(i) != hidden)
+            if (const gt3r::race::CarOccluder car = car_visuals_[i]->occluder(cars[i]); !car.empty()) m.glow_blockers.push_back(car);
     const auto hits = [&](const RVec& a, const RVec& b) {
-        for (const auto& [body, to_body] : m.glow_bodies)
-            if (body->segment_blocked(to_body.transform_point(a), to_body.transform_point(b))) return true;
+        for (const gt3r::race::CarOccluder& car : m.glow_blockers)
+            if (car.segment_blocked(a, b)) return true;
         return occluder.segment_blocked(a, b);
     };
     const auto blocked = [&](const RVec& a, const RVec& b) { return !split && hits(a, b); };
@@ -2974,6 +2974,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
                 g.model = car_visuals_[i]->body_matrix(cars[i]);
                 g.k = m.brake_ramp(i, cars[i]);
                 g.brake_now = cars[i].brake_lamps;
+                g.slot = int(i); // (the cars of one model share its lamps, not what hides them)
                 m.glow_cars.push_back(g);
             }
             glows.add(m.overlay, rect, pose.view, pose.eye, frustum, m.glow_cars, blocked, &proj, &hist);
