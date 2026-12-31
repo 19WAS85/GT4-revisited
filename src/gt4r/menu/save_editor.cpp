@@ -631,7 +631,7 @@ int SaveEditor::receive_presents(bool* full) {
         const int paints = std::max(1, paint < 0 ? db.paint_count(label) : int(db.spec(label).paints.size()));
         if (paint < 0) paint = int(natives().random.next01() * float(paints));
         paint = std::clamp(paint, 0, paints - 1);
-        if (state().garage_count() >= int(GameState::kGarageSize)) {
+        if (state().garage_full()) {
             if (full) *full = true;
         } else {
             method(rt_->vm().attribute(game(), "garage"), "addNewCar", {Value::string(label), Value::integer(paint)});

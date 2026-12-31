@@ -104,7 +104,7 @@ std::vector<SaveEditor::Paint> SaveEditor::paints(const std::string& label) {
 }
 
 int SaveEditor::add_car(const std::string& label, int paint) {
-    if (state().garage_count() >= int(GameState::kGarageSize)) return -1;
+    if (state().garage_full()) return -1;
     const int n = std::max(1, int(paints(label).size()));
     const Value r = method(rt_->vm().attribute(game(), "garage"), "addNewCar", {Value::string(label), Value::integer(std::clamp(paint, 0, n - 1))});
     const int slot = int_of(r);

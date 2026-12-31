@@ -22,6 +22,7 @@
 #include <vector>
 
 namespace gt4r::campaign { struct Resolved; }
+namespace gt4r::mods { class Host; }
 
 namespace gt4r::menu {
 
@@ -167,6 +168,7 @@ struct RuntimeConfig {
     std::shared_ptr<const campaign::Resolved> campaign{}; // the selected GT Mode career, null for the disc
     std::function<bool()> remember_career; // after a successful save, never on a failed load
     bool campaign_test = false;
+    gt4r::mods::Host* overlays = nullptr; // approved offline menu scripts, if any
     bool choose_earlier_save = false; // the app offers the transfer's choice of a save (earlier_saves.h); else the first found is taken
     std::string earlier_save_dir; // original Prologue games and cards, when the career writes to a separate folder
 };

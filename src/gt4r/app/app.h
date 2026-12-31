@@ -1,7 +1,7 @@
 #pragma once
 
 #include "achievements/client.h"
-#include "overlay/overlay.h"
+#include "gt4r/mods/lua.h"
 
 // The executable's shell: window, input, audio, the open disc and a stack of screens. It
 // draws with the shared engine's Ui (640x360 units) and reads the menus through its virtual
@@ -331,7 +331,7 @@ public:
     bool screen_presence(net::PresenceText& t);
 
     Disc* disc() { return disc_.get(); }
-    gt3r::overlay::Host overlays;
+    gt4r::mods::Host overlays;
     gt3r::ra::Client achievements;
     gt3r::Vfs* vfs() { return vfs_.get(); }
     // The next race's course, read and built while the menus are up.

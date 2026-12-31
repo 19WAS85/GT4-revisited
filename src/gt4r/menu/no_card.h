@@ -36,7 +36,8 @@ void reword_card_texts(Project& project, const std::string& language);
 // Saving by itself: when the game has changed since it was last saved or loaded (the options' autosave on). Called where no
 // script is running: Prologue's pages as they change; Gran Turismo 4 when the player leaves the game or the app (its scripts
 // save it where the program does).
-void autosave(Runtime& rt);
+// `tell_failure` false: the caller tells it. False: a save was due and failed.
+bool autosave(Runtime& rt, bool tell_failure = true);
 // The mark of the game as a save would write it: what tells autosave whether it has changed since (set when it is saved or
 // loaded).
 u32 game_print(GameNatives& n);

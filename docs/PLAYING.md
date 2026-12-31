@@ -585,6 +585,20 @@ An option with a `shader` binding can feed both Lua and the shader.
 See [Shift Gauge](../engine/gt3r/examples/mods/shift_gauge) and the
 [Lua overlay guide](../engine/gt3r/docs/OVERLAYS.md).
 
+#### Cars converted in GT Auto
+
+An approved script can [offer a swap in GT Auto](LUA_MENU.md#gt-auto-options-gt4-experimental).
+Swaps work in Original GT Mode and custom campaigns. They affect only the current save.
+Finish or retire from any championship in progress before swapping cars.
+GT4 shows both cars and the price before you decide. **The swap is permanent.** You give up the old car,
+including its parts, settings and mileage. The replacement starts with stock parts and no mileage.
+If the model fails to load or an automatic save fails, you keep the original car and credits.
+With Autosave off, save manually to keep the change.
+
+If you disable the replacement car's mod, its garage slot stays reserved and counts toward the 1,000-car limit.
+Enable the mod again to use the car.
+Removing a mod cannot undo a swap or refund credits.
+
 ### GameBanana mods
 
 Open **Settings → Mods → Browse Mods** to load the

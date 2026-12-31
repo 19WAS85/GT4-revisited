@@ -629,7 +629,7 @@ std::shared_ptr<Object> GameNatives::make_garage(GameState* s) {
     GameNatives* self = this;
     auto valid = [s](s32 i) { return i >= 0 && size_t(i) < s->garage.size() && s->garage[size_t(i)].used; };
     garage->property("count", [s] { return number(s->garage_count()); });
-    garage->method("isFull", [s](Vm&, const Value&, Args) { return number(s->garage_count() >= int(GameState::kGarageSize)); });
+    garage->method("isFull", [s](Vm&, const Value&, Args) { return number(s->garage_full()); });
     garage->method("hasRidingCar", [s, valid](Vm&, const Value&, Args) { return number(valid(s->riding_car)); });
     // The car driven: an object on the garage's own record (a vacant car when there is none).
     garage->property("riding_car", [self, s, valid] {

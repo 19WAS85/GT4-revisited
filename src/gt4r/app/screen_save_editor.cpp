@@ -673,8 +673,8 @@ private:
     }
     void build_garage() {
         GameState& s = state();
-        const int count = s.garage_count();
-        link("Add a car", times(count, "car", "cars") + " of 1,000", "Any car of the game, new, in the paint you choose. It can also be driven in Arcade mode.", [this] { pick_maker(); }).enabled = count < int(GameState::kGarageSize);
+        const int count = s.garage_slots_used();
+        link("Add a car", times(count, "slot", "slots") + " of 1,000", "Any car of the game, new, in the paint you choose. It can also be driven in Arcade mode.", [this] { pick_maker(); }).enabled = count < int(GameState::kGarageSize);
         if (s.riding_car >= 0) heading("Your car now");
         auto car_row = [&](int i) {
             const menu::GarageEntry& g = s.garage[size_t(i)];

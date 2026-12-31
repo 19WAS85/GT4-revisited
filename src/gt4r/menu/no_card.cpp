@@ -263,32 +263,32 @@ std::string save_game_now(Runtime& rt) {
     return {};
 }
 
-void autosave(Runtime& rt) {
+bool autosave(Runtime& rt, bool tell_failure) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
-    if (!n || rt.config().console_card || rt.data_dir().empty()) return;
+    if (!n || rt.config().console_card || rt.data_dir().empty()) return true;
     GameState& s = n->state();
     const bool prologue = rt.is_prologue();
     // (Gran Turismo 4: a game loaded or made, its options' Autosave on; Prologue has no new game's page: its first progress makes
     // the game.)
     if (prologue) {
-        if (!n->checked) return;
+        if (!n->checked) return true;
     } else {
         const auto option = s.options.find("auto_save");
-        if (!s.valid_game_data || n->card().exists() != 0 || (option != s.options.end() && std::holds_alternative<int>(option->second) && std::get<int>(option->second) == 0)) return;
+        if (!s.valid_game_data || n->card().exists() != 0 || (option != s.options.end() && std::holds_alternative<int>(option->second) && std::get<int>(option->second) == 0)) return true;
     }
     // Not while a championship runs (the original saves on the map only, which a running championship reaches only by leaving
     // it: then it is kept, 0x119BD8): such a save would hold the series' page with no series and no menu stack.
-    if (!prologue && !s.series.label.empty() && !s.suspended) return;
+    if (!prologue && !s.series.label.empty() && !s.suspended) return true;
     // Nor while a race's own menus run (an event's, a free run's: the quick- projects): the menus' place is then the race's,
     // the stack and page Gran Turismo mode keeps to come back to, and a game loaded from it opens a page with nothing on it.
     // The map after the race saves it.
-    if (s.during_quick_menu || (rt.project() && rt.project()->name().rfind("quick", 0) == 0)) return;
+    if (s.during_quick_menu || (rt.project() && rt.project()->name().rfind("quick", 0) == 0)) return true;
     const u32 now = game_print(*n);
     if (!n->saved_print) { // the game as it was loaded (or a disc just started)
         n->saved_print = now;
-        return;
+        return true;
     }
-    if (now == n->saved_print) return;
+    if (now == n->saved_print) return true;
     n->saved_print = now; // (told once however it goes)
     const auto before = std::chrono::steady_clock::now();
     // (The game's own need to save stays as it was: the map's save after a race (TopRoot's checkAutoSave, isNeedSave) still
@@ -299,10 +299,11 @@ void autosave(Runtime& rt) {
     rt.note("autosave: " + std::string(save::result_name(r)) + ", " +
             std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - before).count()) + " ms");
     if (r == save::Result::Ok) n->save_failure_told = false;
-    else if (!n->save_failure_told) {
+    else if (tell_failure && !n->save_failure_told) {
         n->save_failure_told = true;
         tell(rt, "The game could not be saved in\n" + folded(n->card().folder()) + "\nCheck that the folder can be written in.");
     }
+    return r == save::Result::Ok;
 }
 
 std::optional<ActiveSaveHandle> active_save_handle(Runtime& rt, const std::string& card_id) {
