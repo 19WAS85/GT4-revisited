@@ -403,15 +403,27 @@ TEST(ai_pits_contact_scope) {
             const bool ghost = current && count > 6;
             auto remote = session->solo(1);
             session->set_posed(1, true);
-            const auto mark = [](sim::Session& s, size_t i, u8 flags, u8 kind) {
+            const auto mark = [](sim::Session& s, size_t i, size_t wheels, u8 kind) {
                 auto c = s.record(i);
-                c.x535 = flags, c.driver_kind = kind;
+                c.x535 = u8((wheels ? 0x10 : 0) | (kind == 2 ? 8 : 0)), c.driver_kind = kind;
+                for (size_t w = 0; w < c.g.size(); ++w) {
+                    c.g[w].flags = w < wheels ? 3 : 0; // wet pit pavement
+                    c.g[w].miss = 0;
+                }
                 s.load_state(i, c, s.gt4_record(i));
             };
-            mark(*session, 0, 0x10, 0); // the player on the pit surface
-            mark(*remote, 0, 0x10, 4); // a remote car leaving
-            mark(*session, 2, 8, 2); // heading for the pits, still on track
+            for (size_t wheels = 0; wheels < 4; ++wheels) {
+                mark(*session, 0, wheels, 0);
+                CHECK(!session->in_ghost_zone(0));
+            }
+            mark(*session, 0, 4, 0); // the player on the pit surface
+            mark(*remote, 0, 4, 4); // a remote car leaving
+            mark(*session, 2, 2, 2); // requested and straddling the edge, still solid
             mark(*session, 3, 0, 3); // lifted off the surface for service
+            mark(*session, 4, 4, 0);
+            auto missed = session->record(4);
+            missed.g[2].miss = 1; // a missed query can retain the previous flags
+            session->load_state(4, missed, session->gt4_record(4));
             session->pose(1, *remote);
             session->step_once({});
             for (size_t i : {0u, 1u, 3u}) {
@@ -419,7 +431,15 @@ TEST(ai_pits_contact_scope) {
                 CHECK(bool(session->body(i).enabled) != ghost);
                 CHECK(!session->record(i).ghost);
             }
-            CHECK(session->body(2).enabled);
+            CHECK(session->body(2).enabled && session->body(4).enabled);
+            mark(*remote, 0, 1, 4);
+            session->pose(1, *remote);
+            session->step_once({});
+            CHECK(session->body(1).pit_ghost == ghost); // keep the last wheel on exit
+            mark(*remote, 0, 0, 0);
+            session->pose(1, *remote);
+            session->step_once({});
+            CHECK(!session->body(1).pit_ghost && session->body(1).enabled);
         }
     }
 }

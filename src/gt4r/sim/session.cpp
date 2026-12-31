@@ -816,6 +816,19 @@ void Session::judge_hits() {
     }
 }
 
+bool Session::in_ghost_zone(size_t i) const {
+    if (!pit_ghosting_ || !pit_rule_.pits) return false;
+    const ex::Car& c = cars_[i];
+    if (c.driver_kind == 3) return true; // stop line, including a car lifted for service
+    // The game's pit mark is set by a single wheel. Require all four on entry and keep
+    // the car ghosted through the last wheel. The collision step checks for overlap.
+    if (!(c.x535 & 0x10)) return false;
+    if (bodies_[i].pit_ghost) return true;
+    for (const ex::Ground& g : c.g)
+        if (g.miss || !(g.flags & 1)) return false;
+    return true;
+}
+
 // The collision step (phase 13: 0x3F4B20, 0x45BB60, 0x3F4C18): every car's body moved through the step against the
 // road's walls and the other cars.
 void Session::collide() {
