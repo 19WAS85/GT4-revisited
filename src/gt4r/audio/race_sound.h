@@ -229,6 +229,7 @@ private:
     struct Held {
         std::shared_ptr<const sound::InstBank> bank;
         int program = -1;
+        float gain = 1;
         u32 id = 0;
     };
     Held held(const char* name);
