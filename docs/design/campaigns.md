@@ -357,8 +357,8 @@ first, with the ID breaking ties. The template spaces entries ten apart.
 Enable the livery mod. In Event creator, open **Opponents**. A championship has one
 lineup. If the races have their own opponents, choose the race you want to edit.
 You can also open a race and choose **Race opponents**. Select a car, then **Color / livery**.
-The picker lists installed liveries by name alongside factory paints. A hidden factory
-paint does not shift the selection. After choosing a design, check the rotating car
+The picker lists every factory paint, including those the dealer keeps back, followed by
+installed liveries. After choosing a design, check the rotating car
 beside the opponent settings. The panel shows the livery ID and its fallback paint.
 **Random at race start** keeps the usual random choice.
 
