@@ -3734,7 +3734,7 @@ public:
         if (reset_overlays_) {
             app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
-            overlay_car_.reset();
+            overlay_car_.reset(), overlay_course_.reset();
         }
         const auto cars = shown();
         const auto& f = replaying_ ? replay_flow_ : flow_;
@@ -3815,7 +3815,7 @@ public:
         if (reset_overlays_) {
             app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
-            overlay_car_.reset();
+            overlay_car_.reset(), overlay_course_.reset();
         }
         overlay::Hud frame;
         frame.mode = replaying_ ? overlay::Mode::Replay : watched_ ? overlay::Mode::Watch : overlay::Mode::Drive;
@@ -3828,6 +3828,8 @@ public:
         frame.lap_time = h.lap_ms * .001, frame.best_lap = h.best_ms * .001;
         if (lap_length() > 0) frame.progress = cars.front().course_v / lap_length();
         frame.gauges = h.hybrid ? "hybrid" : h.driver_view ? "dials" : "compact";
+        if (!overlay_course_ && app_->overlays.broadcast(net_ != nullptr)) overlay_course_ = world_->course_sheet(splits_, flow_.setup().goal);
+        frame.course = overlay_course_;
         // The player's own car, while the display's rpm and gear are its own (B-spec's Select Car shows another's).
         if (const auto* session = world_->session(); session && !replaying_ && display_car() == 0) {
             if (!overlay_car_) overlay_car_ = world_->car_sheet(0);
@@ -5444,6 +5446,7 @@ private:
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
     bool reset_overlays_ = true;
     std::shared_ptr<const gt3r::overlay::CarSheet> overlay_car_; // this race's, for Lua HUD mods
+    std::shared_ptr<const gt3r::overlay::CourseSheet> overlay_course_; // likewise
     bool manual_camera_ = false;
     bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
