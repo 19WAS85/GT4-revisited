@@ -49,6 +49,7 @@
 #include "gt4r/sim/rules_drive.h"
 #include "gt4r/sim/rules_wear.h"
 #include "gt4r/sim/session.h"
+#include "overlay/car_sheet.h"
 #include "race/billboards.h"
 #include "race/lamp_glows.h"
 #include "race/sun_disc.h"
@@ -59,6 +60,7 @@
 #include "race/weather.h"
 #include "render/detail_plan.h"
 #include "render/view3d.h"
+#include "sim/exact/tick.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2039,6 +2041,22 @@ void RaceWorld::aid_status(size_t i, u8& asm_status, u8& tcs_status) const {
     asm_status = tcs_status = 0;
     if (!session_ || i >= car_visuals_.size()) return;
     asm_status = u8(session_->record(i).ascc_status), tcs_status = u8(session_->record(i).tcs_status);
+}
+
+std::shared_ptr<const gt3r::overlay::CarSheet> RaceWorld::car_sheet(size_t i) const {
+    namespace ex = gt3r::sim::exact;
+    if (!session_ || i >= car_visuals_.size()) return nullptr;
+    const ex::Params& p = session_->record(i).p;
+    if (!session_->gt4_rules()) // (Prologue's, whose cars keep the engine's own blocks)
+        return gt3r::overlay::car_sheet(p.e, p.d, p.mass.host(), [&](float w) {
+            const ex::F omega(w);
+            return ex::power_cap(p.e, ex::lookup_bisect(p.e.torque, omega), omega).host();
+        });
+    const sim::rules::DriveExtra& x = session_->gt4_record(i).drive;
+    return gt3r::overlay::car_sheet(x.e, x.d, p.mass.host(), [&](float w) {
+        const ex::F omega(w), t = ex::lookup_bisect(x.e.torque, omega);
+        return (x.e.power_cap_on ? sim::rules::power_capped(t, omega, x.e.power_cap, x.e.power_cap_soft) : t).host();
+    });
 }
 
 void RaceWorld::rev_marks(size_t i, float& limit, float& shift) const {

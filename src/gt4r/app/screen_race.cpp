@@ -84,6 +84,7 @@
 #include "gt4r/race/license_rules.h"
 #include "gt4r/race/license_trophy.h"
 #include "gt4r/formats/model/mdls.h"
+#include "overlay/car_sheet.h"
 #include "render/gpu_model.h"
 #include "gt4r/race/sections.h"
 #include "gt4r/sim/program_prologue.h"
@@ -3752,6 +3753,7 @@ public:
         if (reset_overlays_) {
             app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
+            overlay_car_.reset();
         }
         const auto cars = shown();
         const auto& f = replaying_ ? replay_flow_ : flow_;
@@ -3832,6 +3834,7 @@ public:
         if (reset_overlays_) {
             app_->overlays.begin_race(app_->data_dir());
             reset_overlays_ = false;
+            overlay_car_.reset();
         }
         overlay::Hud frame;
         frame.mode = replaying_ ? overlay::Mode::Replay : watched_ ? overlay::Mode::Watch : overlay::Mode::Drive;
@@ -3843,6 +3846,17 @@ public:
         frame.onboard = car_view(), frame.lap = h.lap, frame.position = h.place;
         frame.lap_time = h.lap_ms * .001, frame.best_lap = h.best_ms * .001;
         if (lap_length() > 0) frame.progress = cars.front().course_v / lap_length();
+        frame.gauges = h.hybrid ? "hybrid" : h.driver_view ? "dials" : "compact";
+        // The player's own car, while the display's rpm and gear are its own (B-spec's Select Car shows another's).
+        if (const auto* session = world_->session(); session && !replaying_ && display_car() == 0 && app_->overlays.broadcast(net_ != nullptr)) {
+            if (!overlay_car_) overlay_car_ = world_->car_sheet(0);
+            frame.car = overlay_car_;
+            overlay::car_lamps(frame, session->record(0));
+            frame.suggested_gear = h.suggested_gear;
+            if (h.turbo) frame.boost = h.boost - 1;
+            frame.nitrous = h.nitrous;
+            frame.lateral_g = h.lateral_g;
+        }
         for (size_t i = 0; i < cars.size(); ++i) {
             if (i && net_ && net_->car_gone(i)) continue;
             const auto& c = cars[i];
@@ -5451,6 +5465,7 @@ private:
     int notice_car_ = -1;     // the line is the race word PitIn for this car's stop (-1: the text above)
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
     bool reset_overlays_ = true;
+    std::shared_ptr<const gt3r::overlay::CarSheet> overlay_car_; // this race's, for Lua HUD mods
     bool manual_camera_ = false;
     bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
