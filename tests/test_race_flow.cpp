@@ -1274,6 +1274,62 @@ TEST(race_frame_blend) {
     CHECK(race::blend_poses(p, q, 0.5f).eye.x == 10); // a cut
 }
 
+TEST(race_gadget_roof_contact) {
+    course::Runway road;
+    race::Gadgets g;
+    auto& k = g.kinds.emplace_back();
+    k.hull_points = 3, k.mass = 1, k.radius = 0.65f;
+    k.inertia = {1, 1, 1};
+    k.hull = {{0, -0.65f, 0}, {0, 0, 0.2f}, {0.2f, 0, 0}};
+    // The low point is on the roof. Subtracting the two centers first rounds the gap up.
+    g.placements.push_back({0, {0, 16.6504002f, 0}, {}});
+    race::GadgetBodies bodies;
+    bodies.reset(g);
+    race::GadgetBodies::Car car;
+    car.pos.y = 14.5003996f, car.vel.y = 1;
+    constexpr float dt = 1.0f / 60;
+    bodies.step(g, road, {}, dt);
+    const auto start = bodies.bodies();
+    CHECK(bodies.step(g, road, {&car, 1}, dt) == 1);
+    CHECK(bodies.contacts()[0] == 1 && bodies.impulses()[0] == 1.01f);
+    // Installing a checkpoint of the same size must discard the old resting points.
+    bodies.set_bodies(start);
+    bodies.step(g, road, {}, dt);
+    auto shifted = start;
+    shifted[0].pos.x = car.pos.x = 20;
+    bodies.set_bodies(shifted);
+    CHECK(bodies.step(g, road, {&car, 1}, dt) == 1);
+    CHECK(bodies.contacts()[0] == 1 && bodies.impulses()[0] == 1.01f);
+}
+
+TEST(race_gadget_wall_order) {
+    course::Runway road;
+    road.wall_vertices = {{{32, 0, 16}, 0}, {{32, 0, 40}, 0xffff}, {{0, 0, 16}, 0}, {{40, 0, 16}, 0xffff}};
+    road.index_walls();
+    std::vector<u32> scratch;
+    // Horizontal wall comes first in grid traversal, vertical wall first in the file.
+    const auto both = road.wall_grid.candidates(0, 0, 40, 40, scratch);
+    CHECK(both.size() == 2 && both[0] == 0 && both[1] == 1);
+    const auto corner = road.wall_grid.candidates(32, 16, 32, 16, scratch);
+    CHECK(corner.size() == 2 && corner[0] == 0 && corner[1] == 1);
+
+    // Both walls overlap the moving body. Only the first pushes it, in +x.
+    race::Gadgets g;
+    auto& k = g.kinds.emplace_back();
+    k.hull_points = 1, k.mass = 1, k.radius = 0.5f;
+    k.inertia = {1, 1, 1};
+    k.hull = {{0, 0, 0}};
+    g.placements.push_back({0, {32.25f, 0, 16.25f}, {}});
+    for (int pass = 0; pass < 2; ++pass) {
+        race::GadgetBodies bodies;
+        bodies.reset(g);
+        bodies.step(g, road, {}, 1.0f / 60);
+        const auto& b = bodies.bodies()[0];
+        CHECK(b.pos.x == 32.5f && b.pos.z == 16.25f);
+        road.wall_grid = {}; // same contact without the index
+    }
+}
+
 TEST(race_gadget_bodies_disc) {
     // A car driven through Tsukuba's first cone at 15 m/s knocks it away (into the pit wall beside it);
     // it settles on the floor (the program's rest rule seldom puts a knocked body back to rest: it stays
