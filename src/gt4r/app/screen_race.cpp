@@ -9815,7 +9815,7 @@ private:
         if (race_->demonstrating()) {
             race_->end_demo();
             race_->end_run(false);
-        } else if (!race_->replay_done()) race_->stop_replay();
+        } else if (race_->replaying()) race_->stop_replay();
         finish_run(app);
     }
 
