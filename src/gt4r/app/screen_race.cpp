@@ -2580,7 +2580,8 @@ public:
                 const int through = split_through_[{counter, int(k)}]++;
                 if (i != display_car()) lead_gap(flow, i, through, it->second.second, it->second.first - t);
                 session_best_.section_crossed(i, k, flow.lap_ms(i));
-                if (!mission) crossed_.push_back({i, counter, int(k) + 1, flow.lap_ms(i)});
+                if (!mission && app_ && app_->overlays.broadcast(net_ != nullptr))
+                    crossed_.push_back({i, counter, int(k) + 1, flow.lap_ms(i)});
                 if (i == 0 && ghost_lap_open_ && !replaying_) {
                     if (ghost_current_.sections.size() <= size_t(sec)) ghost_current_.sections.resize(size_t(sec) + 1, -1);
                     ghost_current_.sections[size_t(sec)] = flow.lap_ms(0);
