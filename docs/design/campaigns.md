@@ -535,8 +535,9 @@ A campaign stores its slots under `<save folder>/campaigns/<disc key>/<campaign 
 Original saves retain their usual paths. Each campaign slot includes the game, garage
 and a `.campaign` companion with identity, compatibility, results, claims and extra
 championship state. Back up and restore the **whole slot** together. The save-folder
-move includes campaigns. PS2 card export, the ordinary save editor and cross-career
-trading are unavailable for campaign saves.
+move includes campaigns. To edit a slot, enable its campaign and required packs, then
+choose **Saved games → Edit** at the hub or open the [Save editor](../SAVE_EDITOR.md).
+PS2 card export and cross-career trading are unavailable for campaign saves.
 
 - Compatible updates keep wins by ticket and round ID and keep claimed rewards by ID.
   A removed record remains dormant. Reusing its ID brings that old history back.
