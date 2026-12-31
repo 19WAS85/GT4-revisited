@@ -1372,7 +1372,7 @@ std::string rally_event(const std::string& title, const std::string& level) {
 }
 const db::ModEventStatus* status_of(const db::ModEvents& ev, const std::string& name) {
     for (const db::ModEventStatus& s : ev.statuses())
-        if (s.file.find("/" + name + ".ini") != std::string::npos) return &s;
+        if (std::filesystem::path(s.file).filename() == name + ".ini") return &s; // (Windows: a backslash before it)
     return nullptr;
 }
 } // namespace
