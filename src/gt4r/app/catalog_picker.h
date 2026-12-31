@@ -15,7 +15,7 @@ class CatalogPicker final : public Screen {
 public:
     CatalogPicker(std::unique_ptr<gt3r::PickerSide> side, CarCatalog& catalog, CarPickerOptions options,
                   std::function<void(const PickedCar&)> chosen, bool bikes = false)
-        : catalog_(catalog), side_(std::move(side)), pages_({std::move(options.title), bikes, options.colors}),
+        : catalog_(catalog), side_(std::move(side)), pages_({std::move(options.title), bikes, options.colors, options.filter}),
           keep_open_(std::move(options.keep_open)), chosen_(std::move(chosen)), colors_(options.colors) {
         if (colors_ && !options.now.label.empty()) options.now.paint = catalog.place(options.now.label, options.now.paint);
         for (const auto& c : catalog.cars()) {

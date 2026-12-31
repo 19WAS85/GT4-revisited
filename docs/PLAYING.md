@@ -69,8 +69,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 
    Open **Saved games** from the home screen, *Save Game* from the title screen or *Save* and *Load*
    in Prologue. You can load, create or delete saves. If a campaign is installed, **New game** lets you
-   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). PS2 card import and export and
-   the save editor are for original games. A campaign needs the extra data beside its save.
+   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). At the hub, choose **Edit**
+   on a slot to open the [save editor](SAVE_EDITOR.md). Keep the matching campaign and its
+   required packs enabled. PS2 card import and export are for original games.
 
    **Before updating**, finish any suspended race in the build that saved it. The career on your memory card carries
    over separately. If the home screen lists a *Suspended race* from an earlier format, you can check its details
@@ -136,12 +137,16 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
+   For events, Arcade and custom races on circuits, **Start type** lets you choose **Standing** from the grid
+   or **Rolling** with the field already moving. **Default** keeps the event or course start. On dirt and snow
+   circuits that normally start from the grid, choosing Rolling gives the field a shorter approach. License tests,
+   missions and one-way courses keep their own starts. Saved custom races remember their start type.
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    no opponents (you race alone) or up to 31 opponents (32 cars including you). The starting grid adapts to the
    available space on the course. The race's own page and its results show six places at a time, in turn; left and right turn the
    results. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
-   single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
+   single race (its tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. The custom race has its own
    **Tire wear** and **Fuel usage** choices (`Default`, `1x`, `2x` or `4x`); saved races keep them. *Save as...* keeps a race under a
    name. Confirm before replacing a setup with the same name. Saved races follow *Custom race*.
@@ -668,8 +673,11 @@ prevent installation.
 
 ### Local installation
 
-Mods live in `mods/` in the data folder. Choose *Install mod* and select a ZIP file, or drop the ZIP
-on an app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
+Mods live in `mods/` in the data folder. You can extract a ZIP there yourself. Keep each mod in
+its own folder, with `mod.ini` directly inside it. Two courses may use the same filenames for
+different scenery or roads. Merging their folders can overwrite those files. Reopen Mods after
+changing files. You can also choose *Install mod* and select a ZIP file, or drop the ZIP on an
+app menu. Enable or disable each mod separately for each disc. If two mods replace the same file,
 the one higher in the list wins. *Move up* and *Move down* change its `priority`.
 
 Each mod has a `mods/<name>/mod.ini` file with a `[mod]` section for `name`, `version`, `author`,
@@ -838,6 +846,13 @@ the start, tire wear and fuel usage (`Default`, `1x`, `2x` or `4x`; dirt, snow a
 wear or fuel use), the grid and your place on it. The editor saves changes as you work.
 **Undo changes on this page** restores the settings you saw when you opened it. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
+
+In the Event and Campaign creators, highlight a car to see its stock figures.
+For a Japanese 4WD grid, open **Filter / Sort** (Square), choose **Country → Japan**
+and **Drive → 4WD**, then **Show results**. You can also filter by engine layout
+and aspiration or sort by power, weight or year. The picker remembers your
+choices as you add opponents. These filters only affect browsing. Set entry
+restrictions separately under **Car rules**.
 
 For a championship, open **Prizes → Points system**. **Original** uses the game's points at any grid size.
 **Top 10** gives 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1 point from first through tenth.
@@ -1326,7 +1341,10 @@ put in, and the road's conditions; the game makes the course's files (`crs/<labe
 `crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
 Single Race. Online battle lists them too. For a shareable course, keep its files in one mod and use labels for
 parts on the disc. The host converts `.glb` sources to course files for the download. Keep the finished package
-within 128 MiB for a direct download or 32 MiB for guests using the relay.
+within 128 MiB for a direct download or 32 MiB for guests using the relay. The host measures
+the course inputs and re-encoded pictures it packages, regardless of the original ZIP size or
+how you installed the mod. A guest with the same course already installed can join over the
+relay without downloading it. The host still has to build a package within 128 MiB.
 
 ```ini
 [course]
@@ -1491,7 +1509,7 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
 6. Start focuses *Ready* or *Start race*. Cross confirms. Each guest readies up, and the host's *Start race* begins once everyone is ready and every car races on every copy (a car
    another copy's disc builds differently is named). The host can select a guest, choose *Remove player* and confirm. When a player races a mod car you do not
    have, the game asks before it downloads it. Choose *Skip* to see the donor car. When mods are
-   allowed, a single prompt lists any missing rims and their total size. Choose *Skip* to see stock
+   allowed, the game lists missing rims together if they share a download source. Choose *Skip* to see stock
    wheels. A livery you do not have is offered according to Settings' *Other players' liveries*.
    Skip it to see the livery's paint. All three choices let you stay in the lobby.
 7. The race goes on for nobody's pause: Start opens the pause window over it, and Select there a list with the view, the
@@ -1499,10 +1517,25 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    player whose connection goes leaves the race; the others race on.
 8. Cross on the results goes back to the lobby for another race. When the host goes back, everyone does.
 
+When the game knows a mod's original GameBanana file, choose **Download** and then **GameBanana**
+to get that ZIP. You can also choose **Host** for a course or **Player**
+for a car, wheel or livery. The size shown is the multiplayer package. The full ZIP can be larger.
+If the car came from a pack, the game uses that exact file, even if the author also offers the car
+separately. It keeps the most recent pack temporarily so you can get other items from it in the same
+lobby without downloading it again. Only items you accept are installed, after the game checks each
+one against the lobby's copy. If the file is unavailable or has changed, you can switch to the player
+download when the connection allows it. Set *Other players' liveries* to *Ask* to choose a source for liveries.
+
+The in-game mod browser records the original GameBanana file. Multiplayer passes that information
+on with each installed course, car, wheel and livery, even when another player sends you the files
+directly. If you share the mod in a later lobby, others can choose the same GameBanana file.
+The mod browser still manages only the full submissions you installed through it.
+
 Each course, car, wheel or livery package can be up to **128 MiB on a direct connection** or **32 MiB
-through the relay**. Joining by code can still give you a direct connection. If the required course is too large
-for the relay, install the matching mod before joining or connect directly. Optional downloads over the limit
-are skipped.
+through the relay**. Joining by code can still give you a direct connection. GameBanana downloads
+bypass the relay and keep the 128 MiB package limit. If the relay cannot carry the package and
+GameBanana is unavailable, install the matching course before joining or connect directly.
+Optional downloads without an available source are skipped.
 
 A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web page) joins that session as *Join with a
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
@@ -1599,6 +1632,21 @@ opponent1 = <car>:<paint>:<skill> ; skill 0 Beginner, 1 Professional, 2 Extreme;
   camera (hold Cross on a button, or L1, L2, R1, R2, with the left stick), lens, aperture, focus, filters,
   the wheels' angle, portrait, the aspect and quality options; the photo, saved (Start) with the game's save files in
   the original's format; Photo Lab's list, preview, renaming, deleting and the slide show.
+
+## Watching a B-spec race
+
+Press **R2** (*Display*) to hide the live race display, including the command panel. Press it again to
+bring the display back. You can still issue commands and change cars while it's hidden. Pit choices,
+refuelling prompts and the results stay visible.
+
+**R1** opens the Race Monitor and returns to the live view with your display setting intact. **Up** and
+**Down** follow the car ahead or behind, wrapping between first and last. In fields larger than six, the
+six rows scroll with the car you're following. The range above the names shows which places are in view.
+Each car keeps its starting letter from A through Z, then AA through AF. The map shows the other cars
+as dots when they're outside the table or their letters would overlap.
+
+Press **Cross** in the monitor to switch between the map and lap, pit and sector details. Hold **L1**
+and press **Left** or **Right** to change the race speed from 1× to 3×.
 
 ## Watching a replay
 
@@ -1747,7 +1795,7 @@ menus. Leave it out to check real-time playback, including menu movies.
 - `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
-  `fuel_usage=default|1x|2x|4x`; a custom race
+  `fuel_usage=default|1x|2x|4x`, `start_type=default|standing|rolling`; a custom race
   `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`; the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another

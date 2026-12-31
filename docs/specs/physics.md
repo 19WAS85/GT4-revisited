@@ -1550,7 +1550,11 @@ programs on drawn inputs, test `disc_bump_wave_and_low_speed_hold_equal_the_prog
 packets (0x3F1148, 0x3F12B0, 0x3F1368). The frame a player's pad or wheel gives and the pad block's sending (0x354A78):
 [input.md](input.md). Judged or ours:
 
-- Phase 13: a body's driver on line 4 (0x343BF0) is not known to the session: such a car still meets the others.
+- In phase 13 (0x343BF0) on grids larger than six, car contact turns off when all four wheels are on the marked
+  pit surface or the driver is on the stop line (kind 3, including a car lifted for service). Walls still apply.
+  Contact resumes once the last wheel leaves the pit surface and the car's collision outline clears the other
+  cars. This applies to local and remote cars regardless of driver. Six cars or fewer and older recordings keep
+  the previous behavior, where the driver's line 4 was not passed to the session and the car could still meet the others.
 - The hybrid state and a category 1 car's state share car +0x788 in the program; ours are two members.
 - The constructor's hold steps run every car as a pad's: F +0x633 runs out for a computer's car too (the program leaves it
   at 30; only the steering force reads it).

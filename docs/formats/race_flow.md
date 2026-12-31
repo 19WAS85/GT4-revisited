@@ -689,7 +689,7 @@ sequence and the race's labels, the laps, the cars (label, paint), then tagged s
 four letters, u32 the bytes' size, the bytes; a section a reader does not know is kept): `GAME` the game it was run in (`gt4`,
 `prologue`; a file without it is Prologue's when it has a mode and no title, as Prologue's menus save them); `INFO` the title, the race's mode
 by the program's name, u32 its number (-1 none), u32 the time in ms, u8 the B-spec driver's run; `PICT` 64 x 64 RGBA8
-pixels; `WREC` the race's record (`"GT4RWREC"`, u32 its version, 1, u32 the body's size, u32 its deflated size, the
+pixels; `WREC` the race's record (`"GT4RWREC"`, u32 its version, u32 the body's size, u32 its deflated size, the
 deflated body: the set-up, the overrides, the choices, the commands, the computer's drive, u32 the steps, each car's end
 place, u32 the log's size and the log); `RPLD` an arcade race's or a license test's run as the program keeps it (replay.md
 "A replay of ours"). A file of the states' layout (`"GT4RRPL1"`) or a record of another version is refused ("This replay
@@ -699,6 +699,9 @@ computer drives the player's car), u32 the hold's steps left, u8 the cars, u32 a
 each such input (f32 steer, throttle, brake, steering command; u8 the switches; u8 the shift lock; u8 the control; with a
 pad frame its 32 bytes). `save=<n>` saves a run at its step n. The Drive screen (a card's own replay file too) plays one
 with `GT4R_RACE="replay_file=<path>"` through the course's replay cameras; each game's Replay Theater lists its own.
+Bit 8 (0x100) of the WREC version marks the [pit contact rule](../specs/physics.md) for new grids larger than six.
+Records without it use the original collision behavior. The low byte still identifies the record layout.
+
 Which game a file is of is read from its first 4 KB (`ReplayFile::decode_start`: `GAME` and `INFO` come before the picture and
 the recordings); a file whose start does not say, and in either game one that says it is Prologue's, is read whole.
 

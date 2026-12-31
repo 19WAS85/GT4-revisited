@@ -63,6 +63,7 @@ private:
     App& app_;
     std::shared_ptr<const Catalog> catalog_;
     std::shared_ptr<CarCatalog> cars_;
+    gt3r::PickerFilter car_filter_;
     u32 mods_seen_ = 0;
     std::vector<Manifest> installed_;
     std::shared_ptr<Draft> draft_;

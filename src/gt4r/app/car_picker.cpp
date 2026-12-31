@@ -11,6 +11,7 @@
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/save_editor.h"
+#include "gt4r/menu/car_database.h"
 
 #include <algorithm>
 #include <cctype>
@@ -22,7 +23,7 @@ bool can_show(std::string_view s) { return gt3r::ui_font::can_draw(s); }
 
 struct CarCatalog::Impl {
     std::unique_ptr<menu::SaveEditor> editor; // (a new game's: its natives name the makers and the colors)
-    std::map<std::string, int> paint_count;    // full factory count, before the menu hides a paint
+    std::map<std::string, int> paint_count;    // full factory count, before installed liveries
 };
 
 CarCatalog::~CarCatalog() = default;
@@ -153,6 +154,33 @@ int CarCatalog::place(const std::string& label, int pick) {
     return -1;
 }
 
+static void add_price(gt3r::PickerStats::Fields& facts, u32 price) {
+    if (!price) return;
+    std::string n = std::to_string(price);
+    for (int i = int(n.size()) - 3; i > 0; i -= 3) n.insert(size_t(i), ",");
+    facts.emplace_back("Price", "Cr. " + n);
+}
+
+gt3r::PickerStats CarCatalog::stock(const std::string& label) const {
+    gt3r::PickerStats out;
+    if (!impl_->editor) return out;
+    auto& editor = *impl_->editor;
+    const auto s = menu::CarDatabase::stock(editor, label);
+    out.category("Country", s.country);
+    out.category("Drive", s.drive);
+    out.category("Engine", s.layout);
+    out.category("Aspiration", s.aspiration);
+    out.year = s.year;
+    out.power = s.power;
+    out.weight = s.weight;
+    out.unit = editor.state().power_unit().name;
+    out.details.emplace_back("Power", out.power ? std::to_string(out.power) + " " + out.unit : "Unlisted");
+    out.details.emplace_back("Weight", out.weight ? std::to_string(out.weight) + " kg" : "Unlisted");
+    if (out.year) out.details.emplace_back("Year", std::to_string(out.year));
+    add_price(out.details, s.price);
+    return out;
+}
+
 std::unique_ptr<Screen> make_car_picker(App& app, std::shared_ptr<CarCatalog> cars, CarPickerOptions options,
                                         std::function<void(const PickedCar&)> chosen) {
     // Installing a pack over this screen can change the meaning of a paint
@@ -162,11 +190,7 @@ std::unique_ptr<Screen> make_car_picker(App& app, std::shared_ptr<CarCatalog> ca
     side->factory_only = options.factory_only;
     side->facts = [cars](const gt3r::PickerCar& c) {
         std::vector<std::pair<std::string, std::string>> facts;
-        if (const auto* car = cars->find(c.label); car && car->price) {
-            std::string n = std::to_string(car->price);
-            for (int i = int(n.size()) - 3; i > 0; i -= 3) n.insert(size_t(i), ",");
-            facts.emplace_back("Price", "Cr. " + n);
-        }
+        if (const auto* car = cars->find(c.label)) add_price(facts, car->price);
         return facts;
     };
     return std::make_unique<CatalogPicker>(std::move(side), *cars, std::move(options), std::move(chosen));

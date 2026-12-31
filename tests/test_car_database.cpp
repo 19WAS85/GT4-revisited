@@ -6,6 +6,7 @@
 #include "gt4r/disc/disc.h"
 #include "gt4r/menu/car_database.h"
 #include "gt4r/menu/project.h"
+#include "gt4r/menu/save_editor.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -111,6 +112,29 @@ TEST(disc_car_database_spec_sheet) {
         CHECK(cv->power_rpm > 0 && cv->power_rpm <= cv->rev_limit);
         CHECK(cv->torque_rpm > 0 && cv->torque_rpm <= cv->rev_limit);
     }
+}
+
+TEST(disc_creator_stock_car_figures) {
+    Disc* disc = find_disc(false);
+    if (!disc) SKIP("no Gran Turismo 4 US disc");
+    menu::SaveEditor editor(test::reader(*disc), config(*disc));
+    editor.start(menu::GameState{});
+    CHECK(std::string(editor.state().power_unit().name) == "HP");
+    bool move = false, copen = false;
+    for (const auto& car : editor.cars()) {
+        const auto s = menu::CarDatabase::stock(editor, car.label);
+        if (car.name == "Daihatsu MOVE Custom RS Limited '02") {
+            CHECK(s.country == "Japan" && s.drive == "4WD");
+            CHECK(s.power == 63 && s.weight == 920 && s.layout == "L3");
+            CHECK(s.year == car.year && s.price == car.price);
+            move = true;
+        }
+        if (car.name == "Daihatsu Copen Active Top '02") {
+            CHECK(s.country == "Japan" && s.drive == "FF");
+            copen = true;
+        }
+    }
+    CHECK(move && copen);
 }
 
 // The tune shop's parts and the events, by the game's scripts.

@@ -142,6 +142,10 @@ TEST(suspend_snapshot_roundtrip) {
     const sim::suspend::RaceSnapshot s = synthetic_snapshot();
     check_roundtrip(s);
     sim::suspend::RaceSnapshot changed = s;
+    changed.cars[0].body.pit_ghost = true;
+    check_roundtrip(changed);
+    CHECK(sim::suspend::snapshot_hash(changed) != sim::suspend::snapshot_hash(s));
+    changed = s;
     changed.cars[0].published.course_v += 1.0f;
     CHECK(sim::suspend::snapshot_hash(changed) != sim::suspend::snapshot_hash(s));
 

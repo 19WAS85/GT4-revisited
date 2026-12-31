@@ -6,13 +6,16 @@
 
 #include "gt4r/campaign/authoring.h"
 #include "gt4r/campaign/edit_event.h"
+#include "gt4r/campaign/library.h"
 #include "gt4r/campaign/progress.h"
 #include "gt4r/menu/campaign_menus.h"
 #include "gt4r/menu/game_progress.h"
 #include "gt4r/menu/no_card.h"
+#include "gt4r/menu/save_editor.h"
 #include "gt4r/formats/db/mod_events.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/save/host_files.h"
+#include "gt4r/save/save_edit.h"
 #include "base/config.h"
 #include "formats/png_writer.h"
 #include "vfs/mod_archive.h"
@@ -248,6 +251,20 @@ TEST(campaign_disc_reference_templates) {
         auto normal = f.database();
         CHECK(normal.mod_events().series().size() == 1);
         if (!c->playable()) continue;
+        // A campaign copied from the disc still stores its event results by
+        // stable ID. Exercise regional race aliases and shared dealer tickets.
+        auto config = editor_config(*d);
+        config.campaign = c;
+        menu::SaveEditor editor([&](const auto& path) { return f.vfs.read(path); }, config);
+        menu::GameState fresh;
+        fresh.option_defaults(config.region);
+        editor.start(fresh);
+        size_t count = 0;
+        for (const auto& list : editor.events()) count += list.events.size();
+        CHECK(count == c->events.size());
+        editor.win_all(true);
+        CHECK(editor.state().race_units == fresh.race_units);
+        for (const auto& [code, key] : c->records) CHECK(editor.state().mod_race_units.count(key));
         const auto zip = export_zip(*c, f.why);
         CHECK(!zip.empty() && host::write(f.dir + "/template.zip", zip));
         const auto archive = gt3r::ZipArchive::open(f.dir + "/template.zip", &f.why);
@@ -336,6 +353,94 @@ int entitled(menu::Runtime& rt) {
 
 } // namespace
 
+TEST(campaign_save_editor_events_and_rewards) {
+    Disc* disc = gt4_disc();
+    if (!disc || test::online_test(*disc)) SKIP("set GT4R_DISC to a retail disc");
+    CampaignDisc f(*disc, "editor");
+    const auto m = f.make("club", Template::Empty);
+    f.put(m.root + "/progression.ini", "[progression]\npreset = open\nmissions = 2\nrequired_missions = none\nlicenses = b\n"
+                                      "[reward:extra]\ncar = civic_sir2_92\nrequires_win = tour\n");
+    f.put(m.root + "/definitions/tour.ini", "[event]\ntitle = Track Tour\nchampionship = yes\nprize_cars = a112_abarth_79:0\n"
+          "[field]\nopponents = civic_sir2_92\n[race1]\nid = east\ncourse = tsukuba\nlaps = 1\n[race2]\nid = west\ncourse = mini\nlaps = 2\n");
+    f.put(m.root + "/events/tour.ini", event_reference("tour", "local:tour", "beginner", 1) + "[prize]\nrequires_win = again\n");
+    f.put(m.root + "/events/first.ini", event_reference("am_sunday_0000", "disc:am_sunday_0000", "beginner", 2) + "prize_cars = none\n");
+    f.put(m.root + "/events/copy.ini", event_reference("again", "disc:am_sunday_0000", "beginner", 3) + "title = Return Visit\nprize_cars = none\n");
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    auto config = editor_config(*disc);
+    config.campaign = c;
+    menu::SaveEditor editor([&](const auto& path) { return f.vfs.read(path); }, config);
+    menu::GameState fresh;
+    fresh.option_defaults(config.region);
+    fresh.username = "Driver", fresh.money = 5200;
+    auto db = f.database(c);
+    auto codes = save::database_codes(db);
+    auto slots = Libraries(f.dir, disc->info()).library(m.id);
+    const auto card = slots.new_card();
+    CHECK(slots.open(card, codes).save_new(fresh, "Game Data") == save::Result::Ok);
+    const auto place = save::edit_place(card, slots.product());
+    CHECK(place);
+    if (!place) return;
+    auto doc = save::SaveDocument::open(*place, codes, slots.product());
+    CHECK(doc);
+    if (!doc) return;
+    editor.start(doc->state);
+    CHECK(editor.licenses().size() == 1 && editor.licenses()[0].category == "l0b");
+    CHECK(editor.missions().size() == 1 && editor.missions()[0].label == "l0m0002");
+    CHECK(editor.events().size() == 1 && editor.events()[0].events.size() == 3);
+    if (editor.events().size() != 1 || editor.events()[0].events.size() != 3) return;
+    const auto& events = editor.events()[0].events;
+    const auto& tour = events[0];
+    CHECK(tour.championship && tour.name == "Track Tour" && tour.races.size() == 2 && events[2].name == "Return Visit");
+    if (tour.races.empty()) return;
+    CHECK(editor.completion() == 0 && editor.presents_waiting() == 0 && editor.state().mod_race_units.empty());
+    doc->state = editor.state();
+    CHECK(!doc->changed());
+    editor.set_won(tour, true);
+    editor.set_score(tour.unit, 30);
+    editor.set_score(tour.races[0].unit, 70);
+    CHECK(editor.won(tour) && editor.aspec_points() == 100 && editor.completion() > 0);
+    CHECK(editor.state().mod_race_units.count("title:tour") && editor.state().mod_race_units.count("round:tour/east"));
+    CHECK(!editor.prize_eligible(tour) && !editor.prize_waiting(tour) && editor.presents_waiting() == 1);
+    editor.all_prizes_waiting();
+    CHECK(!editor.state().mod_race_units.count("reward:extra"));
+    editor.set_won(events[2], true);
+    CHECK(!editor.won(events[1]) && editor.won(events[2]) && editor.prize_waiting(tour));
+    editor.win_all(true);
+    CHECK(editor.completion() == 1000 && editor.state().race_units == fresh.race_units);
+    CHECK(editor.presents_waiting() == 2 && editor.receive_presents() == 2 && editor.presents_waiting() == 0);
+    CHECK(editor.state().mod_race_units.count("prize:tour") && editor.state().mod_race_units.count("reward:extra"));
+    CHECK(editor.state().presents == fresh.presents);
+    doc->state = editor.state();
+    const auto written = doc->write("");
+    CHECK(written.ok);
+    if (!written.ok) std::printf("%s\n", written.message.c_str());
+    menu::GameState loaded;
+    CHECK(slots.open(card, codes).load(loaded) == save::Result::Ok);
+    CHECK(loaded.garage_count() == 2 && loaded.mod_race_units == editor.state().mod_race_units);
+    editor.start(loaded);
+    CHECK(editor.won(tour) && editor.score(tour.unit) == 30 && editor.presents_waiting() == 0);
+    editor.set_prize_waiting(tour, true);
+    CHECK(editor.prize_waiting(tour) && entitled(editor.runtime()) == 1 && entitled(editor.runtime()) == 0);
+    editor.win_all(false);
+    CHECK(!editor.entered(tour) && editor.completion() == 0 && editor.aspec_points() == 0);
+    editor.set_ending_seen(true);
+    CHECK(editor.ending_seen() && editor.state().mod_race_units.count("ending"));
+    editor.set_ending_seen(false);
+    CHECK(!editor.ending_seen() && !editor.state().mod_race_units.count("ending"));
+    for (const auto& p : editor.presents()) {
+        editor.set_present_given(p, true);
+        CHECK(editor.present_given(p) && editor.state().mod_race_units.count(p.claim));
+        editor.set_present_given(p, false);
+        CHECK(!editor.present_given(p) && !editor.state().mod_race_units.count(p.claim));
+    }
+    CHECK(editor.state().presents == fresh.presents);
+    doc->state = editor.state();
+    // Clearing results leaves the event car claimed by PresentRoot above.
+    CHECK(doc->write("").ok);
+    CHECK(doc->state.mod_race_units.size() == 1 && doc->state.mod_race_units.count("prize:tour"));
+}
+
 TEST(campaign_duplicate_cups_independent_rows_and_results) {
     Disc* disc = gt4_disc();
     if (!disc || test::online_test(*disc)) SKIP("set GT4R_DISC to a retail disc");
@@ -407,6 +512,18 @@ TEST(campaign_duplicate_cups_independent_rows_and_results) {
     for (const auto& r : two.rounds) finish(rt, r.code);
     CHECK(menu::completion_permille(rt) == 1000 && entitled(rt) == 0);
     CHECK(rt.game().mod_race_units.count("ending") && rt.game().option_int("can_watch_ending"));
+    // An older campaign save can have pending places even after the prize was claimed.
+    // The copy has no prize. Its cleared result and its better place must both survive.
+    auto& units = rt.game().mod_race_units;
+    auto& cleared = units.at(c->record(two.rounds.front().code));
+    auto& better = units.at(c->record(two.rounds.back().code));
+    cleared = 0xFF02; // best first, no pending place after Clear Results
+    better = 0x0202;  // first on the ticket, third pending
+    rt.start_project("gtmode");
+    rt.settle();
+    CHECK(cleared == 0xFF02 && better == 0x0F02);
+    for (const auto& r : one.rounds) CHECK((units.at(c->record(r.code)) & 0xFFFF) == 0x0F02);
+    CHECK(entitled(rt) == 0);
     CHECK(flow.clean());
 }
 
@@ -1810,4 +1927,64 @@ TEST(campaign_race_settings_for_every_event) {
     const auto bad = f.read(m, false);
     const auto text = bad->error();
     CHECK(text.find("races cars") != std::string::npos);
+}
+
+// The MR Challenge with Spec II's track randomizer and 31 opponents. Both the disc's prize
+// rules and the campaign's own must leave the event's trophies on the original ticket.
+TEST(campaign_randomized_event_trophies) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    CampaignDisc f(*disc, "trophies");
+    const auto m = f.make("standard", Template::Disc);
+    for (const std::string preset : {"disc", "open"}) {
+        f.put(m.root + "/progression.ini", "[progression]\npreset = " + preset + "\n[races]\ncars = 31\n");
+        const auto c = f.read(m);
+        const auto* e = c->event("am_mr_0000");
+        CHECK(e && e->rounds.size() == 3);
+        if (!e || !c->playable()) return;
+        Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, c);
+        CHECK(campaign_game(flow));
+        auto& rt = *flow.rt;
+        auto& vm = rt.vm();
+        auto& g = rt.game();
+        g.options["entrance_addr"] = std::string("r=2");
+        const int cars = g.garage_count();
+        for (const auto& round : e->rounds) {
+            const Value args[] = {rt.context(), Value::string(round.code), Value::integer(1)};
+            auto r = campaign_win(round.code);
+            r.course = vm.call(vm.lookup("GTmodeProject::getRandomCourse"), args).to_string();
+            CHECK(!r.course.empty());
+            while (r.order.size() < 32) {
+                auto car = r.order.back();
+                car.entry = int(r.order.size());
+                r.order.push_back(car);
+            }
+            g.race_session = {};
+            CHECK(rt.race_finished(r) > 0);
+            rt.start_project("gtmode");
+            rt.settle();
+            CHECK(vm.lookup("GTmodeProject::randomizer_flag").i == 2);
+            CHECK((g.mod_race_units.at(c->record(round.code)) & 0xFFFF) == 0x0F02);
+        }
+        CHECK(g.garage_count() == cars + 1 && entitled(rt) == 0);
+        for (int i = 0; i < 6 && flow.page() != "TopRoot"; ++i) flow.press({Key::Accept});
+        CHECK(flow.page() == "TopRoot");
+        if (flow.page() != "TopRoot") return;
+        flow.map_focus("BeginnerHall");
+        flow.press({Key::Accept});
+        for (int i = 0; i < 16 && rt.focused(); ++i) {
+            const auto info = rt.focused()->find("event_info");
+            if (info && vm.attribute(info->value, "race_code").to_string() == e->item) break;
+            flow.press({Key::Down});
+        }
+        auto records = rt.focused() ? rt.focused()->self() : nullptr;
+        for (const char* name : {"TicketStubShort", "records"}) records = records ? records->child(name) : nullptr;
+        CHECK(records && records->children.size() == 3);
+        if (!records) return;
+        for (const auto& row : records->children) {
+            const auto medal = row->child("image");
+            CHECK(medal && medal->shown() && medal->data.text("image_path").ends_with("/gold.png"));
+        }
+        CHECK(flow.clean());
+    }
 }

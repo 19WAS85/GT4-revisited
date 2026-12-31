@@ -85,43 +85,73 @@ void min_max(F v, F& lo, F& hi) {
 // The two bodies are on one level: their sweeps' start heights within 4 m (0x45FAD0, 0x45ECB0).
 bool same_level(const Body& a, const Body& b) { return !(kFour < ee::abs(a.sz - b.sz)); }
 
+// The body's end points for the wall lines' side tests (dx (ey - ay)) - (dy (ex - ax)) where their signs are certain
+// (ee::side_sign): bit-identical to running software EE arithmetic on every vertex against every wall segment.
+struct EndPoints {
+    float x[8], y[8];
+    bool ok = false;
+    void load(const Body& b) {
+        ok = true;
+        for (size_t k = 0; k < 8; ++k)
+            if (!ee::side_operand(b.p[k].ex, x[k]) || !ee::side_operand(b.p[k].ey, y[k])) ok = false;
+    }
+    void sides(F dx_, F dy_, F ax_, F ay_, unsigned& pos, unsigned& neg) const {
+        pos = neg = 0;
+        float dx, dy, ax, ay;
+        if (!ok || !ee::side_operand(dx_, dx) || !ee::side_operand(dy_, dy) || !ee::side_operand(ax_, ax) ||
+            !ee::side_operand(ay_, ay))
+            return;
+        int sg[8];
+        for (int k = 0; k < 8; ++k) sg[k] = ee::side_sign(dx, y[k], ay, dy, x[k], ax);
+        unsigned p = 0, n = 0;
+        for (int k = 0; k < 8; ++k) p |= unsigned(sg[k] > 0) << k, n |= unsigned(sg[k] < 0) << k;
+        pos = p, neg = n;
+    }
+};
+
 // 0x45D550: a wall segment (P -> its next point) against the body's free points (the end beyond the wall, the start
 // inside, the motion crossing the segment), then, for a corner P, P against the body's edges. Each point's and edge's
 // earliest crossing is kept; a sensor line records only the body's earliest sensor crossing.
-void sweep_segment(Body& b, const Walls& walls, int P) {
+void sweep_segment(Body& b, const Walls& walls, int P, const EndPoints& ends) {
     const Walls::Point* W = walls.points();
     const int N = walls.next(P);
     const F by = -W[N].z, bx = W[N].x, ay = -W[P].z, ax = W[P].x;
     const bool sensor = (W[P].flags & 2) != 0;
     const F dx = bx - ax, dy = by - ay;
-    for (Point& q : b.p) {
-        if (q.flags) continue;
-        const F s1 = (dx * (q.ey - ay)) - (dy * (q.ex - ax));
-        if (kZero <= s1) continue;
-        const F ux = q.sx - ax, uy = q.sy - ay;
-        const F s0 = (dx * uy) - (dy * ux);
-        if (s0 <= kZero) continue;
-        const F mx = q.ex - q.sx, my = q.ey - q.sy;
-        if ((mx * uy) - (my * ux) < kZero) continue;
-        if (kZero < (mx * (q.sy - by)) - (my * (q.sx - bx))) continue;
-        const F den = s0 - s1;
-        F t = kOne;
-        if (!(den == kZero)) t = s0 / den;
-        if (!(t < q.t)) continue;
-        if (sensor) {
-            if (t < b.sensor_t) b.sensor_t = t, b.sensor = 1;
-            continue;
-        }
-        q.t = t;
-        q.hit = 1;
-        q.wall = P;
-        const F len = ee::sqrt((dx * dx) + (dy * dy));
-        if (len == kZero) {
-            q.tx = kOne;
-            q.ty = kZero;
-        } else {
-            q.ty = dy / len;
-            q.tx = dx / len;
+    unsigned inside, beyond;
+    ends.sides(dx, dy, ax, ay, inside, beyond);
+    (void)beyond;
+    if (inside != 0xFF) {
+        for (size_t k = 0; k < 8; ++k) {
+            Point& q = b.p[k];
+            if (q.flags || ((inside >> k) & 1)) continue;
+            const F s1 = (dx * (q.ey - ay)) - (dy * (q.ex - ax));
+            if (kZero <= s1) continue;
+            const F ux = q.sx - ax, uy = q.sy - ay;
+            const F s0 = (dx * uy) - (dy * ux);
+            if (s0 <= kZero) continue;
+            const F mx = q.ex - q.sx, my = q.ey - q.sy;
+            if ((mx * uy) - (my * ux) < kZero) continue;
+            if (kZero < (mx * (q.sy - by)) - (my * (q.sx - bx))) continue;
+            const F den = s0 - s1;
+            F t = kOne;
+            if (!(den == kZero)) t = s0 / den;
+            if (!(t < q.t)) continue;
+            if (sensor) {
+                if (t < b.sensor_t) b.sensor_t = t, b.sensor = 1;
+                continue;
+            }
+            q.t = t;
+            q.hit = 1;
+            q.wall = P;
+            const F len = ee::sqrt((dx * dx) + (dy * dy));
+            if (len == kZero) {
+                q.tx = kOne;
+                q.ty = kZero;
+            } else {
+                q.ty = dy / len;
+                q.tx = dx / len;
+            }
         }
     }
     if (!(W[P].flags & 1)) return;
@@ -159,12 +189,18 @@ void sweep_segment(Body& b, const Walls& walls, int P) {
 
 // 0x45DBB8: the end-of-step push-out against one wall segment: each free point whose end is beyond the wall while a
 // neighbour (the previous one in the first pass, the next in the second) is inside, the body's edge between them
-// crossing the segment, moves the end pose at once.
-void push_segment(Body& b, const Walls& walls, int P) {
+// crossing the segment, moves the end pose at once. Returns true if the end pose moved.
+bool push_segment(Body& b, const Walls& walls, int P, const EndPoints& ends) {
     const Walls::Point* W = walls.points();
     const int N = walls.next(P);
     const F by = -W[N].z, ax = W[P].x, ay = -W[P].z, bx = W[N].x;
     const F dx = bx - ax, dy = by - ay;
+    {
+        unsigned inside, beyond;
+        ends.sides(dx, dy, ax, ay, inside, beyond);
+        if (inside == 0xFF || beyond == 0xFF) return false;
+    }
+    bool moved = false;
     for (int k = 0; k < 16; ++k) {
         Point& q = b.p[size_t(k & 7)];
         if (q.flags) continue;
@@ -188,6 +224,7 @@ void push_segment(Body& b, const Walls& walls, int P) {
             b.ex = b.ex - mx;
             b.ey = b.ey - my;
             end_points(b);
+            moved = true;
             continue;
         }
         F inv = kOne, u = ur;
@@ -199,16 +236,19 @@ void push_segment(Body& b, const Walls& walls, int P) {
             b.ex = b.ex + (f * dx);
             b.ey = b.ey + (f * dy);
             end_points(b);
+            moved = true;
             continue;
         }
         b.ex = b.ex + px;
         b.ey = b.ey + py;
         end_points(b);
+        moved = true;
         q.wall = P;
         q.flags |= 1;
         q.ty = dy * inv;
         q.tx = dx * inv;
     }
+    return moved;
 }
 
 // 0x45E898: the friction of a wall's impulse J at a point moving with vp: against the velocity's part off J (and the
@@ -351,6 +391,35 @@ F pair_r2(const Body& a, int io, const Body& o) {
     return sum * sum;
 }
 
+// At pit exit, restore contact only when the two collision outlines are disjoint. Each
+// convex outline runs counterclockwise. An edge with all of the other car to its right
+// separates them, even for cars merging at different headings.
+bool separates(const Body& a, const Body& b) {
+    for (size_t i = 0; i < a.p.size(); ++i) {
+        const Point& p = a.p[i];
+        const Point& q = a.p[(i + 1) % a.p.size()];
+        const F dx = q.sx - p.sx, dy = q.sy - p.sy;
+        bool outside = true;
+        for (const Point& r : b.p)
+            if (dy * (r.sx - p.sx) < dx * (r.sy - p.sy)) {
+                outside = false;
+                break;
+            }
+        if (outside) return true;
+    }
+    return false;
+}
+
+bool overlaps_another(const Body& a, const std::vector<Body>& bodies) {
+    for (const Body& b : bodies) {
+        if (&a == &b || !same_level(a, b)) continue;
+        const F x = a.sx - b.sx, y = a.sy - b.sy, r = a.radius + b.radius;
+        if (r * r < x * x + y * y) continue;
+        if (!separates(a, b) && !separates(b, a)) return true;
+    }
+    return false;
+}
+
 // 0x45FAD0: the start points of o inside t's outline: the deepest along the line of the centres moves both bodies
 // half that each.
 void separate(std::vector<Body>& bd, int it, int io) {
@@ -407,6 +476,10 @@ void persist(std::vector<Body>& bd, int i) {
     for (Point& q : me.p) {
         if (!(q.flags & 2)) continue;
         Body& o = bd[size_t(q.other)];
+        if (o.pit_ghost) { // the other car entered the pits while this point was held on it
+            q.flags &= ~2u;
+            continue;
+        }
         const Point& p = o.p[size_t(q.edge)];
         const Point& n = o.p[size_t((q.edge + 1) & 7)];
         const F wx = q.sx - p.sx, wy = q.sy - p.sy, ex = n.sx - p.sx, ey = n.sy - p.sy;
@@ -527,7 +600,11 @@ bool wall_sweep(Body& b, const Walls& walls) {
     static thread_local std::vector<int> cand;
     cand.clear();
     walls.each(b.hint, xmin, -ymax, xmax, -ymin, cand);
-    for (int P : cand) sweep_segment(b, walls, P);
+    if (!cand.empty()) {
+        EndPoints ends;
+        ends.load(b);
+        for (int P : cand) sweep_segment(b, walls, P, ends);
+    }
     F best = kTwo;
     int hit = -1;
     for (int k = 0; k < 8; ++k) {
@@ -775,7 +852,12 @@ void push_out(Body& b, const Walls& walls) {
     static thread_local std::vector<int> cand;
     cand.clear();
     walls.each(b.hint, xmin, -ymax, xmax, -ymin, cand);
-    for (int P : cand) push_segment(b, walls, P);
+    if (!cand.empty()) {
+        EndPoints ends;
+        ends.load(b);
+        for (int P : cand)
+            if (push_segment(b, walls, P, ends)) ends.load(b);
+    }
 }
 
 // 0x45C928: the heading less whole turns once it is 8 turns or more from zero.
@@ -918,9 +1000,12 @@ void pair_tables(std::vector<Body>& bodies) {
 
 void step_all(std::vector<Body>& bd, const std::vector<CarIn>& cars, const Walls& walls, std::vector<Hit>* hits) {
     const int n = int(bd.size());
-    for (int i = 0; i < n; ++i) {
-        init(bd[size_t(i)], cars[size_t(i)].dt);
-        enable(bd[size_t(i)], !cars[size_t(i)].ghost);
+    // All start points must be current before checking a car leaving the pit lane.
+    for (size_t i = 0; i < bd.size(); ++i) init(bd[i], cars[i].dt);
+    for (size_t i = 0; i < bd.size(); ++i) {
+        Body& b = bd[i];
+        b.pit_ghost = cars[i].pit_lane || (b.pit_ghost && overlaps_another(b, bd));
+        enable(b, !cars[i].ghost && !b.pit_ghost);
     }
     F last = kOne;
     for (int round = 0; round < 2;) {

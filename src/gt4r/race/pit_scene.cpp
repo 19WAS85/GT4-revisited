@@ -110,6 +110,33 @@ void PitScene::read_car_file(ByteSpan file, CarSizes& s) {
     s.known = true;
 }
 
+std::bitset<kMaxRaceCars> PitScene::hidden_at_boxes(std::span<const Visit> visits, std::span<const CarState> cars,
+                                                     std::span<const CarSizes> sizes, size_t focus) {
+    std::bitset<kMaxRaceCars> hidden;
+    for (const Visit& a : visits) {
+        if (!a.hold) continue;
+        const CarState& parked = cars[a.car];
+        const CarSizes& s = sizes[a.car];
+        for (const Visit& b : visits) {
+            if (a.box != b.box || a.car == b.car || (b.hold && a.car > b.car)) continue;
+            // A shared assignment alone is no reason to hide a car. Check the bodies in
+            // the parked car's frame so a car becomes visible as soon as it clears the box.
+            const CarSizes& t = sizes[b.car];
+            const Vec3& p = cars[b.car].position;
+            const float dx = p.x - parked.position.x, dz = p.z - parked.position.z;
+            const float along = dx * parked.forward.x + dz * parked.forward.z;
+            const float across = dx * parked.right.x + dz * parked.right.z;
+            if (along >= s.front + t.rear || -along >= s.rear + t.front || std::abs(across) >= (s.width + t.width) * 0.5f) continue;
+            // Keep the departing car in view until it clears the next one. Of two
+            // parked cars, show the one closer to release, then the lower car number.
+            const bool prefer_b = b.leaving || (b.hold && b.hold < a.hold);
+            if (b.car == focus || (a.car != focus && prefer_b)) hidden.set(a.car);
+            else hidden.set(b.car);
+        }
+    }
+    return hidden;
+}
+
 void PitScene::place_car(Car& out, const CarVisual& visual, const race::CarState& s) {
     out.body = visual.body_matrix(s);
     out.position = {s.position.x, s.position.y, s.position.z};

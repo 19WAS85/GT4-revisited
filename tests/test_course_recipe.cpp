@@ -249,10 +249,11 @@ TEST(course_package_menu_metadata) {
     const auto mod = root / "host/mine", mods = root / "guest";
     std::filesystem::create_directories(mod / "courses");
     CHECK(gt3r::write_host_file((mod / "ring.crs").generic_string(), small_course("Ring", {})));
-    const auto photo = gt3r::encode_png(2, 2, std::vector<u32>(4, 0xff336699u));
-    const auto other = gt3r::encode_png(2, 2, std::vector<u32>(4, 0xffbb7711u));
-    CHECK(gt3r::write_host_file((mod / "photo.png").generic_string(), photo));
-    CHECK(gt3r::write_host_file((mod / "other.png").generic_string(), other));
+    const std::vector<u32> photo_pixels(4, 0xff336699u), other_pixels(4, 0xffbb7711u);
+    const auto photo = gt3r::encode_course_png(2, 2, photo_pixels);
+    const auto other = gt3r::encode_course_png(2, 2, other_pixels);
+    CHECK(gt3r::write_host_file((mod / "photo.png").generic_string(), gt3r::encode_png_rgb(2, 2, photo_pixels)));
+    CHECK(gt3r::write_host_file((mod / "other.png").generic_string(), gt3r::encode_png(2, 2, other_pixels)));
     gt3r::Vfs host(nullptr), guest(nullptr);
     for (auto* vfs : {&host, &guest}) vfs->set_course_recipes(course::mod_course_recipes(nullptr));
     auto format = net::gt4_course_format();

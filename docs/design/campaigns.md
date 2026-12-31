@@ -357,8 +357,8 @@ first, with the ID breaking ties. The template spaces entries ten apart.
 Enable the livery mod. In Event creator, open **Opponents**. A championship has one
 lineup. If the races have their own opponents, choose the race you want to edit.
 You can also open a race and choose **Race opponents**. Select a car, then **Color / livery**.
-The picker lists installed liveries by name alongside factory paints. A hidden factory
-paint does not shift the selection. After choosing a design, check the rotating car
+The picker lists every factory paint, including those the dealer keeps back, followed by
+installed liveries. After choosing a design, check the rotating car
 beside the opponent settings. The panel shows the livery ID and its fallback paint.
 **Random at race start** keeps the usual random choice.
 
@@ -538,8 +538,9 @@ A campaign stores its slots under `<save folder>/campaigns/<disc key>/<campaign 
 Original saves retain their usual paths. Each campaign slot includes the game, garage
 and a `.campaign` companion with identity, compatibility, results, claims and extra
 championship state. Back up and restore the **whole slot** together. The save-folder
-move includes campaigns. PS2 card export, the ordinary save editor and cross-career
-trading are unavailable for campaign saves.
+move includes campaigns. To edit a slot, enable its campaign and required packs, then
+choose **Saved games → Edit** at the hub or open the [Save editor](../SAVE_EDITOR.md).
+PS2 card export and cross-career trading are unavailable for campaign saves.
 
 - Compatible updates keep wins by ticket and round ID and keep claimed rewards by ID.
   A removed record remains dormant. Reusing its ID brings that old history back.
