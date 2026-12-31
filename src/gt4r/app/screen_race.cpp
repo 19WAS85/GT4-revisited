@@ -1401,7 +1401,7 @@ public:
         best_run_.begin_run();
         pace_lists_.reset(int(splits_.size()) + 1), pace_prev_.clear();
         lap_first_.clear(), laps_seen_.clear(), lap_through_.clear(), event_gap_ms_ = 0, event_gap_car_ = -1, event_to_best_ = false, split_to_best_ = false;
-        session_best_.reset();
+        session_best_.reset(), crossed_.clear();
         lead_gap_steps_ = gap_line_steps_ = -1;
         distance_ = 0, bspec_distance_ = 0, shown_steps_ = 0, hand_over_step_ = -1;
         car_start_initial_.resize(world_->car_count());
@@ -2575,13 +2575,18 @@ public:
     // to the race's best-lap recorder's time at that split (race +0x928 + 4 x the split), none while it has none, so never to
     // another car (a test's pace car included) and none on a first run.
     // (A replay's from its own count over the recorded states: replay_flow.)
+    bool splits_on(const race::RaceFlow& flow) const {
+        if (splits_.empty()) return false;
+        if (flow.setup().mission) return true;
+        if (const int kind = flow.setup().test_kind; kind != 0 && kind != 6 && world_->car_count() > 1) return false; // (0x3F63A0: no section times in a test with other cars)
+        // (a test's section times only while its laps x sectors are at most 16, 0x3F6320; SCPS-17001 v1.05's at most 4, 0x3EF010)
+        return flow.setup().test_kind == 0 || std::max(1, flow.setup().laps) * (int(splits_.size()) + 1) <= (release_ == sim::Release::Japan ? 4 : 16);
+    }
     void step_splits(const race::RaceFlow& flow, std::span<const race::CarState> cars) {
-        if (splits_.empty() || flow.steps_since_start() < 0) return;
+        crossed_.clear();
+        if (!splits_on(flow) || flow.steps_since_start() < 0) return;
         // A mission keeps no section times but its conductor posts the gaps at the split points (0x359238): the gap alone.
         const bool mission = flow.setup().mission;
-        if (const int kind = flow.setup().test_kind; !mission && kind != 0 && kind != 6 && world_->car_count() > 1) return; // (0x3F63A0: no section times in a test with other cars)
-        // (a test's section times only while its laps x sectors are at most 16, 0x3F6320; SCPS-17001 v1.05's at most 4, 0x3EF010)
-        if (!mission && flow.setup().test_kind != 0 && std::max(1, flow.setup().laps) * (int(splits_.size()) + 1) > (release_ == sim::Release::Japan ? 4 : 16)) return;
         split_prev_.resize(cars.size(), -1);
         for (size_t i = 0; i < cars.size(); ++i) {
             const float v = cars[i].course_v, before = split_prev_[i];
@@ -2597,6 +2602,8 @@ public:
                 const int through = split_through_[{counter, int(k)}]++;
                 if (i != display_car()) lead_gap(flow, i, through, it->second.second, it->second.first - t);
                 session_best_.section_crossed(i, k, flow.lap_ms(i));
+                if (!mission && app_ && app_->overlays.broadcast(net_ != nullptr))
+                    crossed_.push_back({i, counter, int(k) + 1, flow.lap_ms(i)});
                 if (i == 0 && ghost_lap_open_ && !replaying_) {
                     if (ghost_current_.sections.size() <= size_t(sec)) ghost_current_.sections.resize(size_t(sec) + 1, -1);
                     ghost_current_.sections[size_t(sec)] = flow.lap_ms(0);
@@ -3136,7 +3143,7 @@ public:
         prev_cars_.clear();
         replay_at_ = 0, shown_past_.clear(); // (the replay's first picture: the run's first step)
         split_prev_.clear(), split_first_.clear(), split_through_.clear(), lap_first_.clear(), laps_seen_.clear(), lap_through_.clear();
-        session_best_.reset();
+        session_best_.reset(), crossed_.clear();
         line_waits_ = false, event_steps_ = split_steps_ = lead_gap_steps_ = gap_line_steps_ = -1, license_line_ms_ = -1, machine_line_.clear();
         event_gap_ms_ = 0, event_gap_car_ = -1, event_to_best_ = split_to_best_ = false;
         reset_overlays_ = true;
@@ -3760,6 +3767,23 @@ public:
         flow.apply_event(*book, cars, {conditions.data(), cars.size()});
     }
 
+    // The run's kind, targets and live marks for the overlays: what the race display itself shows of them.
+    gt3r::overlay::Session overlay_session(const race::RaceFlow& flow) const {
+        gt3r::overlay::Session s;
+        const std::string& q = setup_.sequence;
+        const bool live = !replaying_ && !watched_;
+        s.kind = is_license(q) ? "license" : q == "mission" ? "mission" : q == "time_trial" ? "time_trial" : q == "freerun" ? "free_run"
+            : free_practice(setup_) ? "practice" : q == "machinetest" ? "machine_test" : q == "photo_drive" ? "unknown" : "race";
+        for (size_t k = 0; k < 3; ++k)
+            if (setup_.targets[k] > 0) s.targets[k] = double(setup_.targets[k]) / 1000;
+        // (the judge runs with the live test only)
+        if (is_license(q) && judge_.rules().pylons > 0) s.cones_total = judge_.rules().pylons, s.cones = live ? judge_.cones() : -1;
+        if (splits_on(flow) && !flow.setup().mission) s.sections = int(splits_.size()) + 1;
+        s.wrong_way = live && wrong_way_;
+        s.penalty_left = replaying_ ? -1 : world_->penalty_seconds(0);
+        return s;
+    }
+
     void sample_overlay() {
         namespace overlay = gt3r::overlay;
         if (!app_->overlays.broadcast(net_ != nullptr) || !overlay_view() || seeking_) return;
@@ -3783,6 +3807,7 @@ public:
         r.elapsed = std::max(0., double(f.time_ms()) * .001);
         r.started = f.steps_since_start() >= 0;
         r.complete = f.player_finished();
+        r.session = overlay_session(f);
         r.standings.reserve(f.order().size());
         for (const size_t i : f.order()) {
             if (i >= cars.size() || i >= world_->car_count() || (i && net_ && net_->car_gone(i))) continue;
@@ -3810,6 +3835,8 @@ public:
             if (e.finished) e.finish_time = double(f.run_ms(i)) * .001;
             e.last_lap = double(lap.last_lap_ms) * .001;
             e.best_lap = double(lap.best_lap_ms) * .001;
+            for (const Crossed& x : crossed_)
+                if (x.car == i) e.section = x.section, e.section_lap = x.lap, e.section_time = double(x.ms) / 1000;
             e.contact = c.contact_kind;
             if (e.contact == 2 && c.contact_car >= 0 && size_t(c.contact_car) < cars.size()) e.other = c.contact_car + 1;
             const auto pit = pit_sample(i, replaying_);
@@ -5621,6 +5648,8 @@ public:
     }
 private:
     std::vector<float> splits_, split_prev_;          // the split points (m along the lap); each car's last place
+    struct Crossed { size_t car; int lap, section; s64 ms; };
+    std::vector<Crossed> crossed_;                    // the last step's section times, for the overlays' events
     race::SessionBestLap session_best_;               // overall best lap and its section times (race +0x928 .. +0x968)
     std::map<std::pair<int, int>, std::pair<s64, size_t>> split_first_; // (crossings, split) -> the race clock when the first car passed, and that car
     std::map<std::pair<int, int>, int> split_through_;                  // (crossings, split) -> how many cars have passed
