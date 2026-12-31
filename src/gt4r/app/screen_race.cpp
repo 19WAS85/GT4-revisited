@@ -211,6 +211,7 @@ struct Setup {
     bool rail = false;     // the stand-in simulation instead of the game's
     bool scripted = false; // from GT4R_RACE: no lists
     race::StartType start = race::StartType::Ten;
+    race::StartChoice start_choice = race::StartChoice::Default;
     int start_seconds = 0;
     float start_speed = 0; // a rolling start's (metres per second)
     std::vector<std::array<float, 2>> test_starts; // Prologue's test's rolling start, by car: km/h, metres from the line (sim::RaceRules)
@@ -428,6 +429,12 @@ void apply_course_start(App& app, Setup& setup, bool start) {
     // (A standing start's hold: the event's row's, set in RaceScreen::start (race::row_start). A test's start: load_test.)
     setup.start = cs.rolling ? race::StartType::Rolling : race::StartType::Ten;
     setup.start_speed = cs.speed(), setup.start_back = cs.distance_m, setup.start_spacing = cs.spacing_m;
+    // A forced roll on dirt or snow can otherwise put the field before a tight bend at 80 km/h
+    // (Grand Canyon). Give the leader a short run-up. Fields over six extend backwards below.
+    if (setup.start_choice == race::StartChoice::Rolling && !cs.rolling && (cs.kind == 2 || cs.kind == 3)) {
+        setup.start_speed = std::min(setup.start_speed, 50.0f / 3.6f);
+        setup.start_back = 50.0f + float(std::clamp(setup.cars - 1, 0, 5)) * setup.start_spacing;
+    }
     // A free run (DynamicsConductorFreeRun::vf30 0x3F5670): the course's free run-up, or the grid.
     if (setup.solo || free_run(setup.sequence)) {
         if (const bool prologue = sdb->prologue(); !prologue) {
@@ -439,11 +446,11 @@ void apply_course_start(App& app, Setup& setup, bool start) {
     }
 }
 
-// A mod event's race that asks for its own start (db::ModRaceRules): a standing start from the grid, or a rolling one at
+// A Quick race choice or mod event rule can override the course start. Rolling uses
 // the course's speed (the program's 80 km/h, 400 m, 20 m where the course has none).
-void apply_mod_start(App& app, Setup& setup, const std::string& race_code) {
+void apply_start_override(App& app, Setup& setup, const std::string& race_code) {
     if (db::SpecDb* sdb = app.db())
-        if (const std::optional<race::StartType> start = race::mod_race_start(*sdb, race_code)) setup.start = *start;
+        if (const std::optional<race::StartType> start = race::race_start_override(*sdb, race_code, setup.start_choice)) setup.start = *start;
 }
 
 // The disc's region ("us", "uk", "jp"): the prefix of its license tests' and missions' labels.
@@ -1689,7 +1696,7 @@ public:
             flags |= sim::suspend::kFeaturePitStops;
         }
         if (watched_ || bspec_distance_ > 0) flags |= sim::suspend::kFeatureBspec;
-        if (setup_.start == race::StartType::Rolling) flags |= sim::suspend::kFeatureRollingStart;
+        if (setup_.start == race::StartType::Rolling || setup_.start_choice == race::StartChoice::Rolling) flags |= sim::suspend::kFeatureRollingStart;
         if (is_license(setup_.sequence)) flags |= sim::suspend::kFeatureLicense;
         if (setup_.sequence == "mission") flags |= sim::suspend::kFeatureMission;
         if (setup_.machine_test != 0) flags |= sim::suspend::kFeatureMachineTest;
@@ -5701,6 +5708,7 @@ public:
             menus_ = chosen->menus, sequence_ = chosen->sequence, attract_ = chosen->attract;
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
+            setup_.start_choice = chosen->start_choice;
             setup_.tire_wear = chosen->tire_wear;
             setup_.fuel_usage = chosen->fuel_usage;
             if (chosen->online) {
@@ -5819,7 +5827,7 @@ public:
         if (!setup_.start_given && !setup_.sequence.empty()) setup_.course_start = true;
         apply_course_start(app, setup_, setup_.course_start);
         if (setup_.course_start && menus_)
-            apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
+            apply_start_override(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
         // The photo drive's race has no number of laps: its display shows the lap alone (✔ the original's GT mode photo drive at
         // Tsukuba: "Lap 1", the position, the lap clock, the best and last lap), and no count ends it.
         if (setup_.sequence == "photo_drive") setup_.laps = 0;
@@ -6027,6 +6035,10 @@ public:
         setup_.start = race::StartType::None;
         setup_.start_given = true;
         setup_.is_quick_race = v.is_quick_race != 0;
+        // A retry after resume uses the recorded start, even if the Quick race settings changed.
+        if (setup_.is_quick_race && (sequence_ == "single_race" || sequence_ == "solo_event"))
+            setup_.start_choice = (cp.snapshot.feature_flags & sim::suspend::kFeatureRollingStart)
+                                      ? race::StartChoice::Rolling : race::StartChoice::Standing;
         setup_.qualify = v.qualify != 0;
         setup_.machine_test = v.machine_test;
         setup_.grid_slots = v.grid_slots;
@@ -8309,7 +8321,7 @@ private:
         setup_.start = Setup{}.start, setup_.start_seconds = 0, setup_.start_speed = 0, setup_.start_given = false;
         setup_.course_start = !setup_.sequence.empty();
         apply_course_start(app, setup_, setup_.course_start);
-        if (setup_.course_start && menus_) apply_mod_start(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
+        if (setup_.course_start && menus_) apply_start_override(app, setup_, sequence_ == "championship" ? championship_race() : setup_.race);
         auto laps = race_->visit_laps();
         start(app, close_race());
         if (race_) race_->set_visit_laps(std::move(laps));
@@ -9142,7 +9154,7 @@ private:
         }
         if (!app.vfs()->exists("crs/" + setup_.course) && setup_.course.rfind("r_", 0) == 0) setup_.course = setup_.course.substr(2);
         apply_course_start(app, setup_, true);
-        if (sequence_ == "championship") apply_mod_start(app, setup_, championship_race());
+        if (sequence_ == "championship") apply_start_override(app, setup_, championship_race());
         result_.reset(), result_tried_ = false, reported_ = false;
         hud_.reset(), race_.reset();
         start(app);
@@ -9816,7 +9828,7 @@ private:
         if (menus_ && !sequence_.empty()) setup_.bspec_book = menus_->game().race.bspec_book, setup_.bspec_course_marks = menus_->game().race.bspec_course_marks;
         // A standing start's hold as the event's row gives it (the machine tests' 7 s; every other race's row but the tests'
         // says 10); a rolling start stays one (RaceBase::vf38), a test's start is its conductor's (load_test).
-        if (!setup_.start_given && setup_.start == race::StartType::Ten && app.db() && !app.db()->prologue())
+        if (!setup_.start_given && setup_.start_choice == race::StartChoice::Default && setup_.start == race::StartType::Ten && app.db() && !app.db()->prologue())
             race::row_start(setup_.event_row, setup_.start, setup_.start_seconds);
         try {
             load_test(app, setup_, menus_ && !setup_.demo_run && !setup_.world_record ? menus_->game().race.race : setup_.race);
