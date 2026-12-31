@@ -357,8 +357,8 @@ first, with the ID breaking ties. The template spaces entries ten apart.
 Enable the livery mod. In Event creator, open **Opponents**. A championship has one
 lineup. If the races have their own opponents, choose the race you want to edit.
 You can also open a race and choose **Race opponents**. Select a car, then **Color / livery**.
-The picker lists installed liveries by name alongside factory paints. A hidden factory
-paint does not shift the selection. After choosing a design, check the rotating car
+The picker lists every factory paint, including those the dealer keeps back, followed by
+installed liveries. After choosing a design, check the rotating car
 beside the opponent settings. The panel shows the livery ID and its fallback paint.
 **Random at race start** keeps the usual random choice.
 
@@ -466,9 +466,12 @@ repeat = no
   prerequisite can leave a hall unreachable. Change the gate, choose a different
   World Championship or remove its dependent events. **Check campaign** follows
   alternative unlock paths and reports missing targets and unreachable requirements.
-- The disc preset normally requires the other required Beginner and Professional events
-  for the World Championship. Use `[world]` to change it, or set an explicit gate on
-  that ticket. Use `[ending]` for a different finish condition.
+- On retail GT4, the disc preset requires wins in all other mandatory Beginner and
+  Professional events before the World Championship. Spec II requires no prior event
+  wins. International B opens Extreme Hall and A-spec racing in the championship
+  requires International A. On either release, use `[world]` to set championship
+  requirements. An explicit requirement on the ticket takes priority. Use `[ending]`
+  for a different finish condition.
 - A ticket's prize follows the event win and any `[prize]` conditions. `repeat = yes`
   or `no` in `[event]` overrides the original frequency. A custom `[reward:<id>]`
   needs a car and at least one condition. `paint = -1` chooses a random factory color.
@@ -535,8 +538,9 @@ A campaign stores its slots under `<save folder>/campaigns/<disc key>/<campaign 
 Original saves retain their usual paths. Each campaign slot includes the game, garage
 and a `.campaign` companion with identity, compatibility, results, claims and extra
 championship state. Back up and restore the **whole slot** together. The save-folder
-move includes campaigns. PS2 card export, the ordinary save editor and cross-career
-trading are unavailable for campaign saves.
+move includes campaigns. To edit a slot, enable its campaign and required packs, then
+choose **Saved games → Edit** at the hub or open the [Save editor](../SAVE_EDITOR.md).
+PS2 card export and cross-career trading are unavailable for campaign saves.
 
 - Compatible updates keep wins by ticket and round ID and keep claimed rewards by ID.
   A removed record remains dormant. Reusing its ID brings that old history back.

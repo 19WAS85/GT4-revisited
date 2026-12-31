@@ -911,6 +911,20 @@ TEST(strobe_result_movie_disc) {
     if (!movies) SKIP("no Gran Turismo 4 disc");
 }
 
+TEST(quick_race_start_choice) {
+    using race::StartChoice;
+    for (auto choice : {StartChoice::Default, StartChoice::Standing, StartChoice::Rolling})
+        CHECK(race::start_choice(race::start_key(choice)) == choice);
+    CHECK(race::start_choice("") == StartChoice::Default);
+    CHECK(race::start_choice("invalid") == StartChoice::Default);
+    race::CourseStart course;
+    CHECK(course.can_choose_start());
+    course.way = 1;
+    CHECK(!course.can_choose_start());
+    course.way = 2;
+    CHECK(!course.can_choose_start());
+}
+
 TEST(race_course_start_disc) {
     if (test::reference_discs().empty()) SKIP("set GT4R_DISC");
     CHECK(race::start_code_digit("1ff0", 0) == 1 && race::start_code_digit("1ff0", 1) == 15 && race::start_code_digit("x", 0) == -1);
@@ -929,6 +943,10 @@ TEST(race_course_start_disc) {
         const race::CourseStart ts = race::course_start(sdb, "tsukuba"), r5 = race::course_start(sdb, "route5"), gc = race::course_start(sdb, "grandcanyon");
         CHECK(ts.known && ts.rolling && ts.code == "1ff0");
         CHECK(r5.known && r5.rolling);
+        CHECK(ts.can_choose_start() && gc.can_choose_start());
+        CHECK(!race::race_start_override(sdb, "sample_entry_6"));
+        CHECK(race::race_start_override(sdb, "sample_entry_6", race::StartChoice::Standing) == race::StartType::Ten);
+        CHECK(race::race_start_override(sdb, "sample_entry_6", race::StartChoice::Rolling) == race::StartType::Rolling);
         CHECK(gc.known && !gc.rolling && gc.code == "0000");
         CHECK(std::fabs(ts.speed() * 2.23694f - 49.7f) < 0.1f); // 80 km/h
         CHECK(!race::course_start(sdb, "no_such_course").known);
