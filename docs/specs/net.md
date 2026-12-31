@@ -289,6 +289,9 @@ A pair's cars are **ghosts** to each other (no contact; the collision step's fla
 race's first 3 s, when their round trip is above the lobby's limit, when they are more than 0.9
 laps apart, once one has finished, before the first state, after its player left.
 
+On grids larger than six the [pit lane rule](physics.md) also suppresses car contact on both machines.
+A delayed hit is discarded if either car is still under that rule when the hit comes due.
+
 ### The race's rules
 
 | | Here | The original's LAN battle |
