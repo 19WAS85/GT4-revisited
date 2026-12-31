@@ -69,8 +69,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 
    Open **Saved games** from the home screen, *Save Game* from the title screen or *Save* and *Load*
    in Prologue. You can load, create or delete saves. If a campaign is installed, **New game** lets you
-   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). PS2 card import and export and
-   the save editor are for original games. A campaign needs the extra data beside its save.
+   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). At the hub, choose **Edit**
+   on a slot to open the [save editor](SAVE_EDITOR.md). Keep the matching campaign and its
+   required packs enabled. PS2 card import and export are for original games.
 
    **Before updating**, finish any suspended race in the build that saved it. The career on your memory card carries
    over separately. If the home screen lists a *Suspended race* from an earlier format, you can check its details
