@@ -33,6 +33,49 @@ void each_us_pit(Body body) {
 }
 } // namespace
 
+TEST(pit_shared_box_visibility) {
+    using race::PitScene;
+    std::array<race::CarState, 4> cars{};
+    std::array<PitScene::CarSizes, 4> sizes{};
+    std::array<PitScene::Visit, 4> visits{{{0, 8, 100}, {1, 7, 500}, {2, 7, 200}, {3, 7, 500}}};
+    const auto hidden = [&](size_t focus) { return PitScene::hidden_at_boxes(visits, cars, sizes, focus); };
+
+    // Three sharing, with the fourth in another box. Changing cameras changes only the view.
+    CHECK(hidden(0).to_ulong() == 0b1010);
+    CHECK(hidden(3).to_ulong() == 0b0110);
+    CHECK(hidden(1).to_ulong() == 0b1100);
+    visits[2].hold = 500;
+    std::reverse(visits.begin(), visits.end());
+    CHECK(hidden(0).to_ulong() == 0b1100);
+}
+
+TEST(pit_shared_box_approach_and_departure) {
+    using race::PitScene;
+    std::array<race::CarState, 2> cars{};
+    std::array<PitScene::CarSizes, 2> sizes{};
+    std::array<PitScene::Visit, 2> visits{{{0, 4, 300}, {1, 4, 0}}};
+    const auto hidden = [&](size_t focus) { return PitScene::hidden_at_boxes(visits, cars, sizes, focus); };
+    cars[0].forward = {1, 0, 0}, cars[0].right = {0, 0, -1};
+    sizes[0].front = 3, sizes[0].rear = 1;
+    sizes[1].front = sizes[1].rear = 2;
+    cars[1].position = {-4, 0, 0};
+    CHECK(hidden(0).none());
+    cars[1].position = {-2, 0, 0};
+    CHECK(hidden(2).to_ulong() == 2);
+    CHECK(hidden(1).to_ulong() == 1);
+    visits[1].leaving = true;
+    cars[1].position = {4, 0, 0};
+    CHECK(hidden(2).to_ulong() == 1);
+    CHECK(hidden(0).to_ulong() == 2);
+    cars[1].position = {5, 0, 0};
+    CHECK(hidden(2).none());
+    cars[1].position = {0, 0, 3};
+    CHECK(hidden(2).none());
+    cars[1].position = {0, 0, 0};
+    visits[0].hold = 0;
+    CHECK(hidden(2).none());
+}
+
 TEST(pit_motion_sequences_disc) {
     each_us_pit([&](const std::unique_ptr<Disc>& disc, const gt3r::Volume::Entry* e) {
         const Bytes file = disc->volume().read(*e);

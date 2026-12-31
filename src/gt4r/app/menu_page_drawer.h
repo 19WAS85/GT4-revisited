@@ -684,13 +684,14 @@ private:
         if (fresh && vfs_)
             for (const std::string& path : menu::kanji_font_paths(project.language(), online_test_)) {
                 const std::optional<Bytes> file = vfs_->read(path);
-                if (!file) continue;
+                if (!file || !menu::KanjiFont::is_font(*file)) continue;
                 try {
-                    it->second = menu::KanjiFont::parse(*file);
+                    menu::KanjiFont parsed = menu::KanjiFont::parse(*file);
+                    if (!it->second) it->second = std::move(parsed);
+                    else it->second->merge_fallback(parsed);
                 } catch (const std::exception& e) {
                     LOG_WARN("%s: %s", path.c_str(), e.what());
                 }
-                break;
             }
         kanji_ = it->second ? &*it->second : nullptr;
     }

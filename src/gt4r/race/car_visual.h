@@ -405,6 +405,8 @@ public:
     // The body's opaque triangles at its nearest level (an own body of more than 20,000 there with a level 1: level 1), in
     // the model's frame (body_matrix): what hides the lamps' glows behind this car.
     const gt3r::race::Occluder& occluder() const { return occluder_; }
+    // The car as the glows' ray tests see it for a state: that body and the wheels it draws, where they stand.
+    gt3r::race::CarOccluder occluder(const CarState& s) const;
     const CarSpec& spec() const { return spec_; }
     bool gt3_file() const { return gt3_file_; } // a Gran Turismo 3 car file (Prologue's)
     int lods() const { return lods_; }
@@ -487,6 +489,8 @@ private:
     // Per wheel: whether the body's program draws it (calls 11 + wheel), and the program's matrix there (body frame).
     std::array<bool, 4> wheel_drawn_{true, true, true, true};
     std::array<render::Mat4, 4> wheel_program_{};
+    // `m` (wheel `w`'s, in the course) moved by that matrix, which is in the body's frame.
+    render::Mat4 by_wheel_program(int w, const render::Mat4& body, const render::Mat4& m) const;
     bool far_wheel_face_ = true; // the body's far level draws its wheels as its own shapes (callback 46)
     // The driver's models, and the figures (a co-driver's too) of a car whose driver sits still.
     std::unique_ptr<DriverModels> driver_models_;

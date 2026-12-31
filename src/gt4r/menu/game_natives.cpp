@@ -919,8 +919,13 @@ Value GameNatives::make_game() {
         for (const std::string& name : s->menu_stack) n += name.size() + 1;
         return n;
     };
-    g.method("menuPush", [s, stack_bytes](Vm&, const Value&, Args a) {
+    g.method("menuPush", [s, r, stack_bytes](Vm&, const Value&, Args a) {
         const std::string name = a.empty() ? std::string() : a[0].to_string();
+        // Spec II's Event Halls shortcut calls the map button from inside another hall.
+        // Once the button accepts the jump, replace the old route to the map. Appending
+        // both routes fills the fixed stack and can leave a partial destination.
+        if (name == "TopRoot" && r->current_page() && r->current_page()->name == "EventHallPopup")
+            s->menu_stack.clear();
         if (stack_bytes() + name.size() < 0xFF) s->menu_stack.push_back(name);
         return Value{};
     });
