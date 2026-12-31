@@ -28,6 +28,7 @@
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/course_ahead.h"
+#include "gt4r/race/course_sheet.h"
 #include "gt4r/race/exhaust_flames.h"
 #include "gt4r/sim/race_rules.h"
 #include "gt4r/sim/record_image.h"
@@ -1821,6 +1822,21 @@ std::array<int, 3> RaceWorld::signs(size_t i) const {
     if (program_ && program_->known() && !oil_from_) oil_from_ = sim::condition_limits(*program_).oil_from.host(); // (Gran Turismo 4's static block)
     out[2] = oil_from_ && c.oil.host() >= *oil_from_ ? 2 : 0;
     return out;
+}
+
+std::shared_ptr<const gt3r::overlay::CourseSheet> RaceWorld::course_sheet(std::span<const float> sectors, float goal) const {
+    race::CourseSheetRace r;
+    const race::StartRace& start = start_race();
+    r.way = start.way;
+    if (r.way == 2) return nullptr;
+    r.sectors.assign(sectors.begin(), sectors.end());
+    r.goal = goal;
+    if (start.section_start >= 1) r.start = start.section_start;
+    // (the drag strips and slaloms cut from a circuit keep its stop line)
+    r.pits = pits_ && pits_->available() && race::course_start(*app_.db(), setup_.course).pits;
+    if (field_) r.lines = &field_->lines();
+    if (session_) return race::course_sheet(session_->ground(), r);
+    return race::course_sheet(sim::RoadGround(course_->road()), r);
 }
 
 int RaceWorld::pit_stage(size_t car) const {

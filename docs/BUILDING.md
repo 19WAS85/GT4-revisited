@@ -172,6 +172,13 @@ It selects another car and the player's again in B-Spec, then races two local co
 python3 engine/gt3r/tools/with_jobs.py python3 tests/lua_car_data.py "<retail iso>"
 ```
 
+To check the course they get, run the course data test. It reads the table on a circuit, its reverse, a course without
+pits and an open road, then sends the player's car through the pit lane in B-Spec. `--mod` and `--course` add a mod's course.
+
+```bash
+python3 engine/gt3r/tools/with_jobs.py python3 tests/lua_course_data.py "<retail iso>"
+```
+
 ## Linux
 
 ### What runs where
