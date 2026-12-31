@@ -1509,7 +1509,7 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
 6. Start focuses *Ready* or *Start race*. Cross confirms. Each guest readies up, and the host's *Start race* begins once everyone is ready and every car races on every copy (a car
    another copy's disc builds differently is named). The host can select a guest, choose *Remove player* and confirm. When a player races a mod car you do not
    have, the game asks before it downloads it. Choose *Skip* to see the donor car. When mods are
-   allowed, a single prompt lists any missing rims and their total size. Choose *Skip* to see stock
+   allowed, the game lists missing rims together if they share a download source. Choose *Skip* to see stock
    wheels. A livery you do not have is offered according to Settings' *Other players' liveries*.
    Skip it to see the livery's paint. All three choices let you stay in the lobby.
 7. The race goes on for nobody's pause: Start opens the pause window over it, and Select there a list with the view, the
@@ -1517,10 +1517,25 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    player whose connection goes leaves the race; the others race on.
 8. Cross on the results goes back to the lobby for another race. When the host goes back, everyone does.
 
+When the game knows a mod's original GameBanana file, choose **Download** and then **GameBanana**
+to get that ZIP. You can also choose **Host** for a course or **Player**
+for a car, wheel or livery. The size shown is the multiplayer package. The full ZIP can be larger.
+If the car came from a pack, the game uses that exact file, even if the author also offers the car
+separately. It keeps the most recent pack temporarily so you can get other items from it in the same
+lobby without downloading it again. Only items you accept are installed, after the game checks each
+one against the lobby's copy. If the file is unavailable or has changed, you can switch to the player
+download when the connection allows it. Set *Other players' liveries* to *Ask* to choose a source for liveries.
+
+The in-game mod browser records the original GameBanana file. Multiplayer passes that information
+on with each installed course, car, wheel and livery, even when another player sends you the files
+directly. If you share the mod in a later lobby, others can choose the same GameBanana file.
+The mod browser still manages only the full submissions you installed through it.
+
 Each course, car, wheel or livery package can be up to **128 MiB on a direct connection** or **32 MiB
-through the relay**. Joining by code can still give you a direct connection. If the required course is too large
-for the relay, install the matching mod before joining or connect directly. Optional downloads over the limit
-are skipped.
+through the relay**. Joining by code can still give you a direct connection. GameBanana downloads
+bypass the relay and keep the 128 MiB package limit. If the relay cannot carry the package and
+GameBanana is unavailable, install the matching course before joining or connect directly.
+Optional downloads without an available source are skipped.
 
 A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web page) joins that session as *Join with a
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
