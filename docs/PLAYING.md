@@ -1618,6 +1618,21 @@ opponent1 = <car>:<paint>:<skill> ; skill 0 Beginner, 1 Professional, 2 Extreme;
   the wheels' angle, portrait, the aspect and quality options; the photo, saved (Start) with the game's save files in
   the original's format; Photo Lab's list, preview, renaming, deleting and the slide show.
 
+## Watching a B-spec race
+
+Press **R2** (*Display*) to hide the live race display, including the command panel. Press it again to
+bring the display back. You can still issue commands and change cars while it's hidden. Pit choices,
+refuelling prompts and the results stay visible.
+
+**R1** opens the Race Monitor and returns to the live view with your display setting intact. **Up** and
+**Down** follow the car ahead or behind, wrapping between first and last. In fields larger than six, the
+six rows scroll with the car you're following. The range above the names shows which places are in view.
+Each car keeps its starting letter from A through Z, then AA through AF. The map shows the other cars
+as dots when they're outside the table or their letters would overlap.
+
+Press **Cross** in the monitor to switch between the map and lap, pit and sector details. Hold **L1**
+and press **Left** or **Right** to change the race speed from 1× to 3×.
+
 ## Watching a replay
 
 Up and Down follow the car ahead or behind. Cross changes between the course's cameras and the car's own: there R1 goes through its

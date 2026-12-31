@@ -1342,8 +1342,9 @@ public:
         watched_ = watched;
         ran_ = true;
         if (!demo) run_id_.clear(); // (a new run: its own id at its first capture; a resume sets the saved one after)
-        // B-spec: the pace "Steady", the course's cameras (the camera manager's mode 1), the help strip shown.
-        bspec_pace_ = 3, overtake_steps_ = 0, bspec_help_ = true, focus_ = 0, name_steps_ = -1;
+        // B-spec: the pace "Steady", the course's cameras (the camera manager's mode 1), the display shown.
+        bspec_pace_ = 3, overtake_steps_ = 0, bspec_display_ = true, focus_ = 0, name_steps_ = -1;
+        monitor_bests_.clear();
         mail_ = {}, records_.clear();
         shifter_.reset(); // (a gate held from the last run is taken afresh)
         recording_ = !demo && recordable();
@@ -2490,6 +2491,14 @@ public:
             const race::RaceFlow::CarRecord& r = flow.car(i);
             if (r.laps_done <= laps_seen_[i]) continue;
             laps_seen_[i] = r.laps_done;
+            // The monitor's new-best mark belongs to the lap just completed, even when the
+            // car was outside the six rows or the monitor was closed at the crossing.
+            if (watched_ && !replaying_) {
+                monitor_bests_.resize(flow.car_count());
+                auto& best = monitor_bests_[i];
+                best.improved = r.last_lap_ms > 0 && r.last_lap_ms == r.best_lap_ms && (best.ms < 0 || r.best_lap_ms < best.ms);
+                best.ms = r.best_lap_ms;
+            }
             const auto [it, first] = lap_first_.try_emplace(r.laps_done, std::pair<s64, size_t>{r.line_ms, i});
             const int through = lap_through_[r.laps_done]++;
             if (i == display_car()) {
@@ -3977,7 +3986,6 @@ public:
         h.bspec = watched_ && !replaying_ && !menu_scene_;
         h.total_ms = flow.time_ms();
         h.total_display = setup_.conductor == race::Conductor::Other && race::total_time_display(setup_.laps, flow_.setup().limit_ms);
-        h.help = bspec_help_;
         // Select Car's name on the strip (0x39CFD8: the car's name on the strip's timed line for 5 s, fades of 0.2 s, as the
         // display is set up for another car), over the help line.
         h.strip_name.clear(), h.strip_name_opacity = 0;
@@ -4210,7 +4218,8 @@ public:
     }
     void pit_choose(u8 front, u8 rear, bool fuel) { mail_.pit = {1, front, rear, u8(fuel)}; }
     void stop_refuel() { mail_.pit = {2, 0xFF, 0xFF, 0}; }
-    void bspec_display() { bspec_help_ = !bspec_help_; }
+    void toggle_bspec_display() { bspec_display_ = !bspec_display_; }
+    bool bspec_display_hidden() const { return watched_ && !replaying_ && !menu_scene_ && !bspec_display_; }
 
     // The next view: the car's three (Spec II's: those its switches have on), or with ours.
     void next_view() {
@@ -5159,6 +5168,7 @@ public:
         return std::max<s64>(0, steps) * 1000 / steps_a_second();
     }
     int bspec_pace() const { return bspec_pace_; }
+    bool monitor_best(size_t car) const { return car < monitor_bests_.size() && monitor_bests_[car].improved; }
     int grid_place(size_t car) const { return car < world_->car_count() ? world_->setup().entries[car].grid_place : 0; }
     // The player's steering wheel as the race display shows it: none with a pad, nor for another car followed.
     std::optional<float> steering_wheel() const { return watched_ || replaying_ ? std::nullopt : world_->wheel_shown(0); }
@@ -5419,7 +5429,9 @@ private:
     size_t demo_step_ = 0;
     bool demo_logged_ = false;
     int bspec_pace_ = 3, overtake_steps_ = 0;
-    bool bspec_help_ = true;
+    bool bspec_display_ = true;
+    struct MonitorBest { s64 ms = -1; bool improved = false; };
+    std::vector<MonitorBest> monitor_bests_;
     float lateral_g_ = 0;
     course::Vec3 last_v_;
     race::ResultBoard::Words result_words_;
@@ -6478,11 +6490,8 @@ public:
         if (setup_.save_replay > 1 && race_->run_steps() >= size_t(setup_.save_replay)) setup_.save_replay = 0, save_replay(app);
         const bool pit_menu = update_pit_menu(app, m, dt);
         const char* bspec_se = nullptr; // B-spec's UI / command sound for this frame (0x3D8DB8 +0x9C -> 0x393548)
-        if (race_->watched() && pit_menu) {
-            if (monitor_) monitor_->advance(float(dt)), fill_monitor();
-        } else if (race_->watched() && photo_pause_here() && m.pressed(PadButton::Select)) {
-            return open_photo(app); // (the photo drive's B-spec run: its play mode 1 opens the pause too)
-        } else if (race_->watched()) {
+        if (race_->watched() && !pit_menu) {
+            if (photo_pause_here() && m.pressed(PadButton::Select)) return open_photo(app); // (the photo drive's B-spec run)
             // B-spec's keys (the help strip's): Left / Right the pace, Triangle overtake, Cross the view,
             // R2 the display, Up / Down the car the views follow, Circle the pit (the player's car in at the
             // next pit entry), R1 the Race Monitor.
@@ -6509,9 +6518,9 @@ public:
                 if (monitor_) monitor_map_ = !monitor_map_, bspec_se = "cursor";
                 else race_->next_view();
             }
-            if (m.pressed(PadButton::R2)) {
-                race_->bspec_display();
-                if (!monitor_) bspec_se = "ok";
+            if (!monitor_ && !race_->replaying() && m.pressed(PadButton::R2)) {
+                race_->toggle_bspec_display();
+                bspec_se = "ok";
             }
             if (m.vertical()) {
                 race_->select_car(m.vertical());
@@ -6519,8 +6528,8 @@ public:
             }
             if (m.pressed(PadButton::Circle)) bspec_se = race_->bspec_pit() ? "ok" : "disable";
             if (m.pressed(PadButton::R1)) bspec_se = toggle_monitor(app) ? "ok" : "disable";
-            if (monitor_) monitor_->advance(float(dt)), fill_monitor();
         }
+        if (monitor_) monitor_->advance(float(dt));
         // The player's controls: the views and the pause by the controller's own buttons, as they go down.
         const auto [views, menu_buttons] = read_controls(app, pit_menu);
         const bool mine = !race_->watched() && !race_->replaying();
@@ -6853,6 +6862,9 @@ public:
         // A license test's display goes out over 0.25 s from the test's end under its page (RaceLicenseDisplay 0x3BCFF0 and
         // virtual 36: its fader +0xBC), its words on their own times. (Nor is it drawn under the Race Monitor.)
         const bool monitor_up = monitor_ && race_->watched() && !race_->replaying();
+        // Display belongs to the live B-spec view. Keep the pit controls and finish, and let camera mods
+        // keep directing the race even while their HUD drawings are hidden.
+        const bool hidden = race_->bspec_display_hidden() && !results_shown();
         const bool license_fading = is_license(sequence_) && !prologue_hud_ && results_shown();
         if (setup_.hud && !monitor_up && (!results_shown() || !is_license(sequence_) || (prologue_hud_ && license_page()) || license_fading)) {
             std::span<const gt3r::overlay::Command> overlays;
@@ -6902,27 +6914,28 @@ public:
                     caption_for_.clear();
                 }
                 prepare_overlays();
-                hud_->draw(ui, hud_state_);
+                if (!hidden) hud_->draw(ui, hud_state_);
+                else if (pit_open_ || hud_state_.refuel) hud_->draw_pit_controls(hud_state_);
                 // The gap's car picture beside a section time (RaceCarIconDisplay 0x2D14, set by 0x3A1098): the other car's
                 // picture from the front at an angle (kind 0 in 64 x 32 units), its left edge 89 units left of the event line
                 // and its middle 22 below it, for 2.85 s with fades of
                 // 0.15 s (here with the gap's own fades). Like the line's words, not under the display's fade (✔ the original's
                 // chase race: the leader's picture by the gap over FINISH, the map gone).
-                if (float ex = 0, ey = 0; hud_state_.event_gap_car >= 0 && hud_state_.event_gap_opacity > 0 && hud_->event_line_at(hud_state_, ex, ey)) {
+                if (float ex = 0, ey = 0; !hidden && hud_state_.event_gap_car >= 0 && hud_state_.event_gap_opacity > 0 && hud_->event_line_at(hud_state_, ex, ey)) {
                     RaceWorld::Icon icon{size_t(hud_state_.event_gap_car), ex - 89 + 32, ey + 22, hud_state_.event_gap_opacity};
                     icon.gap = true;
                     race_->draw_icons(ui, RaceHud::canvas(), std::span<const RaceWorld::Icon>(&icon, 1));
                 }
-            } else if (prologue_hud_ && hud_) {
+            } else if (!hidden && prologue_hud_ && hud_) {
                 race_->fill(hud_state_, *hud_);
                 clear_line_under_rows();
                 hud_state_.replay_display = race_->viewing() && race_->view().display();
                 prepare_overlays();
                 prologue_hud_->draw(ui, hud_state_, prologue_extra()); // (Prologue's own display)
-            } else {
+            } else if (!hidden) {
                 draw_overlay(ui);
             }
-            if (!overlays.empty()) race_->draw_overlays(ui, hud_state_, *hud_, overlays);
+            if (!hidden && !overlays.empty()) race_->draw_overlays(ui, hud_state_, *hud_, overlays);
         }
         result_rows_up_ = false;
         if (results_shown()) {
@@ -6960,7 +6973,7 @@ public:
             RaceHud::fit_monitor(app.touch_control_bounds(), [&] { draw_monitor(ui); });
         }
         if (pit_open_ && pit_ && hud_ && !results_shown() && !race_->replaying()) hud_->draw_movie(*pit_movie_, *pit_);
-        if (!paused_ && song_shown_ > 0) draw_song(app, ui, false);
+        if (!hidden && !paused_ && song_shown_ > 0) draw_song(app, ui, false);
         if (!paused_ && !export_setup_) draw_scrub(ui);
         if (!editor_ && !benchmark_ && !replay_paused_ && !scrubber_.picture_held()) {
             // Online the simulation waits for the other players. The frame clock runs from entry even while waiting.
@@ -7134,8 +7147,8 @@ private:
 
     // ---- B-spec's Race Monitor (menu/common/racemonitor.strb, R1): the program fills the movie's named
     // instances (0x3D8DB8 each frame: 0x3DAF60 the current car, the lap and the total; 0x3DBF90 the rows and
-    // the map's letters; 0x3DC5D8). Here: the followed car's name and pace, the total time, the lap, a row
-    // per car in race order (its name fitted to its field with "...", grid letter, best lap, gap to the leader; the
+    // the map's letters; 0x3DC5D8). Here: the followed car's name and pace, the total time, the lap, up to six rows
+    // in race order (name fitted to its field with "...", grid letter, last lap, gap to the leader; the
     // followed car's row lit), the map's letters, the gap strip, the pit panel and the replay speed.
 
     // The monitor over the whole picture, on its own black.
@@ -7157,22 +7170,43 @@ private:
                         const size_t field = size_t(std::atoi(line.c_str() + at + 5));
                         if (field < monitor_movie_->texts.size()) hud_->fit_field(&monitor_movie_->texts[field]);
                     }
-        fill_monitor();
         return true;
     }
 
+    int monitor_grid(size_t car) const {
+        const int grid = race_->grid_place(car);
+        return grid < 0 ? int(car) : grid;
+    }
+
     void draw_monitor(Ui& ui) {
+        // Fill after the race steps. A pass during this frame must move the row, sector bars,
+        // paint chip and gap-strip picture together, even at x3.
+        const size_t me = race_->focus();
+        const race::MonitorRows rows = race::monitor_rows(race_->flow().order(), me);
+        fill_monitor(rows, me);
         // The followed car's picture at the movie's CURRENTCAR_ICON, the course map at MAP_PANEL, the rows' chips and
         // sector bars, the gap strip's cars.
         std::vector<RaceHud::MovieExternal> ext;
         hud_->draw_movie(*monitor_movie_, *monitor_, &ext);
+        std::vector<RaceHud::Letter> letters;
+        if (monitor_map_ || rows.large()) {
+            const auto cars = race_->shown();
+            letters.reserve(cars.size());
+            for (const auto& c : cars) letters.push_back({c.position.x, c.position.z});
+            for (size_t car : rows.cars) letters[car].grid = monitor_grid(car);
+            if (rows.large()) hud_->draw_monitor_places(rows, letters, me);
+        }
         std::vector<RaceWorld::Icon> icons;
         for (const RaceHud::MovieExternal& e : ext) {
-            if (e.name == "CURRENTCAR_ICON") icons.push_back({race_->focus(), e.x, e.y, e.opacity, true, false, e.h});
+            if (e.name == "CURRENTCAR_ICON") icons.push_back({me, e.x, e.y, e.opacity, true, false, e.h});
             // The gap strip's cars, the rows' paint chips.
             if (e.name.rfind("CARPOS_", 0) == 0) {
                 const size_t at = size_t(e.name.back() - 'A');
-                if (at < race_->flow().order().size()) icons.push_back({race_->flow().order()[at], e.x, e.y, e.opacity, false, false, e.h});
+                if (at < rows.cars.size()) {
+                    const size_t car = rows.cars[at];
+                    icons.push_back({car, e.x, e.y, e.opacity, false, false, e.h});
+                    if (rows.large()) hud_->draw_monitor_letter(e.x + 14, e.y - 26, letters[car].grid, car == me, e.opacity);
+                }
             }
             // A row's sector bars (0x3D7930 "sector": the external's box cut in the lap's sections, each in its colour, a
             // 0x80C8C8C8 strip over the box's lowest fifth under the car's section now). Under the map's panel while it
@@ -7180,11 +7214,11 @@ private:
             if (e.name == "sector" && !monitor_map_) {
                 const size_t row = size_t(std::clamp(int(std::lround((e.y - 200) / 32)), 0, 5));
                 const int n = race_->sections();
-                if (row < race_->flow().order().size() && n > 0)
+                if (row < rows.cars.size() && n > 0)
                     for (const race::StrobeMovie::External& x : monitor_movie_->externals)
                         if (x.name == "sector") {
                             using gt3r::ee::F;
-                            const size_t car = race_->flow().order()[row];
+                            const size_t car = rows.cars[row];
                             const float x0 = e.x + x.x0 * e.scale, y0 = e.y + x.y0 * e.scale, y1 = e.y + x.y1 * e.scale;
                             const F w = F(x.x1 * e.scale) - F(x.x0 * e.scale), nf = gt3r::ee::int_to_f(n), step = w / nf;
                             const int now = race_->car_section(car);
@@ -7201,7 +7235,7 @@ private:
             }
             if (e.name == "chip") {
                 const size_t row = size_t(std::clamp(int(std::lround((e.y - 189) / 32)), 0, 5));
-                if (row < race_->flow().order().size()) hud_->draw_chip(e.x - 5, e.y - 16, 10, 32, race_->world().paint_chip(race_->flow().order()[row]));
+                if (row < rows.cars.size()) hud_->draw_chip(e.x - 5, e.y - 16, 10, 32, race_->world().paint_chip(rows.cars[row]));
             }
             if (e.name == "TIRE_PANEL") { // (the pit panel's cover, its 80 frames: the external "tire", the diagram and the gauge on it)
                 for (const race::StrobeMovie::External& x : monitor_movie_->externals)
@@ -7211,14 +7245,7 @@ private:
                         break;
                     }
             }
-            if (e.name == "MAP_PANEL") {
-                // The course map in the panel with each car's grid letter, the followed car's lit.
-                std::vector<RaceHud::Letter> letters;
-                const std::span<const race::CarState> cars = race_->shown();
-                for (size_t i = 0; i < cars.size(); ++i)
-                    letters.push_back({cars[i].position.x, cars[i].position.z, race_->grid_place(i)});
-                hud_->draw_map_box(e.x0, e.y0, e.w, e.h, letters, race_->focus(), e.opacity);
-            }
+            if (e.name == "MAP_PANEL") hud_->draw_map_box(e.x0, e.y0, e.w, e.h, letters, me, e.opacity);
         }
         if (!icons.empty()) race_->draw_icons(ui, RaceHud::canvas(), icons);
         hud_->draw_strip(hud_->word("RaceMonitorToolTip1"));
@@ -7237,7 +7264,8 @@ private:
     // (0x3D9998).
     void update_panel(App& app, double dt) {
         // (0x3D8C18: the commands' panel only while the player's car is followed and out of the pits)
-        const bool up = race_ && hud_ && race_->watched() && !race_->replaying() && !monitor_ && !quick_ && race_->world().pit_stage(0) == 0 && race_->display_car() == 0;
+        const bool up = race_ && hud_ && setup_.hud && race_->watched() && !race_->replaying() && !race_->bspec_display_hidden() &&
+                        !monitor_ && !quick_ && race_->world().pit_stage(0) == 0 && race_->display_car() == 0;
         if (!up) return panel_.reset();
         if (!panel_ && load_monitor_movie(app)) {
             panel_ = std::make_unique<race::StrobePlayer>(monitor_movie_, race::StrobePlayer::Host{});
@@ -7256,18 +7284,19 @@ private:
         }
         return monitor_movie_ != nullptr;
     }
-    void fill_monitor() {
-        if (!monitor_ || !race_ || !hud_) return;
+    void fill_monitor(const race::MonitorRows& rows, size_t me) {
         using V = race::StrobePlayer::Value;
         race::StrobePlayer& m = *monitor_;
         const race::RaceFlow& f = race_->flow();
-        const size_t me = race_->focus();
         auto text = [&](const std::string& path, const std::string& t) { m.set(path, "text", V::string(t)); };
         auto show = [&](const std::string& path, bool on) { m.set(path, "_visible", V::boolean(on)); };
-        // A car's letter: its place on the grid (A the front; GRID sprites' frames 1 .. 6).
-        auto letter = [&](size_t car) { return std::clamp(race_->grid_place(car), 0, 5) + 1; };
+        // A larger field draws its own letters over the movie in draw_monitor.
+        auto letter = [&](const std::string& path, size_t car) {
+            show(path, !rows.large());
+            if (!rows.large()) m.call(path, "gotoAndStop", {V::number(std::min(monitor_grid(car), 5) + 1)});
+        };
         text("CURRENTCAR", race_->car_short_name(me));
-        m.call("CURRENTCARGRID", "gotoAndStop", {V::number(letter(me))});
+        letter("CURRENTCARGRID", me);
         {
             const s64 t = std::max<s64>(0, f.time_ms()) / 1000;
             char b[32];
@@ -7288,10 +7317,9 @@ private:
             text("SPEED", monitor_l1_ && (int(monitor_blink_) >> 4 & 1) ? std::string() : std::string(b));
         }
         fill_pace(m);
-        const std::vector<size_t>& order = f.order();
-        for (int r = 1; r <= 6; ++r) {
+        for (size_t r = 1; r <= race::MonitorRows::kCount; ++r) {
             const std::string bar = "BAR" + std::to_string(r);
-            const bool has = size_t(r - 1) < order.size();
+            const bool has = r <= rows.cars.size();
             show(bar, true); // (a row without a car stays, blank: the original's one-car Practice)
             if (!has) {
                 for (const char* part : {".NAME", ".TIME", ".DIFF"}) text(bar + part, "");
@@ -7299,39 +7327,28 @@ private:
                 m.call(bar, "gotoAndStop", {V::number(1)});
                 continue;
             }
-            show(bar + ".GRID", true);
-            const size_t car = order[size_t(r - 1)];
+            const size_t car = rows.cars[r - 1];
             text(bar + ".NAME", race_->car_short_name(car));
-            const s64 last = f.car(car).last_lap_ms;
-            const s64 best = f.car(car).best_lap_ms;
+            const auto& record = f.car(car);
+            const s64 last = record.last_lap_ms, best = record.best_lap_ms;
             // BARn.TIME shows the car's latest completed lap time (0x3DAA9C: entry +0x11DC),
             // while BARn.BEST shows the car's best lap time (0x3DAD04: 0x35E3F0).
             text(bar + ".TIME", last > 0 ? race::format_lap_time(last) : "--'--.---");
             const s64 gap = race_->gap_ms(car);
-            text(bar + ".DIFF", r == 1 || gap < 0 ? "" : race::format_lap_time(gap));
-            m.call(bar + ".GRID", "gotoAndStop", {V::number(letter(car))});
+            text(bar + ".DIFF", rows.first + r == 1 || gap < 0 ? "" : race::format_lap_time(gap));
+            letter(bar + ".GRID", car);
             m.call(bar, "gotoAndStop", {V::number(car == me ? 2 : 1)}); // (the followed car's row lit: 0x3DAF60, the monitor's +0x64)
-            // L, P, Best (0x3DA7C8; under the map's panel, seen with Show Map): the lap (0x343B50: the crossings, at least 1, one less once
-            // finished), the pit stops (0x3FA498), the best lap; the best's mark when the lap last completed made a new best (when
-            // the lap changes: the best below the one kept then, unsigned, and kept).
-            if (monitor_race_ != &f) monitor_race_ = &f, monitor_lap_.clear(), monitor_best_.clear(), monitor_mark_.clear(); // (the race's own)
-            if (monitor_lap_.size() < f.car_count()) monitor_lap_.resize(f.car_count(), 0), monitor_best_.resize(f.car_count(), 0), monitor_mark_.resize(f.car_count(), 0);
-            const int counter = f.car(car).counter, lap = f.car(car).finished ? counter - 1 : std::max(1, counter);
-            if (monitor_lap_[car] != lap) {
-                monitor_lap_[car] = lap;
-                const u64 have = u64(best > 0 ? best : 0x157529FF);
-                monitor_mark_[car] = have < u64(monitor_best_[car]);
-                monitor_best_[car] = s64(have);
-            }
+            // L, P, Best (0x3DA7C8): the lap (0x343B50), pit stops (0x3FA498), best lap and new-best mark.
+            const int lap = record.finished ? record.counter - 1 : std::max(1, record.counter);
             text(bar + ".LAP", std::to_string(lap));
             text(bar + ".PIT", std::to_string(race_->pit_stops(car)));
             text(bar + ".BEST", best > 0 ? race::format_lap_time(best) : "--'--.---");
             // (0x3DA7C8 fills and shows them whatever Show Map says: the map's panel covers that column while it is up)
             for (const char* part : {".LAP", ".PIT", ".BEST"}) show(bar + part, true);
-            show(bar + ".BESTMARK", monitor_mark_[car] != 0);
+            show(bar + ".BESTMARK", race_->monitor_best(car));
         }
         show("MAP_PANEL", monitor_map_);
-        fill_gap_strip(order, me);
+        fill_gap_strip(rows, me);
         // The pit panel (0x3DB7B8): the followed car's stops, up to three, the oldest first: the lap ("-" none) and the
         // tires fitted front and rear (TireShort_nn, "-" none), alternating with the tire wear diagram (TIRE_PANEL).
         {
@@ -7363,7 +7380,8 @@ private:
     // behind) in the options' unit (0x3DBEE8: feet x 3.2808, else meters; a lap or more: "N LAP"), the followed car's
     // letter lit (GRID frame 2 g + 2, else 2 g + 1); the pace-up mark on a car gaining on the one ahead (0x3FA508); the
     // cars' pictures under the letters (draw_monitor).
-    void fill_gap_strip(const std::vector<size_t>& order, size_t me) {
+    void fill_gap_strip(const race::MonitorRows& rows, size_t me) {
+        const auto order = rows.cars;
         using V = race::StrobePlayer::Value;
         race::StrobePlayer& m = *monitor_;
         const race::RaceFlow& f = race_->flow();
@@ -7375,17 +7393,17 @@ private:
         for (char c = 'A'; c <= 'F'; ++c) m.set(std::string("CARPOS_") + c, "_visible", V::boolean(false));
         for (int g = 1; g <= 5; ++g) m.set("GAP" + std::to_string(g), "_visible", V::boolean(false));
         float sum = 0;
-        for (size_t k = 1; k < order.size() && k < 6; ++k) sum += spacing(progress(order[k - 1]) - progress(order[k]));
+        for (size_t k = 1; k < order.size(); ++k) sum += spacing(progress(order[k - 1]) - progress(order[k]));
         float x = (640.0f - sum) * 0.5f + 20.0f, prev_x = x;
-        for (size_t k = 0; k < order.size() && k < 6; ++k) {
+        for (size_t k = 0; k < order.size(); ++k) {
             const size_t car = order[k];
             float d = 0;
             if (k > 0) d = progress(order[k - 1]) - progress(car), x += spacing(d);
-            const int g = std::clamp(race_->grid_place(car), 0, 5);
             const std::string pos = std::string("CARPOS_") + char('A' + k); // (the strip's k-th place; its letter the car's)
             m.set(pos, "_x", V::number(x));
             m.set(pos, "_visible", V::boolean(true));
-            m.call(pos + ".GRID", "gotoAndStop", {V::number(car == me ? 2 * g + 2 : 2 * g + 1)});
+            if (rows.large()) m.set(pos + ".GRID", "_visible", V::boolean(false));
+            else m.call(pos + ".GRID", "gotoAndStop", {V::number(2 * std::min(monitor_grid(car), 5) + (car == me ? 2 : 1))});
             // The pace-up mark (0x3DC2AC): the car gaining on the one ahead of it (0x3FA508).
             m.set(pos + ".PACEUP_MARK", "_visible", V::boolean(k > 0 && race_->pace_up(car, order[k - 1])));
             if (k > 0) {
@@ -10075,9 +10093,6 @@ private:
     std::unique_ptr<race::StrobePlayer> monitor_; // B-spec's Race Monitor, while it is up
     int monitor_speed_ = 1;                       // its view speed (the monitor's +0x74): the race's steps a frame while it is up
     bool monitor_map_ = true;                     // the course map shown (the monitor's +0x70: MAP_PANEL), else the rows' L / P / Best
-    std::vector<s64> monitor_lap_, monitor_best_; // each car's lap and best as the rows last saw them (+0xE8, +0x100 by car)
-    std::vector<u8> monitor_mark_;                // its new-best mark (+0xE2)
-    const void* monitor_race_ = nullptr;
     bool monitor_l1_ = false;                     // L1 held over it (+0x5C): the speed's text blinks
     double monitor_blink_ = 0;                    // the blink's count (+0x90, 60ths of a second mod 32)
     audio::BspecOrderChime bspec_chime_;          // B-spec's car-order tracker (+0xC4 -> +0x6C "chime")
