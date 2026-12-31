@@ -164,6 +164,14 @@ desktop and touch layouts, run the local lobby test with a US retail disc and a 
 python3 engine/gt3r/tools/with_jobs.py python3 tests/online_grid.py "<US retail iso>"
 ```
 
+To check that Lua HUD mods get the player's own car and no other, run the car data test with a retail disc.
+It selects another car and the player's again in B-Spec, then races two local copies with **Player only** and
+**Full** race display mods.
+
+```bash
+python3 engine/gt3r/tools/with_jobs.py python3 tests/lua_car_data.py "<retail iso>"
+```
+
 ## Linux
 
 ### What runs where
