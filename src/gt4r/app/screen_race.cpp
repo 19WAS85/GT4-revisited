@@ -6527,6 +6527,7 @@ public:
                 }
                 if (race_->car_count() > size_t(menu::kGridRows) && !is_license(sequence_) && !online_) turn_results(m.pressed(PadButton::Cross), m.horizontal(), dt);
                 else if (m.pressed(PadButton::Cross) && !online_) result_->key(0x20);
+                if (license_page()) RaceHud::point_movie(app, *result_); // (its RETRY and EXIT, as the pause's entries)
                 result_->advance(float(dt));
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();

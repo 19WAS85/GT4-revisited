@@ -484,6 +484,7 @@ from the stop): the title 0.1 s after, the time 0.6 s, the trophy fading in from
 Here: the grade from the run's time against the page's gold, silver and bronze times (❓ the
 tests' own failing rules are not read), the time and the gap as the program writes them, the title from the race code
 (❓ the program's title routine is not read); RETRY runs the test again at once.
+A mouse or a finger takes RETRY and EXIT too (ours, as the pause's entries).
 
 ## The race monitor (`racemonitor.strb`)
 
