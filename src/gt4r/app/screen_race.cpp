@@ -32,6 +32,7 @@
 #include "gt4r/app/race_common.h"
 #include "gt4r/app/race_hud.h"
 #include "app/overlay_draw.h"
+#include "overlay/sound_queue.h"
 #include "gt4r/app/race_hud_prologue.h"
 #include "gt4r/app/race_online_ui.h"
 #include "gt4r/app/race_world.h"
@@ -1313,6 +1314,7 @@ public:
     // replay is (race_flow.md "The time trial's and free run's Demonstration").
     void begin_run(bool watched = false, bool demo = false, bool shown = false) {
         reset_overlays_ = true;
+        overlay_sounds_.clear();
         manual_camera_ = false;
         if (!demo && demo_run_) end_demo();
         // (a saved replay's race at its own; else 60 again after a recording's)
@@ -3114,6 +3116,7 @@ public:
         line_waits_ = false, event_steps_ = split_steps_ = lead_gap_steps_ = gap_line_steps_ = -1, license_line_ms_ = -1, machine_line_.clear();
         event_gap_ms_ = 0, event_gap_car_ = -1, event_to_best_ = split_to_best_ = false;
         reset_overlays_ = true;
+        overlay_sounds_.clear();
         replay_flow_.begin(flow_setup(history_[0]), history_[0]);
         step_replay_lines(replay_flow_.step(history_[0]));
         apply_event(replay_flow_, history_[0], true);
@@ -3681,6 +3684,12 @@ public:
         if (replay_at_ < pit_history_.size() && i < pit_history_[replay_at_].pits.size()) return pit_history_[replay_at_].pits[i];
         return {};
     }
+    // The "language" option, else the disc's.
+    std::string race_language(App& app) const {
+        if (const auto l = setup_.options.find("language"); l != setup_.options.end())
+            if (const auto* code = std::get_if<std::string>(&l->second); code && !code->empty()) return *code;
+        return app.disc()->info().language;
+    }
     Supplies supplies(size_t car, bool replay) const {
         if (replay) {
             if (replay_at_ < pit_history_.size() && car < pit_history_[replay_at_].supplies.size())
@@ -3803,9 +3812,21 @@ public:
         app_->overlays.observe(std::move(r));
     }
 
+    // The results page has taken the live race display's place.
+    bool under_results() const { return !viewing() && !over() && flow_.player_finished(); }
+    float results_time() const { return float(flow_.steps_since_player_finish()) / float(steps_a_second()); }
+    // The display's fade; under the results, the after_finish mods' own.
+    float overlay_opacity(const HudState& h) const {
+        if (!under_results()) return h.opacity;
+        using gt3r::overlay::kAfterFinishSeconds, gt3r::overlay::kAfterFinishFade;
+        return std::clamp(float((kAfterFinishSeconds + kAfterFinishFade - results_time()) / kAfterFinishFade), 0.0f, 1.0f);
+    }
+    // Each picture: the next queued sound starts, under the results page too.
+    void update_overlay_sounds() { overlay_sounds_.update(app_->audio().voices()); }
+
     std::span<const gt3r::overlay::Command> prepare_overlays(Ui& ui, HudState& h) {
         namespace overlay = gt3r::overlay;
-        if (!app_->overlays.active(overlay::Hook::Hud, net_ != nullptr) || !overlay_view() || h.opacity <= 0 ||
+        if (!app_->overlays.active(overlay::Hook::Hud, net_ != nullptr) || !overlay_view() || (!under_results() && h.opacity <= 0) ||
             ((watched_ || replaying_ || flow_.player_finished()) && !app_->overlays.broadcast(net_ != nullptr))) return {};
         const auto cars = shown();
         if (cars.empty()) return {};
@@ -3841,7 +3862,9 @@ public:
             if (i == 0) frame.player = v;
             else frame.opponents.push_back(v);
         }
-        const auto commands = app_->overlays.draw(frame);
+        if (under_results()) frame.results_time = results_time();
+        app_->overlays.set_language(race_language(*app_));
+        const auto commands = app_->overlays.draw(frame, &overlay_sounds_);
         direct_overlay(app_->overlays.cut());
         const auto hidden = app_->overlays.hidden();
         if (hidden & overlay::Order) h.show_position = false;
@@ -3856,7 +3879,7 @@ public:
         namespace overlay = gt3r::overlay;
         if (commands.empty()) return;
         overlay::Canvas canvas;
-        canvas.opacity = h.opacity;
+        canvas.opacity = overlay_opacity(h);
         if (hud.ready() && std::any_of(commands.begin(), commands.end(), [](const auto& cmd) {
                 return cmd.kind == overlay::Command::Sprite && cmd.text == "gt4.tire_diagram_car";
             })) canvas.tire_diagram = hud.tire_diagram();
@@ -5429,6 +5452,7 @@ private:
     int notice_car_ = -1;     // the line is the race word PitIn for this car's stop (-1: the text above)
     bool replaying_ = false, replay_done_ = false, over_ = false, ran_ = false, menu_scene_ = false, watched_ = false;
     bool reset_overlays_ = true;
+    gt3r::overlay::SoundQueue overlay_sounds_;
     bool manual_camera_ = false;
     bool keyframes_disabled_ = false;
     bool start_recorded_ = false; // (the run's start a recent event)
@@ -6753,6 +6777,7 @@ public:
             return;
         }
         race_->hold_picture(scrubber_.picture_held(), scrubber_.take_freeze()); // (a seek in flight: the picture before it)
+        if (!paused_) race_->update_overlay_sounds();
         const Uint64 t0 = SDL_GetTicksNS();
         if (free_photo_ && !export_setup_) {
             free_photo_->render(app, ui, {0, 0, ui.width(), float(Ui::kHeight)});
@@ -6841,7 +6866,7 @@ public:
         if (setup_.hud && !monitor_up && (!results_shown() || !is_license(sequence_) || (prologue_hud_ && license_page()) || license_fading)) {
             std::span<const gt3r::overlay::Command> overlays;
             const auto prepare_overlays = [&] {
-                if (!paused_ && !quick_ && !editor_ && !benchmark_ && !setup_.section && !pit_open_ && !results_shown())
+                if (!paused_ && !quick_ && !editor_ && !benchmark_ && !setup_.section && !pit_open_ && (!results_shown() || !is_license(sequence_)))
                     overlays = race_->prepare_overlays(ui, hud_state_);
             };
             if (hud_ && hud_->ready()) {
