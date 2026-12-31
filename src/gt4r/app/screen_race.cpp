@@ -3829,7 +3829,7 @@ public:
         if (lap_length() > 0) frame.progress = cars.front().course_v / lap_length();
         frame.gauges = h.hybrid ? "hybrid" : h.driver_view ? "dials" : "compact";
         // The player's own car, while the display's rpm and gear are its own (B-spec's Select Car shows another's).
-        if (const auto* session = world_->session(); session && !replaying_ && display_car() == 0) {
+        if (const auto* session = world_->session(); session && !replaying_ && display_car() == 0 && app_->overlays.broadcast(net_ != nullptr)) {
             if (!overlay_car_) overlay_car_ = world_->car_sheet(0);
             frame.car = overlay_car_;
             overlay::car_lamps(frame, session->record(0));
