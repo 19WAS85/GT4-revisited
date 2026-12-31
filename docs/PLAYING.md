@@ -644,10 +644,13 @@ keeps Spec II progress under `spec-ii/`.
 Desktop backups and cloud saves cover games, both memory cards, config.ini, Spec II
 data, campaigns, replays, photos, USB files and menu options in the default profile.
 Keep the default save folder for sync. A custom save folder outside the profile needs
-its own backup. After switching versions, check your progress before removing the old
-version.
+its own backup.
 
-On desktop from RecompLauncher 0.95 Beta 3, install **GameBanana** under **Settings →
+Regular updates keep the same profile. When moving to a separate recomp, keep both
+installs until you verify your progress. RecompLauncher 0.95 Beta 3's **Switch
+Completely** can only transfer a single save location. This game uses several.
+
+In RecompLauncher 0.95 Beta 3 on desktop, install **GameBanana** under **Settings →
 Plugins → Get Plugins** to browse and update mods. Android only lists installed mods.
 If you enable automatic updates, let the launcher manage those mods and avoid
 installing the same submission in the game.
