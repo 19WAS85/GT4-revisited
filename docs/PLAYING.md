@@ -957,9 +957,12 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; Without that variant the default body and its poses are used in both cases.
 camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
 driver = left                ; left | right on a custom body, yes | no to show or hide the figure on any body
-[material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
-specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
-reflection = 1
+; Optional softer paint for a custom GLB. Uncomment the next five lines to try it.
+; [material.paint]           ; matches body_paint
+; ambient = 0.82             ; brightness in shade
+; diffuse = 0.82             ; response to direct light
+; specular = 0.48            ; highlight strength
+; shininess = 8              ; highlight width (GT4 default)
 [lamps]                      ; a body of its own's lamp glows (below)
 head = 0.62 0.62 2.07, -0.62 0.62 2.07
 tail = 0.62 0.86 -2.08, -0.62 0.86 -2.08
@@ -1241,6 +1244,9 @@ The donor supplies the controller unless overridden. For example, `[raw.RACINGMO
 Type 6 uses slot 0 as an air brake (partly raised at speed, fully out under braking). Type 4 uses
 slots 0 and 1 for the two directions of lateral acceleration, and 2 and 3 for the same movements
 combined with braking. Give each slot its own moving vertices: the offsets from rest are added.
+
+For a walkthrough, see [Painting and baking a mod car](CAR_TEXTURES.md). It shows how to build the sheen
+into a body texture and tune the moving highlights and reflections separately.
 
 `[material.<name>]` is the same section as GT3 Revisited's (its MODDING.md "Material settings"): the lighting
 (`ambient`, `diffuse`, `specular`, `emission`, `shininess`) and the reflection pass (`reflection`, its weight from 0 to
