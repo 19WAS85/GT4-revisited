@@ -35,6 +35,8 @@ gt3r::render::Vec3 drawn_hub(const CarState& s, const CarSpec& spec, int w);
 // of its tire: the drawn hub's place, the body's axes steered about its up axis, moved out by half the
 // tire's width. The brake parts are drawn in it as they are.
 gt3r::render::Mat4 wheel_frame(const CarState& s, const CarSpec& spec, int w);
+// That frame at the middle of the tire's width.
+gt3r::render::Mat4 tire_middle(const CarState& s, const CarSpec& spec, int w);
 // The tire's and wheel's matrix: that frame turned about the axle by the wheel's spin, scaled by
 // the rim's radius (the models' unit), the right side's turned half round (the models are a left
 // wheel's).

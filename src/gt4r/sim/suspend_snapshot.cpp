@@ -281,7 +281,8 @@ void write_body(xs::Writer& w, const collide::Body& b) {
     fw(w, b.t), w.u32v(b.sensor), fw(w, b.sensor_t);
     w.s32v(b.hit_edge), w.s32v(b.other), w.s32v(b.vertex);
     fw(w, b.cpx), fw(w, b.cpy), w.s32v(b.wk), fw(w, b.ux), fw(w, b.uy), w.s32v(b.wseg), w.s32v(b.we);
-    w.u32v(b.enabled), w.u32v(b.front), w.u32v(b.rear), w.u32v(b.wall_hit), w.u32v(b.car_hit), w.u32v(b.sensor_hit);
+    // Contact state 2 preserves the overlap check across a save at pit exit.
+    w.u32v(b.pit_ghost ? 2 : b.enabled), w.u32v(b.front), w.u32v(b.rear), w.u32v(b.wall_hit), w.u32v(b.car_hit), w.u32v(b.sensor_hit);
     fw(w, b.strength), w.s32v(b.car);
     fw(w, b.cx), fw(w, b.cy), fw(w, b.cz), fw(w, b.cvx), fw(w, b.cvy), fw(w, b.cvz);
     fw(w, b.pitch), fw(w, b.roll), fw(w, b.heading), fw(w, b.pitch_rate), fw(w, b.roll_rate), fw(w, b.yaw_rate);
@@ -306,7 +307,10 @@ collide::Body read_body(xs::Reader& r) {
     b.t = fr(r), b.sensor = r.u32v(), b.sensor_t = fr(r);
     b.hit_edge = r.s32v(), b.other = r.s32v(), b.vertex = r.s32v();
     b.cpx = fr(r), b.cpy = fr(r), b.wk = r.s32v(), b.ux = fr(r), b.uy = fr(r), b.wseg = r.s32v(), b.we = r.s32v();
-    b.enabled = r.u32v(), b.front = r.u32v(), b.rear = r.u32v(), b.wall_hit = r.u32v(), b.car_hit = r.u32v(), b.sensor_hit = r.u32v();
+    const u32 contact = r.u32v();
+    need(contact <= 2, "unknown car contact state");
+    b.pit_ghost = contact == 2, b.enabled = contact == 1;
+    b.front = r.u32v(), b.rear = r.u32v(), b.wall_hit = r.u32v(), b.car_hit = r.u32v(), b.sensor_hit = r.u32v();
     b.strength = fr(r), b.car = r.s32v();
     b.cx = fr(r), b.cy = fr(r), b.cz = fr(r), b.cvx = fr(r), b.cvy = fr(r), b.cvz = fr(r);
     b.pitch = fr(r), b.roll = fr(r), b.heading = fr(r), b.pitch_rate = fr(r), b.roll_rate = fr(r), b.yaw_rate = fr(r);

@@ -64,6 +64,7 @@ public:
     // impulses are the step's own).
     void set_bodies(std::vector<Body> bodies) {
         bodies_ = std::move(bodies);
+        hull_cache_.assign(bodies_.size(), {});
         moved_ = false;
         for (const Body& b : bodies_) {
             if (b.pos.x != b.home.x || b.pos.z != b.home.z || b.awake || b.removed || b.spent != 0 || b.vel.x != 0 || b.vel.y != 0 ||
@@ -78,9 +79,15 @@ public:
     bool moved() const { return moved_; }
 
 private:
+    struct CachedHull {
+        std::array<course::Vec3, 8> pts{};
+        bool valid = false;
+    };
     bool ground_plane(Body& b, const course::Runway& road) const;
     void place(Body& b, const Gadgets::Kind& k, const course::Runway* road) const;
     std::vector<Body> bodies_;
+    std::vector<CachedHull> hull_cache_;
+    std::vector<u32> wall_cand_;
     std::vector<int> contacts_;
     std::vector<float> impulses_;
     bool moved_ = false;

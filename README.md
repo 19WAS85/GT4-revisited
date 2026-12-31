@@ -48,7 +48,7 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
 ## What Revisited adds
 
 - **[Built-in GameBanana browser](docs/PLAYING.md#gamebanana-mods)** — Find, install and update mods
-  in GT4 or [install them locally](docs/PLAYING.md#mods). Add cars, wheels, liveries, courses, events,
+  in GT4 or [install them locally](docs/PLAYING.md#mods). Add [cars](docs/CAR_TEXTURES.md), wheels, liveries, courses, events,
   texture packs, shaders and [your own music](docs/PLAYING.md#your-music).
 - **[RetroAchievements](docs/PLAYING.md#retroachievements)** — Earn Casual Mode achievements on US and European GT4 discs and Spec II 1.10.
 - **Display** — Widescreen, high refresh rates, a graphics benchmark and optional enhanced

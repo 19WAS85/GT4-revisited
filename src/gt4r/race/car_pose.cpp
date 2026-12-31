@@ -54,6 +54,10 @@ Mat4 wheel_frame(const CarState& s, const CarSpec& spec, int w) {
            render::translate({(right_side ? 0.5f : -0.5f) * spec.tire_width[w / 2], 0, 0});
 }
 
+Mat4 tire_middle(const CarState& s, const CarSpec& spec, int w) {
+    return wheel_frame(s, spec, w) * render::translate({((w & 1) ? -0.5f : 0.5f) * spec.tire_width[w / 2], 0, 0});
+}
+
 Mat4 wheel_matrix(const CarState& s, const CarSpec& spec, int w) {
     const float r = spec.rim_radius[w / 2];
     // (Rolling forward takes the top of the wheel toward the front, -z: a negative turn about +x.)

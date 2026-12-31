@@ -69,8 +69,9 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 
    Open **Saved games** from the home screen, *Save Game* from the title screen or *Save* and *Load*
    in Prologue. You can load, create or delete saves. If a campaign is installed, **New game** lets you
-   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). PS2 card import and export and
-   the save editor are for original games. A campaign needs the extra data beside its save.
+   choose **Original GT Mode** or a [campaign](#gt-mode-campaigns). At the hub, choose **Edit**
+   on a slot to open the [save editor](SAVE_EDITOR.md). Keep the matching campaign and its
+   required packs enabled. PS2 card import and export are for original games.
 
    **Before updating**, finish any suspended race in the build that saved it. The career on your memory card carries
    over separately. If the home screen lists a *Suspended race* from an earlier format, you can check its details
@@ -136,12 +137,16 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
+   For events, Arcade and custom races on circuits, **Start type** lets you choose **Standing** from the grid
+   or **Rolling** with the field already moving. **Default** keeps the event or course start. On dirt and snow
+   circuits that normally start from the grid, choosing Rolling gives the field a shorter approach. License tests,
+   missions and one-way courses keep their own starts. Saved custom races remember their start type.
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    no opponents (you race alone) or up to 31 opponents (32 cars including you). The starting grid adapts to the
    available space on the course. The race's own page and its results show six places at a time, in turn; left and right turn the
    results. Choose a car and color for each opponent. *Fill the grid like Arcade* draws the opponents as Arcade does for your car at
    its difficulty level (-10 to +10), up to the count you chose; then change any of them. The race is Arcade's
-   single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
+   single race (its tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. The custom race has its own
    **Tire wear** and **Fuel usage** choices (`Default`, `1x`, `2x` or `4x`); saved races keep them. *Save as...* keeps a race under a
    name. Confirm before replacing a setup with the same name. Saved races follow *Custom race*.
@@ -633,6 +638,25 @@ The game reads up to 16 parameters. The browser does not run setup scripts.
 
 #### Using RecompLauncher
 
+In Easy Setup, choose your ISO or CHD. The launcher passes it to the game on each
+start, overriding the last disc. GT4 and Prologue share one launcher profile. Online
+Public Test and Spec II have the same disc ID. Pick the exact image you want. The game
+keeps Spec II progress under `spec-ii/`.
+
+Desktop backups and cloud saves cover games, both memory cards, config.ini, Spec II
+data, campaigns, replays, photos, USB files and menu options in the default profile.
+Keep the default save folder for sync. A custom save folder outside the profile needs
+its own backup.
+
+Regular updates keep the same profile. When moving to a separate recomp, keep both
+installs until you verify your progress. RecompLauncher 0.95 Beta 3's **Switch
+Completely** can only transfer a single save location. This game uses several.
+
+In RecompLauncher 0.95 Beta 3 on desktop, install **GameBanana** under **Settings →
+Plugins → Get Plugins** to browse and update mods. Android only lists installed mods.
+If you enable automatic updates, let the launcher manage those mods and avoid
+installing the same submission in the game.
+
 RecompLauncher uses its folder loader and the same `{data}/mods` directory as
 the game in the selected profile. The launcher sets `RECOMPLAUNCHER_DATA`.
 With `RECOMPLAUNCHER=1` the launcher manages game updates and Browse Mods remains
@@ -660,7 +684,9 @@ before offering a shader for another game.
 
 For both installers use one top-level folder, for example
 `my_effect/mod.ini` and `my_effect/shaders/effect.glsl`. Keep the readme inside
-that folder. The launcher can strip one enclosing directory. The in-game importer
+that folder. The launcher finds the shallowest folder containing
+`mod.ini` or a supported content folder such as `shaders/`. Keep one mod per
+archive so the launcher can identify it unambiguously. The in-game importer
 also accepts supported manifestless layouts, and may derive the folder from the
 ZIP basename. Keep that basename stable. Use a separate ZIP per variant. Avoid
 executables, native plug-ins, links, absolute paths and external folder references.
@@ -938,7 +964,8 @@ grip_pct = 105               ; its tires as sold
 [dealer]
 for_sale = yes               ; at its maker's dealer in Gran Turismo mode
 list = new                   ; which page: new (default), legendary (the Legendary cars) or both; a page the maker lacks appears
-thumb = images/thumb.png     ; the car's icon (the car strips and save editor); logo = the name's artwork (PNG)
+thumb = images/thumb.png     ; the car's icon (the car strips and save editor)
+logo = images/logo.png       ; the car's name artwork (transparent PNG, 1008 x 360 recommended)
 [model]
 file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited's MODDING.md "Car models" says); also
                              ;   menu = (the dealers' and showrooms'), race =, day =, eve =, night = (a race's by the time
@@ -954,9 +981,12 @@ wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and
 ; Without that variant the default body and its poses are used in both cases.
 camera_roof = 0 1.45 -0.5    ; optional (own GLB): a camera place, x y z [pitch [fov [yaw]]] in glTF frame; the others below
 driver = left                ; left | right on a custom body, yes | no to show or hide the figure on any body
-[material.paint]             ; a body of its own's materials whose names contain "paint": their lighting and reflection
-specular = 2                 ;   (below); also ambient, diffuse, emission, shininess, reflection_c0, reflection_c1
-reflection = 1
+; Optional softer paint for a custom GLB. Uncomment the next five lines to try it.
+; [material.paint]           ; matches body_paint
+; ambient = 0.82             ; brightness in shade
+; diffuse = 0.82             ; response to direct light
+; specular = 0.48            ; highlight strength
+; shininess = 8              ; highlight width (GT4 default)
 [lamps]                      ; a body of its own's lamp glows (below)
 head = 0.62 0.62 2.07, -0.62 0.62 2.07
 tail = 0.62 0.86 -2.08, -0.62 0.86 -2.08
@@ -973,6 +1003,14 @@ races = am_sunday_*          ; Gran Turismo mode's races whose opponents it may 
                              ;   them (0 the stock part, then the rest in the disc's order):
                              ;   0x30:u16 = 1000; an error if the donor has no such part as sold
 ```
+
+For the **car name logo**, use a **2.8:1** canvas to match GT4's 252 × 90 `car_logo2` artwork.
+For a sharper logo, export from high-resolution artwork at 1008 × 360 or up to 2016 × 720.
+The game accepts PNGs up to 2048 pixels per side for this setting.
+
+A wider canvas can make the logo look too tall in the menu. Keep the artwork in proportion and
+add transparent padding to the canvas. For example, add 17 transparent pixels above and below a
+768 × 240 logo to get 768 × 274, almost exactly 2.8:1.
 
 Yaw inertia controls how strongly the car resists turning about its vertical axis. In `[body]`, choose one of these
 settings for a car built from a donor.
@@ -1238,6 +1276,9 @@ The donor supplies the controller unless overridden. For example, `[raw.RACINGMO
 Type 6 uses slot 0 as an air brake (partly raised at speed, fully out under braking). Type 4 uses
 slots 0 and 1 for the two directions of lateral acceleration, and 2 and 3 for the same movements
 combined with braking. Give each slot its own moving vertices: the offsets from rest are added.
+
+For a walkthrough, see [Painting and baking a mod car](CAR_TEXTURES.md). It shows how to build the sheen
+into a body texture and tune the moving highlights and reflections separately.
 
 `[material.<name>]` is the same section as GT3 Revisited's (its MODDING.md "Material settings"): the lighting
 (`ambient`, `diffuse`, `specular`, `emission`, `shininess`) and the reflection pass (`reflection`, its weight from 0 to
@@ -1658,6 +1699,21 @@ opponent1 = <car>:<paint>:<skill> ; skill 0 Beginner, 1 Professional, 2 Extreme;
   the wheels' angle, portrait, the aspect and quality options; the photo, saved (Start) with the game's save files in
   the original's format; Photo Lab's list, preview, renaming, deleting and the slide show.
 
+## Watching a B-spec race
+
+Press **R2** (*Display*) to hide the live race display, including the command panel. Press it again to
+bring the display back. You can still issue commands and change cars while it's hidden. Pit choices,
+refuelling prompts and the results stay visible.
+
+**R1** opens the Race Monitor and returns to the live view with your display setting intact. **Up** and
+**Down** follow the car ahead or behind, wrapping between first and last. In fields larger than six, the
+six rows scroll with the car you're following. The range above the names shows which places are in view.
+Each car keeps its starting letter from A through Z, then AA through AF. The map shows the other cars
+as dots when they're outside the table or their letters would overlap.
+
+Press **Cross** in the monitor to switch between the map and lap, pit and sector details. Hold **L1**
+and press **Left** or **Right** to change the race speed from 1× to 3×.
+
 ## Watching a replay
 
 Up and Down follow the car ahead or behind. Cross changes between the course's cameras and the car's own: there R1 goes through its
@@ -1805,7 +1861,7 @@ menus. Leave it out to check real-time playback, including menu movies.
 - `--screen eventcreator` opens the Event creator. `--screen campaigncreator` opens the Campaign creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`, `tire_wear=default|1x|2x|4x`,
-  `fuel_usage=default|1x|2x|4x`; a custom race
+  `fuel_usage=default|1x|2x|4x`, `start_type=default|standing|rolling`; a custom race
   `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`; the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another

@@ -308,6 +308,31 @@ TEST(sound_race_views) {
     CHECK(audio::sound_view(K::Other, true) == audio::SoundView::Other);
 }
 
+// An event preview runs the field live, but uses the replay cameras and levels without calling replay().
+TEST(sound_race_preview_camera) {
+    gt3r::Vfs vfs(nullptr);
+    audio::OfflineSound out(false);
+    audio::RaceSound sound(vfs, out.mixer(), out.driver(), nullptr, audio::RaceSoundTables::flat());
+    audio::RaceSoundOptions options;
+    options.effects = 64, options.replay_effects = 128;
+    options.music_on = options.replay_music_on = false;
+    sound.set_options(options);
+    const auto steps = [&](bool trackside, int n) {
+        for (int i = 0; i < n; ++i) {
+            sound.set_replay_shot(trackside);
+            sound.update(std::span<const audio::CarSoundState>{}, audio::SoundListener{}, -1);
+        }
+        return sound.master();
+    };
+    sound.begin_run(audio::RaceMusic::Race, -1, true);
+    CHECK(near(steps(true, 600), 0.45, 0.001));
+    CHECK(near(steps(false, 60), 1 - 0.55 * std::pow(59.0 / 60.0, 60), 0.001));
+    CHECK(near(steps(false, 540), 1, 0.001));
+    CHECK(near(steps(true, 600), 0.45, 0.001));
+    sound.begin_run(audio::RaceMusic::Race, -1);
+    CHECK(near(steps(false, 18), 0.5, 0.001));
+}
+
 // The course's ambience on made-up emitters.
 TEST(sound_race_course_ambience) {
     gt3r::sound::CrssData data;
@@ -1056,6 +1081,24 @@ TEST(sound_race_standing_start_replay) {
     sound.finish();
     const int goal = sound::stream_group(audio::race_goal_group(audio::RaceMusic::Race));
     CHECK(played.size() == 3 && played[2].first == library->stream_file(goal, 0) && near(played[2].second, table, 1e-6));
+
+    // A resumed run needs a live song without another jingle, countdown or START.
+    played.clear();
+    sound.resume_run(audio::RaceMusic::Race, false);
+    CHECK(played.size() == 1 && played.front().first == library->stream_file(racing, 16));
+    CHECK(sound.report().beeps == 6 && sound.report().starts == 2);
+    played.clear();
+    sound.resume_run(audio::RaceMusic::License, false);
+    CHECK(played.empty());
+    sound.resume_run(audio::RaceMusic::Race, true);
+    CHECK(played.empty());
+    sound.count(0);
+    CHECK(played.size() == 1 && sound.report().starts == 3);
+    played.clear();
+    o.music_on = false;
+    sound.set_options(o);
+    sound.resume_run(audio::RaceMusic::Race, false);
+    CHECK(played.empty());
 }
 
 // A recorded race of the disc's run again as its replay (the Replay Theater's, issue #558): heard with the replay's options

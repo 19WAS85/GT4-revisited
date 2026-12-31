@@ -1311,6 +1311,9 @@ void Runtime::mark_focus(LiveWidget& page) {
 // context's +0x78), an MFocusLeaveEvent for the old and an MFocusEnterEvent for the new are queued. So a page opened over
 // another takes the focus from that one's widget.
 void Runtime::queue_focus_events() {
+    // A popup can expose the old focus briefly before replacing the page.
+    // Target both kinds of crossing so remove_events_for cancels them even
+    // when another reference keeps the detached widget alive.
     for (const auto& page : pages_) mark_focus(*page);
     if (const std::shared_ptr<LiveWidget> now = pages_.empty() ? nullptr : pages_.back()->focus.lock(), seen = focus_seen_.lock(); !pages_.empty() && now != seen) {
         focus_seen_ = now;
@@ -1318,6 +1321,7 @@ void Runtime::queue_focus_events() {
             std::weak_ptr<LiveWidget> weak = w;
             Event e;
             e.kind = Event::Kind::Call, e.what = w->path() + (enter ? "::onFocusEnter" : "::onFocusLeave");
+            e.widget = weak, e.targeted = true;
             e.callee = Vm::native(e.what, [this, weak, enter](Vm&, const Value&, Args) {
                 const std::shared_ptr<LiveWidget> target = weak.lock();
                 if (!target) return Value{};
@@ -1342,6 +1346,7 @@ void Runtime::queue_focus_events() {
             std::weak_ptr<LiveWidget> weak = w;
             Event e;
             e.kind = Event::Kind::Call, e.what = w->path() + (enter ? "::onEnter" : "::onLeave");
+            e.widget = weak, e.targeted = true;
             e.callee = Vm::native(e.what, [this, weak, enter](Vm&, const Value&, Args) {
                 const std::shared_ptr<LiveWidget> target = weak.lock();
                 if (!target) return Value{};

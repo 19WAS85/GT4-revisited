@@ -2087,6 +2087,20 @@ void CarVisual::set_shadow(const Shadow& s) {
 }
 
 Mat4 CarVisual::body_matrix(const CarState& s) const { return race::body_matrix(s, spec_); }
+
+Mat4 CarVisual::by_wheel_program(int w, const Mat4& body, const Mat4& m) const {
+    const Mat4& program = wheel_program_[size_t(w)];
+    return program.m != Mat4{}.m ? body * program * render::inverse(body) * m : m;
+}
+
+gt3r::race::CarOccluder CarVisual::occluder(const CarState& s) const {
+    const Mat4 body = body_matrix(s);
+    gt3r::race::CarOccluder out(occluder_, body);
+    for (int w = 0; w < 4; ++w)
+        if (wheel_drawn_[size_t(w)])
+            out.add_wheel(by_wheel_program(w, body, tire_middle(s, spec_, w)), spec_.tire_radius[w / 2], spec_.tire_width[w / 2]);
+    return out;
+}
 void CarVisual::set_still_skeleton(size_t seat, const posture::Skeleton& s) {
     if (seat < still_.size()) still_[seat]->set_skeleton(s);
 }
@@ -2209,9 +2223,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
             add_brake_items(items, brakes_[size_t(w)].get(), glows_[size_t(w)].get(), brake_glow(s.wheels[w].brake_heat), wheel_frame(s, spec_, w), part_lod);
         }
         if (!wheels || !wheel_drawn_[size_t(w)]) continue;
-        // (The program's matrix at the wheel's callback is in the body's frame: taken into the course's around the body.)
-        Mat4 m = wheel_matrix(s, spec_, w);
-        if (wheel_program_[size_t(w)].m != Mat4{}.m) m = body * wheel_program_[size_t(w)] * render::inverse(body) * m;
+        const Mat4 m = by_wheel_program(w, body, wheel_matrix(s, spec_, w));
         // The wheel's turn this step (RaceCarParamSponsor::vf14 x the course's factor). In the main view the camera's car
         // weighs it by exp(-20 x how far the wheel's centre moved on screen since the last frame, 0x4522D8) and smears its
         // still face round the axle by it (blur kind 16, 0x453BB0: the mean of 16 copies turned by every sum of a subset

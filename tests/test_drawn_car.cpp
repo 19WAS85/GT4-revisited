@@ -182,6 +182,35 @@ TEST(drawn_car_rim_hidden_behind_its_body) {
     CHECK(!race::rim_hidden(whole, empty, rim, behind));   // no rim measured
 }
 
+// The wheels that hide a lamp's glow (race::tire_middle, gt3r::race::CarOccluder) stand on their drawn hubs, across the
+// tires' width on both sides, steered or not.
+TEST(drawn_car_wheels_hide_the_glows) {
+    race::CarSpec spec{};
+    spec.tire_radius[0] = spec.tire_radius[1] = 0.33f, spec.tire_width[0] = 0.25f, spec.tire_width[1] = 0.35f;
+    race::CarState s{};
+    s.right = {1, 0, 0}, s.up = {0, 1, 0}, s.forward = {0, 0, -1};
+    const float x[4] = {-0.8f, 0.8f, -0.7f, 0.7f}, z[4] = {-1.5f, -1.5f, 1.5f, 1.5f};
+    for (int w = 0; w < 4; ++w) s.wheels[w].center = {x[w], 0.33f, z[w]};
+    for (float steer : {0.0f, 0.3f}) {
+        s.wheels[0].steer = s.wheels[1].steer = steer;
+        gt3r::race::Occluder none;
+        gt3r::race::CarOccluder car(none, gt3r::render::Mat4{});
+        for (int w = 0; w < 4; ++w) {
+            const gt3r::render::Mat4 m = race::tire_middle(s, spec, w);
+            const gt3r::render::Vec3 hub = race::drawn_hub(s, spec, w);
+            CHECK(std::fabs(m.m[12] - hub.x) < 1e-5f && std::fabs(m.m[13] - hub.y) < 1e-5f && std::fabs(m.m[14] - hub.z) < 1e-5f);
+            car.add_wheel(m, spec.tire_radius[w / 2], spec.tire_width[w / 2]);
+        }
+        for (int w = 2; w < 4; ++w) // a rear tire seen from behind: hidden up to both its faces, not past them
+            for (float side : {-1.0f, 1.0f}) {
+                const float in = x[w] + side * 0.17f, out = x[w] + side * (steer != 0 ? 0.5f : 0.18f);
+                CHECK(car.segment_blocked({in, 0.33f, 10}, {in, 0.33f, 0}));
+                CHECK(!car.segment_blocked({out, 0.33f, 10}, {out, 0.33f, 0}));
+            }
+        for (int w = 0; w < 2; ++w) CHECK(car.segment_blocked({x[w], 0.33f, -10}, {x[w], 0.33f, 0}));
+    }
+}
+
 // What of a body may hide a rim (race::body_cover): not the panels whose picture is cut out over the wheel (the Audi R8's rear,
 // the Bentley Speed 8's four), nor glass; a cut-out picture's solid part does.
 TEST(drawn_car_rim_seen_through_a_cut_out_panel) {
