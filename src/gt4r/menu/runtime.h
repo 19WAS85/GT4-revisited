@@ -63,6 +63,8 @@ struct LiveWidget : script::Module {
     bool list_redraw = false;                                                 // postRedraw: every row in range enters again
     float scroll = 0, scroll_target = 0; // of a scroll window or list: how far its content is moved
     float item_w = 16, item_h = 16;      // a select box's: the size of its rows (its first row's)
+    float ticket_h = 0;     // an event row's ticket height before the select box places it
+    float select_total = 0; // length of the laid-out rows, including spacing and magnification
     std::vector<bool> disabled_rows;     // a select box's: the rows its keys pass over (makeDisableList), by their number
     bool row_disabled(int row) const { return row >= 0 && size_t(row) < disabled_rows.size() && disabled_rows[size_t(row)]; }
     // A model face's turning (menu/faces_model.h): the rotation drawn, the model set it started
