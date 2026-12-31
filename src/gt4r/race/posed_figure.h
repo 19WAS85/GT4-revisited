@@ -39,6 +39,8 @@ private:
     std::unique_ptr<gt3r::render::GpuModel> model_;
     const FigureSkin* skin_ = nullptr; // what the geometry was made of,
     mdls::Palette palette_;            // and the bones it was made by
+    std::vector<gt3r::scene::Vertex> verts_;
+    std::vector<mdls::BoundSkin::Bounds> bounds_;
 };
 
 } // namespace gt4r::race
