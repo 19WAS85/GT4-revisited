@@ -1450,6 +1450,139 @@ TEST(campaign_editor_keeps_references_and_private_round_ids) {
     CHECK(draft->undo(f.why) && !host::exists(m.root + "/" + make.definition) && !host::exists(m.root + "/" + make.placement));
 }
 
+TEST(campaign_disc_template_tracks_and_format) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    CampaignDisc f(*disc, "pack_rounds");
+    const auto m = f.make("tour", Template::Disc);
+    const auto draft = std::make_shared<Draft>(m);
+    f.put(f.dir + "/mods/east/courses/east_ring.ini", "[course]\nname = East Ring\nbase = tsukuba\n");
+    f.put(f.dir + "/mods/west/courses/west_ring.ini", "[course]\nname = West Ring\nbase = mini\n");
+    const auto c = f.read(m);
+    const auto* cup = c->event("am_sunday_0000");
+    CHECK(cup);
+    if (!cup) return;
+    auto db = f.database();
+    auto edit = EventEdit::existing(draft, *cup, *c, db, false);
+    auto view = edit.opened;
+    for (const auto* name : {"east_ring", "west_ring"}) {
+        gt3r::data::ModEventRace race;
+        race.course = name;
+        edit.add_round(view, race);
+    }
+    CHECK(edit.save(view, {}, {}, f.why));
+    const auto preview = f.read(m, false);
+    const std::set<std::string> packs{"east", "west"};
+    CHECK(preview->undeclared == packs && draft->link_mods(*preview, f.why));
+    const auto installed = discover(f.vfs.mods(), disc->info());
+    CHECK(installed.size() == 1);
+    if (installed.empty()) return;
+    const auto linked = f.read(installed.front());
+    const auto* extended = linked->event(cup->id);
+    CHECK(extended && extended->rounds.size() == cup->rounds.size() + 2);
+    if (!extended || !linked->playable()) return;
+    auto game = f.database(linked);
+    db::RaceEvents rows(game, [&](const auto& path) { return f.vfs.read(path); });
+    for (size_t i = cup->rounds.size(); i < extended->rounds.size(); ++i) {
+        const auto race = rows.event(extended->rounds[i].code);
+        CHECK(race && race->course == (i == cup->rounds.size() ? "east_ring" : "west_ring"));
+    }
+    CHECK(draft->undo(f.why) && f.read(m)->event(cup->id)->uses_original_codes());
+
+    const auto series = std::find_if(c->events.begin(), c->events.end(), [](const auto& e) { return e.def.championship; });
+    CHECK(series != c->events.end());
+    if (series == c->events.end()) return;
+    auto singles = EventEdit::existing(draft, *series, *c, db, false);
+    view = singles.opened;
+    singles.set_championship(view, false);
+    CHECK(singles.save(view, {}, {}, f.why));
+    const auto converted = f.read(m);
+    const auto* ticket = converted->event(series->id);
+    CHECK(ticket && !ticket->def.championship && ticket->item.ends_with("_0000"));
+    if (!ticket || !converted->playable()) return;
+    auto single_db = f.database(converted);
+    db::RaceEvents single_rows(single_db, [&](const auto& path) { return f.vfs.read(path); });
+    CHECK(single_rows.event(ticket->rounds.front().code));
+}
+
+TEST(campaign_edit_disc_rounds) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    CampaignDisc f(*disc, "rounds");
+    auto m = f.make("expanded", Template::Empty);
+    const auto draft = std::make_shared<Draft>(m);
+    const std::string file = "events/cup.ini";
+    f.put(m.root + "/progression.ini", "[progression]\npreset = open\nmissions = none\nlicenses = none\n");
+    f.put(m.root + "/" + file, event_reference("am_sunday_0000", "disc:am_sunday_0000", "beginner", 1) +
+          "[race:am_sunday_0002]\nprizes = 4300, 500\ntime_limit = 7\n");
+    const auto c = f.read(m);
+    if (!c->playable()) return;
+    const auto& cup = c->events.front();
+    auto db = f.database();
+    auto edit = EventEdit::existing(draft, cup, *c, db, false);
+    auto view = edit.opened;
+    CHECK(edit.can_restructure() && view.races.size() >= 2);
+    if (view.races.size() < 2) return;
+    edit.set_championship(view, true);
+    CHECK(!view.field.empty());
+    edit.set_championship(view, false);
+    CHECK(view.field.empty());
+    auto excess = view;
+    excess.prize_cars = {{"civic_sir2_92", 0}, {"a112_abarth_79", 0}};
+    CHECK(!edit.save(excess, {}, {}, f.why) && f.why.find("one prize car") != std::string::npos);
+    auto extra = view.races.front();
+    extra.course = "tsukuba", extra.laps = 3;
+    edit.add_round(view, extra);
+    const auto added = edit.rounds.back();
+    edit.move_round(view, 1, 0);
+    CHECK(view.limits.time_limit(0) == 7 && !view.limits.time_limit(1));
+    CHECK(edit.save(view, {}, {}, f.why));
+    const auto saved = draft->open(file).serialize();
+    CHECK(saved.find("opponents") == saved.npos && saved.find("title") == saved.npos);
+    const auto updated = f.read(m);
+    if (!updated->playable()) return;
+    const auto& e = updated->events.front();
+    CHECK(e.rounds.size() == cup.rounds.size() + 1 && !e.uses_original_codes());
+    CHECK(e.rounds.front().id == cup.rounds[1].id && e.rounds.back().id == added);
+    CHECK(updated->record(e.rounds.front().code) == c->record(cup.rounds[1].code));
+    CHECK(updated->record(e.rounds.back().code) != c->record(cup.rounds.front().code));
+    auto changed = f.database(updated);
+    db::RaceEvents rows(changed, [&](const auto& path) { return f.vfs.read(path); });
+    const auto timed = rows.event(e.rounds.front().code), last = rows.event(e.rounds.back().code);
+    CHECK(timed && timed->time_limit == 7 && timed->prize[0] == 43);
+    CHECK(last && last->course == "tsukuba" && last->laps == 3 && !rows.pool(*last).empty());
+    const auto original = rows.event(cup.rounds[0].original), moved = rows.event(e.rounds[1].code);
+    CHECK(original && moved && original->bytes == moved->bytes);
+    CHECK(!rows.event("am_sunday_0006"));
+    if (!test::online_test(*disc)) {
+        Flow flow(*disc, "US", "", true, "", "", [&](const auto& path) { return f.vfs.read(path); }, updated);
+        CHECK(campaign_game(flow));
+        for (size_t i = 0; i + 1 < e.rounds.size(); ++i) finish(*flow.rt, e.rounds[i].code);
+        CHECK(menu::completion_permille(*flow.rt) < 1000);
+        finish(*flow.rt, e.rounds.back().code);
+        CHECK(menu::completion_permille(*flow.rt) == 1000);
+    }
+    auto next = EventEdit::existing(draft, e, *updated, db, false);
+    view = next.opened;
+    next.remove_round(view, 0);
+    next.remove_round(view, view.races.size() - 1);
+    next.add_round(view, extra);
+    CHECK(next.rounds.back() != added);
+    next.set_championship(view, true);
+    CHECK(next.save(view, {}, {}, f.why));
+    CHECK(!draft->open(file).find("race:" + added) && !draft->open(file).find("race:am_sunday_0002"));
+    const auto series = f.read(m);
+    if (!series->playable()) return;
+    const auto& champ = series->events.front();
+    CHECK(champ.def.championship && champ.rounds.size() == cup.rounds.size());
+    auto series_db = f.database(series);
+    db::RaceEvents races(series_db, [&](const auto& path) { return f.vfs.read(path); });
+    CHECK(races.event(champ.item) && races.event(champ.rounds.back().code));
+    CHECK(draft->undo(f.why) && draft->open(file).serialize() == saved);
+    const auto installed = f.install(*updated);
+    CHECK(installed && installed->playable() && installed->events.front().rounds.back().id == added);
+}
+
 TEST(campaign_editor_gates_and_stock_inheritance) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC");
@@ -1712,6 +1845,10 @@ TEST(campaign_rejects_bad_edits_with_actionable_fields) {
     reject("requires_win = missing\n", "missing");
     reject("requires_win = start\n", "Unreachable");
     reject("optional = never\n", "optional");
+    reject("rounds = am_sunday_0001, am_sunday_0001\n", "duplicate round");
+    reject("rounds = new_track\n", "Missing course");
+    reject("rounds = \n", "1 to 99");
+    reject("championship = maybe\n", "championship");
     reject("order = 2\n", "order");
     reject("prizes = 101\n", "prizes");
     reject("prize_cars = civic_sir2_92:230\n", "prize_cars");

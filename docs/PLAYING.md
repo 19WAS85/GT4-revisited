@@ -451,6 +451,9 @@ Name the campaign, check its permanent ID and choose **Create and edit campaign*
   payouts and prize cars, or select a race to change its length and individual payouts.
   To give the winner an extra car, open **…** beside **Prizes** and choose **Add bonus car**.
   **Edit this event** opens the full editor for opponents, car rules and tracks.
+  In an event from the disc, use **Add a race** to include a track from an enabled
+  pack, open a race to move or remove it, or change **Format** to run a championship.
+  See [Expand a disc event](design/campaigns.md#expand-a-disc-event).
 - **Dealers** controls stock, prices and the weekly used lots.
 - **Progression** covers starting credits, earlier save transfers, licenses, missions
   and the ending. Open **Milestone rewards** to change the cars players earn for

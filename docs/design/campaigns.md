@@ -60,6 +60,24 @@ The editor saves changes as you work, even if the campaign isn't playable yet.
 Moving an event preserves its results. **Duplicate event** gives the copy its own
 results and prizes. Removing an entry leaves the original event available.
 
+### Expand a disc event
+
+Open **Sunday Cup → Edit this event**. Choose **Add a race**, select **Course** and
+pick a track from the disc or an enabled pack. New races start with the first disc
+race's rules and opponents. You can change the distance, lineup and other settings.
+Open any race to move it up or down or remove it. Keep at least one race.
+
+Use **Format** to switch between single races and a championship. A championship
+uses one lineup for the whole series. Check **Opponents** and **Prizes** after
+switching. Choose **Save and return** to apply the changes to this campaign.
+**Review and reset changes → Reset all event settings** restores the disc races
+and format. Moving a race keeps its results and payouts. Removing a race and
+adding another on the same track gives the new race its own results.
+
+The campaign records the track packs it needs. Players install those packs and
+start a separate career. The new rounds count toward winning the campaign event.
+Original GT Mode and its achievements are unchanged.
+
 ### Set race rules for every event
 
 Open **Events**. The **All races** rows at the top apply to every race in the campaign.
@@ -332,6 +350,12 @@ first, with the ID breaking ties. The template spaces entries ten apart.
   in `[event]`. Use `[entry]` for regulations, `[field]` for a shared opponent pool and
   `[tune:name]` for a tuned opponent. An edited lineup replaces its source lineup. A
   championship uses one shared field. Use the Event creator for the available settings.
+- For a disc event, `rounds` in `[event]` lists the round IDs in order. Omit it
+  to keep the disc order. Use the disc race code to keep an existing race. Give
+  each new race a unique ID and set its `course` in `[race:<id>]`. For example,
+  `rounds = am_sunday_0002, am_sunday_0001, east` keeps just the second and first
+  races in that order and adds `[race:east]`. Use `championship = yes` or `no`
+  to change the format. These changes apply only to this ticket.
 - A private campaign event can have 1 to 99 rounds. Number the sections `[race1]`,
   `[race2]` and so on. Give each round a permanent `id`. Without one the default is `round1`,
   `round2` and so on. A placement changes a round by `[race:<round_id>]`, for example
