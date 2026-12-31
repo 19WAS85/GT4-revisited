@@ -25,6 +25,8 @@ then moves from a row to the section list. Return or Right goes back to the row.
 section list leaves the editor after you handle any unsaved changes.
 
 Adding a car opens the maker, car and paint lists in turn. Triangle returns to your previous choice.
+The editor and unrestricted car picker include every factory paint, even ones the dealer keeps back.
+For the black 787B, R92CP, R390 GT1 Race Car or GT-ONE, choose the race car and select **Black**.
 A car's picture is its icon from the dealers' and Arcade's car lists (`piece/car_mini/<label>.img`; a mod car's thumbnail).
 
 | Page | What it changes |

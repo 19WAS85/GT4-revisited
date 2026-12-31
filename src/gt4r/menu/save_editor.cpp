@@ -547,7 +547,9 @@ int SaveEditor::receive_presents(bool* full) {
     // PresentRoot's get_car: the car as new (its paint the list's, else any), the diary's day, the car open in Arcade, the prize
     // cars' count.
     auto take = [&](const std::string& label, int paint) {
-        const int paints = std::max(1, int(this->paints(label).size()));
+        // Random prizes draw from the menu colors. A fixed prize can specify a reserved paint.
+        Database& db = natives().db();
+        const int paints = std::max(1, paint < 0 ? db.paint_count(label) : int(db.spec(label).paints.size()));
         if (paint < 0) paint = int(natives().random.next01() * float(paints));
         paint = std::clamp(paint, 0, paints - 1);
         if (state().garage_count() >= int(GameState::kGarageSize)) {
