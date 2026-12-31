@@ -6509,7 +6509,11 @@ public:
         } else if (results_shown()) {
             if (is_license(sequence_)) race_->license_sound(prize_level());
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
-            if (!result_ && !result_tried_) open_results(app);
+            if (!result_ && !result_tried_) {
+                // Record a passed GT4 test once, even if the player closes the app on this page.
+                if (sequence_ == "license" && menus_ && !setup_.is_quick_race && !prologue_hud_ && prize_level() < 3) report_result();
+                open_results(app);
+            }
             bool leave = false;
             if (points_exit_.active()) {
                 if (!points_exit_.advance(dt)) return;
@@ -8886,6 +8890,7 @@ private:
         menu::map_result_entries(r, race_->entrants());
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
+            if (sequence_ == "license" && r.result != "failed" && !setup_.is_quick_race) menu::autosave_license(*menus_);
             if (session_kind()) w.set("prize", s32(std::clamp<s64>(prize, 0, 0x7FFFFFFF)));
             if (achievement_run_.count && r.finished && app_.achievements.active()) {
                 race::gt4_payout(*app_.achievements.memory(), menus_->game(), prize,
