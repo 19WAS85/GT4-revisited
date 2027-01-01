@@ -856,6 +856,7 @@ private:
         camera_page_ = 0;
         rows_.heading("Races");
         config_row(app, "Views", "cameras", "race_views", {{"original", "Original views"}, {"all", "All"}}, "original");
+        config_row(app, "Look around", "cameras", "look_around", {{"original", "In-car and chase"}, {"all", "All views"}}, "original");
         config_row(app, "Camera shake", "cameras", "in_car_shake", {{"off", "Off"}, {"on", "Original"}}, "on");
         your_cameras(app, cams);
         rows_.heading("Replays");
