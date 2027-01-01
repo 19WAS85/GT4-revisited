@@ -132,6 +132,7 @@ void fit_tires(App& app, sim::Equipment& eq, int kind) {
 class SplitRace {
 public:
     SplitRace(App& app, const Setup& setup) : setup_(setup) {
+        look_all_ = gt3r::to_lower(app.config().get("cameras", "look_around").value_or("original")) == "all";
         customs_ = gt3r::race::load_custom_cameras(app.config()); // (the players' own cameras that are enabled, after the game's views)
         std::erase_if(customs_, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
         WorldSetup ws;
@@ -243,7 +244,7 @@ public:
             const int mount = h.mount;
             h = Half{};
             h.mount = mount;
-            h.camera.set_spec_ii(setup_.spec_ii.has_value()), h.camera.reset(world_->cars()[i]);
+            h.camera.set_spec_ii(setup_.spec_ii.has_value()), h.camera.set_look_all(look_all_), h.camera.reset(world_->cars()[i]);
             begin_start_camera(i, false);
         }
         world_->clear_effects();
@@ -377,6 +378,10 @@ public:
     }
     int mount(size_t i) const { return half_[i].mount; }
     void set_look_back(size_t i, bool on) { half_[i].look_back = on; }
+    void set_look(size_t i, bool left, bool right, float x, float y) {
+        half_[i].camera.set_sideways(left, right);
+        half_[i].camera.set_stick(x, y);
+    }
     void set_blend(float t) { blend_ = std::clamp(t, 0.0f, 1.0f); }
 
     // (A picture narrower than 16:9 has no room for two displays beside each other.)
@@ -653,6 +658,7 @@ private:
     race::StartType start_type_ = race::StartType::Ten;
     int start_seconds_ = 0, steps_ = 0;
     float blend_ = 1;
+    bool look_all_ = false;
     bool ran_ = false, replaying_ = false, replay_done_ = false, start_recorded_ = false;
     size_t replay_at_ = 0;
 };
@@ -760,6 +766,9 @@ public:
         for (size_t i = 0; i < kPlayers; ++i) {
             if (down[i].first & input::RaceInput::kPlayView) race_->next_view(i);
             race_->set_look_back(i, (inputs_[i].views & (input::RaceInput::kBackView | input::RaceInput::kRearView)) != 0);
+            const bool free_stick = !app.input().wheel_steering(int(i)) && !input::console_layout(app.input(), int(i));
+            race_->set_look(i, (inputs_[i].views & input::RaceInput::kLeftView) != 0, (inputs_[i].views & input::RaceInput::kRightView) != 0,
+                            free_stick ? inputs_[i].stick[2] : 0, free_stick ? inputs_[i].stick[3] : 0);
         }
         if (!race_->replaying() && !race_->any_finished()) {
             if (down[0].second & input::RaceInput::kPause) return open_pause(app);
