@@ -274,7 +274,8 @@ ViewPose DriveCamera::pose(const CarState& car, const Mat4& body, std::span<cons
     } else {
         // The place's own turn: yaw (to the right), then pitch (a positive one looks down: the
         // chase place's 8 degrees toward the car), then roll.
-        const float yaw = (m.yaw + (look_back ? 180.0f : 0.0f)) * kPi / 180.0f, pitch = (look_back ? m.pitch : -m.pitch) * kPi / 180.0f;
+        const float yaw = (m.yaw + (look_back ? 180.0f : 0.0f) + (look_all_ && !look_back ? look_ * (180.0f / kPi) : 0.0f)) * kPi / 180.0f,
+                    pitch = (look_back ? m.pitch : -m.pitch) * kPi / 180.0f;
         ahead = turn(ahead, up, -yaw), right = turn(right, up, -yaw);
         ahead = turn(ahead, right, pitch), up = turn(up, right, pitch);
         const float roll = (look_back ? -m.roll : m.roll) * kPi / 180.0f;
@@ -289,7 +290,8 @@ ViewPose DriveCamera::pose(const CarState& car, const Mat4& body, std::span<cons
         p.fov = m.zoom > 0.1f && std::isfinite(m.zoom) ? 2 * std::atan(1.0f / m.zoom) : kOnBoardAngle;
     }
     p.view = view_of(p.eye, right, up, ahead);
-    p.body_hidden = (m.flags & 2) == 0 || (spec_ii_ && look_back && mount >= kSpecBonnet);
+    p.body_hidden = (m.flags & 2) == 0 || (spec_ii_ && look_back && mount >= kSpecBonnet) ||
+                    (mount != kInCar && look_all_ && !look_back && std::fabs(look_) > kPi * 0.5f);
     return p;
 }
 
