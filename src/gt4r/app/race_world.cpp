@@ -3131,7 +3131,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
         o.cinema.fluid = nullptr;
     }
     // The off-screen particles on the courses whose data divides the smoke's picture (CourseScene::smoke_division over 1, Env0
-    // +0x914 / +0x91C: `ss_gion` and `tsukuba_wet`) with [video] smoke_picture smaller (automatic: on phones and tablets): a quarter
+    // +0x914 / +0x91C: `ss_gion` and `tsukuba_wet`) with Reduced smoke (chosen by the player or device benchmark): a quarter
     // of the view's width and height whenever any puff is alive (none: no off-screen pass, View3D's offscreen_far 0); the depth
     // only of what may lie in front of the farthest puff. Drawn straight into the view elsewhere, and with smoke_picture full.
     // (Ours: not in the renders a video export or a photo adds up, whose time is not the frame's: the puffs at the picture's own

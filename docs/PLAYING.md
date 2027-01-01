@@ -268,9 +268,13 @@ shows which renderer the app chose.
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
   race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; *Frame rate target* (30 fps, 60 fps, 90 fps, 120 fps or Unlimited); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
-  whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
-  Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
-  the GPU while smoke covers the screen), Automatic by default (Reduced on phones and tablets); *Car reflection method*: Per pixel (each spot of the paint
+  whether it is lowered while the GPU is too slow.
+
+  *Tire smoke quality* affects wet Tsukuba and Gion. Automatic uses Full on every device unless the performance benchmark
+  recommends Reduced. Reduced draws smoke at a quarter of the view's width and height. Choose Full or Reduced to override
+  the recommendation. Smoke quality stays fixed as the spray changes.
+
+  *Car reflection method* offers Per pixel (each spot of the paint
   and glass reflects as strongly as the game's own weight there says, for a little more GPU time; not on OpenGL ES, where they
   are drawn per triangle and the row says so) or Per triangle (that weight estimated over each triangle as the car loads),
   Automatic by default (per pixel on computers, per triangle on phones and tablets; the choice shows which). The cars in
@@ -348,7 +352,7 @@ texture_compression = off ; on: large textures without transparency (mod cars, t
                          ;   (tried on the GPU first: one that draws them wrong keeps them uncompressed)
 render_scale = auto      ; auto | 0.5 .. 4.0
 dynamic_resolution = off ; on | off
-smoke_picture = auto     ; auto (phones and tablets: smaller) | full | smaller (Tire smoke quality: Full, Reduced)
+smoke_picture = auto     ; auto (benchmark recommendation, otherwise full) | full | smaller (Tire smoke quality: Full, Reduced)
 car_reflection_method = auto ; auto (phones and tablets: triangle) | pixel | triangle
 menu_models = screen     ; screen (at the 3D resolution) | console (640x448)
 menu_car_stage = auto    ; auto (phones and tablets: smaller) | full | smaller (Menu car reflections: Enhanced, Original)
