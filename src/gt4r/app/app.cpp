@@ -942,6 +942,7 @@ SDL_AppResult App::iterate() {
 #if GT3R_XR
     if (xr_) xr_input(dt);
 #endif
+    input_->set_photo_mode(!modal && !was_waiting && !screens_.empty() && screens_.back()->uses_photo_keys());
     input_->update(dt);
     menu_dt_ = dt;
     if (was_waiting && !modal) pointer_.clear();
