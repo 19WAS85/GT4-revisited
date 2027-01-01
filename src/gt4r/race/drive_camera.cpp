@@ -291,7 +291,7 @@ ViewPose DriveCamera::pose(const CarState& car, const Mat4& body, std::span<cons
     }
     p.view = view_of(p.eye, right, up, ahead);
     p.body_hidden = (m.flags & 2) == 0 || (spec_ii_ && look_back && mount >= kSpecBonnet) ||
-                    (mount != kInCar && look_all_ && !look_back && std::fabs(look_) > kPi * 0.5f);
+                    (mount != kInCar && look_all_ && !keep_body_ && !look_back && std::fabs(look_) > kPi * 0.5f);
     return p;
 }
 

@@ -118,8 +118,9 @@ public:
     void set_prologue(bool on) { prologue_ = on; }
     // Spec II: the car is left out while looking back from its places 6 and up (0x68AC50).
     void set_spec_ii(bool on) { spec_ii_ = on; }
-    // Ours: the right stick looks around in every built-in mount, not only the in-car and chase views.
-    void set_look_all(bool on) { look_all_ = on; }
+    // Ours: the right stick looks around in every built-in mount, not only the in-car and chase views. With keep_body the own
+    // car stays drawn when the analog turns into the rear half (the disc's flags and look-back still decide).
+    void set_look_all(bool on, bool keep_body = false) { look_all_ = on, keep_body_ = keep_body; }
 
     // The start of a race, or a car placed anew.
     void reset(const CarState& car);
@@ -157,7 +158,7 @@ public:
 
 private:
     // The chase view's frame: the car's heading and pitch, each following through a spring.
-    bool prologue_ = false, spec_ii_ = false, look_all_ = false;
+    bool prologue_ = false, spec_ii_ = false, look_all_ = false, keep_body_ = false;
     float heading_ = 0, heading_rate_ = 0, heading_accel_ = 0;
     float pitch_ = 0, pitch_rate_ = 0;
     // The in-car view's nod: the body's pitch against the road's, on a spring.

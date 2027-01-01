@@ -173,7 +173,7 @@ Circle confirm, Triangle and Square go back). In races, unless you change it:
 | Reverse | L1 | R | Triangle |
 | Change view | Triangle (Y), Select | C, Tab | Select |
 | Look back | right stick pressed | X | the direction buttons' Down; a touch screen's REAR (held) |
-| Look around (in-car and chase views; every driving view with *Look around* set to *All views*) | right stick | Home, End, Page Up, Page Down | a finger dragged sideways on a touch screen, clear of the buttons |
+| Look around (in-car and chase views; every driving view with *Look around* set to *All views* or *All views (car visible)*) | right stick | Home, End, Page Up, Page Down | a finger dragged sideways on a touch screen, clear of the buttons |
 | Nitrous | R1 | F | R2 button (Controls: *Nitrous*); a touch screen's NOS |
 | The driving line (the B and A license tests, Prologue's lessons 1 to 25) | direction buttons' Down (*Gran Turismo 4* controls: R3) | | R3; a touch screen's racing line button |
 | Pause | Start | Escape, P | Start |
@@ -369,7 +369,7 @@ depth_of_field = high    ; off | standard | high
 [cameras]
 race_views = original    ; original | all
 in_car_shake = on        ; on | off
-look_around = original   ; original (in-car and chase views) | all (every driving view)
+look_around = original   ; original (in-car and chase views) | all (every driving view) | all_car_visible (all views, own car stays drawn)
 last_view =              ; the last race's view (written by the game; with race_views = all, the next race starts in it;
                          ; one of your cameras: 1000 + its id)
 preview_course =         ; the camera editor's course, car and paint: the last race's (written by the game)
@@ -1740,7 +1740,7 @@ places, L1 looks back, L2 and R2 are the cameras beside the cabin, Left and Righ
 Square changes the playback (without the race display, Dive, with it; on Prologue without the display, with it, with it and the pedals), Circle switches the music, L3 plays four times as fast (Dive cuts to the music, between all the cars; there Cross cuts),
 Select holds the picture, Start leaves. *Settings > Views & replays* has the depth of field, the vignette, the heat haze and the
 in-car camera's shake; its *Views* "All" adds a view without the mirror, the front bumper, a farther chase view and the course's
-cameras to the race's views. With the Modern or custom race controls the right stick looks around in the in-car and chase views, or in every driving view when *Settings > Views & replays > Look around* is *All views* (bonnet, roof, interior and bumper included); look back still overrides it (Controls' *Look left / right* and *Look ahead / behind*, the stick's whole axes, and *Look left* and *Look right* for buttons and keys, after *Look back*: each can be bound to something else or cleared, as any race control). In a two-player battle each player's own right stick looks around in that player's half, with the same setting.
+cameras to the race's views. With the Modern or custom race controls the right stick looks around in the in-car and chase views, or in every driving view when *Settings > Views & replays > Look around* is *All views* (bonnet, roof, interior and bumper included); look back still overrides it (Controls' *Look left / right* and *Look ahead / behind*, the stick's whole axes, and *Look left* and *Look right* for buttons and keys, after *Look back*: each can be bound to something else or cleared, as any race control). *All views (car visible)* does the same and keeps the car body drawn when the analog turns into the rear half instead of hiding it; look back still applies the game's own body rules. In a two-player battle each player's own right stick looks around in that player's half, with the same setting.
 
 With the replay held still (Select), a thin line just above "Press SELECT to resume" shows the time against the replay's
 length: L2 and R2 step a frame back or on (held, they keep stepping), L1 jumps 10 seconds back and R1 5 seconds on, Circle

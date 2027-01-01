@@ -132,7 +132,9 @@ void fit_tires(App& app, sim::Equipment& eq, int kind) {
 class SplitRace {
 public:
     SplitRace(App& app, const Setup& setup) : setup_(setup) {
-        look_all_ = gt3r::to_lower(app.config().get("cameras", "look_around").value_or("original")) == "all";
+        const std::string look_around = gt3r::to_lower(app.config().get("cameras", "look_around").value_or("original"));
+        look_all_ = look_around == "all" || look_around == "all_car_visible";
+        keep_body_ = look_around == "all_car_visible";
         customs_ = gt3r::race::load_custom_cameras(app.config()); // (the players' own cameras that are enabled, after the game's views)
         std::erase_if(customs_, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
         WorldSetup ws;
@@ -244,7 +246,7 @@ public:
             const int mount = h.mount;
             h = Half{};
             h.mount = mount;
-            h.camera.set_spec_ii(setup_.spec_ii.has_value()), h.camera.set_look_all(look_all_), h.camera.reset(world_->cars()[i]);
+            h.camera.set_spec_ii(setup_.spec_ii.has_value()), h.camera.set_look_all(look_all_, keep_body_), h.camera.reset(world_->cars()[i]);
             begin_start_camera(i, false);
         }
         world_->clear_effects();
@@ -658,7 +660,7 @@ private:
     race::StartType start_type_ = race::StartType::Ten;
     int start_seconds_ = 0, steps_ = 0;
     float blend_ = 1;
-    bool look_all_ = false;
+    bool look_all_ = false, keep_body_ = false;
     bool ran_ = false, replaying_ = false, replay_done_ = false, start_recorded_ = false;
     size_t replay_at_ = 0;
 };
