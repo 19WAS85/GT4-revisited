@@ -1099,6 +1099,10 @@ Code: `runway.*`. All 110 roads read (`gt4tool runway-survey`). Offsets from the
   road query interpolates them across the triangle (1 and 1 in the open, 0 under a roof). They scale the lights of a car on
   it ("The light on a car" above) and the shadow the light throws. 0x38E7F8; `Runway::light_at`, `race/car_light.*`. (Here: at
   the car's place; the program's value for a car with a driver's record ❓ a stored one.)
+- On dry daytime courses, Full lighting also uses the sun byte for the extra road highlight. `CourseScene::apply_road_sun`
+  builds the shared engine's height-checked map on the first eligible view. Desktop and mobile builds allow 128 MiB and 8192
+  texels per side, enough for one metre per texel at the Nürburgring. Larger custom circuits can use up to four
+  metres per texel to fit. The track colours already include the scenery shadows.
 - **The lamps of the night's courses** (lasvegas, paris_rally, route5, route5_club and their reverses, ss_fremont,
   ss_shibuya: +0x40 u16 lamps, +0x68 -> 0x20 bytes each: u32 kind (a car-light record of Env0, 0xD0 + 0x80 x kind), f32 x3 its
   axis, f32 x3 its place, f32 1 (0: the place is a direction)). A vertex's +0x0C (s16, >= 0) is where its list begins in the
