@@ -90,6 +90,7 @@ public:
     virtual bool active_race() const { return false; }
     // Position the menu pad's shoulder buttons, Select and Start around this screen's display.
     virtual TouchTop touch_top(const gt3r::TouchControls&) const { return {}; }
+    virtual bool uses_photo_keys() const { return false; }
     // Read from every controller and the keyboard, whatever player 1's are: pages that choose the controllers.
     virtual bool menu_input_any_device() const { return false; }
     // A file dropped on the window that this screen takes itself (it gets the event); else a .zip is a mod to install and

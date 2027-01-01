@@ -1798,6 +1798,12 @@ mirror_x = 0.5  mirror_y = 0.116  mirror_size = 1
 
 ## Photo mode (the free camera)
 
+On a keyboard, use your race keys for acceleration and braking (W/S by default)
+to move forward and back, and steering (A/D) to move sideways. Other actions
+use the menu keys. With the defaults, hold V to focus and press Enter to save.
+If a movement key overlaps another action, check the legend for its replacement.
+In the original GT4 viewfinder these four keys aim the camera instead.
+
 R3 opens it over a replay held still (Select), over the Replay Theater's and the photo drive's own photo mode, and over the
 race's pause in any race but an online one. Look for "R3 photo mode" at the top, or above or below the pause menu
 when B-spec commands are on screen. The camera moves freely around the paused scene. The left stick moves it

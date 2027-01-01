@@ -6311,6 +6311,7 @@ public:
     }
 
     bool landscape_ui() const override { return !race_; }
+    bool uses_photo_keys() const override { return (free_photo_ || (photo_ && !photo_saving_)) && !export_setup_ && !export_; }
     bool menu_input_any_device() const override { return !race_; }
     bool follows_aspect() const override { return race_ != nullptr; } // (Drive's lists are the app's own page)
     bool view_fills_narrow() const override { return race_ != nullptr && !quick_; } // (the race's menus: at 4:3 at least)
